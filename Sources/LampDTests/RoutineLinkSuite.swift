@@ -198,26 +198,27 @@ enum RoutineLinkSuite {
             t.expectEqual(wire.routines.count + wire.left, 40)
             t.expect(!wire.routines.isEmpty, "some of them")
         },
-        TestCase("By the binary: the link says the work, takes what is asked, answers it by its name, and says the work again") { t in
+        TestCase("By the binary, with no login of the person's above it: it says the work, answers by name, reads the history, and changes nothing (D307)") { t in
             let home = F.home("routine-link").home
             defer { try? FileManager.default.removeItem(atPath: home) }
+            let paths = LampDPaths(home: home, stateDirectory: home + "/.local/state/lampd", configDirectory: home + "/.config/lampd", runtimeDirectory: home + "/.local/state/lampd/run/lampd")
+            let person = RoutineLink(paths: paths, asker: .person)
+            let made = person.act(ask(.create, draft: draft(), name: "make"))
+            _ = person.act(ask(.run, made.routine, name: "go"))
             guard let link = Link(t, home: home) else { return }
             defer { link.end() }
-            t.expectEqual(link.next { $0.routines != nil }?.routines?.routines, [])
-            link.say(MacToNode(routine: ask(.create, draft: draft(), name: "make"), at: Date()))
-            let made = link.next { $0.routine != nil }?.routine
-            t.expectEqual(made?.ask, "make")
-            t.expectNil(made?.why)
-            let after = link.next { $0.routines != nil }?.routines?.routines.first
-            t.expectEqual(after?.id, made?.routine)
-            t.expectEqual(after?.state, .paused)
-            link.say(MacToNode(routine: ask(.run, made?.routine, name: "go"), at: Date()))
-            t.expectEqual(link.next { $0.routine?.ask == "go" }?.routine?.runs?.first?.state, .received)
-            t.expectEqual(link.next { $0.routines != nil }?.routines?.routines.first?.last?.state, .received)
+            let said = link.next { $0.routines != nil }?.routines?.routines.first
+            t.expectEqual(said?.id, made.routine)
+            t.expectEqual(said?.state, .paused)
+            t.expectEqual(said?.last?.state, .received)
+            link.say(MacToNode(routine: ask(.history, made.routine, name: "read"), at: Date()))
+            t.expectEqual(link.next { $0.routine?.ask == "read" }?.routine?.runs?.first?.state, .received)
+            link.say(MacToNode(routine: ask(.resume, made.routine, name: "on"), at: Date()))
+            t.expectEqual(link.next { $0.routine?.ask == "on" }?.routine?.why, "only the person does this from the Mac")
             link.say(MacToNode(routine: ask(.list, name: "again"), at: Date()))
             t.expectNil(link.next { $0.routine?.ask == "again" }?.routine?.why)
             t.expectEqual(link.next { $0.routines != nil }?.routines?.routines.count, 1, "the whole, said again without a change")
-            link.say(MacToNode(routine: ask(.stop, made?.routine, name: "no"), at: Date()))
+            link.say(MacToNode(routine: ask(.stop, made.routine, name: "no"), at: Date()))
             t.expectEqual(link.next { $0.routine?.ask == "no" }?.routine?.why, "lampd on this machine does not do this yet")
         },
         TestCase("An edit is words and time in one change, against what was read; a stale one writes nothing, and going back is a new change") { t in

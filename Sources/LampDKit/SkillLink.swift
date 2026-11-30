@@ -10,10 +10,14 @@ public struct SkillLink {
 
     let paths: LampDPaths
     let git: GitSource
+    let asker: RoutineAsker
     let now: () -> Date
+    /// What anybody's link may ask: nothing is written, nothing is fetched.
+    static let reads: Set<SkillAsk.Verb> = [.list, .text, .standing, .scan]
 
-    public init(paths: LampDPaths, git: GitSource = .live, now: @escaping () -> Date = Date.init) {
+    public init(paths: LampDPaths, git: GitSource = .live, asker: RoutineAsker? = nil, now: @escaping () -> Date = Date.init) {
         self.paths = paths
+        self.asker = asker ?? .current(paths: paths)
         self.git = git
         self.now = now
     }
@@ -53,6 +57,7 @@ public struct SkillLink {
         var out = SkillAnswer(ask: a.ask)
         if let problem = a.problem { out.why = problem; return out }
         guard Self.can.contains(a.verb) else { out.why = "lampd on this machine does not do this yet"; return out }
+        guard Self.reads.contains(a.verb) || asker == .person else { out.why = "only the person does this from the Mac"; return out }
         do { try act(a, &out) } catch { out.why = "\(error)" }
         return out
     }

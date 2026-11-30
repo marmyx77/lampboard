@@ -181,10 +181,13 @@ enum TeamInstallSuite {
             t.expectNil(held.files["agents/front-desk/AGENTS.md"], "a person's role is not written over")
             for path in ["agents/lead/.claude/settings.json", "agents/lead/.mcp.json", ".mcp.json", ".claude/settings.json", ".claude/hooks/a.sh", ".github/workflows/x.md", "agents/lead/run.sh", "skills/m/run.sh",
                          "skills/m/Scripts/a.sh", "agents/lead/CLAUDE.md", "agents/lead/claude.MD", "settings.json", "README.md", "agents/../x.md", "/etc/x.md", ".env", "agents/lead/.env.md",
-                         "docs/a.md", "other/x/AGENTS.md", "src/main.md"] {
+                         "docs/a.md", "other/x/AGENTS.md", "src/main.md",
+                         // Read by their names: Claude Code's and Codex's, and any other a role's folder would hold (verifier three).
+                         "agents/lead/CLAUDE.local.md", "agents/lead/AGENTS.override.md", "agents/lead/GEMINI.md", "agents/lead/notes.md", "agents/lead/sub/AGENTS.md", "projects/p/AGENTS.md",
+                         "projects/p/tasks/t/CLAUDE.md", "projects/p/notes/t/TASK.md", "skills/m/references/CLAUDE.local.md", "skills/m/references/AGENTS.override.md", "skills/m/assets/config.toml"] {
                 t.expectNotNil(TeamPackageFiles.refusal(path, "x"), path)
             }
-            for path in ["TEAM.md", ".lampboard.yaml", "agents/a/AGENTS.md", "agents/a/notes.md", "projects/p/PROJECT.md", "projects/p/tasks/t/TASK.md", "skills/m/SKILL.md", "skills/m/references/a.md"] {
+            for path in ["TEAM.md", ".lampboard.yaml", "agents/a/AGENTS.md", "projects/p/PROJECT.md", "projects/p/tasks/t/TASK.md", "skills/m/SKILL.md", "skills/m/references/a.md"] {
                 t.expectNil(TeamPackageFiles.refusal(path, "---\nname: x\n---\n"), path)
             }
         },

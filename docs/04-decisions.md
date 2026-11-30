@@ -8023,7 +8023,9 @@ A machine that is silent about recurring work is not an empty list, and a store 
 read is not one either. A question unanswered for eight seconds is said as unanswered, never as
 done. «Pause all» is the machine's own, which remembers which it paused: «Resume all» turns on those
 alone. An edit is one change of words and time against the revision that was read (D301). Only the
-person asks from the Mac: an agent's own `lampd mac-link` reads and changes nothing. A key made anew
+person asks from the Mac: `lampd mac-link` changes something only with a login of the person's
+above it (D307), which the Mac's ssh is; an agent's own reads and changes nothing. The same holds
+for the skills (D296) and a team installed over ssh. A key made anew
 is shown once, and no list carries one. The clock's switch (D300) is not on these pages.
 
 **Why.** Engines were once reported done that nothing called, and screens that nothing answered.
@@ -8163,3 +8165,25 @@ line ends lost its values; a mark on a sign hid a command.
 
 **Signal to revisit.** A role's settings can be changed by a verb of the person's: an install may
 then offer them one by one.
+
+## D307 · The person is shown, not assumed
+
+**Decided.** A verb of the person's (`routine clock on` and the other routine verbs of D300,
+`team install`, `skill add` and its kin, `interview open`, `grant set|revoke`, `task say`) asks who
+runs it from the processes above it, and what cannot be shown to be the person is an agent. An
+agent's variable or program anywhere above, a role's unit, a user namespace or a cgroup namespace
+of its own, a `/proc` that cannot be read: an agent. Above it there must be a door of the person's,
+a login or a terminal whose program is the system's (root's, written by nobody else); a login from
+this same machine is no door, nor is a tmux or zellij server. `routine tick` is nobody's in
+particular: with the clock off it receives nothing and moves no trigger, and on it does what the
+clock does. A team from outside brings a closed list of files: its two, each role's `AGENTS.md`,
+each project's `PROJECT.md` and its tasks' `TASK.md`, and skills as the audit has them; a folder
+on the way that is a link stops the write.
+
+**Why.** Verifier three became the person with `env -u CLAUDECODE`, `env -i`, `setsid` and
+`unshare`; a hand-run tick moved what was due with the clock off; `CLAUDE.local.md` and
+`AGENTS.override.md` came in a team's folder.
+
+**Signal to revisit.** Lane 2's `Caller` asks for the door too: `RoutineAsker` then is it. The person
+working in tmux or zellij on the machine itself is refused and told to use a terminal or the Inbox:
+if that is too much, a door the person names in lampd's own state.

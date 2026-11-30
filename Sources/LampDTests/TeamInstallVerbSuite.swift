@@ -128,6 +128,17 @@ enum TeamInstallVerbSuite {
             try? FileManager.default.createSymbolicLink(atPath: half + "/a.md", withDestinationPath: half + "/elsewhere.md")
             t.expectEqual(SkillVerbSuite.why { try TeamFolder.writeNew(["a.md": "x"], to: half) }, "a.md is there already or could not be made\nnothing written")
             t.expect(!there(half + "/elsewhere.md"), "through no link")
+            // A folder on its way that is a link (verifier three).
+            let away = p.home + "/away"
+            try? FileManager.default.createDirectory(atPath: away, withIntermediateDirectories: true)
+            try? FileManager.default.createSymbolicLink(atPath: half + "/agents", withDestinationPath: away)
+            t.expectEqual(SkillVerbSuite.why { try TeamFolder.writeNew(["agents/lead/AGENTS.md": "x"], to: half) }, "agents/lead/AGENTS.md is not a path inside the team folder")
+            t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: away)) ?? ["?"], [], "nothing went through it")
+            let linked = p.home + "/linked"
+            try? FileManager.default.createDirectory(atPath: linked, withIntermediateDirectories: true)
+            try? FileManager.default.createSymbolicLink(atPath: linked + "/agents", withDestinationPath: away)
+            t.expectEqual(run(p, ["team", "install", "front-desk", "--folder", linked]).code, 1)
+            t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: away)) ?? ["?"], [], "nor by the verb")
         },
         TestCase("verifier three (F30): a zip with hooks, servers, scripts or a command in a skill is refused whole, and a person's file is where it was") { t in
             let p = TeamSuite.home()
@@ -243,7 +254,7 @@ enum TeamInstallLineSuite {
     }
 
     static let suite = TestSuite("lampd: a ready-made team from the Hub", [
-        TestCase("Previewed by the real lampd: the plan comes back and nothing is written; installed: written, routines paused, and said") { t in
+        TestCase("Previewed by the real lampd: the plan comes back and nothing is written; installed by the person alone, what was ticked") { t in
             let home = F.home("team-line").home, folder = home + "/work/shop"
             defer { try? FileManager.default.removeItem(atPath: home) }
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
@@ -252,11 +263,17 @@ enum TeamInstallLineSuite {
             t.expectNil(why)
             t.expectEqual(plan?.roles.map(\.slug).sorted(), ["ceo", "qa"])
             t.expect(!FileManager.default.fileExists(atPath: folder + "/TEAM.md"), "a preview writes nothing")
-            let done = TeamInstallLine.read(sh(line.script(install: true), home: home))
-            t.expect(done.done, done.text)
-            t.expect(FileManager.default.fileExists(atPath: folder + "/TEAM.md"), "written")
+            // With no login of the person's above it, the binary installs nothing (D307).
+            let refused = TeamInstallLine.read(sh(line.script(install: true), home: home))
+            t.expectEqual(refused.done, false)
+            t.expect(refused.text.hasPrefix("only the person installs a team"), refused.text)
+            t.expect(!FileManager.default.fileExists(atPath: folder + "/TEAM.md"), "nothing written")
+            // The person's: the same words, through the same command.
+            let paths = LampDPaths(home: home, stateDirectory: home + "/.local/state/lampd", configDirectory: home + "/.config/lampd", runtimeDirectory: home + "/.local/state/lampd/run/lampd")
+            let done = TeamFolderCommand.run(line.words(install: true), paths: paths, input: { Data() }, asker: .person)
+            t.expectEqual(done?.code, 0, done?.text ?? "")
             let written = TeamFolder.check(folder: folder).team?.roles.map(\.slug).sorted()
-            t.expectEqual(written, ["ceo", "qa"], "what was unticked is not written: \(done.text)")
+            t.expectEqual(written, ["ceo", "qa"], "what was unticked is not written: \(done?.text ?? "")")
             let again = TeamInstallLine.plan(sh(TeamInstallLine(team: "core-exec-team", folder: folder, same: .skip).script(install: false), home: home))
             t.expect(again.plan?.roles.contains { $0.action == .skip } == true, "\(again)")
         },

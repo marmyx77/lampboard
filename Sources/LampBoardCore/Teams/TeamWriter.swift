@@ -219,6 +219,13 @@ public enum TeamFolder {
             for path in files.keys.sorted() {
                 guard PlainPath.read(path) == path else { throw TeamWriteError.outside(path) }
                 let full = folder + "/" + path
+                // A folder on its way that is a link would take the file elsewhere.
+                let parts = path.split(separator: "/").dropLast()
+                for n in parts.indices {
+                    var info = stat()
+                    let step = folder + "/" + parts[...n].joined(separator: "/")
+                    if lstat(step, &info) == 0, info.st_mode & S_IFMT != S_IFDIR { throw TeamWriteError.outside(path) }
+                }
                 try fm.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
                 let fd = open(full, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
                 guard fd >= 0 else { throw TeamWriteError.there(path) }

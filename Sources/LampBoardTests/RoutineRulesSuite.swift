@@ -191,6 +191,8 @@ enum RoutineRulesSuite {
             plan = TriggerPlan.make(testing: false, kind: "webhook", isTesting: true, last: WebhookDelivery(status: .received, at: at(1), test: true, carries: true))
             t.expectEqual(plan, TriggerPlan(startsTesting: false, finishesTesting: true, restores: true, restored: nil, summary: "Finished webhook setup or test", action: "trigger_setup_finished"))
             t.expect(!TriggerPlan.make(testing: false, kind: "webhook", isTesting: true, last: WebhookDelivery(status: .received, at: at(1), test: true)).restores, "from before")
+            // One in test already is not started again: its test goes on (a planted fault survived here).
+            t.expectEqual(TriggerPlan.make(testing: true, kind: "webhook", isTesting: true, last: real), TriggerPlan(startsTesting: false, finishesTesting: false, restores: false, restored: nil, summary: "Updated webhook trigger", action: "trigger_test_started"))
             t.expectEqual(TriggerPlan.make(kind: "schedule", isTesting: false, last: nil).summary, "Updated schedule trigger")
             t.expectEqual(TriggerPlan.action(archived: true, testing: true), "trigger_removed")
             t.expectEqual(TriggerPlan.action(archived: false, testing: nil), "trigger_restored")

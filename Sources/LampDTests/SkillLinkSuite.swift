@@ -7,7 +7,7 @@ import TestKit
 /// the store and by the real `lampd mac-link`. No address is reached here.
 enum SkillLinkSuite {
 
-    static func link(_ p: LampDPaths) -> SkillLink { SkillLink(paths: p) }
+    static func link(_ p: LampDPaths) -> SkillLink { SkillLink(paths: p, asker: .person) }
     static func ask(_ p: LampDPaths, _ verb: SkillAsk.Verb, skill: String? = nil, version: Int? = nil, source: String? = nil, name: String? = nil, text: String? = nil,
                     role: String? = nil, mode: String? = nil, paths: [String]? = nil) -> SkillAnswer {
         link(p).act(SkillAsk(ask: "q", verb: verb, skill: skill, version: version, source: source, name: name, about: "About it", text: text, role: role, mode: mode, paths: paths))
@@ -82,6 +82,8 @@ enum SkillLinkSuite {
             let p = TeamSuite.home()
             t.expectNotNil(ask(p, .add, source: "--conflict").why)
             for path in ["/etc", "../x", "~/x", "./x"] { t.expectEqual(ask(p, .add, source: path).why, "an address, or a skill that comes with LampBoard", path) }
+            t.expectEqual(SkillLink(paths: p, asker: .agent).act(SkillAsk(verb: .new, name: "x")).why, "only the person does this from the Mac")
+            t.expectNil(SkillLink(paths: p, asker: .agent).act(SkillAsk(verb: .list)).why)
             t.expectNotNil(ask(p, .rename, skill: "a", name: "--as").why)
             t.expectNotNil(ask(p, .assign, skill: "a", role: "shop/x", mode: "replace").why)
             t.expectNotNil(ask(p, .scan, source: "/tmp/../etc").why)
@@ -95,15 +97,16 @@ enum SkillLinkSuite {
             try? Data("{".utf8).write(to: URL(fileURLWithPath: p.stateDirectory + "/skills/shelf.json"))
             t.expectNotNil(link(p).wire().broken)
         },
-        TestCase("By the binary: the link says the skills, adds one that is asked, and says them again") { t in
+        TestCase("By the binary, with no login of the person's above it: it says the skills and their text, and writes nothing (D307)") { t in
             let home = F.home("skill-link").home
             defer { try? FileManager.default.removeItem(atPath: home) }
+            _ = SkillLink(paths: LampDPaths(home: home, stateDirectory: home + "/.local/state/lampd", configDirectory: home + "/.config/lampd", runtimeDirectory: home + "/.local/state/lampd/run/lampd"),
+                          asker: .person).act(SkillAsk(ask: "kept", verb: .add, source: "wireframe"))
             guard let wire = RoutineLinkSuite.Link(t, home: home) else { return }
             defer { wire.end() }
-            t.expectEqual(wire.next { $0.skills != nil }?.skills?.skills, [])
-            wire.say(MacToNode(skill: SkillAsk(ask: "one", verb: .add, source: "wireframe"), at: Date()))
-            t.expectNil(wire.next { $0.skill?.ask == "one" }?.skill?.why)
             t.expectEqual(wire.next { $0.skills != nil }?.skills?.skills.map(\.slug), ["wireframe"])
+            wire.say(MacToNode(skill: SkillAsk(ask: "one", verb: .add, source: "task-planning"), at: Date()))
+            t.expectEqual(wire.next { $0.skill?.ask == "one" }?.skill?.why, "only the person does this from the Mac")
             wire.say(MacToNode(skill: SkillAsk(ask: "two", verb: .text, skill: "wireframe"), at: Date()))
             t.expect(wire.next { $0.skill?.ask == "two" }?.skill?.text?.hasPrefix("---") == true, "its text")
             wire.say(MacToNode(skill: SkillAsk(ask: "three", verb: .list), at: Date()))

@@ -32,7 +32,9 @@ public struct SkillAudit: Sendable, Equatable {
     static let folders: Set<String> = ["references", "assets", "scripts", "templates", "examples"]
     static let extensions: Set<String> = ["md", "mdx", "txt", "json", "yaml", "yml", "csv", "tsv", "svg", "html", "css", "png", "jpg", "jpeg", "gif", "webp", "pdf", "sh", "py", "js", "ts", "rb"]
     /// Files an agent or its program reads by their name, wherever they are.
-    static let readByName: Set<String> = ["claude.md", "agents.md", "gemini.md", "settings.json", "settings.local.json", "hooks.json", "plugin.json", "mcp.json", "package.json"]
+    /// Claude Code's and Codex's names among them, read from their own programs (CLAUDE.local.md, AGENTS.override.md).
+    static let readByName: Set<String> = ["claude.md", "claude.local.md", "agents.md", "agents.override.md", "agent.md", "gemini.md", "qwen.md", "crush.md", "conventions.md",
+                                          "settings.json", "settings.local.json", "hooks.json", "plugin.json", "mcp.json", "package.json", "config.toml", "opencode.json", "opencode.jsonc"]
 
     /// A header's keys that are not allowed, and whether it is one this reads
     /// whole: plain keys at the margin, each once, and their values under them.

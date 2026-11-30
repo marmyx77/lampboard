@@ -64,9 +64,9 @@ public struct TeamPackageFiles: Sendable, Equatable {
             return SkillAudit.refusal(file: inside).map { "is refused: \($0)" }
         }
         if parts.contains(where: { $0.hasPrefix(".") }) { return "is hidden, and a team from outside brings nothing hidden" }
-        let name = parts.last!
-        if ["AGENTS.md", "PROJECT.md", "TASK.md"].contains(name) { return nil }
-        if SkillAudit.readByName.contains(name.lowercased()) || name.lowercased() == "skill.md" { return "is a file an agent reads by its name" }
-        return name.hasSuffix(".md") ? nil : "is none of a team's: a role's or a project's files are .md"
+        // A closed list: a file a program reads by its name is named by nobody here, whatever tomorrow's is called (D307).
+        let shapes = [["agents", "*", "AGENTS.md"], ["projects", "*", "PROJECT.md"], ["projects", "*", "tasks", "*", "TASK.md"]]
+        let fits = shapes.contains { shape in shape.count == parts.count && zip(shape, parts).allSatisfy { $0 == "*" || $0 == $1 } }
+        return fits ? nil : "is none of a team's: a role brings agents/<role>/AGENTS.md, a project projects/<project>/PROJECT.md and its tasks/<task>/TASK.md"
     }
 }

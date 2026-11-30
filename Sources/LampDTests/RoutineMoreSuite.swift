@@ -151,22 +151,20 @@ enum RoutineMoreSuite {
             for who in agents {
                 for no in [["routine", "clock", "on"], ["routine", "new", "--project", "x"], ["routine", "on", "--trigger", "t"], ["routine", "run", "--routine", "r"], ["routine", "rotate", "--trigger", "t"],
                            ["routine", "hook", "--routine", "r"], ["routine", "accept", "--task", "t"], ["routine", "timer", "--role", "a/b", "--set", "-"], ["skill", "add", "x"], ["skill", "scan", "f", "--import", "a"],
-                           ["team", "inputs", "--folder", "f", "--set", "-"], ["routine", "live", "--trigger", "t"], ["routine", "resume-all"]] {
+                           ["team", "inputs", "--folder", "f", "--set", "-"], ["routine", "live", "--trigger", "t"], ["routine", "resume-all"],
+                           ["grant", "set", "--role", "shop/qa"], ["grant", "revoke", "--role", "shop/qa"], ["task", "say", "--task", "t"]] {
                     t.expectNotNil(who.refusal(no), "\(who) \(no)")
                 }
                 for yes in [["routine", "list"], ["routine", "show", "--routine", "r"], ["routine", "report", "--routine", "r"], ["routine", "offer", "--task", "t"], ["routine", "update", "--routine", "r"], ["skill", "list"],
-                            ["skill", "scan", "f"], ["team", "inputs", "--folder", "f"], ["team", "check", "f"], ["routine", "pause", "--routine", "r"], ["routine", "timer", "--role", "a/b"], ["skill"]] {
+                            ["skill", "scan", "f"], ["team", "inputs", "--folder", "f"], ["team", "check", "f"], ["routine", "pause", "--routine", "r"], ["routine", "timer", "--role", "a/b"], ["skill"], ["grant", "list"], ["task", "show"], ["routine", "tick"]] {
                     t.expectNil(who.refusal(yes), "\(who) \(yes)")
                 }
             }
             t.expectNil(RoutineAsker.person.refusal(["routine", "clock", "on"]))
-            // Who asks is read from the process.
-            t.expectEqual(RoutineAsker.of(environment: [:], cgroup: "0::/user.slice", team: { _ in nil }), .person)
-            t.expectEqual(RoutineAsker.of(environment: ["CLAUDECODE": "1"], cgroup: "", team: { _ in nil }), .agent)
-            t.expectEqual(RoutineAsker.of(environment: ["CLAUDECODE": ""], cgroup: "", team: { _ in nil }), .person)
+            // Who asks is read from the processes above it: lampd: who speaks for the person.
             let unit = "0::/user.slice/lampboard-task-abc.service"
-            t.expectEqual(RoutineAsker.of(environment: [:], cgroup: unit, team: { $0 == "abc" ? .init(project: "shop", role: "qa") : nil }), .role(project: "shop", role: "qa"))
-            t.expectEqual(RoutineAsker.of(environment: [:], cgroup: unit, team: { _ in nil }), .agent, "a run of nobody's")
+            t.expectEqual(RoutineAsker.of(environment: [:], me: AskerSuite.link("LampD", cgroup: unit), above: AskerSuite.login, team: { $0 == "abc" ? .init(project: "shop", role: "qa") : nil }), .role(project: "shop", role: "qa"))
+            t.expectEqual(RoutineAsker.of(environment: [:], me: AskerSuite.link("LampD", cgroup: unit), above: AskerSuite.login, team: { _ in nil }), .agent, "a run of nobody's")
             // The binary itself, from inside an agent's session.
             let home = binaryHome()
             for (arguments, code) in [(["routine", "clock", "on"], Int32(1)), (["skill", "new", "--name", "x"], 1), (["routine", "list"], 0)] {
@@ -175,7 +173,9 @@ enum RoutineMoreSuite {
                     if code == 1 { t.expect(out.text.contains("only the person does this"), out.text) }
                 }
             }
-            t.expect(binary(t, home.environment, ["routine", "clock", "on"]).first?.text.hasPrefix("on: ") == true, "and the person may")
+            // Here nothing above is a terminal or a login of the person's: closed, the clock stays off (D307).
+            t.expect(binary(t, home.environment, ["routine", "clock", "on"]).first?.text.contains("only the person does this") == true, "nobody shown to be the person")
+            t.expectEqual((try? RoutineDesk(paths: home.p).switchState())?.isOn, false)
         },
 
         // MARK: the clocks
@@ -238,10 +238,27 @@ enum RoutineMoreSuite {
             t.expectEqual((try? d.trigger(s.id))?.nextAt, at(240))
             t.expectEqual((try? d.runs(r.id))?.filter { $0.dueAt == at(180) }.count, 1)
         },
+        TestCase("routine tick by hand with the clock off: nothing due is received and no trigger moves; on, it is what the clock does (verifier three, D300)") { t in
+            let p = TeamSuite.home(), clock = R.Clock()
+            guard let (d, r, s) = scheduled(t, p, clock, cron: "0 * * * *") else { return }
+            clock.now = clock.now.addingTimeInterval(7200)
+            let before = try? d.trigger(s.id)
+            let out = R.run(p, ["routine", "tick"], "", clock)
+            t.expectEqual(out.code, 3, out.text)
+            t.expectEqual((try? d.runs(r.id))?.count, 0)
+            t.expectEqual((try? d.trigger(s.id))?.nextAt, before?.nextAt)
+            t.expectEqual((try? d.trigger(s.id))?.lastFiredAt, before?.lastFiredAt)
+            try? d.turn(true, by: .person)
+            // What passed while it was off is not run: the next moment is.
+            clock.now = clock.now.addingTimeInterval(3600)
+            t.expect(R.run(p, ["routine", "tick"], "", clock).text.contains("received run-"), "on")
+            t.expectEqual((try? d.runs(r.id))?.count, 1)
+        },
         TestCase("two processes at the same minute: one run, whoever comes first") { t in
             let home = binaryHome(), clock = R.Clock()
             clock.now = Date().addingTimeInterval(-7200)
             guard let (d, r, _) = scheduled(t, home.p, clock, cron: "0 * * * *") else { return }
+            try? d.turn(true, by: .person)
             for round in 1...3 {
                 _ = try? Store.open(home.p).write { try $0.query("UPDATE routineTriggers SET nextAt = ?, lastFiredAt = NULL", [.text("2026-01-0\(round)T00:00:00.000Z")]) }
                 let said = binary(t, home.environment, ["routine", "tick"], times: 4).map(\.text)

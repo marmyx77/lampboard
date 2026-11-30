@@ -49,8 +49,9 @@ public struct RoutineCadence: Codable, Sendable, Equatable {
         switch frequency {
         case .daily: return "\(minute) \(hour) * * *"
         case .weekdays: return "\(minute) \(hour) * * 1-5"
-        case .weekly: return "\(minute) \(hour) * * \(Day.allCases.firstIndex(of: dayOfWeek!)!)"
-        case .monthly: return "\(minute) \(hour) \(dayOfMonth!) * *"
+        // The day is there: `init` refuses one without it, and nothing here stops on its absence.
+        case .weekly: return "\(minute) \(hour) * * \(dayOfWeek.flatMap { Day.allCases.firstIndex(of: $0) } ?? 1)"
+        case .monthly: return "\(minute) \(hour) \(dayOfMonth ?? 1) * *"
         }
     }
 
@@ -62,8 +63,8 @@ public struct RoutineCadence: Codable, Sendable, Equatable {
         switch frequency {
         case .daily: return "Every day \(at)"
         case .weekdays: return "Every weekday \(at)"
-        case .weekly: return "Every \(dayOfWeek!.rawValue.prefix(1).uppercased())\(dayOfWeek!.rawValue.dropFirst()) \(at)"
-        case .monthly: return "On the \(Self.ordinal(dayOfMonth!)) of every month \(at)"
+        case .weekly: let day = dayOfWeek?.rawValue ?? "monday"; return "Every \(day.prefix(1).uppercased())\(day.dropFirst()) \(at)"
+        case .monthly: return "On the \(Self.ordinal(dayOfMonth ?? 1)) of every month \(at)"
         }
     }
 

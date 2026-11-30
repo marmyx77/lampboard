@@ -514,16 +514,16 @@ enum CatalogSuite {
         TestCase("a team from outside brings words: nothing hidden, nothing run, nothing an agent reads by its name") { t in
             func take(_ path: String, _ text: String = "x") -> TeamPackageFiles { TeamPackageFiles.take(["TEAM.md": Data("x".utf8), path: Data(text.utf8)]) }
             for path in ["agents/lead/.claude/settings.json", "agents/lead/.mcp.json", "skills/m/run.sh", "skills/m/Scripts/a.sh", "skills/m/scripts/a", "skills/m/references/a.js", "agents/lead/CLAUDE.md",
-                         "agents/lead/notes.txt", "projects/p/Makefile", "agents/..\u{2F}\u{301}x.md", "skills/x.md", "agents", "skills/m/sub/SKILL.md", "agents/lead/SKILL.md", "projects/p/.hidden.md", "agents/a\nb/AGENTS.md"] {
+                         "agents/lead/notes.txt", "projects/p/Makefile", "agents/..\u{2F}\u{301}x.md", "skills/x.md", "agents", "skills/m/sub/SKILL.md", "agents/lead/SKILL.md", "projects/p/.hidden.md", "agents/a\nb/AGENTS.md", "agents/lead/NOTES.md", "agents/lead/CLAUDE.local.md", "agents/lead/AGENTS.override.md"] {
                 t.expectEqual(take(path).problems.count, 1, "\(path): \(take(path).problems)")
             }
-            for path in ["agents/lead/AGENTS.md", "agents/lead/NOTES.md", "projects/p/PROJECT.md", "projects/p/tasks/t/TASK.md", "skills/m/SKILL.md", "skills/m/references/a.md"] {
+            for path in ["agents/lead/AGENTS.md", "projects/p/PROJECT.md", "projects/p/tasks/t/TASK.md", "skills/m/SKILL.md", "skills/m/references/a.md"] {
                 t.expectEqual(take(path).problems, [], path)
                 t.expectEqual(take(path).files[path], "x", path)
             }
             t.expectEqual(take("src/x.sh").files, ["TEAM.md": "x"], "the rest is left")
             t.expectEqual(take("skills/m/SKILL.md").skills, ["skills/m/SKILL.md": Data("x".utf8)])
-            t.expectEqual(take("agents/lead/a.md", "a\0b").problems, ["agents/lead/a.md is not text"])
+            t.expectEqual(take("agents/lead/AGENTS.md", "a\0b").problems, ["agents/lead/AGENTS.md is not text"])
         },
         TestCase("a team's own skill that grants itself tools, or a role's secret with its value in the file, is refused (D226)") { t in
             var files = TeamsSuite.minimal()
@@ -540,9 +540,14 @@ enum CatalogSuite {
             for no in ["lampd team apply --folder /srv/shop", "cd x; ~/.local/bin/lampd team apply --folder .", "lampd team inputs --folder f --set -",
                        "lampd team install https://github.com/a/b", "lampd skill add a/b/c", "lampd skill assign --project p --role r --mode add x",
                        "lampd skill edit --skill x", "lampd skill scan f --import a", "lampd 'skill' add a/b/c", "lampd \"team\" 'install' x", "lampd sk\\ill add x", "'lampd' routine on --trigger t", "lampd routine new --project p --title t",
-                       "lampd routine schedule --routine r --cron c --zone z", "lampd routine on --trigger t", "lampd routine run --routine r", "lampd routine tick"] { t.expect(!verdict(no), no) }
+                       "lampd routine schedule --routine r --cron c --zone z", "lampd routine on --trigger t", "lampd routine run --routine r",
+                       // A grant and a word in a task are the person's (D270, D271), and the rest of the person's verbs here.
+                       "lampd grant set --role shop/qa --tool Bash", "lampd grant revoke --role shop/qa --tool Bash", "lampd 'grant' set x", "x && lampd gr\\ant revoke y",
+                       "lampd task say --task t --text hi", "lampd \"task\" say --task t", "lampd routine test --trigger t", "lampd routine send-test --trigger t", "lampd routine decline --task t",
+                       "lampd interview open --task t", "lampd interview dismiss --task t --proposal 1"] { t.expect(!verdict(no), no) }
             for yes in ["lampd team check .", "lampd team inputs --folder f", "lampd team live", "lampd skill audit .", "lampd skill list", "lampd skill scan f",
-                        "lampd catalog check . --write", "lampd routine list", "lampd routine when --cron c --zone z", "lampd routine pause --routine r", "lampd team chat --project p"] { t.expect(verdict(yes), yes) }
+                        "lampd catalog check . --write", "lampd routine list", "lampd routine when --cron c --zone z", "lampd routine pause --routine r", "lampd team chat --project p",
+                        "lampd grant list --role shop/qa", "lampd task show --task t", "lampd interview show --task t", "lampd interview propose --task t", "lampd routine tick"] { t.expect(verdict(yes), yes) }
         },
 
         // MARK: the team folder itself (F04)
