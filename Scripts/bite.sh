@@ -1878,6 +1878,14 @@ s = open(p).read()
 open(p, "w").write(s.replace('ending.map(endedBox) ?? doneBox', 'doneBox', 1))
 PY
 
+# A pending request is not withdrawn from the list: Skip takes it back (p-ui-base, D286).
+protect Sources/LampBoardCore/Registro/ItemFacts.swift
+attack_platform Scripts/test-linux.sh "a request's Withdraw offered, which lampd refuses" "a pending request is not withdrawn from the list" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemFacts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if facts.request?.state == RequestState.pending.rawValue {\n", "            if false, facts.request?.state == RequestState.pending.rawValue {\n", 1))
+PY
+
 # A card answered with no link is sent again with its answer (D345).
 protect Sources/LampBoardApp/Hub/HubInboxPress.swift
 attack_platform Scripts/test-inbox-e2e.sh "a kept answer sent again empty" "kept, sent again by one press" <<'PY'

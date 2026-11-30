@@ -171,6 +171,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var unread: Bool?
     /// Why it cannot be withdrawn, and what to do instead.
     public var noWithdraw: String?
+    /// Why a pending request is not withdrawn from a list: lampd says the same (`ItemDesk`).
+    public static let requestWithdraw = "A request is taken back with Skip, and its reason: it goes for everyone."
     /// Of a blocked item: what it waits for (`WaitingReason`).
     public var waiting: String?
     /// Who has it now, by id (`holder` of a gift).
@@ -247,6 +249,11 @@ extension ItemFacts {
             facts.stale = ItemStale.of(createdAt: entry.askedAt, expires: item.kind == .roleProposal && item.deadline == nil
                 ? entry.openedAt.addingTimeInterval(RegistroSweep.proposalLife) : nil, changedAt: entry.changedAt, owned: owned, now: context.now)?.rawValue
             facts.noWithdraw = entry.withdrawRefusal
+            // A request is the engine's: Skip takes it back, never a Registro-only withdrawal.
+            if facts.request?.state == RequestState.pending.rawValue {
+                facts.verbs.removeAll { $0 == RegistroAction.Verb.withdraw.rawValue }
+                facts.noWithdraw = ItemFacts.requestWithdraw
+            }
         }
         facts.askedAt = entry.askedAt
         facts.estimate = item.estimate

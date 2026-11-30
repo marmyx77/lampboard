@@ -146,7 +146,7 @@ public struct ItemDesk {
             // A request is the engine's: taken back for everyone by Skip, with its reason (D286), never
             // only in the Registro, where its row would stay pending (p-ui-lists × p-requests).
             if let request = try? RequestDesk(paths: paths).load(action.item), request.row.state == .pending {
-                return no(.cannotWithdraw, "A request is taken back with Skip, and its reason: it goes for everyone.")
+                return no(.cannotWithdraw, ItemFacts.requestWithdraw)
             }
         case .seen, .done, .clear, .acceptUnverified, .respond, .skip, .dismiss:
             break
