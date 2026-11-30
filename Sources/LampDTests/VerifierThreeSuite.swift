@@ -61,6 +61,15 @@ enum VerifierThreeSuite {
                 }
                 t.expectEqual(agent(lampd, variable, "mac-link", input: #"{"v":1}"# + "\n").code, 1, "mac-link")
             }
+            // Under an agent's program, whatever it sheds (BRIEF 30 Nov 00:35): env -u and env -i. A shell that
+            // forks, as an agent's does; setsid and unshare need lane agents' Caller (d237e0c3).
+            let bin = lampd.home + "/agentbin"
+            try? FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(atPath: "/bin/bash", toPath: bin + "/claude")
+            for shed in ["env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID", "env -i HOME=$HOME LAMPBOARD_HOME=$HOME PATH=/usr/bin:/bin"] {
+                let out = RealLampD.run(bin + "/claude", ["-c", "\(shed) '\(lampd.binary)' item answer --item d --option yes --device iphone; exit $?"], home: lampd.home)
+                t.expect(out.code == 1 && out.err.contains("is the person's"), "\(shed): \(out.err)")
+            }
             lampd.run(["round"])
             t.expect(!said(lampd, "target", "an agent chose"), "nothing done")
             t.expect(Q.state(lampd)["d"]?.isOpen == true, "still asked")
@@ -68,11 +77,11 @@ enum VerifierThreeSuite {
         },
 
         TestCase("D07: rights read at the effect fail closed: the role gone, the project gone, the teams unreadable") { t in
-            for change in ["role", "project", "unreadable"] {
+            for change in ["role", "project", "elsewhere", "unreadable"] {
                 guard let lampd = C.home(t) else { return }
                 t.expectEqual(Q.file(lampd, "d", C.ask(C.say(text: "after \(change)")), role: "ceo").code, 0, change)
                 let file = Q.desk(lampd).paths.teamsFile
-                let text = change == "role" ? C.teams.replacingOccurrences(of: #""ceo","#, with: "") : change == "project" ? #"{"blog":{"mode":"flat","roles":["ed"]}}"# : "not json"
+                let text = change == "role" ? C.teams.replacingOccurrences(of: #""ceo","#, with: "") : change == "project" ? #"{"blog":{"mode":"flat","roles":["ed"]}}"# : change == "elsewhere" ? #"{"blog":{"mode":"flat","roles":["ceo"]}}"# : "not json"
                 _ = FileManager.default.createFile(atPath: file, contents: Data(text.utf8))
                 _ = C.choose(lampd, "d")
                 lampd.run(["round"])
@@ -92,6 +101,8 @@ enum VerifierThreeSuite {
             t.expectEqual(C.choose(lampd, "u").code, 0)
             t.expectEqual(C.runs(lampd, "u").map(\.status), [.executed], "\(C.runs(lampd, "u").map { $0.error ?? "" })")
             t.expect((try? Q.store(lampd)?.read { try $0.query("SELECT 1 FROM workWaits WHERE item = 't-d-0'") })??.isEmpty == true, "it waits for nothing")
+            let note = C.runs(lampd, "u").first.flatMap { run -> Engine.JSON? in if case .object(let f)? = run.result { return f["note"] }; return nil }
+            t.expectEqual(note, .string("t-d-0 waits for nothing any more"))
             t.expectEqual(C.propose(lampd, "e", C.ask(make)).code, 0)
             t.expectEqual(C.choose(lampd, "e").code, 0)
             C.sql(lampd, "UPDATE work SET state = 'done' WHERE item = 'other'")
@@ -112,6 +123,12 @@ enum VerifierThreeSuite {
             t.expectEqual(C.propose(lampd, "n", C.ask(none, more: #","inputs":[{"id":"note","label":"Note"}]"#)).code, 0)
             _ = C.choose(lampd, "n", inputs: #"{"note":"  \n "}"#)
             t.expectNil(C.work(lampd, "t-n-0"))
+            t.expectEqual(C.propose(lampd, "l", C.ask(none, more: #","inputs":[{"id":"note","label":"Note"}]"#)).code, 0)
+            _ = C.choose(lampd, "l", inputs: #"{"note":"\#(String(repeating: "x\n", count: 300))"}"#)
+            t.expectNil(C.work(lampd, "t-l-0"), "501 letters once its lines are one")
+            t.expectEqual(C.propose(lampd, "m", C.ask(none, more: #","inputs":[{"id":"note","label":"Note"}]"#)).code, 0)
+            _ = C.choose(lampd, "m", inputs: #"{"note":"a\nb"}"#)
+            t.expectEqual(Q.state(lampd)["t-m-0"]?.item.title, "a b", "one line")
         },
     ]
 
@@ -145,7 +162,7 @@ enum VerifierThreeSuite {
 
         TestCase("W07: an address with a character no request line carries, written or percent-encoded, is never asked; nor one in https or with a name and password") { t in
             for bad in ["http://127.0.0.1:9/a%20HTTP/1.0%0d%0aHost:%20x%0d%0a%0d%0aPOST%20/api/delete%20HTTP/1.1%0d%0aX:", "http://127.0.0.1:9/a\r\nX: y", "http://127.0.0.1:9/a b",
-                        "https://127.0.0.1:9/", "http://u:p@127.0.0.1:9/", "http://127.0.0.1:9/%00", "http://127.0.0.1:9/a%09b", "http://example.com/", "http://127.0.0.1:99999/"] {
+                        "https://127.0.0.1:9/", "http://u:p" + "@" + "127.0.0.1:9/", "http://127.0.0.1:9/%00", "http://127.0.0.1:9/a%09b", "http://example.com/", "http://127.0.0.1:99999/"] {
                 t.expect(LiveProductReader.target(bad)?.port == nil, bad)
             }
             t.expectEqual(LiveProductReader.target("http://127.0.0.1:8080/a/b?x=1&y=%2F").map { "\($0.port ?? 0) \($0.path)" }, "8080 /a/b?x=1&y=%2F")
