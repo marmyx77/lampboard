@@ -107,12 +107,8 @@ final class BudgetedProcess: TaskProcess {
     /// Under the lock.
     private func apply(_ t: Taken) -> String? {
         reads = t.reads
-        // A late answer never takes back what a later one gave.
-        if let given = t.slices {
-            for (id, slice) in given { slices[id] = Slice(policy: slice.policy, granted: max(slice.granted, slices[id]?.granted ?? 0)) }
-            for id in slices.keys where given[id] == nil { slices[id] = nil }
-            exhausted = false
-        } else { exhausted = true }
+        // The store's word is the slice: a lowered cap, or a slice taken back, is obeyed.
+        if let given = t.slices { slices = given; exhausted = false } else { exhausted = true }
         return t.why
     }
 
@@ -161,20 +157,55 @@ final class BudgetedProcess: TaskProcess {
             case .go: break
             }
         }
+        if let said = told { return stop(said) }
         let at = now()
-        guard writtenAt.map({ at.timeIntervalSince($0) >= every }) ?? true || (grew && reads) else { return false }
-        writtenAt = at
-        seq += 1
-        let receipt = meter.receipt, attempt = "\(self.attempt)", total = meter.tokens.total
-        do {
-            if try look(receipt, attempt: attempt, seq: grew || written != total ? seq : nil) { return stop("its stop is asked") }
-            written = total
-        } catch {
-            // What cannot be looked at is not let pass.
-            if !slices.isEmpty || reads { return stop("the caps cannot be looked at: \(error)") }
-        }
+        let due = writtenAt.map({ at.timeIntervalSince($0) >= every }) ?? true || (grew && reads)
+        if due { writtenAt = at; write() } else if grew { flushSoon() }
         return false
     }
+
+    /// What the last write said: its stop is asked, or the caps could not be looked at.
+    private var told: String?
+    private var writing = false
+
+    /// What it spent written for the others, by another thread: the run reads on meanwhile
+    /// (its slices bound it), and what the write says is heard at its next line.
+    private func write() {
+        guard !writing else { return }
+        writing = true
+        seq += 1
+        let receipt = meter.receipt, attempt = "\(self.attempt)", total = meter.tokens.total, seq = self.seq
+        let fresh = written != total
+        asker.async { [self] in
+            let said: String?
+            do { said = try look(receipt, attempt: attempt, seq: fresh ? seq : nil) ? "its stop is asked" : nil } catch {
+                // What cannot be looked at is not let pass.
+                lock.lock(); let capped = !slices.isEmpty || reads; lock.unlock()
+                said = capped ? "the caps cannot be looked at: \(error)" : nil
+            }
+            lock.lock()
+            writing = false
+            if said == nil { written = max(written, total) }
+            told = told ?? said
+            lock.unlock()
+        }
+    }
+
+    /// A line not written: written a second from now if no other is, so that a run gone
+    /// quiet has said all it used, and what it holds and does not use may be taken back.
+    private var flushing = false
+    private func flushSoon() {
+        guard !flushing else { return }
+        flushing = true
+        asker.asyncAfter(deadline: .now() + Self.quiet / 3) { [self] in
+            lock.lock(); defer { lock.unlock() }
+            flushing = false
+            if !stopping, written != meter.tokens.total { write() }
+        }
+    }
+
+    /// Quiet this long, a run has written all it used (D258).
+    static let quiet: TimeInterval = 3
 
     private enum Next { case go, wait, stop(String) }
 
@@ -197,6 +228,8 @@ final class BudgetedProcess: TaskProcess {
     /// left it waits for them, a while.
     private func waitForSlice() -> String? {
         let end = Date().addingTimeInterval(patience)
+        // It prints nothing while it waits: what passes its slice is this one line.
+        RunPause.hold()
         while true {
             seq += 1
             let receipt = meter.receipt, attempt = "\(self.attempt)", seq = self.seq
@@ -213,8 +246,8 @@ final class BudgetedProcess: TaskProcess {
                     return (taken, held)
                 }
             } catch { return "the caps cannot be looked at: \(error)" }
-            guard let taken = got.0 else { return nil }
-            if taken.slices != nil, apply(taken) == nil, case .go = local() { return nil }
+            guard let taken = got.0 else { RunPause.release(); return nil }
+            if taken.slices != nil, apply(taken) == nil, case .go = local() { RunPause.release(); return nil }
             if got.1 { return taken.why ?? "its cap is reached" }
             guard Date() < end else { return (taken.why ?? "no room") + ", held by runs that go on" }
             usleep(200_000)
@@ -222,6 +255,8 @@ final class BudgetedProcess: TaskProcess {
     }
 
     private func stop(_ said: String) -> Bool {
+        // Frozen first: what it prints while its stop lands is nothing (its supervisor lets it go to end it).
+        RunPause.hold()
         stopping = true
         why = why ?? said
         // What it spent, written as it stops: its cap is told, and its stop is the cap's.

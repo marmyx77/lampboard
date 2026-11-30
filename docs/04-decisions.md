@@ -8235,12 +8235,15 @@ thread when half of one is used, and only the store gives it. What all slices ho
 never past the cap, and a run passes its own by one line at most, so what `lampd` reads of N runs
 under a cap of A is **less than A + N × the largest line**, at any load, in tokens and in dollars
 (a line is a model call's usage). That is by construction. What the runs *spend* is that and what
-each prints between the line that stops it and its end, which `lampd` has not read: one call each
-where a stop lands before the next call ends, so **A + 2N lines** is the bound to count on, and it
-is measured, not built (six real runs, cap 1000, 50-token lines: 1550, under 1600; verifier three,
-30 November). A cap lowered while runs go keeps the slices already given: the bound is then the
-larger of the new cap and what was held, plus 2N lines (verifier three measured 1500 where the
-lowered cap and N lines made 1400). A run cut short is charged what was seen of it at the card's
+each prints between the line that stops it and its end. In time too: at the line that passes its
+slice, and while it asks the store for another, the run's processes are frozen (SIGSTOP) and let
+go only to read on or to end; its writes for the others are made by another thread. So what is
+spent past what was read is what each had printed and not yet been read, and its call in flight:
+**A + 2N lines** at any load (ten real runs, a line every 50 ms, load 27: 1300 of 1000, where 8050
+were spent before). A cap lowered while runs go is obeyed at their next line: no slice of before
+passes it. What a run holds and does not use is taken back once it has been quiet three seconds
+(it has then written all it used), so one that thinks, or was killed holding a slice, keeps no
+other waiting. A run cut short is charged what was seen of it at the card's
 price in dollars too, as a lower bound: a cap in dollars and the reports see its dollars. A run whose
 slice is used while the others hold what is left waits for them a while (ten seconds), and stops if
 they do not use it. Dollars nobody can price under a cap in dollars stop the run at that line,
