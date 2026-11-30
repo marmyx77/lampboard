@@ -1893,6 +1893,14 @@ s = open(p).read()
 open(p, "w").write(s.replace("            if facts.request?.state == RequestState.pending.rawValue {\n", "            if false, facts.request?.state == RequestState.pending.rawValue {\n", 1))
 PY
 
+# A run nobody can prove ended: its card's «Go on from there» is sealed by lampd (A-A19, D346).
+protect Sources/LampDKit/TaskExecutor+Failure.swift
+attack_platform Scripts/test-lampd.sh "a lost run's card left unsealed, so it has no button" "A-A19: a run nobody can prove ended" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Failure.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        return RegistroEvent(at: now, .created(CardProof(paths: paths).seal(item)))", "        return RegistroEvent(at: now, .created(item))", 1))
+PY
+
 # A card answered with no link is sent again with its answer (D345).
 protect Sources/LampBoardApp/Hub/HubInboxPress.swift
 attack_platform Scripts/test-inbox-e2e.sh "a kept answer sent again empty" "kept, sent again by one press" <<'PY'

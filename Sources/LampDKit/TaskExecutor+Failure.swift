@@ -86,7 +86,8 @@ extension TaskExecutor {
             identityKey: "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)))
         // «Go on from there»: the card's own step (A-A19).
         item.step = "lampd task resume --id \(record.id)"
-        return RegistroEvent(at: now, .created(item))
+        // Sealed by lampd, or the card has no button and `item step` refuses it (D346, CardProof).
+        return RegistroEvent(at: now, .created(CardProof(paths: paths).seal(item)))
     }
 
     /// Its latest words are the ones shown: the class may be another one by now.
