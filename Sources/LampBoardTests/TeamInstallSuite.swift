@@ -126,6 +126,9 @@ enum TeamInstallSuite {
             t.expectEqual(p.replaced, [])
             p = plan(template("product-engineering"), into: here)
             t.expectEqual(head(p, "agents/cto-2/AGENTS.md")["reportsTo"]?.text, "lead", "to the head, when it is not said")
+            // Under one that is not the head: it is who was said (a planted fault survived here).
+            p = plan(template("product-engineering"), into: here) { $0.under = "cto" }
+            t.expectEqual(head(p, "agents/cto-2/AGENTS.md")["reportsTo"]?.text, "cto")
             t.expectEqual(plan(template("product-engineering"), into: here) { $0.under = "missing" }.errors.first, "there is no role missing here to report to")
             t.expectEqual(plan(template("product-engineering")) { $0.under = "lead" }.errors.first, "there is no role lead here to report to")
         },
@@ -160,9 +163,9 @@ enum TeamInstallSuite {
         },
         // theirs: server/src/__tests__/company-portability.test.ts › company portability › nameOverrides applied after collision detection do not re-validate uniqueness
         TestCase("company-portability :5949 a name of the person's choosing is the name; a role is told by its slug, so no two are one") { t in
-            let p = plan(template("product-engineering"), into: here) { $0.names = ["cto": "CTO"] }
+            let p = plan(template("product-engineering"), into: here) { $0.names = ["cto": "Chief of code"] }
             t.expectEqual(p.errors, [])
-            t.expectEqual(head(p, "agents/cto-2/AGENTS.md")["name"]?.text, "CTO")
+            t.expectEqual(head(p, "agents/cto-2/AGENTS.md")["name"]?.text, "Chief of code", "the person's, not the team's (a planted fault survived here)")
             t.expectEqual(plan(template("product-engineering"), into: here) { $0.roles = ["qa"]; $0.names = ["cto": "X"] }.errors, ["cto is not among the roles taken"])
         },
         TestCase("whatever made the plan, only new files of a team's kinds are in it (verifier three, F30)") { t in

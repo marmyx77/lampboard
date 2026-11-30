@@ -92,7 +92,7 @@ enum FirstTaskSuite {
         TestCase("first-task-admission :487 :534 a yes in their own words, on this task, after it was asked, read by a run of it; nothing else is one") { t in
             t.expect(allows([proposal(1, .confirmation, said())], messages: [message()]), "their words")
             t.expect(!allows([proposal(1, .confirmation, said())]), "no such message")
-            for (why, m) in [("an agent's", message(persons: false)), ("another task's", message(task: "other")), ("from before it was asked", message(at: 0.5)), ("a command", message("/new"))] as [(String, FirstTaskGate.Message)] {
+            for (why, m) in [("an agent's", message(persons: false)), ("another task's", message(task: "other")), ("from before it was asked", message(at: 0.5)), ("a command", message("m", "/new")), ("a command, spaced", message("m", " /new\n"))] as [(String, FirstTaskGate.Message)] {
                 t.expect(!allows([proposal(1, .confirmation, said())], messages: [m]), why)
             }
             t.expect(!allows([proposal(1, .confirmation, said(run: "other"))], messages: [message()]), "read by another task's run")
@@ -152,6 +152,12 @@ enum FirstTaskSuite {
                 t.expectNotNil(FirstTaskGate.creation(c), "\(selected)")
             }
             t.expectNil(FirstTaskGate.approvedPlan(context([chosen], plan: "h2"))?.plan)
+            // Where the count alone would let them by: nothing, with no least; twice the same, within the most (planted faults survived here).
+            var none = P(n: 1, kind: .checkbox, title: "x", text: "x", options: two, min: 0, max: 2, plan: "h", run: "t", by: "shop/ceo", at: t0)
+            none.decision = .init(.accepted, by: .person, selected: [])
+            t.expectNil(FirstTaskGate.approvedPlan(context([none], plan: "h"))?.plan, "nothing chosen")
+            let twice = proposal(1, .checkbox, plan: "h", .init(.accepted, by: .person, selected: ["discovery", "discovery"]), options: two, max: 2)
+            t.expectNil(FirstTaskGate.approvedPlan(context([twice], plan: "h"))?.plan, "twice the same")
         },
 
         // MARK: O07
