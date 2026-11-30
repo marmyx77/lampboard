@@ -27,7 +27,7 @@ enum RuntimeQuestionSuite {
             t.expectEqual(set.questions.first?.mode, .single)
             t.expectEqual(request.idempotencyKey, R.id(asked))
             t.expectEqual(R.id(asked), R.id(PermissionGate.Request(sessionId: asked.sessionId, callId: asked.callId, tool: QuestionGate.tool, line: "Other words", receivedAt: at, options: ["A", "B"])))
-            t.expectNil(R.request(PermissionGate.Request(sessionId: asked.sessionId, callId: asked.callId, tool: "Bash", line: "rm", receivedAt: at, options: [])), "a permission is no question")
+            t.expectNil(R.request(PermissionGate.Request(sessionId: asked.sessionId, callId: asked.callId, tool: "Bash", line: "rm", receivedAt: at, options: ["Allow", "Deny"])), "a permission is no question")
         },
 
         // theirs: server/src/__tests__/native-interaction-bridge.test.ts › native interaction bridge › projects supported typed responses through the authorized interaction service
@@ -54,6 +54,7 @@ enum RuntimeQuestionSuite {
             let answered = row(.askUserQuestions, .answered, result: #"{"version":1,"answers":[{"questionId":"q","optionIds":["o1"]}]}"#)
             t.expectEqual(R.summary(request, answered), "Resolved questions and answers:\n- Which path?: Safe")
             t.expectNil(R.summary(request, row(.askUserQuestions, .cancelled, result: #"{"version":1,"outcome":"cancelled"}"#)))
+            t.expectNil(R.summary(request, row(.askUserQuestions, .expired, result: #"{"version":1,"answers":[{"questionId":"q","optionIds":["o1"]}]}"#)), "only what was answered")
         },
 
         // theirs: server/src/__tests__/native-interaction-bridge.test.ts › native interaction bridge › fails closed for governed or self-approved interaction %s
@@ -70,6 +71,7 @@ enum RuntimeQuestionSuite {
             let cancelled = try? R.project(row(.askUserQuestions, .cancelled, result: #"{"version":1,"outcome":"cancelled"}"#), agent: "ceo").get()
             if case .object(let f)? = cancelled?.result { t.expectEqual([f["cancelled"], f["answers"]], [.bool(true), .array([])]) } else { t.fail("no result") }
             t.expectEqual(R.project(row(.requestConfirmation, .pending), agent: "ceo"), .failure(.unresolved))
+            t.expectEqual(R.project(row(.requestConfirmation, .pending, result: #"{"version":1,"outcome":"revision_requested"}"#), agent: "ceo"), .failure(.unresolved), "sent back is no answer")
         },
     ])
 }
