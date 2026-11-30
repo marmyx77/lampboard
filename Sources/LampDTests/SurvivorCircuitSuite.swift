@@ -24,7 +24,73 @@ enum SurvivorCircuitSuite {
         return status(lampd, id)
     }
 
-    static let suite = TestSuite("lampd: the faults that lived", bundles + signed + effects + more)
+    static let suite = TestSuite("lampd: the faults that lived", bundles + signed + effects + races + more)
+
+    /// A choice made, left as a process that is gone leaves it: running, with its proof.
+    static func running(_ lampd: RealLampD, _ id: String, _ effects: String) {
+        _ = C.propose(lampd, id, C.ask(effects))
+        let at = "2020-01-01T00:00:00.000Z"
+        let proof = C.row(lampd, id).flatMap { row in try? C.desk(lampd).signing.sign(DecisionDesk.choice(id, Decision.Choice(option: "yes", inputs: [:]), device: "iphone", at: EngineRowCodec.date(at) ?? Date(), spec: row.signature), create: false) } ?? ""
+        C.sql(lampd, "UPDATE requests SET state = 'answered', result = '{\"version\":1,\"outcome\":\"decided\",\"optionId\":\"yes\",\"inputs\":{}}' WHERE item = '\(id)'")
+        C.sql(lampd, "UPDATE decisions SET state = 'running', chosen = 'yes', decidedBy = 'iphone', decidedAt = '\(at)', proof = '\(proof)', inputs = '{}', updatedAt = '\(at)' WHERE item = '\(id)'")
+    }
+    /// The first effect says on its item, the second is strict about it: done in order it is skipped.
+    static let pair = C.say("lenient", text: "first") + "," + C.say("strict", text: "second")
+    static func waitFor(_ path: String, _ seconds: Double = 20) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { if FileManager.default.fileExists(atPath: path) { return true }; usleep(20_000) }
+        return false
+    }
+
+    static let races: [TestCase] = [
+        TestCase("D07_flush0: killed between an effect's write and its lines, the next process reads them before anything else") { t in
+            guard let lampd = C.home(t) else { return }
+            running(lampd, "d", pair)
+            let killed = StoreChild.finish(StoreChild.spawn(["decide", lampd.home, "d", "kill", StoreFault.outboxBeforeAppend.rawValue, "1"]))
+            t.expect(killed.signalled, "killed: \(killed)")
+            t.expectEqual(status(lampd, "d"), ["executed"], "the case needs the first one written and its line not yet")
+            let next = StoreChild.finish(StoreChild.spawn(["decide", lampd.home, "d"]))
+            t.expectEqual(status(lampd, "d"), ["executed", "skipped"], "what the first one said is read before the second")
+            t.expectEqual(C.said(lampd, "target").filter { $0 == "first" }.count, 1, "once")
+        },
+
+        TestCase("D07_lock: a choice is gone on with by one process at a time: another waits until the first is over") { t in
+            guard let lampd = C.home(t) else { return }
+            running(lampd, "d", pair)
+            let first = StoreChild.spawn(["decide", lampd.home, "d", "pause", StoreFault.outboxBeforeAppend.rawValue, "1"])
+            guard waitFor(lampd.home + "/paused") else { first.terminate(); return t.fail("the first did not reach its pause") }
+            t.expectEqual(status(lampd, "d"), ["executed"])
+            let second = StoreChild.spawn(["decide", lampd.home, "d"])
+            usleep(2_000_000)
+            t.expectEqual(status(lampd, "d"), ["executed"], "the second has done nothing while the first holds it")
+            _ = FileManager.default.createFile(atPath: lampd.home + "/release", contents: nil)
+            _ = StoreChild.finish(first)
+            _ = StoreChild.finish(second)
+            t.expectEqual(status(lampd, "d"), ["executed", "skipped"])
+        },
+
+        TestCase("D07_flush: in one process, each effect reads what the one before it said") { t in
+            guard let lampd = C.home(t) else { return }
+            running(lampd, "d", pair)
+            _ = StoreChild.finish(StoreChild.spawn(["decide", lampd.home, "d"]))
+            t.expectEqual(status(lampd, "d"), ["executed", "skipped"])
+        },
+
+        TestCase("D07: fifty processes at one choice, some killed at a moment of theirs: every effect once, and in order") { t in
+            guard let lampd = C.home(t) else { return }
+            running(lampd, "d", pair)
+            let points: [StoreFault] = [.begun, .firstStatement, .beforeCommit, .committed, .outboxBeforeAppend, .outboxAppended]
+            var all: [Process] = []
+            for n in 0..<50 {
+                all.append(n % 3 == 0 ? StoreChild.spawn(["decide", lampd.home, "d", "kill", points[n % points.count].rawValue, "\(1 + n % 2)"]) : StoreChild.spawn(["decide", lampd.home, "d"]))
+            }
+            for process in all { _ = StoreChild.finish(process) }
+            _ = StoreChild.finish(StoreChild.spawn(["decide", lampd.home, "d"]))
+            t.expectEqual(status(lampd, "d"), ["executed", "skipped"])
+            t.expectEqual(C.said(lampd, "target").filter { $0 == "first" || $0 == "second" }, ["first"])
+        },
+    ]
+
 
     static let bundles: [TestCase] = [
         TestCase("B_par, B_run: a bundle from a run: each of it beside the others, and each the run's") { t in
@@ -162,7 +228,51 @@ enum SurvivorCircuitSuite {
         },
     ]
 
+    static func close(_ lampd: RealLampD, _ item: String) {
+        try? RegistroStore(paths: Q.desk(lampd).paths).append([RegistroEvent(at: Date(), .closed(item: item, reason: .done, by: "iphone"))])
+    }
+
     static let more: [TestCase] = [
+        TestCase("E_ownany: what another choice did on the item is not this one's own: a strict effect after one of its own that was skipped is skipped") { t in
+            guard let lampd = C.home(t) else { return }
+            _ = C.propose(lampd, "d", C.ask(C.say("strict", text: "a") + "," + C.say("strict", text: "b")))
+            t.expectEqual(chosen(lampd, "x", C.say(text: "meanwhile")), ["executed"])
+            _ = C.choose(lampd, "d")
+            t.expectEqual(status(lampd, "d"), ["skipped", "skipped"])
+        },
+
+        TestCase("I11_open: a word on an item that is closed overtakes no question of it") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(RequestRightsSuite.new(lampd, "c", #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"Publish?","supersedeOnUserComment":true}}"#).code, 0)
+            let word = ItemMessage(id: "m-w", by: "you", text: "Do it differently", at: Date().addingTimeInterval(2), device: "iphone")
+            // The word, then the item closed: what is closed is no question to overtake.
+            try? RegistroStore(paths: Q.desk(lampd).paths).append([RegistroEvent(at: Date().addingTimeInterval(2), .said(item: "c", message: word, back: nil)),
+                                                                    RegistroEvent(at: Date().addingTimeInterval(3), .closed(item: "c", reason: .done, by: "iphone"))])
+            t.expect(Q.state(lampd)["c"]?.isOpen == false, "the case needs it closed")
+            let over = try? Q.desk(lampd).supersede(Q.state(lampd), now: Date())
+            t.expectEqual(over, [])
+            t.expectEqual(Q.row(lampd, "c")?.state, .pending)
+        },
+
+        TestCase("I13_closed: a newer question of the same agent that is closed does not hold back the answer of the first") { t in
+            guard let lampd = RealLampD(t) else { return }
+            typealias Rr = RequestRightsSuite
+            t.expectEqual(Rr.new(lampd, "p", Rr.keyed()).code, 0)
+            t.expectEqual(Q.respond(lampd, "p", #"{"decision":"accept"}"#).code, 0)
+            t.expectEqual(Rr.new(lampd, "newer", Rr.keyed(prompt: "Another?", key: "k2")).code, 0)
+            close(lampd, "newer")
+            t.expectEqual(Rr.new(lampd, "again", Rr.keyed()).out.trimmed, "p", "the first's answer")
+        },
+
+        TestCase("X_open: a choice whose item is closed is not expired by the sweep: its close settles it") { t in
+            guard let lampd = C.home(t) else { return }
+            t.expectEqual(C.propose(lampd, "d", C.ask(C.say(text: "late"))).code, 0)
+            C.expireNow(lampd, "d")
+            close(lampd, "d")
+            let swept = try? C.desk(lampd).sweep(now: Date())
+            t.expectEqual(swept?.expired, [])
+        },
+
         TestCase("U01: what it is about moved: the row says the version it is at now and when, and goes back to nothing when it is as it was") { t in
             guard let lampd = RealLampD(t) else { return }
             let folder = RequestTargetSuite.folder(lampd)
@@ -181,15 +291,29 @@ enum SurvivorCircuitSuite {
 
         TestCase("L_500: a service that answers 500 is not healthy") { t in
             guard let fd = LoopbackTCP.listen(port: 0), let port = LoopbackTCP.boundAddress(fd)?.port else { return t.fail("no port") }
-            defer { close(fd) }
+            defer { Glibc.close(fd) }
             Thread.detachNewThread {
                 while let connection = UnixSocket.accept(fd) {
                     _ = UnixSocket.readSome(connection)
                     _ = UnixSocket.sendAll(connection, Array("HTTP/1.0 500 Oops\r\n\r\n".utf8))
-                    close(connection)
+                    Glibc.close(connection)
                 }
             }
             t.expectEqual(LiveProductReader.service("http://127.0.0.1:\(port)/"), .some(LiveProduct.Service(isRunning: true, isHealthy: false)))
+        },
+
+        TestCase("I15_gone: the director a gone owner's question passed to takes it back; another role does not") { t in
+            guard let lampd = RealLampD(t) else { return }
+            t.expectEqual(Q.file(lampd, "c", Q.confirm, role: "qa").code, 0)
+            try? RegistroStore(paths: Q.desk(lampd).paths).append([RegistroEvent(at: Date(), .ownerGone(owner: "shop/qa", to: "ceo"))])
+            RequestTargetSuite.run(lampd, "t9", .running)
+            func by(_ role: String) -> RealLampD.Out {
+                RealLampD.run("/bin/bash", ["-c", "LAMPBOARD_RUN_PROJECT=shop LAMPBOARD_RUN_ROLE=\(role) LAMPBOARD_RUN_ID='t9#1' exec '\(lampd.binary)' item withdraw --item c --by \(role)"], home: lampd.home)
+            }
+            t.expectEqual(by("ed").code, 1, "another role")
+            let out = by("ceo")
+            t.expectEqual(out.code, 0, out.err)
+            t.expectEqual(Q.result(lampd, "c")["outcome"] as? String, "withdrawn")
         },
 
         TestCase("I15_open: what is closed is not taken back") { t in

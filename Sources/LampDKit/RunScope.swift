@@ -140,10 +140,15 @@ public struct RunScope: Sendable, Equatable {
         return "this run is \(project)'s: \(id) is an item of another project"
     }
 
+    /// Passed to this role when its owner was gone: `item gone` writes the director's name alone.
+    static func isDirector(_ entry: RegistroState.Entry, project: String, role: String) -> Bool {
+        entry.item.owner.project == project && (entry.ownerGoneTo == role || entry.ownerGoneTo == "\(project)/\(role)")
+    }
+
     /// Given to its role, or passed to it when its owner was gone.
     private func addressed(_ entry: RegistroState.Entry) -> Bool {
         guard let role else { return false }
-        return entry.givenTo == "\(project)/\(role)" || entry.ownerGoneTo == "\(project)/\(role)"
+        return entry.givenTo == "\(project)/\(role)" || Self.isDirector(entry, project: project, role: role)
     }
 }
 
