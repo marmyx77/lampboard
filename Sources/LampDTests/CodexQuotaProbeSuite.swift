@@ -112,6 +112,18 @@ enum CodexQuotaProbeSuite {
             t.expectEqual(kept?.windows.first?.usedPercent, 37, "its answer is kept, and it is not waited for")
             t.expect(FakeClaude.pid(f + "/pid").map { FakeClaude.gone($0, within: 2) } == true)
         },
+        TestCase("an app-server that floods, or hangs, holds nothing past five seconds, and is gone (verify2, V/gc58.sh: 14.1 s and 6.5 s)") { t in
+            let f = temp()
+            defer { try? FileManager.default.removeItem(atPath: f) }
+            for (body, why) in [("trap '' TERM PIPE; exec yes aaaaaaaaaaaaaaaaaaaa", "codex app-server said more than the quota probe reads"),
+                                ("read -r x; trap '' TERM PIPE; while :; do echo '{\"method\":\"x\"}'; done", "codex app-server said more than the quota probe reads"),
+                                ("trap '' TERM; exec sleep 60", "codex app-server timed out on initialize")] {
+                let began = Date()
+                t.expectEqual(failure(CodexQuotaProbe(codex: server(f, before: body), environment: ["PATH": "/usr/bin:/bin"]))?.description, why, body)
+                t.expect(Date().timeIntervalSince(began) < 5, "\(body): \(Date().timeIntervalSince(began)) s")
+                t.expect(FakeClaude.pid(f + "/pid").map { FakeClaude.gone($0, within: 2) } == true, "killed: \(body)")
+            }
+        },
         TestCase("the executor's windows of Codex: an account's own, kept ten minutes in a file of its own; a key of the person's has none; what cannot be read is unknown") { t in
             let p = ExecutorSuite.home(), f = temp()
             defer { for x in [p.home, f] { try? FileManager.default.removeItem(atPath: x) } }

@@ -21,8 +21,11 @@ struct CodexQuotaProbe {
     let codex: String
     /// What the app-server is given: the account's home in it.
     let environment: [String: String]
-    var timeout: TimeInterval = 6
+    /// All it asks, and its end, within five seconds (E-C8): a `task start` waits for no more.
+    var timeout: TimeInterval = 3.5
     var shutdown: TimeInterval = 0.25
+    /// What it may say in all before it is a flood, not an answer.
+    static let floodLimit = 1 << 20
 
     static let arguments = ["-s", "read-only", "-a", "on-request", "app-server"]
 
@@ -38,6 +41,7 @@ struct CodexQuotaProbe {
         private var replies: [Int: CodexQuota.Reply] = [:]
         private var failure: Failure?
         private var pending: [UInt8] = []
+        private var received = 0
 
         func fail(_ why: String) {
             condition.lock()
@@ -50,6 +54,12 @@ struct CodexQuotaProbe {
             condition.lock()
             defer { condition.unlock() }
             guard failure == nil else { return }
+            received += bytes.count
+            if received > CodexQuotaProbe.floodLimit {
+                failure = Failure(description: "codex app-server said more than the quota probe reads")
+                condition.broadcast()
+                return
+            }
             pending += bytes
             while let end = pending.firstIndex(of: 0x0A) {
                 guard end <= CodexQuota.frameLimit else { break }
@@ -74,7 +84,8 @@ struct CodexQuotaProbe {
                 case nil: break
                 }
                 if let failure { throw failure }
-                if !condition.wait(until: until) { throw Failure(description: "codex app-server timed out on \(method)") }
+                // Its time is the clock's: a server that never stops talking wakes this, and still ends it.
+                if Date() >= until || !condition.wait(until: until) { throw Failure(description: "codex app-server timed out on \(method)") }
             }
         }
     }
