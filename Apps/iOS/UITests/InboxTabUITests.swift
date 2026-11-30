@@ -21,10 +21,9 @@ final class InboxTabUITests: InboxCase {
 
     // held, undo, delivered, done, next
     func testAChoiceIsHeldThenTravelsThenIsDone() {
-        launch()
+        launch("still")
         open("spend")
         button("option.cap").tap()
-        // Straight at it: six seconds are few for a test that scrolls.
         waitFor("inbox.action.cancel").tap()
         waitGone("inbox.action.cancel")
         XCTAssertTrue(button("option.cap").exists, "undone before it left")
@@ -73,7 +72,7 @@ final class InboxTabUITests: InboxCase {
 
     // check ko, give back, check ok
     func testStepsAreTickedCopiedAndChecked() {
-        launch("fails")
+        launch("fails,still")
         open("vtok")
         XCTAssertTrue(app.staticTexts["gh secret set HOSTING_TOKEN"].exists || element("inbox.command.1").exists, "the command, whole")
         let copy = element("inbox.copy.1")
@@ -107,7 +106,7 @@ final class InboxTabUITests: InboxCase {
 
     // gsc
     func testNamedPicturesAreChosenAndSent() {
-        launch()
+        launch("still")
         open("gsc")
         XCTAssertFalse(button("pictures").isEnabled)
         XCTAssertTrue(element("inbox.slots.caps").label.contains("at most 4 MB"), "the caps are said before anything is sent")
@@ -128,7 +127,7 @@ final class InboxTabUITests: InboxCase {
 
     // kept, no recipient; start; question back
     func testWithNobodyToWriteToTheWordsAreKept() {
-        launch()
+        launch("still")
         open("gmail")
         XCTAssertEqual(element("inbox.goes").label, "Nobody to write to yet: mail has no conversation.")
         write("How do I?")
@@ -145,7 +144,7 @@ final class InboxTabUITests: InboxCase {
 
     // disk: given to the agent offered first, which writes back
     func testAProblemIsGivenAway() {
-        launch()
+        launch("still")
         open("disk")
         XCTAssertEqual(button("give.keeper").label, "Give to keeper")
         button("give.keeper").tap()
@@ -172,7 +171,7 @@ final class InboxTabUITests: InboxCase {
 
     // off -> stuck (an hour in the engine); resume -> done
     func testAConversationAtRestIsStartedFromTheItem() {
-        launch()
+        launch("still")
         open("prs")
         XCTAssertEqual(element("inbox.goes").label, "blog is not running: it gets this when it starts.")
         button("option.m").tap()
@@ -198,6 +197,19 @@ final class InboxTabUITests: InboxCase {
         back()
         tab("Sessions").tap()
         XCTAssertFalse(element("inbox.back").exists)
+    }
+
+    /// The conversation left by a link, its keyboard up, and found again: the kept
+    /// terminal's view goes to a new controller (a hang, with its stack, 29 November).
+    func testAConversationLeftByALinkIsFoundAgain() {
+        launch("quiet")
+        open("chk")
+        waitFor("inbox.item.conversation").tap()
+        waitFor("inbox.back")
+        follow("lampboard://today")
+        waitGone("inbox.back")
+        tab("Sessions").tap()
+        waitFor("screen.terminal", timeout: 20)
     }
 
     // search 2, reopen
@@ -251,7 +263,7 @@ final class InboxTabUITests: InboxCase {
 
     // phone send
     func testWordsFromThePhoneWait() {
-        launch("quiet")
+        launch("quiet,still")
         open("login")
         write("ok")
         waitFor("inbox.send").tap()
@@ -368,13 +380,13 @@ final class InboxTabUITests: InboxCase {
 
     /// The app is killed in the six seconds: nothing went, the words are in the field.
     func testAKillInTheSixSeconds() {
-        launch("quiet")
+        launch("quiet,still")
         open("login")
         write("ok then")
         waitFor("inbox.send").tap()
         waitFor("inbox.action.cancel")
         app.terminate()
-        launch("quiet", reset: false)
+        launch("quiet,still", reset: false)
         XCTAssertTrue(element("inbox.tab.todo").label.contains("15"), "nothing was sent")
         open("login")
         XCTAssertEqual(element("inbox.field").value as? String, "ok then")
@@ -383,7 +395,7 @@ final class InboxTabUITests: InboxCase {
 
     /// The link goes while it leaves, and it had arrived: found, not sent twice.
     func testAnAnswerCutOffThatArrived() {
-        launch("quiet,cut")
+        launch("quiet,cut,still")
         open("spend")
         button("option.cap").tap()
         sendNow()

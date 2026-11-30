@@ -72,6 +72,17 @@ class InboxCase: XCTestCase {
         waitFor("inbox.item.title", file: file, line: line)
     }
 
+    /// A link given to the running app, as a notification gives it. `app.open` launches
+    /// the app again (its state reset, measured 29 November): the system opens it instead,
+    /// and its question, when it asks one, is answered.
+    func follow(_ link: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let url = URL(string: link) else { return XCTFail("not a link: \(link)", file: file, line: line) }
+        XCUIDevice.shared.system.open(url)
+        let open = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Open"]
+        if open.waitForExistence(timeout: 3) { open.tap() }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "the app is in front again", file: file, line: line)
+    }
+
     /// On an iPhone, back to the list.
     func back() {
         guard !isPad else { return }
@@ -97,10 +108,11 @@ class InboxCase: XCTestCase {
         XCTAssertTrue(found.exists, "\(name) is not on the page", file: file, line: line)
     }
 
-    /// «Send now», unless its six seconds passed while the test looked for it.
+    /// «Send now», which the demo waits for (`still`): no second counts, however loaded the Mac.
     func sendNow() {
-        let found = element("inbox.action.sendNow")
-        if found.waitForExistence(timeout: 2), found.isHittable { found.tap() }
+        let found = waitFor("inbox.action.sendNow")
+        if !found.isHittable { reach(found, "sendNow") }
+        found.tap()
     }
 
     /// Words in the field, not sent.

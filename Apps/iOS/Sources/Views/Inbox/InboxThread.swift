@@ -186,14 +186,25 @@ struct InboxComposer: View {
     let press: (ItemButton) -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
+    /// The window's own bottom inset, the home indicator's: read after an update, never
+    /// in one (`readInset`).
+    @State private var safe: CGFloat = 0
 
     private var desk: InboxDesk { store.inboxDesk }
 
     /// The mock's words end 26 points over the screen's edge, the home indicator under
     /// them; over a keyboard, or where there is no indicator, its eight.
-    private var foot: CGFloat {
-        let safe = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.max() ?? 0
-        return focused || safe == 0 ? 8 : 26 - safe
+    private var foot: CGFloat { focused || safe == 0 ? 8 : 26 - safe }
+
+    /// Asked of UIKit inside SwiftUI's update, a window's inset asks the status bar,
+    /// which asks the same graph again, and the main thread never came back (the stack
+    /// of the app opened again on a held answer, iPhone, 30 November). Read on the next
+    /// turn instead, and again when the window turns.
+    private func readInset() {
+        DispatchQueue.main.async {
+            let found = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.bottom }.max() ?? 0
+            if found != safe { safe = found }
+        }
     }
 
     /// Where the words go; or that this phone may write none to that machine.
@@ -241,7 +252,8 @@ struct InboxComposer: View {
             .padding(EdgeInsets(top: wide ? 10 : 8, leading: wide ? 22 : 12, bottom: wide ? 12 : foot, trailing: wide ? 22 : 12))
         }
         .background(InboxInk.window.ignoresSafeArea(edges: .bottom))
-        .onAppear { text = desk.text(id) }
+        .onAppear { text = desk.text(id); readInset() }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in readInset() }
         .onChange(of: text) { _, words in desk.write(id, words) }
         .onChange(of: desk.fields[id]) { _, _ in if text != desk.text(id) { text = desk.text(id) } }
         .onDisappear { desk.flush() }
