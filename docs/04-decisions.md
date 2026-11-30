@@ -8204,7 +8204,10 @@ not put back. The change is on the disk meanwhile, and is in force.
 - Put back, a later change of a run's to the same files goes with it while it is still asked.
 - **A limit:** what is changed and undone between two looks (two minutes) is not seen, nor is
   what a run read meanwhile. A run that is no run of the executor's — a conversation of an
-  agent at the person's own terminal — is not told from the person.
+  agent at the person's own terminal — is not told from the person. The team's page says it,
+  with when the files were last looked at (`TeamLive.filesLookedAt`, `TeamLive.filesLimit`).
+- What a save took away is kept open to the person (its folders u+rwx), and comes back with its
+  own modes.
 
 - Put back only while the files are as the run left them; changed since, the item opens again.
 

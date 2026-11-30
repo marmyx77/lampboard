@@ -392,6 +392,7 @@ extension TeamCommand {
             live.directorSession = teams.projects[project]?.directorSession
             live.roles = lives(live.roles, project: project, paths: paths)
             live.projectStopped = switches.projectStopped(project)
+            live.filesLookedAt = TeamEdits.lookedAt(paths, project)
             // What each role spent, where this machine can count it, and where it ran.
             if let team = teams.projects[project] {
                 let measures = spend.measures(paths: paths, project: project, team: team, now: now)

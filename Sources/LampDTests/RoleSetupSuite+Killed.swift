@@ -164,6 +164,8 @@ extension RoleSetupSuite {
             let first = try RoleDrafts(paths: b.paths, now: { b.now }).finish("d")
             t.expectEqual(try RoleDrafts(paths: b.paths, now: { b.now }).finish("e"), first)
             t.expectEqual(H.store(b).state().all.filter { $0.item.proposal?.role == "growth" }.count, 1)
+            let written = try String(contentsOfFile: b.paths.registroFile, encoding: .utf8).components(separatedBy: "\n").filter { $0.contains("\"created\"") && $0.contains(first) }
+            t.expectEqual(written.count, 1, "written once, not again under its own name")
         },
         TestCase("verify3 by the real binary: three role draft finish at once make one proposal, one yes, one role") { t in
             let b = Bench()

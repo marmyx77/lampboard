@@ -24,6 +24,54 @@ enum TeamLossSuite {
     static let suite = TestSuite("lampd: nothing of a team is lost", lost + unread + limits + registered + edges)
 
     static let edges: [TestCase] = [
+        bench("verify2 N02: what is kept is what was taken: bytes kept and changed since are not put back, they are said not kept") { t, b, d in
+            try d.commit(Edit(write: [D.note: "n1"]), by: "person", source: "apply")
+            blob(b, image, pixels); try d.adopted()
+            let with = D.rows(b).last!.seq
+            t.expectEqual(restore(b, 1).code, 0)
+            let kept = TeamKept(paths: b.paths, project: b.project, folder: b.folder)
+            for at in [kept.place(TeamDesk.file(Data(pixels))), kept.place(D.rows(b).last!.seq, image)] where FileManager.default.fileExists(atPath: at) {
+                RoleFilesSuite.put(at, Data([9, 0, 9]))
+            }
+            let out = restore(b, with)
+            t.expect(out.text.contains("not kept or not to be taken away: \(image)"), out.text)
+            t.expectNil(bytes(b, image), "nothing else in its place")
+        },
+        bench("verify2 N03: what was taken does not go back over a file that is there again: it is said, and both are kept") { t, b, d in
+            blob(b, image, pixels); try d.adopted()
+            let kept = TeamKept(paths: b.paths, project: b.project, folder: b.folder)
+            try kept.take(image, d.disk()[image]!, seq: 7)
+            t.expectNil(bytes(b, image))
+            blob(b, image, [1])
+            t.expectNotNil(D.no { _ = try kept.back(image, seq: 7) })
+            t.expectEqual(bytes(b, image), Data([1]))
+            t.expectEqual(FileManager.default.contents(atPath: kept.place(7, image)), Data(pixels))
+            try FileManager.default.removeItem(atPath: b.folder + "/" + image)
+            t.expectEqual(try kept.back(image, seq: 7), true)
+            t.expectEqual(bytes(b, image), Data(pixels))
+        },
+        bench("verify2: a closed folder taken away is kept open to the person, and comes back closed as it was") { t, b, d in
+            D.put(b, "agents/ceo/c/d/x.md", "x"); chmod(b, "agents/ceo/c/d", 0o200); chmod(b, "agents/ceo/c", 0)
+            try d.adopted()
+            let kept = TeamKept(paths: b.paths, project: b.project, folder: b.folder)
+            try kept.take("agents/ceo/c", d.disk()["agents/ceo/c"]!, seq: 3)
+            let at = kept.place(3, "agents/ceo/c")
+            for path in [at, at + "/d"] { t.expectEqual(((try? FileManager.default.attributesOfItem(atPath: path))?[.posixPermissions] as? NSNumber)?.intValue ?? 0 & 0o700, 0o700, path) }
+            t.expectEqual(try kept.back("agents/ceo/c", seq: 3), true)
+            t.expectEqual(mode(b, "agents/ceo/c"), 0)
+            chmod(b, "agents/ceo/c", 0o755)
+            t.expectEqual(mode(b, "agents/ceo/c/d"), 0o200)
+            chmod(b, "agents/ceo/c/d", 0o755)
+            t.expectEqual(D.text(b, "agents/ceo/c/d/x.md"), "x")
+            t.expect(!FileManager.default.fileExists(atPath: at + ".modes"))
+        },
+        bench("the team as it travels says when its files were last looked at, and what that cannot see") { t, b, d in
+            func looked() -> Date? { TeamCommand.live(paths: b.paths, now: b.now).first { $0.project == b.project }?.filesLookedAt }
+            t.expectNil(looked())
+            TeamEditsSuite.round(b)
+            t.expectEqual(looked().map { Int($0.timeIntervalSince1970) }, Int(b.now.timeIntervalSince1970))
+            t.expect(TeamLive.filesLimit.contains("made and undone in between is not seen"))
+        },
         bench("a script written over by a save keeps its mode") { t, b, d in
             D.put(b, "agents/qa/run.sh", "#!/bin/sh\n"); chmod(b, "agents/qa/run.sh", 0o750); try d.adopted()
             try d.commit(Edit(write: ["agents/qa/run.sh": "#!/bin/sh\necho\n"]), by: "person", source: "apply")

@@ -173,6 +173,26 @@ enum RoleWorkGivenSuite {
             _ = RoleSwitches.may(paths: b.paths, project: p, role: "qa", patch: .init(assign: "project"), json: false, caller: .person)
             t.expectNil(give(b, "i", "\(p)#\(of)", by: qa))
         },
+        bench("verify2 N11: a conversation's key is a project's: a «/» in it is refused, said as that") { t, b in
+            item(b, "i", "cto")
+            let session = "22222222-2222-4222-8222-222222222222"
+            _ = try TeamCommand.updateTeams(b.paths) { $0.projects[b.project]?.directorSession = session }
+            t.expectEqual(give(b, "i", "core-exec-team/qa#\(session)", by: .person), "core-exec-team/qa#\(session) is nobody: a role is project/role, a conversation project#session")
+        },
+        bench("verify2 N31, N32, V64 on the machine: a closed item, an ended role, a role that is no role wake nobody; a snooze over before the gift holds nothing") { t, b in
+            func wake(_ id: String) -> Bool { if case .wake? = desk(b).given(store(b).state()[id]!) { return true }; return false }
+            for id in ["open", "closed", "snoozed", "over"] { item(b, id, nil) }
+            try store(b).append([RegistroEvent(at: b.now, .snoozed(item: "over", until: b.now.addingTimeInterval(-1))), RegistroEvent(at: b.now, .snoozed(item: "snoozed", until: b.now.addingTimeInterval(600)))])
+            b.later(1)
+            for id in ["open", "closed", "snoozed", "over"] { try store(b).append(RegistroEvent(at: b.now, .given(item: id, to: "core-exec-team/qa"))) }
+            try store(b).append(RegistroEvent(at: b.now, .resolved(item: "closed", by: "x", result: nil)))
+            t.expect(wake("open")); t.expect(!wake("closed")); t.expect(!wake("snoozed")); t.expect(wake("over"), "a snooze that was over")
+            _ = b.ask(.terminate, "qa")
+            t.expect(!wake("open"), "ended")
+            item(b, "nobody", nil)
+            try store(b).append(RegistroEvent(at: b.now, .given(item: "nobody", to: "core-exec-team/nobody")))
+            t.expectNil(desk(b).given(store(b).state()["nobody"]!).flatMap { if case .wake = $0 { return $0 }; return nil })
+        },
         bench("sent again to another is given to that one: the same rules") { t, b in
             item(b, "i", "cto")
             try store(b).append([RegistroEvent(at: b.now, .answered(item: "i", option: nil, text: "go", seq: nil, device: "phone"))])

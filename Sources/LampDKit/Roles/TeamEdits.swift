@@ -52,6 +52,12 @@ public struct TeamEdits {
         return changes.contains { !fields.isDisjoint(with: $0.fields) }
     }
 
+    /// When a team's files were last looked at; nil before the first time.
+    static func lookedAt(_ paths: LampDPaths, _ project: String) -> Date? {
+        guard Store.exists(paths) else { return nil }
+        return (try? Store.open(paths).read { try $0.query("SELECT at FROM teamLooks WHERE project = ?", [.text(project)]).first?["at"]?.text })?.flatMap(EngineRowCodec.date)
+    }
+
     /// In the place of an item: a change there is nothing to ask about.
     static let nothing = "-"
 
