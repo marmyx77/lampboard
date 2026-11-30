@@ -12,6 +12,25 @@ enum CardStepSuite {
 
     static func failedCard(_ m: Machine) -> RegistroState.Entry? { AttentionDeskSuite.cards(m, AttentionDesk.failedPrefix).first }
 
+    /// The card's row, read as lampd reads it for the Mac and the phone; a problem shows after its grace.
+    static func row(_ p: LampDPaths, _ id: String) -> InboxList.Row? {
+        let state = RegistroStore(paths: p).state()
+        return InboxList.rows(RegistroInboxJSON.payload(RegistroInbox(state: state, context: ItemReach.context(paths: p, state: state, now: t0 + 2000, heartbeat: t0 + 2000))))
+            .first { $0.id == id }
+    }
+
+    /// A card as lampd's own would be, filed by hand; sealed when said.
+    @discardableResult
+    static func filed(_ p: LampDPaths, _ id: String, project: String = "shop", role: String? = nil, author: String = "lampd", step: String, sealed: Bool, proof: String? = nil) -> RegistroItem {
+        var item = RegistroItem(id: id, kind: .problem, title: "Task t1 failed", owner: ItemOwner(project: project, role: role), account: "-", author: author,
+                                source: ItemSource(text: id, via: ItemSource.executor), createdAt: t0 + 200)
+        item.step = step
+        if sealed { item = CardProof(paths: p).seal(item) }
+        if let proof { item.stepProof = proof }
+        try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 200, .created(item))])
+        return item
+    }
+
     static let suite = TestSuite("lampd: a card's step, pressed", [
 
         TestCase("A-A16: «Try once more» on a failed run's card starts one run, as `task retry` would; pressed again it is the same run; the card goes with it") { t in
@@ -21,15 +40,20 @@ enum CardStepSuite {
                 m.executor.dispatchDue(now: t0 + 35, enabled: []); _ = m.run(t0 + 36, failure: WorkF.busy)
                 m.executor.dispatchDue(now: t0 + 100, enabled: []); _ = m.run(t0 + 101, failure: WorkF.busy)
                 guard let card = failedCard(m) else { return t.fail("no card") }
-                let row = InboxList.rows(RegistroInboxJSON.payload(RegistroInbox(state: m.registro(), context: .init(now: t0 + 2000, heartbeat: t0 + 2000))))
-                    // A problem shows after its grace.
-                    .first { $0.id == card.item.id }
+                t.expect(card.item.stepProof != nil, "lampd seals the step it writes")
+                let row = row(p, card.item.id)
                 t.expect(row?.facts?.verbs.contains("step") == true, "its machine says it runs it")
                 var desk = ItemDesk(paths: p)
                 desk.caller = { .person }
                 let before = m.runs().count
                 let press = RegistroAction(item: card.item.id, verb: .step)
-                t.expectNil(desk.step(press, now: t0 + 300, executor: { m.executor }))
+                // Two presses at once, from the Mac and the phone: one run.
+                let said = Locked<[ItemRefusal?]>([])
+                DispatchQueue.concurrentPerform(iterations: 2) { _ in
+                    let one = desk.step(press, now: t0 + 300, executor: { m.executor })
+                    said.with { $0.append(one) }
+                }
+                t.expectEqual(said.value.filter { $0 == nil }.count, 1, "one of them starts it: \(said.value.compactMap { $0?.why })")
                 t.expectEqual(m.runs().count, before + 1, "one new run")
                 t.expect(desk.step(press, now: t0 + 301, executor: { m.executor })?.why.hasSuffix("is still going") == true, "pressed again: the run it started goes")
                 t.expectEqual(m.runs().count, before + 1, "and no second one")
@@ -69,19 +93,69 @@ enum CardStepSuite {
             }
         },
 
-        TestCase("A-A21: «Try now» on a role in error runs its test, and says why when it does not pass") { t in
+        TestCase("S1: a card with lampd's name and the executor's road, unsealed or sealed by somebody else, is no step: nothing runs") { t in
             WorkF.with(t) { p in
-                var item = RegistroItem(id: "role-error-x", kind: .problem, title: "qa of shop is in error", detail: "500", owner: ItemOwner(project: "shop", role: "qa"),
-                                        account: "-", author: "lampd", source: ItemSource(text: "500", via: ItemSource.executor), createdAt: t0)
-                item.step = "lampd role test --project shop --role qa"
-                try? RegistroStore(paths: p).append([RegistroEvent(at: t0, .created(item))])
+                let m = RetrySuite.machine(p)
+                RetrySuite.taskFailed(p, m, "t1", failure: WorkF.busy)
+                m.executor.dispatchDue(now: t0 + 35, enabled: []); _ = m.run(t0 + 36, failure: WorkF.busy)
+                m.executor.dispatchDue(now: t0 + 100, enabled: []); _ = m.run(t0 + 101, failure: WorkF.busy)
                 var desk = ItemDesk(paths: p)
                 desk.caller = { .person }
-                var asked: [String] = []
-                let press = RegistroAction(item: "role-error-x", verb: .step)
-                t.expectNil(desk.step(press, now: t0 + 1, roleTest: { asked.append("\($0)/\($1)"); return TeamCommand.Output(text: "qa is ready", code: 0) }))
-                t.expectEqual(asked, ["shop/qa"])
-                t.expectEqual(desk.step(press, now: t0 + 2, roleTest: { _, _ in TeamCommand.Output(text: "qa: the service said 500\nmore", code: 1) })?.why, "qa: the service said 500")
+                let before = m.runs().count
+                filed(p, "forged", step: "lampd task retry --id t1", sealed: false)
+                filed(p, "made-up", step: "lampd task retry --id t1", sealed: false, proof: "decision-spec-v1." + String(repeating: "0", count: 64))
+                // Sealed for another step, then the step changed: the seal is of what lampd wrote.
+                var moved = CardProof(paths: p).seal(RegistroItem(id: "moved", kind: .problem, title: "Task t2 failed", owner: ItemOwner(project: "shop", role: nil), account: "-",
+                                                                   author: "lampd", source: ItemSource(text: "x", via: ItemSource.executor), createdAt: t0 + 200, step: "lampd task retry --id t2"))
+                t.expect(moved.stepProof != nil, "sealed for t2")
+                moved.step = "lampd task retry --id t1"
+                try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 201, .created(moved))])
+                for id in ["forged", "made-up", "moved"] {
+                    t.expect(row(p, id)?.facts?.verbs.contains("step") == false, "\(id): no step offered")
+                    t.expectEqual(desk.step(RegistroAction(item: id, verb: .step), now: t0 + 300, executor: { m.executor })?.why,
+                                  "\(id)'s step carries no proof that lampd wrote it", id)
+                }
+                t.expectEqual(m.runs().count, before, "nothing ran")
+            }
+        },
+
+        TestCase("S1: a sealed card runs only its own project's task, and its own role's") { t in
+            WorkF.with(t) { p in
+                let m = RetrySuite.machine(p)
+                RetrySuite.taskFailed(p, m, "t1", failure: WorkF.busy)
+                m.executor.dispatchDue(now: t0 + 35, enabled: []); _ = m.run(t0 + 36, failure: WorkF.busy)
+                m.executor.dispatchDue(now: t0 + 100, enabled: []); _ = m.run(t0 + 101, failure: WorkF.busy)
+                guard let card = failedCard(m) else { return t.fail("no card") }
+                var desk = ItemDesk(paths: p)
+                desk.caller = { .person }
+                let before = m.runs().count
+                filed(p, "elsewhere", project: "other", step: "lampd task retry --id t1", sealed: true)
+                filed(p, "nobody", project: card.item.owner.project, step: "lampd task retry --id t9", sealed: true)
+                filed(p, "role", project: card.item.owner.project, role: "cfo", step: "lampd task resume --id t1", sealed: true)
+                t.expectEqual(desk.step(RegistroAction(item: "elsewhere", verb: .step), now: t0 + 300, executor: { m.executor })?.why, "t1 is not a task of other")
+                t.expectEqual(desk.step(RegistroAction(item: "nobody", verb: .step), now: t0 + 300, executor: { m.executor })?.why, "no task t9")
+                t.expectEqual(desk.step(RegistroAction(item: "role", verb: .step), now: t0 + 300, executor: { m.executor })?.why,
+                              "t1 is not a task of cfo of \(card.item.owner.project)")
+                t.expectEqual(m.runs().count, before, "nothing ran")
+            }
+        },
+
+        TestCase("S2, A-A21: «Try now» spends a hello no cap counts yet: refused, and not offered; another project's role is never it") { t in
+            WorkF.with(t) { p in
+                let mine = filed(p, "role-error-x", role: "qa", step: "lampd role test --project shop --role qa", sealed: true)
+                filed(p, "role-error-y", role: "qa", step: "lampd role test --project other --role cfo", sealed: true)
+                t.expect(mine.stepProof != nil, "sealed")
+                var desk = ItemDesk(paths: p)
+                desk.caller = { .person }
+                let asked = Locked<[String]>([])
+                let test: (String, String) -> TeamCommand.Output = { project, role in asked.with { $0.append("\(project)/\(role)") }; return TeamCommand.Output(text: "ready", code: 0) }
+                t.expectEqual(desk.step(RegistroAction(item: "role-error-y", verb: .step), now: t0 + 300, roleTest: test)?.why, "other/cfo is not this card's role: qa of shop")
+                DispatchQueue.concurrentPerform(iterations: 2) { _ in
+                    _ = desk.step(RegistroAction(item: "role-error-x", verb: .step), now: t0 + 300, roleTest: test)
+                }
+                t.expectEqual(desk.step(RegistroAction(item: "role-error-x", verb: .step), now: t0 + 301, roleTest: test)?.why, CardStep.helloWaits)
+                t.expectEqual(asked.value, [], "no hello spent")
+                t.expect(row(p, "role-error-x")?.facts?.verbs.contains("step") == false, "not offered")
             }
         },
 
@@ -92,15 +166,30 @@ enum CardStepSuite {
             var item = RegistroItem(id: "failed-t1", kind: .problem, title: "Task t1 failed", owner: ItemOwner(project: "shop", role: nil), account: "-", author: "lampd",
                                     source: ItemSource(text: "x", via: ItemSource.executor), createdAt: Date())
             item.step = "lampd task retry --id t1"
+            var twin = item
+            twin.id = "forged-t1"
+            item = CardProof(paths: paths).seal(item)
             // An hour old: past a problem's grace, so its row is sent.
-            try? RegistroStore(paths: paths).append([RegistroEvent(at: Date().addingTimeInterval(-3600), .created(item))])
-            let answers = CardRoadSuite.link(lampd, [MacToNode(item: RegistroAction(item: "failed-t1", verb: .step), at: Date())])
-            let refused = answers.compactMap(\.refused).first
-            t.expectEqual(refused?.item, "failed-t1")
+            try? RegistroStore(paths: paths).append([RegistroEvent(at: Date().addingTimeInterval(-3600), .created(item)), RegistroEvent(at: Date().addingTimeInterval(-3600), .created(twin))])
+            let answers = CardRoadSuite.link(lampd, [MacToNode(item: RegistroAction(item: "failed-t1", verb: .step), at: Date()),
+                                                     MacToNode(item: RegistroAction(item: "forged-t1", verb: .step), at: Date())])
+            t.expectEqual(answers.compactMap(\.refused).first { $0.item == "forged-t1" }?.why, "forged-t1's step carries no proof that lampd wrote it")
+            let refused = answers.compactMap(\.refused).first { $0.item == "failed-t1" }
+            t.expect(refused != nil, "failed-t1 refused")
             t.expect(refused.map { $0.why.contains("systemd") || $0.why.contains("no task t1") } == true, refused?.why ?? "nothing said")
             let inbox = answers.compactMap(\.inbox).last
             t.expect(inbox?.can?.contains("step") == true, "the machine says it runs steps")
             t.expect(inbox.map(InboxList.rows)?.first { $0.id == "failed-t1" }?.facts?.verbs.contains("step") == true, "and this card's")
+            t.expect(inbox.map(InboxList.rows)?.first { $0.id == "forged-t1" }?.facts?.verbs.contains("step") == false, "not the unsealed one's")
         },
     ])
+}
+
+/// A value two threads write, one at a time.
+final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var held: Value
+    init(_ value: Value) { held = value }
+    var value: Value { lock.lock(); defer { lock.unlock() }; return held }
+    func with(_ change: (inout Value) -> Void) { lock.lock(); defer { lock.unlock() }; change(&held) }
 }

@@ -200,15 +200,7 @@ the JSON of the same value. `lampd item show` says it too.
 | `skip` | `text`, `cancel` | no answer: told to the agent; `cancel` is for questions only |
 | `dismiss` | `text` | out of To do, still answerable; its agent told once |
 
-They are in `facts.verbs` while the form can be answered.
-
-**A card's step *(D346)*.** A card `lampd` wrote itself (`source.via` the executor's) whose `step`
-is `lampd task retry --id <task>`, `lampd task resume --id <task>` or `lampd role test --project <p>
---role <r>` has `step` in `facts.verbs`, and `payload.can` says `step`. The verb `step` carries only
-`item`: `lampd` reads the step back into one of the three and runs it as the person, with the same
-functions as the command line, never as a line of shell (`CardStep`). Refused, the code is
-`invalid` with the run's or the test's words, `closed`, or `not_found`. An app draws the button
-with the step's own words; without the verb it shows the step to copy, as before. Refused, the words say every reason
+They are in `facts.verbs` while the form can be answered. Refused, the words say every reason
 and the code is `invalid`, `already_answered` (with `by`, `at` and the answer there) or
 `closed`; the same answer again is taken as said. `pending` verdicts are answered in as many
 sittings as the person likes. The written rules of a form are checked here; an app may check
@@ -250,6 +242,18 @@ somebody): both are pages of `inbox.done`, as `expired`. Its query has `outcome`
 why it stopped and what came of it in `facts.result`, a hundred a page at most (A-A30).
 A row nothing new is in, and one of source `lim` that asks nothing, are in no `counts`.
 In `thread`, `what` is also `withdraw` (the person's, with why) and `askedback`.
+
+**A card's step *(D346)*.** A card `lampd` wrote itself, whose `step` is `lampd task retry --id
+<task>` or `lampd task resume --id <task>` and which carries `lampd`'s seal (`stepProof`), has
+`step` in `facts.verbs`, and `payload.can` says `step`. The seal is made with the key decisions are
+signed with, over the card's id, step, project, role, identity, author and road; no road an agent
+writes on sets it, and a card changed after it no longer holds it. The verb `step` carries only
+`item`: `lampd` reads the step back into one of the three and runs it as the person, with the same
+functions as the command line, never as a line of shell (`CardStep`), and only for a task of the
+card's own project and role. `lampd role test` is never pressed from a card: it spends the role's
+hello, and no cap counts a hello yet. Refused, the code is `invalid` with the run's words or why
+(no seal, another project's task), `closed`, or `not_found`. An app draws the button with the
+step's own words; without the verb it shows the step to copy, as before.
 
 ## Pictures
 

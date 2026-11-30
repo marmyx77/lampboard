@@ -19,7 +19,7 @@ extension TaskExecutor {
             if case .exhausted(_, let attempts, _)? = verdict, attempts > 0 { item = exhausted(item, attempts: attempts, run: run) }
             // One new run, said so: the card's own step (A-A16).
             item.step = AttentionDesk.retryStep(record.id)
-            return RegistroEvent(at: event.at, .created(item))
+            return RegistroEvent(at: event.at, .created(CardProof(paths: paths).seal(item)))
         }
         // A card of tries that were enough closes at the first that goes well (E-T8).
         let back = out.compactMap { event -> String? in

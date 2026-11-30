@@ -1917,6 +1917,30 @@ s = open(p).read()
 open(p, "w").write(s.replace('        if let why = PersonOnly.refusal(caller(), to: "run a card\'s step") { return no(.invalid, why) }\n', '', 1))
 PY
 
+# A card is lampd's by its seal, not by the author and road anybody writes (D346, S1).
+protect Sources/LampDKit/ItemDesk+Step.swift
+attack_platform Scripts/test-lampd.sh "a card's step pressed without lampd's seal" "unsealed or sealed by somebody else" <<'PY'
+p = "Sources/LampDKit/ItemDesk+Step.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        guard CardProof(paths: paths).holds(entry.item) else { return no(.invalid, "\\(action.item)\'s step carries no proof that lampd wrote it") }\n', '', 1))
+PY
+
+# A sealed card runs its own project's task, no other (D346, S1).
+protect Sources/LampDKit/ItemDesk+Step.swift
+attack_platform Scripts/test-lampd.sh "a card's step run for another project's task" "runs only its own project's task" <<'PY'
+p = "Sources/LampDKit/ItemDesk+Step.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard TaskExecutor.project(record) == owner.project else', 'guard true else', 1))
+PY
+
+# «Try now» spends a hello no cap counts: never pressed from a card yet (D346, S2).
+protect Sources/LampBoardCore/Attention/CardStep.swift
+attack_platform Scripts/test-linux.sh "a role's test pressed from its card" "«Try now» waits" <<'PY'
+p = "Sources/LampBoardCore/Attention/CardStep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if case .roleTest = self { return false }\n', '', 1))
+PY
+
 # A crash in the six seconds sends nothing: a choice held is kept, never held again (D201).
 protect Sources/LampBoardCore/Registro/InboxSay.swift
 attack_platform Scripts/test-linux.sh "a held choice that leaves after a crash" "nothing leaves by itself" <<'PY'

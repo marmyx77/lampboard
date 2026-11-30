@@ -8,11 +8,11 @@ enum CardStepPageSuite {
     typealias R = RegistroSuite
     static let can = Set(RegistroInboxJSON.can)
 
-    static func page(_ step: String?, author: String = "lampd", via: String = ItemSource.executor, can: Set<String> = can) -> InboxItem? {
+    static func page(_ step: String?, author: String = "lampd", via: String = ItemSource.executor, can: Set<String> = can, proven: Bool = true) -> InboxItem? {
         var item = RegistroItem(id: "c", kind: .problem, title: "Search index failed 3 times", owner: ItemOwner(project: "docs-site", role: "docs"), account: "-",
                                 author: author, source: ItemSource(text: "out of memory", via: via), createdAt: R.at(0))
         item.step = step
-        let inbox = RegistroInbox(state: RegistroState(events: [RegistroEvent(at: R.at(0), .created(item))]), context: .init(now: R.at(20), heartbeat: R.at(20)))
+        let inbox = RegistroInbox(state: RegistroState(events: [RegistroEvent(at: R.at(0), .created(item))]), context: .init(now: R.at(20), heartbeat: R.at(20), proven: { _ in proven }))
         return InboxList.rows(RegistroInboxJSON.payload(inbox)).first.map { InboxItem($0, here: .init(now: R.at(20), calendar: ItemPageSuite.utc, can: can)) }
     }
 
@@ -28,19 +28,22 @@ enum CardStepPageSuite {
             }
         },
 
-        TestCase("A-A16, A-A19, A-A21: the step a choice where its machine runs it, with the mock's words and key; no command to copy beside it") { t in
+        TestCase("A-A16, A-A19: the step a choice where its machine runs it, with the mock's words and key; no command to copy beside it; A-A21's «Try now» waits (S2)") { t in
             let retry = page("lampd task retry --id t1")
             t.expectEqual(retry?.options.map { [$0.key ?? "", $0.button.title, $0.detail ?? ""] }, [["1", "Try once more", "Starts one new run"]])
             t.expectEqual(retry?.options.first?.button.act, .step)
             t.expect(retry?.actions.contains { $0.act == .step } == false, "once")
             t.expectEqual(retry?.steps.count, 0, "not a command to copy")
             t.expectEqual(page("lampd task resume --id t1")?.options.first?.button.title, "Go on from there")
-            t.expectEqual(page("lampd role test --project shop --role qa")?.options.first?.button.title, "Try now")
+            // S2: «Try now» spends a hello no cap counts yet: a command to copy, not a button.
+            let role = page("lampd role test --project shop --role qa")
+            t.expect(role?.options.contains { $0.button.act == .step } == false, "\(role?.options.map(\.button.title) ?? [])")
+            t.expectEqual(role?.steps.first?.command, "lampd role test --project shop --role qa")
         },
 
-        TestCase("no button where its machine does not run steps, or lampd did not write the card: the step is there to copy, as ever") { t in
+        TestCase("no button where its machine does not run steps, lampd did not write the card, or lampd did not seal its step (S1): the step is there to copy, as ever") { t in
             for item in [page("lampd task retry --id t1", can: can.subtracting(["step"])), page("lampd task retry --id t1", author: "an agent"),
-                         page("lampd task retry --id t1", via: "ask_person")] {
+                         page("lampd task retry --id t1", via: "ask_person"), page("lampd task retry --id t1", proven: false)] {
                 t.expect(item?.options.contains { $0.button.act == .step } == false, "\(item?.options.map(\.button.title) ?? [])")
                 t.expectEqual(item?.steps.first?.command, "lampd task retry --id t1")
             }
