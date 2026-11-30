@@ -18,7 +18,7 @@ final class DemoRegistro {
     private var scripted = false
 
     init(start: Date, now: @escaping @MainActor () -> Date, how: Set<String> = [], speed: Double = 1) {
-        events = DemoInbox.events(start: start)
+        events = DemoInbox.events(start: start) + (how.contains("lane8") ? DemoInbox.lampdCards(start: start) : [])
         routes = DemoInbox.routes
         targets = DemoInbox.targets
         self.how = how

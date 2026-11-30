@@ -65,13 +65,13 @@ enum CardStepPageSuite {
                 return (payload.rows + (payload.more ?? [])).first { $0.id == id }.map { InboxItem($0, here: .init(now: R.at(20), calendar: ItemPageSuite.utc, can: can)) }
             }
             let run = lampd("run", "executor:failed:exit/dev", title: "Search index failed 3 times")
-            let held = lampd("held", "attention:blocker:w1", title: "Release of the docs waits for it")
+            let held = lampd("held", "attention:blocker:w1", title: "Release of the docs holds 1 piece of work")
             let comes = page("run", [run, held])?.comes
             t.expectEqual(comes?.title, "Comes with it")
             t.expectEqual(comes?.hint, "counted once")
             t.expectEqual(comes?.rows.map(\.id), ["held"])
             t.expectEqual(comes?.rows.first?.text, "Release of the docs waits for it")
-            t.expect(comes?.rows.first?.small.hasPrefix("Blocked by this run") == true, comes?.rows.first?.small ?? "none")
+            t.expectEqual(comes?.rows.first?.small, "Blocker, goes on when it passes", "mock 2's words (InboxList.comesLines)")
             t.expectNil(page("held", [run, held])?.comes, "it comes with another: its list folds it")
             t.expectNil(page("run", [run])?.comes, "alone")
             // From the Mac's several machines: the ids carry the machine, the obligation's too.

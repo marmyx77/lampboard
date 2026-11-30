@@ -457,6 +457,11 @@ enum InboxDeskSuite {
             t.expect(!list.line(leaf).under.contains("holds"), "said once: by its box, not by the row")
             t.expectEqual(ids(list).first, "keys", "and it weighs as the card says")
             t.expectEqual(list.todoCount, 3)
+            card.detail = "Checkout on the phone, Subscriptions,  Receipts, Beta 0.9.5"
+            let again = InboxDeskSuite.list([leaf, card])
+            t.expectEqual(again.holding(leaf)?.count, 4)
+            t.expectEqual(again.holding(leaf)?.waits, ["Checkout on the phone", "Subscriptions", "Receipts", "Beta 0.9.5"])
+            t.expect(again.holding(card) == nil, "a card is not its own work")
         },
 
         // theirs: ui/src/lib/attention-obligations.test.ts › folds evidence into its lead and keeps every other card
@@ -472,7 +477,30 @@ enum InboxDeskSuite {
             let list = list([run, blk, orphan, row("plain")])
             t.expectEqual(Set(ids(list)), ["run", "other", "plain"])
             t.expectEqual(list.todoCount, 3, "counted once")
+            var own = run
+            own.account = "-"
+            t.expect(!InboxDeskSuite.list([own]).line(own).under.contains("·  -") && !InboxDeskSuite.list([own]).line(own).under.hasSuffix(" · -"), "lampd's own cards name no account")
             t.expectEqual(list.rows.first { $0.id == "lab/run" }?.facts?.obligation?.evidence.map(\.title), ["Release waits"])
+            t.expectEqual(list.comesWith(run).map(\.title), ["Release waits"])
+            t.expectEqual(list.comesWith(blk).count, 0, "only on its lead")
+            var words = run
+            words.facts?.obligation = joined(#"{"lead":"run","evidence":[{"id":"blk","label":"Blocked by this run","title":"Release of the docs holds 1 piece of work","detail":"Release of the docs"},{"id":"r2","label":"Also failed","title":"Nightly","detail":"exit 1"}]}"#)
+            t.expectEqual(InboxList.comesLines(words).map { $0.title + " | " + $0.detail },
+                          ["Release of the docs waits for it | Blocker, goes on when it passes", "Nightly | Also failed, exit 1"], "the mock's words, from lane 8's facts")
+            words.facts?.source = "run"; words.facts?.filed = "exit 137 · page /guides/large"
+            t.expectEqual(InboxList.machineSaid(words), "exit 137 · page /guides/large")
+            t.expectEqual(InboxList.machineSaid(row("plain")), nil, "only a failed run or a role error")
+            var merged = blk
+            merged.facts?.obligation = joined(#"{"lead":"lab/run","evidence":[]}"#)
+            t.expect(!ids(InboxDeskSuite.list([run, merged])).contains("blk"), "a lead its merge already named by machine")
+            // A card that is both evidence of a run and what holds a row's work: under the run, and counted on the row.
+            var both = row("card", kind: .problem, born: 4, mark: "red")
+            both.facts?.blocks = "plain"
+            both.facts?.holds = 3
+            both.facts?.obligation = joined(#"{"lead":"run","evidence":[]}"#)
+            let twice = InboxDeskSuite.list([run, both, row("plain")])
+            t.expectEqual(Set(ids(twice)), ["run", "plain"])
+            t.expectEqual(twice.held["lab/plain"], 3, "its count is on its work's row all the same")
         },
 
         TestCase("A limit goes on by itself: in Waiting, and not counted") { t in

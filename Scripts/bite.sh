@@ -2552,7 +2552,7 @@ protect Sources/LampBoardCore/Registro/InboxList.swift
 attack_platform Scripts/test-linux.sh "what comes with a lead drawn as a row of its own" "counted once" <<'PY'
 p = "Sources/LampBoardCore/Registro/InboxList.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('host + "/" + lead != row.id, ids.contains(host + "/" + lead) { return false }', 'host + "/" + lead != row.id, ids.contains(host + "/" + lead), lead.isEmpty { return false }', 1))
+open(p, "w").write(s.replace('if lead != row.id, ids.contains(lead) { drawn = false }', 'if lead != row.id, ids.contains(lead), lead.isEmpty { drawn = false }', 1))
 PY
 
 # Red on Waiting is only what did not arrive (D201).

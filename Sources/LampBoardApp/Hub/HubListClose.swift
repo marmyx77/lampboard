@@ -10,6 +10,7 @@ struct HubListClose: View {
     private var id: String { item.row.id }
 
     var body: some View {
+        HubListBoxes(feed: feed, item: item)
         HubArchiveActs(feed: feed, item: item)
         if let refused = feed.hides.refused[id] {
             ListNote(tone: .plain, icon: InboxIcon.know.rawValue, title: "Not put away", text: refused).padding(.top, 12)
@@ -40,6 +41,7 @@ struct HubListClose: View {
             if feed.closing { HubListCloseMenu(feed: feed, item: item, menu: menu).padding(.top, 4) }
             if feed.withdrawing { withdraw }
         }
+        if let said = InboxList.machineSaid(item.row) { HubListSaid(said: said).id(id) }
     }
 
     /// Days until it is put away by itself, once nothing has happened for a month.
@@ -154,7 +156,7 @@ struct HubListWhen: View {
 struct HubListDay: View {
     let day: Date?
     let pick: (Date) -> Void
-    @State private var open = false
+    @State private var open = true
     @State private var shown = Date()
 
     var body: some View {
@@ -189,5 +191,31 @@ struct HubListDay: View {
     /// The order of the person's own dates.
     private static var hint: String {
         (DateFormatter.dateFormat(fromTemplate: "ddMMyyyy", options: 0, locale: .current) ?? "dd/MM/yyyy").lowercased()
+    }
+}
+
+/// The mock's `details.det`: what the machine said, open as the mock draws it and folded on a click, secrets hidden (A-A35).
+struct HubListSaid: View {
+    let said: String
+    @State private var open = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { open.toggle() } label: {
+                HStack(spacing: 3.6) {
+                    InboxDisclosure(open: open)
+                    Text("What the machine said").ink(12.5)
+                }
+                .foregroundStyle(HubPalette.muted).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("hub.inbox.said").accessibilityValue(open ? "expanded" : "collapsed")
+            if open {
+                Text(said).font(.system(size: 12, design: .monospaced)).foregroundStyle(HubPalette.inkSoft).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    .inboxBox(HubPalette.window, HubPalette.line, radius: 6)
+                    .accessibilityIdentifier("hub.inbox.said.text")
+            }
+        }
+        .padding(.top, 14)
     }
 }
