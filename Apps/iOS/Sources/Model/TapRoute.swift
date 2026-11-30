@@ -43,6 +43,8 @@ enum Destination: Hashable, Sendable {
     /// A project's team, goal, caps and usage (mock 8).
     case pocket(PocketPlace)
 
+    var pocket: PocketPlace? { if case .pocket(let place) = self { return place }; return nil }
+
     var sessionId: String? {
         switch self {
         case .reading(let id), .terminal(let id): return id

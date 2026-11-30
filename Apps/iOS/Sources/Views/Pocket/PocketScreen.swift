@@ -242,3 +242,46 @@ private struct PocketTabBar: UIViewControllerRepresentable {
         }
     }
 }
+
+/// A team's roles in the iPad's column, under the project's name (mock 8's `.kids`):
+/// lamp, name, machine and what it is at; a tap opens the role's page beside it.
+struct PocketColumnRoles: View {
+    let project: String
+    let desk: PocketDesk
+    let selected: PocketPlace?
+    let open: (PocketPlace) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let found = desk.project(project), let team = found.team.value, !team.roles.isEmpty {
+                ForEach(Pocket.team(team.roles, machines: found.machines, all: true).rows) { row in
+                    let on = selected == .role(row.id, in: project)
+                    Button { open(.role(row.id, in: project)) } label: {
+                        HStack(alignment: .top, spacing: 8) {
+                            PocketLamp(lamp: row.said.lamp, size: 9).padding(.top, 4)
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 6) {
+                                    Text(row.id).inkLine(12.5, .medium).foregroundStyle(InboxInk.ink)
+                                    Spacer(minLength: 0)
+                                    PocketMark(mark: row.mark)
+                                }
+                                Text(row.said.text).inkLine(12).foregroundStyle(InboxInk.muted)
+                            }
+                        }
+                        .padding(.vertical, 5).padding(.leading, 6).padding(.trailing, 8)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(on ? InboxInk.soft : .clear))
+                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? InboxInk.line2 : .clear, lineWidth: 1))
+                        .opacity(row.faded ? 0.5 : 1)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("pocket.column.\(row.id)")
+                }
+            }
+        }
+        .padding(.leading, 15)
+        .overlay(alignment: .leading) { Rectangle().fill(InboxInk.line).frame(width: 1).padding(.leading, 11).padding(.vertical, 2) }
+        .task(id: project) { await desk.load(project) }
+    }
+}

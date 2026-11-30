@@ -235,7 +235,7 @@ struct RootView: View {
                 }
             } else {
                 NavigationSplitView(columnVisibility: $columns) {
-                    LightsScreen(selectedSessionId: router.selection?.sessionId, baseScale: RowMetrics.pad,
+                    LightsScreen(selectedSessionId: router.selection?.sessionId, selectedPocket: router.selection?.pocket, baseScale: RowMetrics.pad,
                                  searchAlwaysShown: true, showsJump: false) {
                         router.open($0, compact: false)
                     }

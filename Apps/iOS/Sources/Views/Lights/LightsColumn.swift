@@ -24,6 +24,7 @@ struct LightsColumn: View {
     let showLegend: () -> Void
     /// The iPad's column beside its detail: its own size class is compact.
     var wideColumn = false
+    var selectedPocket: PocketPlace?
     /// A row of the column came on screen (true) or left it (false): the jump bar
     /// never repeats a waiting row the person can already see.
     var onScreen: (String, Bool) -> Void = { _, _ in }
@@ -200,6 +201,9 @@ struct LightsColumn: View {
         return VStack(spacing: 0) {
             if let head = store.pocket?.head(row: row.id), !editing {
                 PocketRowHeading(head: head, wide: wideColumn) { open(.pocket(.project(head.name))) }.padding(.bottom, 2)
+                // The iPad's column as mock 8 draws it: the team's roles under its name, each
+                // its page. The project's own rows stay under them, as they always were.
+                if wideColumn, let desk = store.pocket { PocketColumnRoles(project: head.name, desk: desk, selected: selectedPocket) { open(.pocket($0)) } }
             }
             cellBody(row, now: now, visible: visible, answerable: answerable, radius: radius)
         }
