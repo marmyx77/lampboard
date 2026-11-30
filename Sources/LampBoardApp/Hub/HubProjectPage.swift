@@ -125,10 +125,7 @@ struct HubProjectPage: View {
             if teams.stopAsk == ref { stopConfirm }
             if teams.addedPaused.contains(ref) {
                 RecNote(tone: .plain, icon: .pause, title: "The new roles are paused", text: "They were added paused, with their recurring work. Recurring work is turned on in Recurring.") {
-                    Button("Resume all") {
-                        teams.act(TeamAction(verb: .rolesResume, project: ref.name), ref: ref)
-                        teams.addedPaused.remove(ref)
-                    }
+                    Button("Resume all") { teams.resumeAll(ref) }
                     .buttonStyle(RecButtonStyle(kind: .primary)).accessibilityIdentifier("hub.project.resumeAll")
                 }
                 .padding(.horizontal, 24).padding(.top, 12)

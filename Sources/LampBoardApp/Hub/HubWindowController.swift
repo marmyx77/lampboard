@@ -242,6 +242,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private func teamReport() -> [String: Any] {
         guard let teams = model.deps.teams else { return [:] }
         var out: [String: Any] = ["result": teams.result ?? NSNull(), "busy": teams.busy,
+                                  "addedPaused": teams.addedPaused.map(\.root).sorted(),
                                   "lastAction": teams.lastAction.map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") } ?? NSNull()]
         switch teams.page {
         case .newProject?: out["page"] = "newProject"
@@ -618,6 +619,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let o = wish["teamAct"] as? [String: Any], let r = ref(o), let verb = (o["verb"] as? String).flatMap(TeamAction.Verb.init(rawValue:)) {
             teams.act(TeamAction(verb: verb, project: r.name, role: o["role"] as? String), ref: r)
         }
+        // A team added paused, and the «Resume all» its page then shows.
+        if let o = wish["addedPaused"] as? [String: Any], let r = ref(o) { teams.addedPaused.insert(r) }
+        if let o = wish["resumeAll"] as? [String: Any], let r = ref(o) { teams.resumeAll(r) }
         if let width = wish["sidebarWidth"] as? Double { split?.splitView.setPosition(width, ofDividerAt: 0) }
         if let o = wish["createProject"] as? [String: Any] {
             var p = NewProject(name: o["name"] as? String ?? "", parent: o["parent"] as? String ?? "", host: o["host"] as? String,

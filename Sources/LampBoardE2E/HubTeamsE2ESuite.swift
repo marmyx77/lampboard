@@ -239,6 +239,14 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(wish(["teamAct": ["root": shop, "verb": "wake", "role": "qa"]]), 204)
                 a.expect(wait(4) { teams()["lastAction"] as? String == "wake shop/qa" }, "\(teams())")
                 a.expect((teams()["result"] as? String)?.contains("test") == true, "said where it went: \(teams())")
+                // A team added paused: its page offers «Resume all», which sends roles_resume with no role, and goes.
+                a.expectEqual(wish(["addedPaused": ["root": shop]]), 204)
+                a.expect(wait(4) { (teams()["addedPaused"] as? [String])?.contains(shop) == true }, "\(teams())")
+                a.expectEqual(wish(["resumeAll": ["root": shop]]), 204)
+                a.expect(wait(4) { teams()["lastAction"] as? String == "roles_resume shop" }, "\(teams())")
+                a.expect((teams()["result"] as? String)?.contains("test is not connected") == true, "\(teams())")
+                a.expectEqual(teams()["addedPaused"] as? [String], [shop], "not sent, the note stays to be pressed again")
+                a.expectEqual(wish(["teamPage": "none"]), 204)
                 let atlas = development + "/atlas-shop"
                 if TeamFolder.hasTeam(atlas) {
                     a.expectEqual(wish(["addRole": ["root": atlas, "name": "Clip editor", "agent": "claude", "every": 60, "tokens": 2_000_000]]), 204)

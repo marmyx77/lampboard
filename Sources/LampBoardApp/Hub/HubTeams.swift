@@ -339,14 +339,22 @@ final class HubTeams: ObservableObject {
     /// Stop, resume or wake a team on its machine (`lampd stop|resume --project`,
     /// `lampd team wake`): over the Mac link, as the Inbox's answers go. A team
     /// of this Mac's disk runs nothing, so there is nothing to stop or wake there.
-    func act(_ action: TeamAction, ref: HubProjectRef) {
+    @discardableResult
+    func act(_ action: TeamAction, ref: HubProjectRef) -> Bool {
         stopAsk = nil
-        guard let host = team(ref)?.host else { result = "This Mac runs no team: nothing to \(action.verb.rawValue)."; return }
+        guard let host = team(ref)?.host else { result = "This Mac runs no team: nothing to \(action.verb.rawValue)."; return false }
         lastAction = action
         let went = sendTeam(host, action)
         let what = action.verb == .wake ? "wake \(action.role ?? "the manager")" : action.verb == .rolesResume ? "resume every role you paused" : action.verb.rawValue + " the team"
         result = went ? "Sent to \(host): \(what)." : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
         Diagnostics.log("teams: \(action.verb.rawValue) \(action.project)\(action.role.map { "/" + $0 } ?? "") → \(host): \(went ? "sent" : "not sent")")
+        return went
+    }
+
+    /// «Resume all» under a team added paused: every role the person paused resumes on its machine.
+    /// Not sent (the machine away), the note stays to be pressed again.
+    func resumeAll(_ ref: HubProjectRef) {
+        if act(TeamAction(verb: .rolesResume, project: ref.name), ref: ref) { addedPaused.remove(ref) }
     }
 
     /// What a machine said of a team put in, under the buttons.
