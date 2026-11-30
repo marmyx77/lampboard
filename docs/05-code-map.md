@@ -5,19 +5,19 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  53,851 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    44,105 lines · 219 files   shell: AppKit, network, windows
-  LampBoardTests/  31,682 lines · 186 files   2179 cases, instantaneous
-  LampBoardE2E/    7,651 lines · 31 files   263 cases, the real binary
+  LampBoardCore/  53,857 lines · 353 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    44,145 lines · 219 files   shell: AppKit, network, windows
+  LampBoardTests/  31,690 lines · 186 files   2179 cases, instantaneous
+  LampBoardE2E/    7,662 lines · 31 files   264 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         15,229 lines · 129 files   lampd: the Linux machine's service
+  LampDKit/         15,236 lines · 129 files   lampd: the Linux machine's service
   LampD/              737 lines · 1 files   lampd's command line
-  LampDTests/         8,882 lines · 34 files   lampd's suite, on Linux
+  LampDTests/         8,893 lines · 34 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3734,7 +3734,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 263 cases
+## `LampBoardE2E/` — 264 cases
 
 | Suite | Covers |
 |---|---|

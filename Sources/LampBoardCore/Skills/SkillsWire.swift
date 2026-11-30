@@ -51,22 +51,26 @@ public struct SkillWire: Codable, Equatable, Sendable, Identifiable {
     public var usedBy: [String]
     /// What to look at in it, by code.
     public var codes: [String]
+    /// The roles kept on one version of it, and which.
+    public var pins: [String: Int]?
 
     public init(id: String, slug: String, name: String, description: String, source: String, locator: String? = nil, commit: String? = nil,
-                mine: Bool = false, available: Bool = true, versions: [Version] = [], usedBy: [String] = [], codes: [String] = []) {
+                mine: Bool = false, available: Bool = true, versions: [Version] = [], usedBy: [String] = [], codes: [String] = [], pins: [String: Int]? = nil) {
         self.id = id; self.slug = slug; self.name = name; self.description = description; self.source = source; self.locator = locator
-        self.commit = commit; self.mine = mine; self.available = available; self.versions = versions; self.usedBy = usedBy; self.codes = codes
+        self.commit = commit; self.mine = mine; self.available = available; self.versions = versions; self.usedBy = usedBy; self.codes = codes; self.pins = pins
     }
     public var version: Int { versions.last?.n ?? 1 }
+    /// The version a role has: the one it is kept on, else the last.
+    public func version(of role: String) -> Int { pins?[role] ?? version }
 }
 
 /// What the person asks of a machine's skills from the Mac: `MacToNode.skill`,
 /// done as `lampd skill` does it, and answered by the question's own name.
 public struct SkillAsk: Codable, Equatable, Sendable {
     public enum Verb: String, Codable, Sendable, CaseIterable {
-        case list, text, standing, look, add, update, reset, new, edit, rename, fork, remove, scan, take, assign
-        // Asked by the screen; no machine does them yet.
-        case restore, pin, `try`
+        case list, text, standing, look, add, update, reset, new, edit, rename, fork, remove, scan, take, assign, restore, pin
+        // Asked by the screen; no machine does it yet.
+        case `try`
     }
     public var ask: String
     public var verb: Verb
@@ -105,6 +109,8 @@ public struct SkillAsk: Codable, Equatable, Sendable {
         case .assign:
             if skill == nil || role == nil { return "a skill and a role are needed" }
             return ["add", "remove"].contains(mode ?? "") ? nil : "add or remove"
+        case .pin: return skill == nil || role == nil ? "a skill and a role are needed" : nil
+        case .restore: return skill == nil || version == nil ? "a skill and its version are needed" : nil
         default: return skill == nil ? "a question about a skill names it" : nil
         }
     }

@@ -48,6 +48,17 @@ enum SkillLinkSuite {
             t.expect(ask(p, .text, skill: "price-talk", version: 1).text?.contains("first") == true, "an old version is there")
             t.expectNil(ask(p, .rename, skill: "price-talk", name: "Talk of prices").why)
             t.expectEqual(link(p).wire().skills.first?.slug, "talk-of-prices")
+            t.expectNil(ask(p, .restore, skill: "talk-of-prices", version: 1).why)
+            t.expect(ask(p, .text, skill: "talk-of-prices").text?.contains("Say the price first.") == true, "version 1's words, again")
+            t.expectEqual(link(p).wire().skills.first?.version, 4, "restored as a new version: two edits and a rename were 2 and 3")
+            t.expectNil(ask(p, .assign, skill: "talk-of-prices", role: "shop/writer", mode: "add").why)
+            t.expectNil(ask(p, .pin, skill: "talk-of-prices", version: 2, role: "shop/writer").why)
+            t.expectEqual(link(p).wire().skills.first?.pins, ["shop/writer": 2])
+            t.expectEqual(link(p).wire().skills.first?.version(of: "shop/writer"), 2)
+            t.expectNotNil(ask(p, .pin, skill: "talk-of-prices", version: 9, role: "shop/writer").why, "a version it never had")
+            t.expectNil(ask(p, .pin, skill: "talk-of-prices", role: "shop/writer").why)
+            t.expectNil(link(p).wire().skills.first?.pins, "follows the newest again")
+            t.expectNil(ask(p, .assign, skill: "talk-of-prices", role: "shop/writer", mode: "remove").why)
             t.expectNil(ask(p, .fork, skill: "talk-of-prices").why)
             t.expectEqual(link(p).wire().skills.count, 2)
         },
@@ -88,7 +99,7 @@ enum SkillLinkSuite {
             t.expectNotNil(ask(p, .assign, skill: "a", role: "shop/x", mode: "replace").why)
             t.expectNotNil(ask(p, .scan, source: "/tmp/../etc").why)
             t.expectNotNil(ask(p, .remove).why)
-            t.expectEqual(ask(p, .pin, skill: "a").why, "lampd on this machine does not do this yet")
+            t.expectEqual(ask(p, .try, skill: "a").why, "lampd on this machine does not do this yet")
             t.expect(!FileManager.default.fileExists(atPath: p.stateDirectory + "/skills"), "nothing was written")
         },
         TestCase("A shelf that cannot be read is said, and is not an empty one") { t in

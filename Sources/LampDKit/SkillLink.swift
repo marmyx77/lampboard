@@ -6,7 +6,7 @@ import LampBoardCore
 /// they look (`SkillAudit`). An address is read at the person's asking alone.
 public struct SkillLink {
 
-    static let can: [SkillAsk.Verb] = [.list, .text, .standing, .look, .add, .update, .reset, .new, .edit, .rename, .fork, .remove, .scan, .take, .assign]
+    static let can: [SkillAsk.Verb] = [.list, .text, .standing, .look, .add, .update, .reset, .new, .edit, .rename, .fork, .remove, .scan, .take, .assign, .restore, .pin]
 
     let paths: LampDPaths
     let git: GitSource
@@ -36,7 +36,8 @@ public struct SkillLink {
             out.skills = shelf.skills.map { s in
                 SkillWire(id: s.id, slug: s.slug, name: s.name, description: s.description, source: s.origin.source.rawValue, locator: s.origin.locator,
                           commit: s.origin.commit, mine: s.isManaged, available: FileManager.default.fileExists(atPath: store.folder(s.hash) + "/SKILL.md"),
-                          versions: s.versions.map { .init(n: $0.n, why: $0.why, at: $0.at) }, usedBy: shelf.roles(using: s.id), codes: s.codes)
+                          versions: s.versions.map { .init(n: $0.n, why: $0.why, at: $0.at) }, usedBy: shelf.roles(using: s.id), codes: s.codes,
+                          pins: { let p = shelf.pins.compactMapValues { $0[s.key] }; return p.isEmpty ? nil : p }())
             }
             out.carried = CarriedSkills.skills.filter { c in !shelf.skills.contains { $0.key == c.key } }
                 .map { .init(key: $0.key, slug: $0.slug, description: $0.description) }
@@ -86,7 +87,13 @@ public struct SkillLink {
                 return p.count == 2 && states.contains(p[0]) ? .init(folder: p[1], state: p[0]) : nil
             }
         case .take: run(["scan", a.source ?? ""] + (a.paths ?? []).flatMap { ["--import", $0] }, &out)
-        case .restore, .pin, .try: out.why = "lampd on this machine does not do this yet"
+        case .restore:
+            // An old version's text, written again as a new one: the edit's own check against what is there now.
+            let old = try text(skill, a.version)
+            let now = try SkillCommand.kept(try store.load(), skill)
+            run(["edit", "--skill", skill, "--version", "\(now.versions.last?.n ?? 0)"], old, &out)
+        case .pin: run(["assign", "--role", a.role ?? "", "--mode", "add", a.version.map { "\(skill)@\($0)" } ?? skill], &out)
+        case .try: out.why = "lampd on this machine does not do this yet"
         }
     }
 

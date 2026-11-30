@@ -27,6 +27,12 @@ enum SkillsScreenSuite {
             t.expectEqual(SkillsScreen.rows(m, query: "task", known: ["task-planning": .update]).first?.tag, "Update")
             t.expectEqual(SkillsScreen.rows(m, query: "task", known: ["task-planning": .gone]).first?.tag, "Source is gone")
             t.expectEqual(SkillsScreen.roles(skill("a", used: ["shop/qa", "docs/qa"])), ["shop/qa", "docs/qa"])
+            var pinned = skill("b", used: ["shop/qa", "shop/cto"], versions: 3)
+            pinned.pins = ["shop/qa": 1]
+            t.expectEqual([pinned.version(of: "shop/qa"), pinned.version(of: "shop/cto")], [1, 3])
+            let old = #"{"id":"b","slug":"b","name":"b","description":"","source":"made","mine":true,"available":true,"versions":[],"usedBy":[],"codes":[]}"#
+            t.expectNil(MacNodeLink.decode(SkillWire.self, old)?.pins, "a lampd that says no pins: none")
+            t.expectNotNil(MacNodeLink.decode(SkillWire.self, old))
         },
         TestCase("Where it comes from, in words; a text that is not yours is changed in a copy") { t in
             t.expectEqual(SkillsScreen.from(skill("a")), "LampBoard")
@@ -57,6 +63,8 @@ enum SkillsScreenSuite {
             t.expectNotNil(SkillAsk(verb: .add, source: "/etc").problem)
             t.expectNotNil(SkillAsk(verb: .add, source: "-x").problem)
             t.expectNotNil(SkillAsk(verb: .remove).problem)
+            t.expectNotNil(SkillAsk(verb: .pin, skill: "a").problem, "a pin names its role")
+            t.expectNotNil(SkillAsk(verb: .restore, skill: "a").problem, "and a restore its version")
             t.expectNotNil(SkillAsk(verb: .take, source: "/w/shop").problem)
             t.expectNil(SkillAsk(verb: .add, source: "owner/repo/skill").problem)
             t.expectNil(SkillAsk(verb: .list).problem)

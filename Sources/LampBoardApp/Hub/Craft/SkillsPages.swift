@@ -365,12 +365,31 @@ struct HubSkillPage: View {
             if roles.isEmpty { Text("No team on \(host) yet.").css(12.5).foregroundStyle(HubPalette.muted).padding(.horizontal, 16).padding(.vertical, 10) }
             ForEach(roles, id: \.key) { role in
                 let on = s.usedBy.contains(role.key)
-                CraftPick(on: on, title: role.name, right: on ? "version \(s.version)" : "") { skills.assign(host, s, role: role.key, on: !on) }
+                CraftPick(on: on, title: role.name, right: on ? (s.pins?[role.key].map { "stays on version \($0)" } ?? "version \(s.version)") : "") { skills.assign(host, s, role: role.key, on: !on) }
                     .why(SkillsScreen.why(m, .assign, now: skills.now))
             }
         }
         if let not = skills.notSaved { RecWrong(text: not).padding(.top, 8) } else {
             RecHint("Saved as you tick. Kept for the role: no run is given its skills yet.").padding(.top, 8)
+        }
+    }
+
+    /// «Keep coder on this»: one role on one version, or back to the newest.
+    @ViewBuilder private func keep(_ m: SkillsMachine, _ s: SkillWire, _ n: Int) -> some View {
+        let having = roles.filter { s.usedBy.contains($0.key) }
+        if having.count == 1, let role = having.first {
+            let on = s.pins?[role.key] == n
+            Button(on ? "\(role.name) stays here" : "Keep \(role.name) on this") { skills.pin(host, s, role: role.key, to: on ? nil : n) }
+                .buttonStyle(RecButtonStyle(kind: on ? .on : .ghost, size: .small)).why(SkillsScreen.why(m, .pin, now: skills.now))
+        } else if !having.isEmpty {
+            Menu {
+                ForEach(having, id: \.key) { role in
+                    let on = s.pins?[role.key] == n
+                    Button(on ? "\(role.name) follows the newest" : "Keep \(role.name) on this") { skills.pin(host, s, role: role.key, to: on ? nil : n) }
+                }
+            } label: { Text("Keep a role on this").css(11.5) }
+            .menuStyle(.button).buttonStyle(RecButtonStyle(kind: .ghost, size: .small)).menuIndicator(.hidden).fixedSize()
+            .why(SkillsScreen.why(m, .pin, now: skills.now))
         }
     }
 
@@ -380,8 +399,10 @@ struct HubSkillPage: View {
                 if index > 0 { RecRule() }
                 CraftLine(title: "Version \(v.n)", small: (index == 0 ? "now, " : "") + "\(v.why) \(RecurringWords.day(v.at, now: skills.now, zone: .current))") {
                     if index == 0 { RecTag(text: "now") } else {
-                        Button("Restore") {}.buttonStyle(RecButtonStyle(size: .small)).why(SkillsScreen.why(m, .restore, now: skills.now))
+                        Button("Restore") { skills.restore(host, s, v.n) }.buttonStyle(RecButtonStyle(size: .small)).why(SkillsScreen.why(m, .restore, now: skills.now))
+                            .accessibilityIdentifier("hub.skill.restore.\(v.n)")
                     }
+                    keep(m, s, v.n)
                 }
             }
         }

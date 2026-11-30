@@ -156,6 +156,21 @@ final class HubSkills: ObservableObject {
         }
     }
 
+    /// An old version written again as a new one; what was there stays a version.
+    func restore(_ host: String, _ s: SkillWire, _ n: Int) {
+        does(host, SkillAsk(verb: .restore, skill: s.id, version: n), "Not restored") { [weak self] _ in
+            self?.read(host, s.id)
+            self?.say("Version \(n) restored as a new one")
+        }
+    }
+
+    /// A role kept on one version, or following the newest again (nil).
+    func pin(_ host: String, _ s: SkillWire, role: String, to n: Int?) {
+        does(host, SkillAsk(verb: .pin, skill: s.id, version: n, role: role), "Not kept") { [weak self] _ in
+            self?.say(n.map { "\(role.split(separator: "/").last ?? "") stays on version \($0)" } ?? "\(role.split(separator: "/").last ?? "") follows the newest")
+        }
+    }
+
     /// Saved as it is ticked; a failure is said and not tried again by itself.
     func assign(_ host: String, _ s: SkillWire, role: String, on: Bool) {
         notSaved = nil
@@ -255,7 +270,9 @@ final class HubSkillsTestMachine {
         case .scan: out.found = [.init(folder: ".claude/skills/returns-policy", state: "new"), .init(folder: ".claude/skills/photo-rules", state: "new"), .init(folder: ".claude/skills/old-prices", state: "kept")]
         case .take: for p in a.paths ?? [] { let n = (p as NSString).lastPathComponent; wire.value?.skills.append(SkillWire(id: n, slug: n, name: n, description: "From the folder", source: "folder", versions: [.init(n: 1, why: "added", at: Date())])) }
         case .assign: change { s in s.usedBy = a.mode == "add" ? s.usedBy + [a.role ?? ""] : s.usedBy.filter { $0 != a.role } }
-        case .list, .reset, .restore, .pin, .try: break
+        case .restore: texts[a.skill ?? ""] = "restored"; change { $0.versions.append(.init(n: $0.version + 1, why: "restored", at: Date())) }
+        case .pin: change { s in var p = s.pins ?? [:]; p[a.role ?? ""] = a.version; s.pins = p.isEmpty ? nil : p }
+        case .list, .reset, .try: break
         }
         wire.value?.at = Date()
     }
@@ -300,6 +317,8 @@ extension HubSkills {
         if let t = (wish["tab"] as? String).flatMap(Tab.init(rawValue:)) { tab = t }
         if let t = wish["text"] as? String { text = t }
         if let id = wish["save"] as? String, let s = skill("test", id) { save("test", s) }
+        if let o = wish["pin"] as? [String: Any], let s = skill("test", o["skill"] as? String ?? "") { pin("test", s, role: o["role"] as? String ?? "", to: o["version"] as? Int) }
+        if let o = wish["restore"] as? [String: Any], let s = skill("test", o["skill"] as? String ?? "") { restore("test", s, o["version"] as? Int ?? 1) }
         if let id = wish["delete"] as? String, let s = skill("test", id) { delete("test", s) {} }
         if let o = wish["assign"] as? [String: Any], let s = skill("test", o["skill"] as? String ?? "") { assign("test", s, role: o["role"] as? String ?? "", on: o["on"] as? Bool ?? true) }
         if let o = wish["ask"] as? [String: Any], let verb = (o["verb"] as? String).flatMap(SkillAsk.Verb.init(rawValue:)) {

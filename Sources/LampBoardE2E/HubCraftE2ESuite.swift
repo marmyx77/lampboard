@@ -11,7 +11,7 @@ enum HubCraftE2ESuite {
         func skill(_ id: String, _ source: String, mine: Bool = false, used: [String] = []) -> SkillWire {
             SkillWire(id: id, slug: id, name: id, description: "What it does", source: source, mine: mine, versions: [.init(n: 1, why: "made", at: Date())], usedBy: used)
         }
-        let can = SkillAsk.Verb.allCases.filter { ![.restore, .pin, .try].contains($0) }.map(\.rawValue)
+        let can = SkillAsk.Verb.allCases.filter { $0 != .try }.map(\.rawValue)
         let wire = SkillsWire(at: Date(), can: can, skills: [skill("task-planning", "carried", used: ["shop/director"]), skill("price-talk", "made", mine: true)],
                               carried: [.init(key: "lampboard/wireframe", slug: "wireframe", description: "Draws")])
         return (try? JSONSerialization.jsonObject(with: Data((MacNodeLink.encode(wire) ?? "{}").utf8))) ?? [:]
@@ -88,6 +88,17 @@ enum HubCraftE2ESuite {
                 _ = skills(["ask": ["verb": "remove", "skill": "task-planning"]])
                 a.expect(wait(4) { (shown()["refused"] as? String)?.contains("a role has it") == true }, "\(shown())")
                 a.expect(rows().contains { $0.contains("task-planning") }, "\(rows())")
+            },
+            TestCase("an old version restored as a new one; a role kept on one version, then on the newest again") { a in
+                guard ready() else { return a.fail("no instance") }
+                _ = skills(["page": "skill", "id": "price-talk", "tab": "versions"])
+                _ = skills(["restore": ["skill": "price-talk", "version": 1]])
+                a.expect(wait(4) { (shown()["toast"] as? String)?.hasPrefix("Version 1 restored") == true }, "\(shown())")
+                _ = skills(["pin": ["skill": "task-planning", "role": "shop/director", "version": 1]])
+                a.expect(wait(4) { shown()["toast"] as? String == "director stays on version 1" }, "\(shown())")
+                _ = skills(["pin": ["skill": "task-planning", "role": "shop/director"]])
+                a.expect(wait(4) { shown()["toast"] as? String == "director follows the newest" }, "\(shown())")
+                a.expect((shown()["asked"] as? [String] ?? []).filter { $0.hasPrefix("pin ") }.count == 2, "\(shown())")
             },
             TestCase("a machine that does not answer keeps its list and is asked nothing") { a in
                 guard ready() else { return a.fail("no instance") }
