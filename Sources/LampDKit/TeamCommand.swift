@@ -131,6 +131,8 @@ extension TeamCommand {
             return Output(text: "\(raw) is not an absolute folder", code: 2)
         }
         let project = (folder as NSString).lastPathComponent
+        // A save left half written is mended before the team is read.
+        if TeamsConfig.load(paths.teamsFile).projects[project]?.folder == folder { _ = try? TeamDesk(paths: paths, folder: folder, now: { now }).adopted() }
         // Before anything is written: what the caps are told of is what changed.
         let was = TeamFolder.check(folder: folder).team
         if let change {
@@ -267,9 +269,12 @@ extension TeamCommand {
             guard let folder = teams.projects[project]?.folder else { return nil }
             var live = TeamLive.make(folder: folder, check: TeamFolder.check(folder: folder), state: state, ledgers: ledgers,
                                      stopped: switches.stopped(project: project), now: now)
+            // In the folder and not in teams.json, it is nobody's role.
+            if let known = teams.projects[project]?.roles { live.roles.removeAll { !known.contains($0.slug) } }
             live.directorSession = teams.projects[project]?.directorSession
             live.roles = lives(live.roles, project: project, paths: paths)
             live.projectStopped = switches.projectStopped(project)
+            live.filesLookedAt = TeamEdits.lookedAt(paths, project)
             // What each role spent, where this machine can count it, and where it ran.
             if let team = teams.projects[project] {
                 let measures = TeamSpend.measures(paths: paths, project: project, now: now)
@@ -314,11 +319,13 @@ extension TeamCommand {
         case .stop: return stop(paths: paths, project: action.project, now: now)
         case .resume: return resume(paths: paths, project: action.project, now: now)
         case .wake: return queueWake(paths: paths, project: action.project, role: action.role, now: now)
+        case .rolesResume:
+            return RoleCommand.resumeAll(paths: paths, project: action.project, environment: ProcessInfo.processInfo.environment, caller: .person)
         case .rolePause, .roleResume, .roleRetry, .roleEnd:
-            // The Mac's gesture is the person's: its road is the Mac's alone (D232).
+            // The Mac's road is the person's while no agent is above it (D232): read where it runs, as the caps' are.
             let verbs: [TeamAction.Verb: String] = [.rolePause: "pause", .roleResume: "resume", .roleRetry: "retry", .roleEnd: "terminate"]
             return RoleCommand.life(verbs[action.verb]!, paths: paths, project: action.project, role: action.role, json: false,
-                                    environment: ProcessInfo.processInfo.environment, caller: .person) ?? Output(text: "a role's action names its role", code: 2)
+                                    environment: ProcessInfo.processInfo.environment, caller: .current()) ?? Output(text: "a role's action names its role", code: 2)
         }
     }
 

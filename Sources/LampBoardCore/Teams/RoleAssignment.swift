@@ -14,6 +14,8 @@ public enum RoleAssignment {
         case person
         /// A program of an agent's; `role` when it is known which, as `project/role`.
         case agent(role: String?)
+        /// An agent's program of which nothing says whose it is: nothing of a role's is its own.
+        case stranger
         public var role: String? { if case .agent(let role) = self { return role }; return nil }
         public var isAgent: Bool { self != .person }
     }

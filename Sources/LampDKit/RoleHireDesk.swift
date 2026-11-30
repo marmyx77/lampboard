@@ -83,6 +83,7 @@ public struct RoleHireDesk {
         let verb = arguments.dropFirst().first.map { $0.hasPrefix("--") ? "new" : $0 } ?? ""
         if verb == "new" {
             guard option("kind") == ItemKind.roleProposal.rawValue, let project = option("project") else { return nil }
+            if actor == .stranger { return "who proposes it is not known: \(RoleAssignDesk.unknown)" }
             // The role it says it is, and the one it is known to be.
             let said = option("role"), known = actor.role.flatMap { $0.hasPrefix(project + "/") ? String($0.dropFirst(project.count + 1)) : nil }
             return [said, known].compactMap { $0 }.lazy.compactMap { RoleMay.refusal(paths: paths, project: project, role: $0) }.first
@@ -272,6 +273,8 @@ public struct RoleHireDesk {
         guard let folder = TeamsConfig.load(paths.teamsFile).projects[hire.project]?.folder else {
             return try fail(hire, "\(hire.project) has no team here: make one first, then add it again", engine)
         }
+        // A save that another left half written is mended before the team is read.
+        try TeamDesk(paths: paths, folder: folder, now: now).adopted()
         let (files, disk) = TeamFolder.read(folder: folder)
         guard disk.isEmpty else { return try fail(hire, "the team's folder has problems: \(disk.map(\.description).joined(separator: "; "))", engine) }
         let known = TeamsConfig.load(paths.teamsFile).projects[hire.project]?.roles ?? []

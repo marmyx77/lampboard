@@ -52,6 +52,9 @@ final class RemoteFleet: ObservableObject {
     /// The done items a node was asked for, and what became of a picture.
     let pages = PassthroughSubject<(host: String, page: DonePage), Never>()
     let pieces = PassthroughSubject<(host: String, piece: ItemPiece), Never>()
+    /// The answers to the team pages' asks, each with its own id (D290).
+    let crewAnswers = PassthroughSubject<CrewAnswer, Never>()
+    let spendAnswers = PassthroughSubject<SpendAnswer, Never>()
     /// Each node's teams as they run, as its `lampd` last sent them (§4.3).
     @Published private(set) var teams: [String: TeamsWire] = [:]
     /// Each node's readings for the Today page, as its `lampd` last sent them (D4).
@@ -289,6 +292,10 @@ final class RemoteFleet: ObservableObject {
             pages.send((host, page))
         case .piece(let piece):
             pieces.send((host, piece))
+        case .crew(let answer):
+            crewAnswers.send(answer)
+        case .spend(let answer):
+            spendAnswers.send(answer)
         case .teams(let wire):
             teams[host] = wire
         case .today(let today):

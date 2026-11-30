@@ -51,6 +51,10 @@ final class RemoteTunnel {
         /// A page of the done items, and what became of a picture (docs/10).
         case done(DonePage)
         case piece(ItemPiece)
+        /// The answer to a team page's ask (D290).
+        case crew(CrewAnswer)
+        /// The answer to a usage page's ask (D293).
+        case spend(SpendAnswer)
         /// The node's teams as they run (§4.3, §9).
         case teams(TeamsWire)
         /// The node's readings for the Today page (D4).
@@ -171,6 +175,8 @@ final class RemoteTunnel {
         if let refused = line.refused { onLink(.refused(refused)) }
         if let done = line.done { onLink(.done(done)) }
         if let piece = line.piece { onLink(.piece(piece)) }
+        if let answer = line.crew { onLink(.crew(answer)) }
+        if let answer = line.spend { onLink(.spend(answer)) }
         if let teams = line.teams { onLink(.teams(teams)) }
         if let today = line.today { onLink(.today(today)) }
         follow(at: now)

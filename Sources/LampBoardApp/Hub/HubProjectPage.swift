@@ -138,6 +138,7 @@ struct HubProjectPage: View {
                     .padding(.top, 4).padding(.bottom, 10)
                     goal(page.goal).padding(.bottom, 14)
                     teamSection(page).id("team")
+                    if let spend = teams.spend, let host = teams.team(ref)?.host { HubProjectCaps(spend: spend, project: ref.name, host: host) { model.openUsage() } }
                     needsSection(page).id("needs")
                     if !page.fyi.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
@@ -154,8 +155,8 @@ struct HubProjectPage: View {
             // «+ Add role» of the team column opens the form here (P30).
             .onChange(of: model.addingRole, initial: true) { _, asked in
                 guard asked == ref else { return }
-                adding = true
                 model.addingRole = nil
+                if let host = teams.team(ref)?.host, let crew = teams.crew { HubCrewChart.setUp(ref, host: host, teams: teams, crew: crew) } else { adding = true }
             }
             .onChange(of: model.projectScroll) { _, to in
                 guard let to else { return }
@@ -256,25 +257,23 @@ struct HubProjectPage: View {
         VStack(alignment: .leading, spacing: 0) {
             MockSectionHeading(title: page.teamHeading, withLink: page.hasTeam) {
                 if page.hasTeam {
-                    Button("How it works") { model.openTeamHow(ref) }.buttonStyle(MockLinkStyle())
-                        .accessibilityIdentifier("hub.project.howItWorks")
+                    HStack(spacing: 14) {
+                        if let found = teams.team(ref), let crew = teams.crew {
+                            Button("Save as picture") { HubCrewPicture.save(found.live, crew: crew.teams[HubCrew.Key(host: found.host ?? "", project: ref.name, role: nil)], you: page.you, name: ref.name) }
+                                .buttonStyle(MockLinkStyle()).accessibilityIdentifier("hub.project.picture")
+                        }
+                        Button("How it works") { model.openTeamHow(ref) }.buttonStyle(MockLinkStyle())
+                            .accessibilityIdentifier("hub.project.howItWorks")
+                    }
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                you(page.you)
-                ForEach(page.conversations, id: \.id) { conversation($0) }
-                if page.hasTeam {
-                    ForEach(page.nodes, id: \.slug) { role($0) }
-                    legend
+                if page.hasTeam, let crew = teams.crew {
+                    HubCrewChart(model: model, teams: teams, crew: crew, ref: ref, page: page) { adding.toggle() }
                     if adding { HubAddRoleForm(teams: teams, ref: ref) { adding = false } }
-                    HStack(spacing: 3.49) {
-                        Button("+ Add role") { adding.toggle() }
-                            .buttonStyle(MockButtonStyle(kind: .ghost)).accessibilityIdentifier("hub.project.addRole")
-                        Button("Change team…") { teams.open(.changeTeam(ref), from: .project(ref)) }
-                            .buttonStyle(MockButtonStyle(kind: .ghost)).accessibilityIdentifier("hub.project.changeTeam")
-                    }
-                    .padding(.top, 8 + 6 + 8 - 6).padding(.trailing, 2).padding(.bottom, 6)
                 } else {
+                    you(page.you)
+                    ForEach(page.conversations, id: \.id) { conversation($0) }
                     VStack(alignment: .leading, spacing: 0) {
                         Text("No team yet: only your conversations.").css(12.5).foregroundStyle(HubPalette.muted)
                         Button("Add a team…") { teams.open(.addTeam(ref), from: .project(ref)) }
@@ -284,8 +283,9 @@ struct HubProjectPage: View {
                     .padding(.trailing, 2).padding(.vertical, 6)
                 }
             }
-            .frame(maxWidth: 720, alignment: .leading)
+            .frame(maxWidth: 760, alignment: .leading)
         }
+        .frame(maxWidth: 760, alignment: .leading)
         .padding(.bottom, 16)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hub.project.team")
@@ -314,27 +314,6 @@ struct HubProjectPage: View {
         .accessibilityIdentifier("hub.project.conversation.\(c.id.prefix(8))")
     }
 
-    private func role(_ node: HubProjectPageData.Node) -> some View {
-        HubTreeNode(level: node.level, border: node.needsYou ? Color(hub: 0x6B4A1E) : HubPalette.line,
-                        fill: HubPalette.window, working: node.working) {
-                MockLamp(status: node.lamp).padding(.top, 2)
-            } content: {
-                (Text(node.name + " ").font(.system(size: 12.5, weight: .semibold))
-                    + Text(node.badge).font(.system(size: 11)).foregroundColor(HubPalette.faint))
-                    .css(12.5, .semibold).truncationMode(.tail)
-                Text(node.stateText).css(11.5, lines: nil).foregroundStyle(Self.stateColor(node.lamp))
-                Text(node.how).css(10.5, lines: nil).foregroundStyle(HubPalette.faint)
-                if let cost = node.cost {
-                    Text(cost).css(10.5, .medium).foregroundStyle(node.isDirector ? HubPalette.amberInk : HubPalette.greenInk)
-                }
-            }
-        .modifier(HubNodeGestures(model: model, id: node.session) {
-            // A live conversation opens; a role at rest shows what is known of it, read only (the mock's `runView`).
-            if let id = node.session { model.openConversation(id) } else { teams.page = .roleRun(ref, node.slug) }
-        })
-        .accessibilityIdentifier("hub.project.role.\(node.slug)")
-    }
-
     /// `.tn .st` and its colours by state.
     static func stateColor(_ status: SessionStatus) -> Color {
         switch status {
@@ -344,27 +323,6 @@ struct HubProjectPage: View {
         case .ready: return Color(hub: 0x8FE3AE)
         case .idle, .waiting: return HubPalette.muted
         }
-    }
-
-    private var legend: some View {
-        HubFlow(spacing: 12, lineSpacing: 6) {
-            ForEach([("working", SessionStatus.working), ("needs you", .awaiting), ("waiting", .waiting)], id: \.0) { item in
-                legendItem(Circle().fill(MockLamp.color(item.1)).frame(width: 8, height: 8), item.0)
-            }
-            legendItem(Circle().strokeBorder(MockLamp.color(.idle), lineWidth: 2).frame(width: 5, height: 5), "resting")
-        }
-        .foregroundStyle(HubPalette.faint)
-        .padding(.top, 6).padding(.horizontal, 2)
-    }
-
-    /// `.tlegend span`: the mark sitting on the text's baseline, then the word.
-    private func legendItem<M: View>(_ mark: M, _ word: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            mark.alignmentGuide(.firstTextBaseline) { $0[.bottom] }
-            Text(word).font(.system(size: 11))
-        }
-        .frame(height: MockLine.box(11))
-        .fixedSize()
     }
 
     // MARK: - What waits here (`.pplist` of `.irow`)

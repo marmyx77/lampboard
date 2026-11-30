@@ -2879,6 +2879,9 @@ A name that is free among the roles there are; line breaks that came written out
 The roles as a list: their order, what may be done with each and why not, a copy, the
 filters, the badge of a life (`RoleBadge`).
 
+### `TeamApplyWire.swift`
+What the Mac writes to `lampd team apply`: the files, and what they were made from (D292).
+
 ### `TeamLimits.swift`
 What a role may do and may spend, as the sidecar says them now, kept in an older sidecar
 that is put back (D270): the lines that differ, or the sidecar written anew, read again
@@ -2890,6 +2893,43 @@ What changed of a team, role by role and field by field, in a line; two texts' d
 ### `AgentChoice.swift`
 The agents a role's file can name: Claude Code, Antigravity, opencode, the person's
 own command, Codex only where it is installed. Nothing runs a role by it yet (D220).
+
+## `Crew/` and `Spend/` — the team pages and Usage (D290–D294)
+
+### `CrewWire.swift`
+What a team page of the Hub asks a machine (`CrewAsk`), strictly read, and what comes
+back (`CrewAnswer`); a change of a team's files with what it was made from.
+
+### `CrewModel.swift`
+A role as its page reads it: its life and holds, its run, its cap, what is in line, its
+messages, its last runs, why it did not run; a role being set up; a change kept.
+
+### `CrewWords.swift`
+What a role says: the lamp, the words, the holds as a list, the cap's line; a failed
+test as one of its causes (`CrewFailure`), from the engine's fixed words alone.
+
+### `CrewCauses.swift`
+The engine's reasons in a person's words: who woke, why it waits, why it did not run.
+
+### `CrewPage.swift`
+The run's card (going, quiet, stopping, not ended, just stopped), how a run ended, the
+last runs, what is said before a role is taken out.
+
+### `CrewChart.swift`
+The team as the project page draws it, its filters and legend.
+
+### `CrewLog.swift`
+A run's log as lines, its foot, its tries.
+
+### `SpendWire.swift`
+What the Usage page asks (`SpendAsk`) and reads: caps, figures, tasks, accounts, gaps.
+
+### `SpendPage.swift`
+What Usage says: a cap's card, what is typed for one, a raise and a change, the
+periods, the lines, the days, what is not counted.
+
+### `SpendMath.swift`
+Two machines' figures as one, with what is missing of both.
 
 ## `Probe/`
 
@@ -3393,6 +3433,34 @@ filter, and how the manager wakes — what is so ticked, what is not unticked wi
 reason, the kept digest timer drawn not active (D220) —; and a role at rest on a
 click (the mock's `runView`): what the machine said of it, read only, and «Run now»,
 which leaves the manager a wake on its machine; another role's says nothing starts it.
+
+### `HubCrew.swift` · `HubSpend.swift`
+The links of the team pages and of Usage: an ask down the Mac link, its answer by its
+id, what was last heard and when; nothing shown as done before the machine says so.
+
+### `HubCrewStyle.swift` · `HubCrewParts.swift`
+The approved mocks 4 and 5 as colours, lamps, icons, buttons, notes, boxes, fields.
+
+### `HubCrewChart.swift`
+The team of the project page: you, your conversations, the roles with their lives, the
+proposed and the unfinished; filters, several chosen, the project's pause.
+
+### `HubRolePage.swift` · `HubRoleNow.swift` · `HubRoleLog.swift` · `HubRoleSettings.swift` · `HubRoleHistory.swift` · `HubRoleSetup.swift`
+A role's page: its header, menu, keys and the question before a pause; what holds it,
+its test, its run, what is in line; its log followed; its settings and instructions,
+saved from what was read; its changes; a role proposed and one being set up.
+
+### `HubUsagePage.swift` · `HubCapCard.swift`
+Usage: overview, caps, accounts, not counted; a cap's card, its raise and its change,
+and the caps of a project.
+
+### `HubCrewTest.swift`
+The machine «test» of those pages under a fake home, the window drawn by itself, and
+the team's chart as a picture.
+
+### `HubClock.swift`
+Those pages' now: the real one, or under a fake home the moment a test set, so that a
+picture is drawn at the mock's morning whatever day it runs.
 
 ### `HubMockStyle.swift`
 The approved mock's measures for the views drawn to match it: its line height of 1.4
@@ -4158,6 +4226,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RoleFiles.swift` · `RoleCommand+Files.swift` | a role's files on the disk (`lampd role files`, `read`, `write`, `remove`), a link anywhere on the way refused; what a fresh session of it begins with, and the fingerprint a change of them makes another; the team as a tree (`lampd role chart`) |
 | `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure |
 | `RoleHireDesk.swift` · `RoleProof.swift` | a yes to a role proposal carried out (D234): taken once with the proposal as it was, written, tested, ready or the item the person's again with why; who may propose (`lampd role may`); what a passed test is worth again |
+| `CrewRead.swift` · `CrewDesk.swift` · `SpendDesk.swift` | the Hub's team pages and Usage asked over the Mac link: the store read, and the engine's own verbs, the person's alone (D290, D293) |
 | `Roles/TeamKept.swift` | the bytes of a team's files that are no text, and what a save took away, whole, in `team-kept` of the state folder. **Touching** the order of keeping and taking away loses a file |
 | `Roles/TeamDesk.swift` · `Roles/TeamSaves.swift` · `RoleCommand+History.swift` | the one door to a team's files (D270): read, compared with what the writer read, checked, written and kept under one lock; `lampd team history`, `diff`, `restore`, `account`. **Touching** the order of the row and the files loses a save cut short |
 | `Roles/TeamEdits.swift` | what a run changed of its team's files, asked of the person, kept or put back (D271) |

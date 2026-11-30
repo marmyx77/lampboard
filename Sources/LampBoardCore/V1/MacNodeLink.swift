@@ -149,11 +149,14 @@ public struct MacToNode: Codable, Equatable, Sendable {
     public var fetch: ItemFetch?
     /// A request asked for whole; answered by `piece`.
     public var request: ItemRequestFetch?
+    /// What a team page asks (D290), and what a caps or usage page does (D293).
+    public var crew: CrewAsk?
+    public var spend: SpendAsk?
     public var at: Date
 
     public init(presence: MacPresence? = nil, settings: MacNodeSettings? = nil, command: V1Command? = nil,
                 migration: RowPreferencesWire? = nil, item: RegistroAction? = nil, team: TeamAction? = nil,
-                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, request: ItemRequestFetch? = nil, at: Date) {
+                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, request: ItemRequestFetch? = nil, crew: CrewAsk? = nil, spend: SpendAsk? = nil, at: Date) {
         self.presence = presence
         self.settings = settings
         self.command = command
@@ -164,19 +167,21 @@ public struct MacToNode: Codable, Equatable, Sendable {
         self.upload = upload
         self.fetch = fetch
         self.request = request
+        self.crew = crew
+        self.spend = spend
         self.at = at
     }
 
     /// Why the line cannot be taken, or `nil`.
     public var problem: String? {
         let set = [presence != nil, settings != nil, command != nil, migration != nil, item != nil, team != nil,
-                   done != nil, upload != nil, fetch != nil, request != nil].filter { $0 }.count
+                   done != nil, upload != nil, fetch != nil, request != nil, crew != nil, spend != nil].filter { $0 }.count
         if set != 1 { return "a line from the Mac carries exactly one thing" }
         if let command, let problem = command.problem { return problem }
         if command?.action == .focus { return "focus is a device's, not the Mac's" }
         if let item, let problem = item.problem { return problem }
         if let team, let problem = team.problem { return problem }
-        if let problem = done?.problem ?? upload?.problem ?? fetch?.problem ?? request?.problem { return problem }
+        if let problem = done?.problem ?? upload?.problem ?? fetch?.problem ?? request?.problem ?? crew?.problem ?? spend?.problem { return problem }
         return nil
     }
 }
@@ -214,12 +219,15 @@ public struct NodeToMac: Codable, Equatable, Sendable {
     /// The page asked for, and what became of a picture.
     public var done: DonePage?
     public var piece: ItemPiece?
+    /// The answer to a team page's ask, and to a usage page's.
+    public var crew: CrewAnswer?
+    public var spend: SpendAnswer?
     public var at: Date
 
     public init(serving: Bool? = nil, journal: String? = nil, seq: Int? = nil, reason: String? = nil,
                 hooks: Bool? = nil, preferences: RowPreferencesWire? = nil, inbox: RegistroInboxJSON.Payload? = nil,
                 teams: TeamsWire? = nil, today: TodayJSON.Payload? = nil, refused: ItemRefusal? = nil,
-                done: DonePage? = nil, piece: ItemPiece? = nil, at: Date) {
+                done: DonePage? = nil, piece: ItemPiece? = nil, crew: CrewAnswer? = nil, spend: SpendAnswer? = nil, at: Date) {
         self.serving = serving
         self.journal = journal
         self.seq = seq
@@ -232,6 +240,8 @@ public struct NodeToMac: Codable, Equatable, Sendable {
         self.refused = refused
         self.done = done
         self.piece = piece
+        self.crew = crew
+        self.spend = spend
         self.at = at
     }
 }

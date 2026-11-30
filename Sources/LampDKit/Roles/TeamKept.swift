@@ -49,7 +49,7 @@ struct TeamKept {
         let from = folder + "/" + path, to = place(seq, path)
         try LampDPaths.makeDirectory((to as NSString).deletingLastPathComponent)
         guard (try? fm.attributesOfItem(atPath: to)) == nil else { throw TeamDesk.Refusal("\(path) is kept already") }
-        do { try rename(from, over: to); return } catch let code as Code where code.errno == EXDEV {}
+        do { try rename(from, over: to); try open(to); return } catch let code as Code where code.errno == EXDEV {}
         // Another disk: copied, looked at, and only then taken away.
         guard !file.isOdd else { throw TeamDesk.Refusal("\(path) cannot be read, so it cannot be kept: take it away yourself") }
         try copy(path, file)
@@ -80,6 +80,28 @@ struct TeamKept {
         }
     }
 
+    /// The folders of what was taken open to the person (u+rwx), whatever they were: their own
+    /// modes kept beside, as they come back with them.
+    private func open(_ at: String) throws {
+        var modes: [String: Int] = [:]
+        func walk(_ path: String, _ relative: String) {
+            guard let attributes = try? fm.attributesOfItem(atPath: path), attributes[.type] as? FileAttributeType == .typeDirectory,
+                  let mode = (attributes[.posixPermissions] as? NSNumber)?.intValue else { return }
+            if mode & 0o700 != 0o700 { modes[relative] = mode; chmod(path, mode_t(mode | 0o700)) }
+            for name in (try? fm.contentsOfDirectory(atPath: path)) ?? [] { walk(path + "/" + name, relative.isEmpty ? name : relative + "/" + name) }
+        }
+        walk(at, "")
+        guard !modes.isEmpty else { return }
+        try JSONEncoder().encode(modes).write(to: URL(fileURLWithPath: at + ".modes"))
+    }
+
+    /// The folders' own modes again, deepest first, once it is back.
+    private func close(_ at: String, from kept: String) {
+        guard let data = fm.contents(atPath: kept + ".modes"), let modes = try? JSONDecoder().decode([String: Int].self, from: data) else { return }
+        for (relative, mode) in modes.sorted(by: { $0.key.count > $1.key.count }) { chmod(relative.isEmpty ? at : at + "/" + relative, mode_t(mode)) }
+        try? fm.removeItem(atPath: kept + ".modes")
+    }
+
     /// What a save took away, back where it was; nil when it did not take it.
     func back(_ path: String, seq: Int) throws -> Bool {
         let from = place(seq, path), to = folder + "/" + path
@@ -90,6 +112,7 @@ struct TeamKept {
             try put(from, at: path)
             try? fm.removeItem(atPath: from)
         }
+        close(to, from: from)
         return true
     }
 

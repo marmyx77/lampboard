@@ -9236,7 +9236,20 @@ the writer read, checked as a team, written, and kept.
   which role changed (`team history`, `team diff`). Paperclip keeps the last content only; here
   each, and `team restore` puts back any of them, as one more change. The row is written before
   the files and finished after: a save cut short is whole or taken back.
-- What somebody else changed on the disk is kept too, with nobody's name.
+- What somebody else changed on the disk is kept too, with nobody's name. What cannot be read —
+  a folder too deep, a file or a folder closed, a link, a name that is no text — is one of the
+  files, told by what it is: it stops nobody, and it is a change like any.
+- **Nothing is lost.** What a save writes over or takes away is kept first, whole, beside the
+  store (`team-kept`): text in the history, any other bytes and their mode as a file. What
+  cannot be kept is not taken away, and a save that fails puts it all back; what it could not
+  is said by its name, in the answer and in the history, where a save that came to nothing is
+  shown as that. A name no program here can read is left as it is, and said.
+- **A restore gives no role more than it has.** The sidecar it puts back keeps each role's
+  permissions and cap, and the team's budget, as they are now; a role that comes back by it
+  comes back denied. When that cannot be written, nothing is put back.
+- **What is registered is what was asked.** A yes registers its role; a restore or a put-back,
+  the roles that were roles by the person's word. A role written by hand into the folder is in
+  no list, has no life, takes no work and is started by nobody: it is said, as nobody's.
 - A change of the agent, of how it runs, of the permissions, of the machine or of the account
   sets a role being prepared, tried or started again back to the beginning of its phase. One
   that stands goes on.
@@ -9244,7 +9257,9 @@ the writer read, checked as a team, written, and kept.
   (`RoleCaps`). A restore changes no cap and nothing of what a role may do.
 - **An agent changes no file of a team that is there**, nor registers what it wrote by hand:
   not its own words, not another's, not a skill, a cap, a permission, an account, a director.
-  Paperclip lets an agent edit a peer within its grants; here none is given (D232).
+  Paperclip lets an agent edit a peer within its grants; here none is given (D232). An agent's
+  `team apply` of the folder as it stands is refused while anything in it was written by hand
+  and not kept by the person.
 
 **A fence and a wall.** The verbs, and what they refuse an agent, are a fence: a program of the
 same account can write the files, the store and `teams.json`, or speak to the service's socket.
@@ -9267,8 +9282,19 @@ else had touched.
 **Decided.** Each round looks at the teams' files. A change nobody saved, made while a run of
 the team's was going, is one item: what changed, by which run as far as it is known, *Keep it*
 or *Put it back as it was*. No default, no deadline, and no agent answers it. With no run going
-it is the person's own editing: kept in the history, and not asked. Starter work under
-`projects/` is work. The change is on the disk meanwhile, and is in force.
+it is the person's own editing: kept in the history, and not asked — but a change of what a
+role may do or spend, of its agent, its machine, the account, the budget or who leads, which
+is asked all the same, by nobody's name. A run is a run of the team's roles or any run whose
+folder is the team's, below it or above it. Starter work under `projects/` is work, and is
+not put back. The change is on the disk meanwhile, and is in force.
+
+- Put back, a later change of a run's to the same files goes with it while it is still asked.
+- **A limit:** what is changed and undone between two looks (two minutes) is not seen, nor is
+  what a run read meanwhile. A run that is no run of the executor's — a conversation of an
+  agent at the person's own terminal — is not told from the person. The team's page says it,
+  with when the files were last looked at (`TeamLive.filesLookedAt`, `TeamLive.filesLimit`).
+- What a save took away is kept open to the person (its folders u+rwx), and comes back with its
+  own modes.
 
 - Put back only while the files are as the run left them; changed since, the item opens again.
 
@@ -9292,8 +9318,16 @@ it leaves with nobody to answer to, are not started either (`RoleGate`).
   turns one off (`role may --deny`), each refusal naming the setting. Four are not here: no
   agent configures a role, and an item's words have no mentions.
 - Back to who wrote the item itself is an answer; back to who wrote what it is part of is a loop.
-- Which role asks is read from the run's unit, then from its conversation. An agent that is no
-  role is held by what holds every agent, and by no switch. An item it writes says whose it is:
+- Which role asks is read from the run's unit, then from its conversation, read below the
+  outermost agent above it: what a command clears or changes of its own variables does not
+  make it another. An agent that is in a conversation and is no role is held by what holds
+  every agent, and by no switch; one in no run and no conversation that can be read is nobody,
+  and does nothing to a role's items, nor writes one, nor proposes.
+- A gift is read once, into a role of the item's project, `project#session` of a conversation
+  of it that is known, or you; anything else is refused. A role's own conversation is the role:
+  every rule is asked of it. Sent again to another is given to that one.
+- `item gone` of a role that is there, or a conversation that is, and `item relink` of a role's
+  conversation by another, are the person's: an agent does not take items by them. An item it writes says whose it is:
   a claim, not a gift. A fence, as D232's.
 - **Given, it wakes the role once, or says why it waits** (`AssignmentWake`): the key is the
   item and the moment it was given. *The seam:* lane work wakes by that key, and looks again at
@@ -9327,9 +9361,12 @@ it leaves with nobody to answer to, are not started either (`RoleGate`).
   over, and the next round carries the yes.
 - **The cap it was proposed with holds from the yes**, the person's, in the write that begins
   its life; a cap the person set before stays.
-- What a yes does is the item's own steps, ticked by the machine alone.
+- What a yes does is the item's own steps, ticked by the machine alone. A yes cut short after
+  its role was ready is found ready; one said not ready and made ready since by the person's
+  retry is closed as ready. A draft is finished once, however many finish it at once.
 - The person's own program is told of a role that became ready (`onHired` in `teams.json`), on
-  standard input, once, with 30 seconds; what came of it is said by its exit code.
+  standard input, once, with 30 seconds; what came of it is said by its exit code. Cut short
+  while it was told, that what came of it is not known is said, and it is not told again.
 - A team's account is a folder of the person's map (`team account`); one with none is said, and
   its roles run on the default account.
 
@@ -9351,6 +9388,9 @@ the price» closed the proposal as a no; a cap agreed to was read by nobody.
 - `role purge`: one that ended or was refused, is in no team, and spent nothing. Its spending
   is never taken away, so one that spent stays, ended. Its folder stays where it was moved.
 - `terminate`, `purge`, `remove` and `team restore` want `--yes`.
+- `role resume --project p --all`, and `roles_resume` on the Mac's link: every role the person
+  paused goes on at once — a team added paused among them; a hold of a cap, STOP and the
+  project's stop stay, and are said. The person's alone.
 - What a screen shows of a role — its badge, what may be done and why not — is made by `lampd`
   and travels with the team. The screens wait for their mock; so does a chart in two dimensions
   (the approved mock is a tree).
@@ -9396,3 +9436,84 @@ wait. No verb, no socket and no configuration writes the word.
 **Why.** An update that began to start roles would be something automatic switched on by nobody.
 
 **Signal to revisit.** The owner's yes, with retries' brakes in.
+
+## D290 · The Hub's team pages ask over the Mac's link, and an act is the person's by who runs the process
+
+**Decided.** `MacToNode.crew` carries one ask with an id; `NodeToMac.crew` its answer, with the
+same id. Reads come from the store, the Registro and the runs' own word (`CrewRead`); each act is
+a verb the engine already has (`CrewDesk`): nothing is done there that `lampd role`, `task`,
+`team` and `budget` do not do.
+
+- An act is refused when an agent is above the process that carries it (`Caller`), whatever the
+  line says of itself; the link itself is refused to one before. The role verbs of `TeamAction`
+  are read the same way, where they had been the person's by their road.
+- A field an ask has and this `lampd` does not know is not taken as less: nothing is done.
+- An answer runs apart from the beats, and lines are written one at a time.
+- The Mac waits a bounded time for an answer. None in time is said as not answered, the last
+  reading stays with its hour, and nothing is shown as done. An older `lampd` answers nothing:
+  that too is said.
+- An ask about a run, a task, a message or a draft is of its own project and role.
+
+**Why.** The pages needed thirty reads and verbs; thirty fields on the link would have been
+thirty rights to check.
+
+**Signal to revisit.** The Mac's lines signed as the iPhone's are.
+
+## D291 · A role's page says what the engine says, and no more
+
+**Decided.** The approved mock 4, copied, with these differences, each for want of an effect:
+
+- «Send now», «Up» and «Edit» on a message, «Log in on lab», «Checks again», «Finished work is
+  checked by», «Runs at the same time», «Where it may write», «Model», the automatic brake's
+  note and «Clear the error» are not drawn: no verb of this base does them.
+- «Restore» and «Put it back» were drawn off while a restore took away files that are not text
+  (p-roles 7da5b8b5). With p-roles deb916bb they go: «Restore» puts back, as a new change, each
+  file of this role that the change touched, one at a time, so no other role's file moves (the
+  sidecar goes whole: what roles may do and spend stays as it is now, D270); the first refused
+  stops the rest and says how many went. «Put it back» answers the change's question with
+  `restore`, as the Inbox does. What a restore takes away is kept, and comes back whole with
+  the change that had it. Under the list: when the files were last looked at, and what that
+  look cannot see.
+- «Not tested yet» is a state the mock has not: a role's test is the person's yes (D230), so one
+  that waits for it is not «being tested».
+- A role taken out leaves its reports to its boss, as the team's files do: they are not left with
+  none.
+- A draft is saved on its machine, where the engine keeps it (D274), and not on the Mac.
+- Pausing a role that works asks first, because it stops the run; Stop is one press (choice 5).
+- «Run now» and «Give it a task» are offered for the roles `lampd` runs: a word nobody would read
+  is not taken.
+
+**Why.** A control without an effect is a lie the person finds at the worst time.
+
+**Signal to revisit.** Each of those verbs as it lands: `integrazione.md` names the caller.
+
+## D292 · What the Mac writes to a team says what it was made from
+
+**Decided.** `TeamApplyWire` and the pages' saves carry the files as they were read; a file changed
+since is refused by `TeamDesk`, or, for a team on this Mac, by the same comparison here. A file's
+save carries its token. The page says it, keeps what was typed, and offers theirs or mine.
+
+**Why.** The second of two writes won, and the first was nobody's (T-L21).
+
+## D293 · Usage is every machine's, asked when it is looked at
+
+**Decided.** `MacToNode.spend`, as D290. Each machine keeps its own ledger and caps; the page adds
+them, with what is missing of each, and says which did not answer. The figures are read again
+every half minute while the page is open; the link at the column's foot moves when a machine says
+its teams again, never at a tick. It is red only when a cap has stopped something and waits
+(choice 2). A raise under what was spent is refused on the page and by the machine.
+
+- What an account's limits are comes from the panel's own reading; what went through it, from the
+  machines' ledgers.
+- «Other costs», «Put away» and the Undo of «Keep it paused» are not drawn: the engine keeps
+  neither of them.
+
+**Signal to revisit.** A machine whose ledger takes more than a second to sum.
+
+## D294 · Several lamps of a role are not a session's
+
+**Decided.** A role has five lamps a session has not: being prepared (blue), paused (a blue ring),
+not working (red), proposed (a dashed ring), leaving or a draft (a dotted one). They are drawn on
+the team's chart and on a role's page, and nowhere a session is.
+
+**Why.** A paused role shown resting was asked why it did nothing.

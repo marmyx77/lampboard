@@ -6,9 +6,10 @@ extension RoleCommand {
 
     /// The team as a tree, or the managers above one role.
     public static func chart(paths: LampDPaths, project: String, role: String?, json: Bool) -> TeamCommand.Output {
-        guard let folder = TeamsConfig.load(paths.teamsFile).projects[project]?.folder, let roles = TeamFolder.check(folder: folder).team?.roles else {
+        guard let team = TeamsConfig.load(paths.teamsFile).projects[project], let folder = team.folder, let all = TeamFolder.check(folder: folder).team?.roles else {
             return .init(text: "\(project) has no team that can be read", code: 2)
         }
+        let roles = all.filter { team.roles?.contains($0.slug) ?? true }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let role {

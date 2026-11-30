@@ -27,6 +27,8 @@ struct HubColumnFoot: View {
                 Text(quiet).css(11).foregroundStyle(HubPalette.muted).truncationMode(.tail)
             }
             Spacer(minLength: 4)
+            // Choice 2: a small link, red only when a cap has stopped something.
+            if let spend = model.deps.teams?.spend { HubUsageLink(spend: spend) { model.openUsage() } }
             Button(state?.isAway == true ? "I'm back" : "I'm away") { perform(.away) }
                 .buttonStyle(MockLinkStyle(size: 11.5))
                 .help(SettingsCatalog.item(.away).help)
@@ -57,5 +59,18 @@ struct HubColumnFoot: View {
         // With the Hub's own project in the form, as ⌘N everywhere in it.
         if command == .newSession { AppMenu.shared.perform(.newSession) } else { model.deps.footActions()?.perform(command) }
         now = Date()
+    }
+}
+
+/// «Usage», and how many a cap has stopped: read as the machines say their teams, never at a tick.
+struct HubUsageLink: View {
+    @ObservedObject var spend: HubSpend
+    let open: () -> Void
+
+    var body: some View {
+        let link = SpendPage.link(spend.cards.map(\.card))
+        Button(action: open) { Text(link.text).css(11.5, .medium).foregroundStyle(link.red ? CrewInk.redInk : HubPalette.accent) }
+            .buttonStyle(.plain).fixedSize()
+            .accessibilityIdentifier("hub.column.usage")
     }
 }

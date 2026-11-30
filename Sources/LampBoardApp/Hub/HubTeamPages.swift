@@ -266,6 +266,8 @@ struct HubTeamChangePage: View {
     var done: () -> Void = {}
     @State private var draft: TeamDraft?
     @State private var original: TeamPackage?
+    /// The files it was read from: what is written is compared with them (T-L21).
+    @State private var base: [String: String]?
     @State private var start: HubTeamStart = .blank
     @State private var reviewing = false
     @State private var managerFrom: String = ""
@@ -358,6 +360,7 @@ struct HubTeamChangePage: View {
         if change {
             guard let read = await teams.package(ref) else { return }
             original = read.team
+            base = read.files
             draft = TeamDraft(read.team, files: read.files)
             start = .current
             if let preset = teams.preset {
@@ -392,7 +395,7 @@ struct HubTeamChangePage: View {
 
     private func applyChange(_ diff: TeamChange) async {
         guard let draft else { return }
-        if await teams.apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), removing: diff.diff.leaving) {
+        if await teams.apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), removing: diff.diff.leaving, base: base) {
             teams.close()
             done()
         }
@@ -435,6 +438,12 @@ struct HubTeamPageSwitch<Content: View>: View {
                 .id("change" + ref.root)
         case .teamHow(let ref)?:
             HubTeamHowPage(model: model, teams: teams, ref: ref).id("how" + ref.root)
+        case .usage?:
+            if let spend = teams.spend { HubUsagePage(spend: spend, allowance: teams.allowance, reread: teams.readAllowance) } else { content() }
+        case .role(let ref, let id)?:
+            if let crew = teams.crew { rolePage(ref, id, crew) } else {
+                HubRoleRunPage(model: model, teams: teams, ref: ref, slug: id).id("run" + ref.root + id)
+            }
         case .roleRun(let ref, let role)?:
             HubRoleRunPage(model: model, teams: teams, ref: ref, slug: role).id("run" + ref.root + role)
         case .project(let ref)?:
@@ -442,6 +451,16 @@ struct HubTeamPageSwitch<Content: View>: View {
                 .id("project" + ref.root + (ref.host ?? ""))
         case nil:
             content()
+        }
+    }
+
+    @ViewBuilder private func rolePage(_ ref: HubProjectRef, _ id: String, _ crew: HubCrew) -> some View {
+        if id.hasPrefix("proposal:") {
+            HubRoleProposalPage(model: model, teams: teams, crew: crew, look: teams.look, ref: ref, item: String(id.dropFirst(9))).id(id + ref.root)
+        } else if id.hasPrefix("draft:") {
+            HubRoleDraftPage(model: model, teams: teams, crew: crew, look: teams.look, ref: ref, id: String(id.dropFirst(6))).id(id + ref.root)
+        } else {
+            HubRolePage(model: model, teams: teams, crew: crew, look: teams.look, ref: ref, slug: id).id(id + ref.root)
         }
     }
 
