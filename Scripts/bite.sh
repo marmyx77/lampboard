@@ -1004,6 +1004,20 @@ s = open(p).read()
 open(p, "w").write(s.replace('hop.systemProgram && hop.root && hop.exe', 'hop.systemProgram && hop.exe', 1))
 PY
 
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "a pane of the person's tmux taken for the person" "a pane of the person's tmux" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('ancestors.first(where: { name in multiplexers.contains', 'ancestors.first(where: { name in name.isEmpty && multiplexers.contains', 1))
+PY
+
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "a process left to the first one taken for the person" "who started it cannot be told" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if orphaned, !login { return', '        if orphaned, !login, ancestors.contains("never") { return', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
