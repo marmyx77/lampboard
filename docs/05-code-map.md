@@ -15,7 +15,7 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         25,533 lines · 218 files   lampd: the Linux machine's service
+  LampDKit/         25,539 lines · 219 files   lampd: the Linux machine's service
   LampD/              893 lines · 3 files   lampd's command line
   LampDTests/         23,112 lines · 89 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
@@ -4103,7 +4103,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RetryDesk+Ask.swift` · `RetryCommand.swift` | `lampd task retry` and `task cap`: a run tried again at somebody's word, once (D322); how many go at once (D321) |
 | `InboxCountsCommand.swift` · `TaskHistoryCommand.swift` | `lampd inbox --counts` and `lampd task history`: the badge without words, the runs that went wrong a page at a time (D367). **Caller missing**: their line in `main.swift` is the integrator's |
 | `AttentionDesk.swift` | the cards a run's life leaves, at each look: a failure's goes with a newer run, a role in error has one (D360–D362) |
-| `LimitDesk.swift` · `+Cards` · `Store/StoreMigrations+Retry.swift` | what an account's limit holds, its one card, what ends it early (D315–D317); the steps of lane A |
+| `LimitDesk.swift` · `+Cards` · `Store/StoreMigrations+Retry.swift` · `Store/StoreMigrations+Attention.swift` | what an account's limit holds, its one card, what ends it early (D315–D317); the steps of lane A |
 | `EngineClock.swift` | when the engine next has something to do, between two rounds |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |
