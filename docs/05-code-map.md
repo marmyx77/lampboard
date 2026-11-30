@@ -1,13 +1,13 @@
 # Code map
 
-~270,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~272,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  78,129 lines · 543 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  78,274 lines · 544 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,844 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  47,589 lines · 255 files   3202 cases, instantaneous
+  LampBoardTests/  47,674 lines · 256 files   3208 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         42,213 lines · 332 files   lampd: the Linux machine's service
-  LampD/              1,002 lines · 5 files   lampd's command line
-  LampDTests/         41,829 lines · 153 files   lampd's suite, on Linux
+  LampDKit/         42,804 lines · 337 files   lampd: the Linux machine's service
+  LampD/              1,004 lines · 5 files   lampd's command line
+  LampDTests/         42,491 lines · 157 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2280,7 +2280,10 @@ The plain options of a request, for a page with no form, and what a press of one
 A note whose line breaks came written out.
 
 ### `ResolverPolicy.swift`
-Who may answer a request: the rule, and no road that uses it.
+Who may answer a request: the rule (A-I20), which `lampd item reply` asks.
+
+### `ResolverRules.swift`
+What a request's row keeps of who may answer it, what is never an agent's (governed), who a request may be addressed to, and the cap of a run on other tasks' requests, with its words (D400, D402).
 
 ### `RequestTerminal.swift`
 How a request no app draws is answered in a terminal, said on its item (D279).
@@ -2298,7 +2301,7 @@ The targets of a request at the version it was asked of, as the store keeps them
 A request as an app reads it beside its row, cut to fit, and whole in pieces (docs/10).
 
 ### `RuntimeQuestion.swift`
-A session's own question (AskUserQuestion, held by the gate) as the Inbox's card, its answer to the gate while it holds it or else as words, and a request as the runtime that asked reads it back: closed grants nothing, governed or self-approved fails closed (A-I40). No caller yet.
+A session's own question (AskUserQuestion, held by the gate) as the Inbox's card, its answer to the gate while it holds it or else as words, and a request as the runtime that asked reads it back: closed grants nothing, governed or self-approved fails closed (A-I40). Filed by `RuntimeQuestionDesk` (D403).
 
 ### `RequiredReview.swift`
 The person's review a task needs (A-I41): its deliverables, what is required as one hash, who may change it, and what is still wanting of the newest card of each.
@@ -3982,7 +3985,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3202 cases
+## `LampBoardTests/` — 3208 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4334,6 +4337,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `MacState.swift` | what the Mac said (`mac.json`, `0600`): presence and its freshness (a `here` counts while its link was seen in the last minute and it was said in the last ten), the Mac's settings, the migration; a line from the Mac carried out on the files by whichever process takes it |
 | `MacLinkClient.swift` | `lampd mac-link`, what the Mac's tunnel runs here: a beat every 0.3 s saying whether the service serves from a fresh state, the node's choices when they change, the Registro's Inbox when it changes and once a minute, the Mac's lines to the service or to the files while it is down, an action on an item straight to the Registro's file |
 | `SessionMoveCommand.swift` | `move [--session <id>] -- <folder>`, `--back`: a session moved to another project by the person (D184), found among the command's ancestors when no id is given; a relative folder taken from where it runs, one that is not a folder here refused; the service asked to look at once |
+| `AgentRules.swift` · `AgentRulesCommand.swift` | `places` and `answers`: where an agent's files may come from besides its project's folder, and the cap of a project's requests, in one file of the person's, under a lock; read by anybody, changed by the person alone (D400, D401) |
 | `ProjectsStore.swift` | `projects list`, `attach`, `detach`: the folders kept in the list, in the Hub's own file shape (`ProjectList`), under a lock; a path that is not a folder here refused |
 | `LampDCompare.swift` | `compare`: the service's lamps against the phone's own look at the same files, on the machine itself |
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |
@@ -4350,7 +4354,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `RegistroCommand+Stats.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `item stats`; `--name value` read |
-| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `RequiredReviewDesk.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a form's patterns in a child of `lampd` that is killed at its second (D237); the review a task needs, its cards, `item require`, and the done it holds back (D289) |
+| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `RequiredReviewDesk.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a form's patterns in a child of `lampd` that is killed at its second (D237); the review a task needs, its cards, `item require`, and the done it holds back (D289); another agent's request answered by a run as the request lets it, within the run's cap, `item reply` and `item list --answerable`, and the requests of a role that is gone cancelled (`RequestDesk+Reply.swift` · `RequestReplyCommand.swift`, D400, D402); a session's own question filed from the hooks' port and let go when the session goes on (`RuntimeQuestionDesk.swift`, D403) |
 | `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionDesk+Waits.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
 | `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
@@ -4569,5 +4573,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/paperclip-register.py` | the register of what was taken from Paperclip, refused or left for later (D280): fills its lines from the `// theirs:` comments and the headers, drops the marks of lanes that arrived, writes `Ported/PAPERCLIP.md`, and is the gate's check |
 | `Scripts/upstream-watch/watch.mjs` | follows Paperclip by declaration and by case, on a mirror it only reads (D282): `verify`, `hash`, `case`, `follow`, `report`, `judge`, `triage`, `advance`. Node and one pinned package; `test/` has its planted repositories, and `test/bite.mjs` breaks the tool; `judge/` runs their cases on their code and their inputs on ours, in containers with no network |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits five hundred and twenty-one violations and demands five hundred and twenty-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits five hundred and twenty-six violations and demands five hundred and twenty-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

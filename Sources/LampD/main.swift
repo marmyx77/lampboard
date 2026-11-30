@@ -126,7 +126,7 @@ func option(_ name: String, in list: [String] = arguments) -> String? {
 func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
-           status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
+           status | doctor | usage | look | replay <flow.jsonl> | projects | places | answers | move | name [<name>] |
            mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | catalog | routine | guard | stop | resume | away |
            agents | version
     """)
@@ -146,10 +146,11 @@ if let why = InterviewDesk.refusal(arguments, task: RoutineAsker.currentTask(), 
 // `task exec` is the unit's own command, not the run's.
 if arguments.prefix(2) == ["task", "exec"], let why = RunScope.execRefusal(task: option("id")) { fail(why, code: 1) }
 let bound = arguments.prefix(2) == ["task", "exec"] ? nil : RunScope.current(arguments, environment: environment, paths: paths)
-if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) })
+if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }, answerable: { RequestDesk(paths: paths).mayAnswer($0, by: bound.scope) })
     ?? bound.refusal { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
 proveRuns()
+if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) { said(rules) }
 
 switch arguments.first {
 case "serve":
@@ -182,6 +183,7 @@ case "item", "voce":
         exit(0)
     }
     if arguments.dropFirst().first == "monitor" { let r = MonitorCommand.run(paths: paths, option: { option($0) }, clear: arguments.contains("--clear"), person: Caller.current(environment: environment) == .person, role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
+    if let replied = RequestReplyCommand.output(arguments, paths: paths, scope: bound?.scope, input: { FileHandle.standardInput.readDataToEndOfFile() }) { said(replied) }
     if arguments.dropFirst().first == "list" {
         // For the director and the agents: the items of a project, a kind, open only.
         let kind = option("kind").flatMap(ItemKind.init(rawValue:))

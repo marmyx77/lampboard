@@ -3325,6 +3325,46 @@ s = open(p).read()
 open(p, "w").write(s.replace("if look, let why = try targetRefusal", "if look, device.isEmpty, let why = try targetRefusal", 1))
 PY
 
+# A request that said nothing answered by another agent (A-I20, D400).
+protect Sources/LampDKit/Requests/RequestDesk+Reply.swift
+attack_platform Scripts/test-lampd.sh "a request of the person's answered by an agent" "a request that says nothing is the person's" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk+Reply.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("policy: ResolverPolicy.snapshot(column: row.resolver))", "policy: ResolverPolicy.snapshot(requested: .anyone))", 1))
+PY
+
+# An addressed request answered by its role while it is paused (A-I21).
+protect Sources/LampDKit/Requests/RequestDesk+Reply.swift
+attack_platform Scripts/test-lampd.sh "a paused addressee that still answers" "paused, it is the person's again" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk+Reply.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("case .paused: return .paused\n", "case .paused: return .active\n", 1))
+PY
+
+# Two answers at once past a run's cap (A-I37).
+protect Sources/LampDKit/Requests/RequestDesk+Reply.swift
+attack_platform Scripts/test-lampd.sh "the cap of a run raced" "two answers at once" <<'PY'
+p = "Sources/LampDKit/Requests/RequestDesk+Reply.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return try FileLock.with(lock) { try replyHeld(item, response, by: scope, now: now) }", "return try replyHeld(item, response, by: scope, now: now)", 1))
+PY
+
+# A project's .env handed over by its agent (A-W12, verifier four).
+protect Sources/LampDKit/Products/ProductDeliver.swift
+attack_platform Scripts/test-lampd.sh "a hidden file delivered" "a hidden file and a secret's name are not handed over" <<'PY'
+p = "Sources/LampDKit/Products/ProductDeliver.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(".fileRefusal(folder: folder, inside: inside) {", ".fileRefusal(folder: folder, inside: inside), false {", 1))
+PY
+
+# A session's question left in the Inbox after the session answered it (A-I40).
+protect Sources/LampDKit/HookTee.swift
+attack_platform Scripts/test-lampd.sh "a question answered in the session still waiting" "answered in the session" <<'PY'
+p = "Sources/LampDKit/HookTee.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if Self.goneOn.contains(signal.event), !signal.isFromSubagent, let moved { moved(signal.sessionId) }", "", 1))
+PY
+
 # The same file delivered twice, two products.
 protect Sources/LampDKit/Products/ProductDeliver.swift
 attack_platform Scripts/test-lampd.sh "a file delivered twice" "is asked again and is the same product" <<'PY'

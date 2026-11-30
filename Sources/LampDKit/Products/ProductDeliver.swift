@@ -34,6 +34,7 @@ extension ProductDesk {
         if let why = WorkFolder(paths: paths, asker: asker, project: owner.project).refusal(folder) { return .refused(path: path, why: why) }
         let inside = path.hasPrefix(folder + "/") ? String(path.dropFirst(folder.count + 1)) : path
         if let why = FileRef.problem(inside) { return .refused(path: path, why: why) }
+        if let why = WorkFolder(paths: paths, asker: asker, project: owner.project).fileRefusal(folder: folder, inside: inside) { return .refused(path: path, why: why) }
         guard let data = TargetReader.file(folder, inside) else { return .refused(path: path, why: "is not a file of this folder with one name only, or is over \(TargetReader.maxBytes / 1024 / 1024) MB") }
         let sha = TargetReader.sha256(data), name = (inside as NSString).lastPathComponent
         let isKept = (try? TargetCopies(paths: paths).keep(data)) ?? false

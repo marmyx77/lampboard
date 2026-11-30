@@ -160,6 +160,11 @@ let suites: [TestSuite] = [
     FolderCircuitSuite.suite,
     FolderCrashSuite.suite,
     NodeTodaySuite.suite,
+    AgentAnswerSuite.suite,
+    AnswerCapSuite.suite,
+    AgentPlacesSuite.suite,
+    RuntimeQuestionTeeSuite.suite,
+    VerifierFourAnswersSuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),
 ]

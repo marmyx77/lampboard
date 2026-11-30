@@ -45,6 +45,13 @@ public final class HookTee: @unchecked Sendable {
     private var listener: Int32 = -1
     /// A call from outside to a routine's address; set once, before serving.
     public var routines: ((HTTPRequest) -> Data?)?
+    /// A session's question heard (A-I40): its item, with the folder the session runs in; set once.
+    public var asked: ((PermissionGate.Request, String?) -> Void)?
+    /// A session gone on past what it asked: its questions leave the queue; set once.
+    public var moved: ((String) -> Void)?
+
+    /// The events after which a session no longer waits on a question of its own.
+    static let goneOn: Set<HookEventKind> = [.postToolUse, .postToolUseFailure, .userPromptSubmit, .stop, .stopFailure, .sessionEnd]
 
     public init(hooks: NodeHooks, macPort: UInt16, tokenFile: String, log: @escaping (String) -> Void,
                 changed: @escaping (Date) -> Void) {
@@ -185,6 +192,7 @@ public final class HookTee: @unchecked Sendable {
             )
             let now = Date()
             hooks.signal(signal, at: now)
+            if Self.goneOn.contains(signal.event), !signal.isFromSubagent, let moved { moved(signal.sessionId) }
             changed(now)
             return (HTTPRequestParser.response(status: 204, reason: "No Content"), true)
         } catch let error as HookPayloadError {
@@ -237,6 +245,8 @@ public final class HookTee: @unchecked Sendable {
             return HTTPRequestParser.response(status: 200, reason: "OK", body: PermissionGate.Verdict.ask.rawValue)
         }
         let entry = decoded.map { hooks.hold($0, at: now) }
+        // The same question in the Inbox: answered there or here, it waits in neither once it is.
+        if route.path == AppConfig.questionPath, let decoded, let asked { asked(decoded, hooks.folder(of: decoded.sessionId)) }
         if let entry {
             changed(now)
             // The planner announces an amber four seconds into its spell: look

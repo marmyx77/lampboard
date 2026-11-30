@@ -121,6 +121,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampBoardCore/Requests/RequestWords.swift` | see the file |  | A-I25 |
 | `Sources/LampBoardCore/Requests/RequiredReview.swift` | server/src/services/required-quality-review.ts and `requiredQualityReviewSchema` of packages/shared/src/validators/issue.ts | a deliverable is a file or a commit at its version, the card is an item of its own, and what is asked lives beside the task | A-I41 |
 | `Sources/LampBoardCore/Requests/ResolverPolicy.swift` | server/src/services/ issue-thread-interaction-resolution.ts and `resolveInteractionPolicy` of issue-thread-interactions.ts | a role for an agent, the person for a user; every kind is the person's until it asks otherwise and the project lets it | A-I20 |
+| `Sources/LampBoardCore/Requests/ResolverRules.swift` | : server/src/services/ issue-thread-interactions.ts (the addressee's checks of `create`), server/src/services/ cross-issue-influence-limit.ts and packages/shared/src/issue-write-denial.ts | an agent is `<project>/<role>` of this machine, which is one company; a kind is the person's until its agent asks otherwise | A-I37 |
 | `Sources/LampBoardCore/Requests/RuntimeQuestion.swift` | see the file | the runtime's own question is AskUserQuestion, held by the panel's gate; one person answers | A-I40 |
 | `Sources/LampBoardCore/Run/AuthorizationScan.swift` | server/src/redaction.ts, the authorization and bearer scanners of `redactSensitiveText` | one pass over the units of the text in place of its regular expressions; after the escape of a line in JSON a word begins | E-E20 |
 | `Sources/LampBoardCore/Run/ClaudeModelGate.swift` | packages/adapters/claude-local/src/server/cli-capabilities.ts, models.ts (`isBedrockModelId`) and src/index.ts (`resolveClaudeModel`) | with no model said none is passed, and the account's own default holds | E-E6, E-N6 |
@@ -240,10 +241,12 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/Requests/PatternChild.swift` | see the file | a process of this lampd instead of a worker thread | A-I03 |
 | `Sources/LampDKit/Requests/PlanReview.swift` | see the file | a plan is a file of the run's folder, and who wrote a version is read from what the file was when each run began and ended | A-I43 |
 | `Sources/LampDKit/Requests/RequestDesk+Again.swift` | see the file | the same item, its words said in its conversation | A-D14 |
+| `Sources/LampDKit/Requests/RequestDesk+Reply.swift` | : the respond, accept and reject routes of server/src/routes/issues.ts over `assertIssueThreadInteractionResolverAudience`, and `observeCrossIssueInfluence` of server/src/services/cross-issue-influence-limit.ts | an agent is a run's role of this machine, read by `RunScope` and never from its words; one lock holds the cap and the answer | A-I20, A-I21, A-I37 |
 | `Sources/LampDKit/Requests/RequestDesk+Stale.swift` | see the file | a word on an item of the same conversation; words in a session bind nothing (D196) | A-I11, A-I19 |
 | `Sources/LampDKit/Requests/RequestDesk+Target.swift` | see the file | files and commits read by `lampd`; see Ported/PAPERCLIP.md | A-I09, A-I10, A-I28 |
 | `Sources/LampDKit/Requests/RequestDesk+Withdraw.swift` | see the file | a decision at work in the place of a linked action; the person's own withdrawal is their skip | A-I15 |
 | `Sources/LampDKit/Requests/RequiredReviewDesk.swift` | server/src/services/required-quality-review.ts and the part of issue-thread-interactions.ts that opens its cards | one person, one machine, a card is an item | A-I41 |
+| `Sources/LampDKit/Requests/RuntimeQuestionDesk.swift` | see the file | the runtime is a session's AskUserQuestion, heard on the hooks' port; the session's own answer is seen, not read | A-I40 |
 | `Sources/LampDKit/RoleFiles.swift` | server/src/services/agent-instructions.ts (list, read, write and delete of a bundle's files) | the role's folder is the only root; a link anywhere on the way is refused, in reading too | T-I01, T-I04 |
 | `Sources/LampDKit/RoleHireDesk.swift` | server/src/modules/agent-lifecycle/adapters/approvals.ts and services/approvals.ts (approving performs the hire, once; its failure is the approval's) | the approval is the Registro's answer, the hire a row of its own, carried on by whoever finds it; a failure opens the item again with the reason | T-H05, T-H08, T-H12 |
 | `Sources/LampDKit/RoleProbe.swift` | packages/adapters/claude-local/src/server/test.ts, codex-local and opencode-local's (`testEnvironment`: the order of the checks) | one probe for the local agents, the machine's work here and the reading of it in the Core; an error thrown by the start is a check, never its text | T-L07, T-L08, T-L10, T-L11 |
@@ -273,7 +276,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WakeDesk+Messages.swift` | : the rules of server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of server/src/modules/wake-queue/domain/policy.ts (292-372) | a message is a wake of its own, so there is no batch to rewrite; the person is the one author; what is steered into a running turn is not (no such road here) | E-W23 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 90, later 239, not-taken 18, ours 1, ported 176, rewritten 37; delivered or engine only 304. Of their cases: adapted 1369, later 2895, not-ported 2958, same 1601, unknown 57.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 90, later 239, not-taken 18, ours 1, ported 176, rewritten 37; delivered or engine only 304. Of their cases: adapted 1387, later 2886, not-ported 2957, same 1603, unknown 52.
 
 <!-- end of what is generated -->
 
