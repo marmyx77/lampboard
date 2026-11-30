@@ -38,8 +38,8 @@ enum FolderWindowSuite {
         },
 
         // theirs: server/src/__tests__/git-workspace-expiration.test.ts › reconstructable Git expiration › nested checkouts as worktrees of a shared base › saves history kept only in the nested worktree's reflog and restores it there
-        TestCase("the same commit with no reflog kept, and with the reflog expired: nothing reaches it, and it stays; an old one nothing reaches is no work of its") { t in
-            for variant in ["no reflog", "expired"] {
+        TestCase("the same commit with no reflog kept, with the reflog expired, dated 2020 by its author, its file's time set back, and packed: nothing reaches it, and it stays; an old one nothing reaches is no work of its") { t in
+            for variant in ["no reflog", "expired", "backdated", "touched", "packed"] {
                 FolderSuite.with(t) { p, repo in
                     let remote = p.home + "/remote.git"
                     try FileManager.default.createDirectory(atPath: remote, withIntermediateDirectories: true)
@@ -52,10 +52,25 @@ enum FolderWindowSuite {
                     try F.whole(p, F.record("a", repo))
                     guard let row = F.worktrees(p).first else { return t.fail("no worktree") }
                     t.expectEqual(try W.stays(p, row), "", "\(variant): the old one is nobody's here")
-                    F.git(row.path, ["checkout", "-q", "--detach"]); F.commit(row.path, "lost.txt", "only here"); F.git(row.path, ["checkout", "-q", "a-a"])
-                    if variant == "expired" { F.git(repo, ["reflog", "expire", "--expire=now", "--all"]) }
+                    F.git(row.path, ["checkout", "-q", "--detach"])
+                    F.write(row.path + "/lost.txt", "only here"); F.git(row.path, ["add", "lost.txt"])
+                    // Its date is its author's word: an agent's says 2020.
+                    let old = ["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z", "GIT_AUTHOR_DATE": "2020-01-01T00:00:00Z"]
+                    _ = try Command.run(WorktreeGit.locate() ?? "/usr/bin/git", ["-C", row.path, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "lost"],
+                                        deadline: 60, environment: variant == "backdated" || variant == "touched" ? old : ["GIT_CONFIG_GLOBAL": "/dev/null"])
+                    let lost = F.git(row.path, ["rev-parse", "HEAD"])
+                    F.git(row.path, ["checkout", "-q", "a-a"])
+                    if variant != "no reflog" { F.git(repo, ["reflog", "expire", "--expire=now", "--all"]) }
+                    if variant == "packed" {
+                        // Into a pack of what nothing reaches: no file of its own any more.
+                        F.git(repo, ["repack", "-q", "-a", "-d", "--cruft"])
+                        t.expect(!FileManager.default.fileExists(atPath: WorktreeGit.real(repo) + "/.git/objects/" + lost.prefix(2) + "/" + lost.dropFirst(2)), "packed")
+                    }
+                    if variant == "touched" {
+                        _ = try Command.run("/usr/bin/touch", ["-d", "2020-01-01", WorktreeGit.real(repo) + "/.git/objects/" + lost.prefix(2) + "/" + lost.dropFirst(2)], deadline: 10)
+                    }
                     let why = try W.refused(p, row)
-                    t.expect(why.contains("reachable from no branch, tag or remote, and was made since it was"), "\(variant): \(why)")
+                    t.expect(why.contains("reachable from no branch, tag or remote, and was written since it was"), "\(variant): \(why)")
                     t.expect(FileManager.default.fileExists(atPath: row.path + "/.git"), variant)
                 }
             }

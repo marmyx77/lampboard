@@ -126,7 +126,7 @@ struct WorktreeKeeper {
             if !changes.paths.isEmpty { out.append("it has \(changes.paths.count) file\(changes.paths.count == 1 ? "" : "s") git has not: \(changes.paths.prefix(5).joined(separator: ", "))") }
             out += try Self.stashes(git, branch: row.branch)
             out += try Self.onlyInReflog(git, gitDirectory: gitDirectory)
-            if out.isEmpty { out += try Self.unreachable(git, since: row.createdAt) }
+            if out.isEmpty { out += try Self.unreachable(git, repository: row.repository, since: row.createdAt) }
             out += try Self.notPushed(git)
         } catch { out.append("\(error)") }
         return out
@@ -136,10 +136,13 @@ struct WorktreeKeeper {
     /// left behind. They go with it, and the next `gc` takes them.
     // theirs: server/src/services/git-workspace-restoration.ts#unique_reflog_commits at dadbc495
     /// Commits nothing reaches, whatever a reflog says: with no reflog kept, or one expired. The
-    /// repository's own, every worktree's: those made since this worktree was keep it. Older ones
-    /// (an amend in the person's own checkout) are no work of its.
+    /// repository's own, every worktree's: those written since this worktree was keep it. When it
+    /// was written is the object file's change time, which the kernel sets and nobody can set back
+    /// (a commit's own date is its author's word, and `touch` moves the change time to now); for one
+    /// in a pack, the pack's; for one found nowhere, it keeps it. Older ones (an amend in the
+    /// person's own checkout before) are no work of its.
     // theirs: server/src/services/git-workspace-expiration.ts#inspectBase (unreachable_base_objects) at dadbc495
-    static func unreachable(_ git: WorktreeGit, since made: Date) throws -> [String] {
+    static func unreachable(_ git: WorktreeGit, repository: String, since made: Date) throws -> [String] {
         let said = try git.run(["fsck", "--unreachable", "--no-reflogs", "--no-progress", "--connectivity-only"], deadline: WorktreeGit.makeDeadline)
         guard said.ok else { return ["git could not say which commits nothing reaches"] }
         let commits = said.out.split(separator: "\n").compactMap { line -> String? in
@@ -148,17 +151,17 @@ struct WorktreeKeeper {
         }
         guard !commits.isEmpty else { return [] }
         guard commits.count <= 2_000 else { return ["\(commits.count) commits are reachable from nothing: too many to say none is its work"] }
-        let times = try git.run(["show", "-s", "--no-show-signature", "--format=%H %ct"] + commits + ["--"])
-        guard times.ok else { return ["git could not say when the commits nothing reaches were made"] }
-        // git says seconds: one made in the second it was made is its.
         let since = made.timeIntervalSince1970.rounded(.down)
-        let mine = times.out.split(separator: "\n").compactMap { line -> String? in
-            let words = line.split(separator: " ")
-            guard words.count == 2, let at = Double(words[1]), at >= since else { return nil }
-            return String(words[0])
+        let packs = ((try? FileManager.default.contentsOfDirectory(atPath: repository + "/objects/pack")) ?? []).filter { $0.hasSuffix(".pack") }
+        let newestPack = packs.compactMap { WorktreeGit.changed(repository + "/objects/pack/" + $0) }.max()
+        let mine = commits.first { id in
+            let loose = repository + "/objects/" + id.prefix(2) + "/" + id.dropFirst(2)
+            if let at = WorktreeGit.changed(loose) { return at >= since }
+            // In a pack, or in none: the newest pack's time, or kept.
+            return newestPack.map { $0 >= since } ?? true
         }
-        guard let first = mine.first else { return [] }
-        return ["commit \(first.prefix(10)) is reachable from no branch, tag or remote, and was made since it was: it would be lost with it"]
+        guard let first = mine else { return [] }
+        return ["commit \(first.prefix(10)) is reachable from no branch, tag or remote, and was written since it was: it would be lost with it"]
     }
 
     static func onlyInReflog(_ git: WorktreeGit, gitDirectory: String) throws -> [String] {

@@ -188,6 +188,17 @@ struct WorktreeGit {
         var info = stat()
         return lstat(path, &info) == 0
     }
+    /// When a file's inode last changed, in seconds: set by the kernel, and set to now by anybody's `touch`.
+    static func changed(_ path: String) -> Double? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        #if canImport(Darwin)
+        return Double(info.st_ctimespec.tv_sec)
+        #else
+        return Double(info.st_ctim.tv_sec)
+        #endif
+    }
+
     static func device(_ path: String) -> Int? {
         var info = stat()
         return stat(path, &info) == 0 ? Int(info.st_dev) : nil
