@@ -983,6 +983,27 @@ s = open(p).read()
 open(p, "w").write(s.replace('if storage.contains(where: { failure.detail.contains($0) || failure.cause == $0 }) { return .storage }', 'if storage.isEmpty { return .storage }', 1))
 PY
 
+protect Sources/LampDKit/TaskExecutor+Exec.swift
+attack_platform Scripts/test-lampd.sh "an agent's folder asked only when it is handed in" "and never in ~/.ssh" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Exec.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard Self.isAgents(record), case .failure(let why) = SpecGate.folder(', 'guard Self.isAgents(record), record.id.isEmpty, case .failure(let why) = SpecGate.folder(', 1))
+PY
+
+protect Sources/LampDKit/Agents/CodexQuotaProbe.swift
+attack_platform Scripts/test-lampd.sh "what the app-server left in a session of its own left alive" "left behind" <<'PY'
+p = "Sources/LampDKit/Agents/CodexQuotaProbe.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            for pid in lineage.alive { kill(pid, signal) }', '            for pid in lineage.alive where pid < 0 { kill(pid, signal) }', 1))
+PY
+
+protect Sources/LampDKit/Caller+Door.swift
+attack_platform Scripts/test-lampd.sh "a login server of the person's own account taken for a door" "the user's half alone" <<'PY'
+p = "Sources/LampDKit/Caller+Door.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('$0.systemProgram && $0.root && $0.exe', '$0.systemProgram && $0.exe', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
