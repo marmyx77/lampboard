@@ -14,14 +14,17 @@ enum InboxListE2ESuite {
         func open() -> Bool { app.raw(method: "POST", path: AppConfig.hubOpenPath, body: #"{"session":"inbox"}"#).status == 204 }
 
         func launch(_ a: Assertions, keeping home: URL? = nil) -> Bool {
+            // What this Mac remembers, read before the old home goes with its instance.
+            let view = home.flatMap { try? Data(contentsOf: $0.appendingPathComponent(".lampboard/inbox-drafts/view.json")) }
             app.stop()
             UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)
             app = AppUnderTest(binaryURL: binaryURL, port: port)
             app.headless = false
             app.beforeLaunch = { new in
-                if let home {
-                    let from = home.appendingPathComponent(".lampboard/inbox-drafts"), to = new.appendingPathComponent(".lampboard/inbox-drafts")
-                    try? FileManager.default.copyItem(at: from, to: to)
+                if let view {
+                    let folder = new.appendingPathComponent(".lampboard/inbox-drafts")
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try? view.write(to: folder.appendingPathComponent("view.json"))
                 }
                 let data = try? JSONSerialization.data(withJSONObject: machine.payload)
                 try? data?.write(to: new.appendingPathComponent(".lampboard/test-inbox.json"))
@@ -68,7 +71,7 @@ enum InboxListE2ESuite {
                 a.expectEqual(machine.text("kind"), "Archived")
                 let id = String(first.dropFirst(5))
                 machine.happen(.said(item: id, message: ItemMessage(id: "r", by: "agent", name: "director", text: "It moved.", at: Date()), back: nil))
-                a.expect(wait(4) { tabs() == "To do 15" }, "back by itself")
+                a.expect(wait(4) { tabs() == "To do 15" }, "back by itself: \(tabs()) \(machine.list("list")) \(machine.list("tombs"))")
                 machine.press(["view": "todo", "choose": first])
                 a.expectEqual(machine.text("why"), "It changed, so it is back.")
             },
@@ -117,7 +120,9 @@ enum InboxListE2ESuite {
                 a.expectEqual(machine.list("tombs"), ["\(first) Withdrawn"])
                 Thread.sleep(forTimeInterval: 5.6)
                 a.expectEqual(machine.receive().map { "\($0.verb.rawValue) \($0.text ?? "")" }, ["withdraw No longer needed"])
-                machine.press(["view": "done", "search": "spend", "choose": first])
+                machine.press(["view": "done"])
+                a.expect(wait(4) { machine.list("list").contains(first) }, "\(machine.list("list"))")
+                machine.press(["choose": first])
                 a.expect(machine.list("rows").contains { $0.contains("withdrawn") }, "\(machine.list("rows"))")
                 a.expectEqual(machine.press(["press": "reopen"]), 204)
                 a.expectEqual(machine.receive().map(\.verb), [.reopen])
@@ -146,17 +151,17 @@ enum InboxListE2ESuite {
                 guard fresh(a) else { return }
                 machine.press(["look": ["project": "blog"]])
                 a.expect(machine.list("rows").allSatisfy { $0.contains("| blog") }, "\(machine.list("rows"))")
-                a.expectEqual(machine.list("chips"), ["Project: blog"])
+                a.expectEqual(machine.list("filterChips"), ["Project: blog"])
                 a.expectEqual(tabs(), "To do 15")
                 machine.press(["search": "zebra"])
                 a.expectEqual(machine.text("empty"), "Nothing matches.")
                 machine.press(["everything": true])
                 a.expectEqual(machine.list("list").count, 15)
                 machine.press(["look": ["group": "project", "order": "oldest", "urgent": "urgent"]])
-                a.expect(machine.list("chips") == ["Urgent only"], "\(machine.list("chips"))")
+                a.expect(machine.list("filterChips") == ["Urgent only"], "\(machine.list("filterChips"))")
                 let sections = machine.list("sections")
                 guard launch(a, keeping: app.home) else { return }
-                a.expect(wait(6) { machine.list("chips") == ["Urgent only"] }, "remembered: \(machine.list("chips"))")
+                a.expect(wait(6) { machine.list("filterChips") == ["Urgent only"] }, "remembered: \(machine.list("filterChips"))")
                 a.expectEqual(machine.list("sections"), sections)
                 machine.press(["look": ["without": "urgent", "group": "source"]])
                 a.expect(machine.list("sections").contains { $0.hasPrefix("Question") }, "\(machine.list("sections"))")
@@ -174,11 +179,14 @@ enum InboxListE2ESuite {
                 key("\u{F703}")
                 key("u")
                 a.expectEqual(machine.take().map(\.verb), [.unread])
+                let held = machine.text("chosen")
                 key("y")
-                a.expectEqual(machine.list("tombs").count, 1)
-                key("j")
+                a.expectEqual(machine.list("tombs"), ["\(held) Archived"])
+                machine.press(["undoHide": held])
+                a.expectEqual(machine.text("chosen"), held)
+                machine.press(["choose": "test/spend"])
                 key("1")
-                a.expect(!machine.list("boxes").isEmpty, "1 chooses")
+                a.expect(!machine.list("boxes").isEmpty, "1 chooses: \(machine.list("options"))")
             },
 
             TestCase("by when: what its agent said, what the person says instead, and Decide now") { a in
@@ -238,5 +246,14 @@ enum InboxListE2ESuite {
                 a.expect(true, "stopped")
             },
         ])
+    }
+
+    private static func wait(_ seconds: TimeInterval, until condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 0.15)
+        }
+        return condition()
     }
 }

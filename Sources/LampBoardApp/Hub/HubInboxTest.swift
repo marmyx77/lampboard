@@ -21,8 +21,8 @@ extension HubInboxFeed {
             },
             "tombs": list.sections.flatMap(\.rows).compactMap { row in hides.tomb(row.id).map { "\(row.id) \($0)" } },
             "refusedHide": hides.refused.map { "\($0.key) \($0.value)" }.sorted(),
-            "chips": looking.desk.chips(looking.view).map(\.title), "looking": picking, "place": looking.place.rawValue,
-            "receipts": list.receipts.map { $0.text + " | " + $0.small }, "more": list.hasMore, "bulk": bulk?.text ?? NSNull(),
+            "filterChips": looking.desk.chips(looking.view).map(\.title), "looking": picking, "place": looking.place.rawValue,
+            "receipts": list.receipts.map { $0.text + " | " + $0.small }, "hasMore": list.hasMore, "bulk": bulk?.text ?? NSNull(),
             "stale": stalePlan.title, "silent": silent, "new": list.listed.filter { list.line($0).new }.map(\.id),
             "sent": said ?? NSNull(), "notice": notice ?? NSNull(), "copied": copied ?? NSNull(), "went": went, "writing": writing,
             "pressed": pressed.map { action in
@@ -101,6 +101,15 @@ extension HubInboxFeed {
         out += [item.prior?.button, item.conversation, item.goes.button].compactMap { $0 } + item.related + item.thread.flatMap(\.buttons)
         for step in item.steps where step.tickable { out.append(ItemButton(.tick(step.index, step.done != "you"), "")) }
         for step in item.steps where step.command != nil { out.append(ItemButton(.copy(step.index), "")) }
+        // The menu to close: its lines are the same presses.
+        for entry in InboxClose(item).entries {
+            switch entry {
+            case .snooze: out.append(ItemButton(.popSnooze, entry.title))
+            case .give: out.append(ItemButton(.popGive, entry.title))
+            case .more(let button): out += [button, ItemButton(.popMore, "More")]
+            default: break
+            }
+        }
         switch opened {
         case .give?: out += item.give.map { ItemButton(.give($0.id), $0.name) }
         case .more?: out += item.more

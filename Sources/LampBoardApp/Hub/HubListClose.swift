@@ -44,12 +44,12 @@ struct HubListClose: View {
 
     /// Days until it is put away by itself, once nothing has happened for a month.
     private var aging: Int? {
-        guard item.view == .todo, item.takes(.keep), let at = item.row.facts?.archivesAt, let changed = item.row.facts?.changedAt,
-              Date().timeIntervalSince(changed) >= ItemArchive.agingAfter else { return nil }
+        guard item.view == .todo, item.takes(.keep), let at = item.row.facts?.archivesAt,
+              Date().timeIntervalSince(item.row.changed) >= ItemArchive.agingAfter else { return nil }
         return max(0, Int((at.timeIntervalSince(Date()) / 86400).rounded(.up)))
     }
 
-    private var idle: String { item.row.facts?.changedAt.map { ItemWords(now: Date()).span(Date().timeIntervalSince($0)) } ?? "a month" }
+    private var idle: String { ItemWords(now: Date()).span(Date().timeIntervalSince(item.row.changed)) }
 
     private var withdraw: some View {
         VStack(alignment: .leading, spacing: 0) {
