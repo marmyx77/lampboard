@@ -97,6 +97,7 @@ enum TeamKeysSuite {
         "Team.inactivitySeconds": { turn(&$0) { $0.inactivitySeconds = 120 } },
         "Team.model": { turn(&$0) { $0.adapter = .claude; $0.model = "sonnet" } },
         "Team.effort": { turn(&$0) { $0.adapter = .claude; $0.effort = "low" } },
+        "Team.settings": { turn(&$0) { $0.adapter = .codex; $0.settings = ["search": .bool(true)] } },
     ]
 
     static func all(_ w: inout World, _ body: (inout RoleSettings) -> Void) {
@@ -140,6 +141,7 @@ enum TeamKeysSuite {
         entry.inactivitySeconds = w.entry?.inactivitySeconds
         entry.model = w.entry?.model
         entry.effort = w.entry?.effort
+        entry.settings = w.entry?.settings
         if let hand = w.entry, hand.folder == nil { entry.folder = nil }
         config.projects["shop"] = entry
         try? config.encoded().write(to: URL(fileURLWithPath: p.teamsFile))
@@ -160,7 +162,7 @@ enum TeamKeysSuite {
             let s = task.spec
             out.append("run of \(task.team?.role ?? "?"): \(s.adapter.rawValue) folder \(s.folder == folder) turns \(s.maxTurns.map(String.init) ?? "-") "
                        + "tokens \(s.tokenBudget.map(String.init) ?? "-") config \(s.configDir ?? "-") "
-                       + "timeout \(s.timeoutSeconds.map { "\($0)" } ?? "-") still \(s.inactivitySeconds.map { "\($0)" } ?? "-") model \(s.model ?? "-") effort \(s.effort ?? "-") command \(s.command ?? "-") session \(s.session ?? "-")\n\(s.instructions)")
+                       + "timeout \(s.timeoutSeconds.map { "\($0)" } ?? "-") still \(s.inactivitySeconds.map { "\($0)" } ?? "-") model \(s.model ?? "-") effort \(s.effort ?? "-") command \(s.command ?? "-") session \(s.session ?? "-") settings \(s.settings.map { $0.keys.sorted().joined(separator: ",") } ?? "-")\n\(s.instructions)")
         }
         out.append("units \(fake.units.map { $0.command.joined(separator: " ") }.count)")
         for entry in store.state().all where entry.item.author == "lampd" || entry.item.kind == .problem {

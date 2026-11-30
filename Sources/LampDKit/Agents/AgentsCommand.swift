@@ -8,14 +8,51 @@ public enum SpecGate {
         return "\(why) (\(how))"
     }
 
+    /// An agent's spec, with its folder as it is on the disk, or why it is not one to run (E-C1,
+    /// D370): what it asks, and where. The person's goes as it is.
+    public static func checked(_ spec: TaskSpec, caller: Caller, paths: LampDPaths) -> Result<TaskSpec, LampDError> {
+        guard case .agent(let how) = caller else { return .success(spec) }
+        if let why = refusal(spec, caller: caller) { return .failure(.io(why)) }
+        guard let folder = real(spec.folder) else { return .failure(.io("\(spec.folder) is not a folder here (\(how))")) }
+        let home = real(paths.home) ?? paths.home
+        if let why = RunFolderRule.refusal(folder: folder, projects: projects(paths).compactMap(real), home: home,
+                                           closed: (RunFolderRule.closed(home: home) + places(paths)).map { real($0) ?? $0 }) {
+            return .failure(.io("\(why) (\(how))"))
+        }
+        var out = spec
+        out.folder = folder
+        return .success(out)
+    }
+
+    /// The folders the person registered: the projects' list and the teams'.
+    static func projects(_ paths: LampDPaths) -> [String] {
+        ProjectsStore(paths: paths).list().map(\.path) + TeamsConfig.load(paths.teamsFile).projects.values.compactMap(\.folder)
+    }
+
+    /// lampd's own, wherever its home puts them.
+    static func places(_ paths: LampDPaths) -> [String] {
+        [paths.stateDirectory, (paths.teamsFile as NSString).deletingLastPathComponent, AgentFolders.path(paths), paths.claudeDirectory]
+    }
+
+    /// The path with every link followed; nil for none, or no folder.
+    static func real(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        let out = String(cString: resolved)
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: out, isDirectory: &isDirectory) && isDirectory.boolValue ? out : nil
+    }
+
     /// A spec's file, read, or why it is not one to run.
-    public static func spec(_ file: String?, verb: String, caller: Caller, fail: (String, Int32) -> Never) -> TaskSpec {
+    public static func spec(_ file: String?, verb: String, caller: Caller, paths: LampDPaths, fail: (String, Int32) -> Never) -> TaskSpec {
         guard let file else { fail("task \(verb) --spec <file.json>", 2) }
         guard let data = FileManager.default.contents(atPath: file) else { fail("cannot read \(file)", 2) }
         switch TaskContract.spec(data) {
         case .success(let read):
-            if let why = refusal(read, caller: caller) { fail(why, 1) }
-            return read
+            switch checked(read, caller: caller, paths: paths) {
+            case .success(let spec): return spec
+            case .failure(let why): fail("\(why)", 1)
+            }
         case .failure(let error): fail(error.message, 2)
         }
     }

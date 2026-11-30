@@ -15,7 +15,7 @@ func agentsVerb() {
     switch arguments.dropFirst().first {
     case "test":
         let (probe, unsure) = RoleProbe.live(paths: paths, config: config, environment: environment)
-        let spec = SpecGate.spec(option("spec"), verb: "test", caller: caller) { fail($0, code: $1) }
+        let spec = SpecGate.spec(option("spec"), verb: "test", caller: caller, paths: paths) { fail($0, code: $1) }
         finish(AgentsCommand.test(spec, paths: paths, hello: !arguments.contains("--no-hello"), json: json, probe: probe, unsure: unsure))
     case "allow", "disallow":
         finish(AgentsCommand.grant(allow: arguments[1] == "allow", agent: option("agent"), project: option("project"), role: option("role"), paths: paths,

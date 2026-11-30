@@ -65,7 +65,8 @@ public struct AgentGrant: Codable, Equatable, Sendable {
         if let other = (spec.settings ?? [:]).filter({ $0.value != .null }).keys.sorted().first(where: { !allowed.contains($0) }) {
             return "settings.\(other) is the person's to ask"
         }
-        if spec.adapter == .codex, spec.configDir != nil { return "configDir is the person's to ask" }
+        // Another account, Claude's or Codex's, is the person's (E-C1).
+        if spec.configDir != nil { return "configDir is the person's to ask" }
         return nil
     }
 }

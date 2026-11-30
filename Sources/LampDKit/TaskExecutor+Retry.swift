@@ -86,6 +86,8 @@ extension TaskExecutor {
         default: break
         }
         guard let failure = result?.failure else { return .other("it ended without saying why") }
+        // What the person did not let run waits for their word, never for a clock (D262).
+        if failure.cause == TaskExecutor.notAllowed { return .needsAction(failure.detail) }
         switch failure.code {
         case .busy, .connection, .killed: return .transient
         case .couldNotStart: return .neverStarted

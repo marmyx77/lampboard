@@ -8942,6 +8942,11 @@ speaks the contract, and never takes a name of `lampd`'s own.
 - A session is gone on from only by the agent whose it is. A folder's label is nobody else's name.
 - An adapter's name nobody knows is read and kept in a row, and refused where it would run. An older
   `lampd` counts such a row as a line it cannot read.
+- A link is read once where it leads: the file found there, by its device, inode, size and time
+  before and after its digest, is the one compared with the grant and the one started, never the link
+  again (a link flipped between the check and the start ran the other file, 22 runs of 40).
+- **What a grant does not cover**, said where it is given: what the program reads when it runs from
+  outside what was let, a file it sources by its path or a program it calls, runs as it is then.
 - It is a fence, as D232's: a program of the same account can write the store's file.
 
 **Why.** The first form held a folder's `agent.json` as trusted as `teams.json`; a verifier's agent
@@ -9177,3 +9182,19 @@ screen is there; a comment from inside a conversation is refused.
 **Why.** Comments beside the text, in a place of their own, would be read by nobody.
 
 **Signal to revisit.** Comments whose passage is always gone by the next revision.
+
+## D370 · An agent's run is in a registered project's folder, on the account it was given
+
+**Decided.** A spec an agent hands `lampd task start|run` or `agents test` names a folder that is a
+registered project's (`lampd projects`, or a team's in `teams.json`) or under one, read with every link
+followed, and that folder, not the one it named, is where the run goes. Never the home or above it, never
+a place of the person's (`~/.config`, `~/.ssh`, `~/.claude`, `~/.local`, `~/.codex` and the like) or of the
+machine's (`/etc`, `/tmp`, …), whatever project holds it. No `configDir`, Codex's or Claude's: another
+account is the person's to ask. Which folders are projects is the person's to say: `projects attach` and
+`detach` from an agent are refused. The person's own spec goes where it says.
+
+**Why.** The run's folder is Codex's writable root: an agent chose `~/.config/lampd` or `~/.ssh` and was
+let write there from inside the sandbox, and Claude was started on another account's folder (verify2,
+29 November 2026).
+
+**Signal to revisit.** A project of the person's that lives in one of the closed places.

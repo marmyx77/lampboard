@@ -14,6 +14,8 @@ import LampBoardCore
 public struct AgentGrants {
 
     static let seeded = "seed"
+    /// Said where a grant is given (D262): what is let is a file, or a folder's files, as they are.
+    static let notCovered = "What it reads when it runs from outside what was let (a file it sources by its path, a program it calls) is not covered: it runs as it is then."
     static let fileLimit = 64 << 20
     static let treeLimit = 500
 
@@ -189,7 +191,7 @@ extension AgentsCommand {
                 case .failure(let why): return .init(text: "\(type): \(why)", code: 2)
                 case .success(let digest):
                     try grants.keep(subject, fingerprint: digest, words: descriptor.command ?? type, by: "person", now: now)
-                    return .init(text: "\(type) is allowed as it is now (\(digest.prefix(12))): \(descriptor.command ?? "")", code: 0)
+                    return .init(text: "\(type) is allowed as it is now (\(digest.prefix(12))): \(descriptor.command ?? "")\n" + AgentGrants.notCovered, code: 0)
                 }
             case (nil, let project?, let role?):
                 let subject = AgentGrants.subject(project: project, role: role)
@@ -203,7 +205,7 @@ extension AgentsCommand {
                     guard let grant = grants.grant(team, adapter: descriptor.type) else { return .init(text: "its executable cannot be read: \(team.command ?? descriptor.type.rawValue)", code: 2) }
                     try grants.keep(subject, fingerprint: grant.fingerprint, words: grant.words, by: "person", now: now)
                     TeamWaker.allowed(paths: paths, project: project, role: role, now: now)
-                    return .init(text: "\(project)/\(role) may be run by \(grant.words)", code: 0)
+                    return .init(text: "\(project)/\(role) may be run by \(grant.words)\n" + AgentGrants.notCovered, code: 0)
                 }
             default: return .init(text: "agents \(allow ? "allow" : "disallow") --project p --role r | --agent <type>", code: 2)
             }

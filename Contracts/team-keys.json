@@ -510,6 +510,19 @@
       "seen": [
         "effort low"
       ]
+    },
+    "Team.settings": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamSpec.swift",
+          "settings: team.settings"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "settings search"
+      ]
     }
   },
   "shown": {

@@ -5,7 +5,7 @@ import LampDKit
 /// `lampd task`: a run here and now, one of the executor's, and what they left.
 func taskVerb() {
     func readSpec() -> TaskSpec {
-        SpecGate.spec(option("spec"), verb: arguments.dropFirst().first ?? "", caller: Caller.current(environment: environment)) { fail($0, code: $1) }
+        SpecGate.spec(option("spec"), verb: arguments.dropFirst().first ?? "", caller: Caller.current(environment: environment), paths: paths) { fail($0, code: $1) }
     }
     func executor() -> TaskExecutor {
         guard let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) else {

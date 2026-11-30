@@ -54,16 +54,34 @@ extension TaskExecutor {
 }
 
 extension StoreTransaction {
+    /// A session is its agent's: a role run by another agent since does not hand it Codex's
+    /// thread as Claude's session, and goes on from the last one its own agent had. One its
+    /// agent does not take up (no UUID for Codex) is none.
     func session(of record: TaskRecord) throws -> String? {
-        if let row = try get(Engine.Session.self, TaskExecutor.scope(record)) { return row.session }
-        return try continuity(of: record)?.resume
+        let adapter = record.spec.adapter
+        let found: String?
+        if let row = try get(Engine.Session.self, TaskExecutor.scope(record)), row.adapter == adapter.rawValue {
+            found = row.session
+        } else {
+            found = try continuity(of: record)?.resume
+        }
+        guard adapter != .claude, AgentRegistry.builtIn.contains(where: { $0.type == adapter }) else { return found }
+        return SessionId.resumable(found, adapter: adapter)
     }
 
-    /// Which session its runs leave, for a scope with no row of its own yet (E26).
+    /// Which session its runs leave, for a scope with no row of its own yet (E26), among the
+    /// runs of the same agent.
     private func continuity(of record: TaskRecord) throws -> SessionContinuity.Next? {
-        let runs = try record.team.map {
+        var adapters: [String: TaskAdapter?] = [record.id: record.spec.adapter]
+        func adapter(_ run: Engine.Run) throws -> TaskAdapter? {
+            if let known = adapters[run.execution] { return known }
+            let found = try self.record(run.execution)?.spec.adapter
+            adapters[run.execution] = found
+            return found
+        }
+        let runs = try (record.team.map {
             try all(Engine.Run.self, where: "project = ? AND role = ?", [.text($0.project), .text($0.role)], order: "createdAt DESC, n DESC")
-        } ?? all(Engine.Run.self, where: "execution = ?", [.text(record.id)], order: "n DESC")
+        } ?? all(Engine.Run.self, where: "execution = ?", [.text(record.id)], order: "n DESC")).filter { try adapter($0) == record.spec.adapter }
         return SessionContinuity.next(try runs.map { run in
             let evidence = try self.evidence(run.id)
             return .init(session: run.session, code: run.failure?.code, dropped: evidence?.droppedSession, prompt: evidence?.systemPrompt)

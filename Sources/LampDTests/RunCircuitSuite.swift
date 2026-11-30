@@ -98,7 +98,10 @@ enum RunCircuitSuite {
             setsid bash -c 'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] && eval "exec $n>&-"; done 2> /dev/null; exec "$@"' unit "$@" > "$HOME/unit.log" 2>&1 < /dev/null &
             echo $! > "$HOME/unit.pid"
             """#)
-        return Machine(home: home, lampd: binary)
+        let machine = Machine(home: home, lampd: binary)
+        // The work folder is a project the person registered: where an agent may ask for a run (D370).
+        _ = try? ProjectsStore(paths: machine.paths).attach(home + "/work")
+        return machine
     }
 
     static let suite = TestSuite("lampd: a run, the whole circuit", [

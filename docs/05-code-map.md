@@ -1,13 +1,13 @@
 # Code map
 
-~206,600 lines of Swift across fourteen targets. For each file: what it contains, why
+~213,000 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  61,075 lines · 406 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  63,140 lines · 429 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,833 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  37,454 lines · 209 files   2443 cases, instantaneous
+  LampBoardTests/  38,939 lines · 214 files   2533 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         24,707 lines · 212 files   lampd: the Linux machine's service
-  LampD/              893 lines · 3 files   lampd's command line
-  LampDTests/         22,224 lines · 83 files   lampd's suite, on Linux
+  LampDKit/         26,312 lines · 227 files   lampd: the Linux machine's service
+  LampD/              924 lines · 4 files   lampd's command line
+  LampDTests/         23,636 lines · 89 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2618,6 +2618,9 @@ knows; what each takes, its settings by their schema, its session's shape, how i
 `AgentRegistry.builtIn`, `lampd`'s own, and the folders' (`agent.json`). Break `AgentDescriptor.problem`
 and an agent is asked what it does not do, in silence.
 
+### `RunFolderRule.swift`
+Where an agent may ask for a run (E-C1, D370): a registered project's folder or under it, never the home or above it, nor the person's or the machine's own places. Pure; the paths come resolved.
+
 ### `AgentGrant.swift`
 What the person lets run, and what an agent may start by itself (D262, D263): pure, the files read by
 `lampd`. Break `startableByAgents` and an agent starts what it likes.
@@ -2633,7 +2636,7 @@ Pure: the name's addresses are handed in. Break it and a spec reaches the machin
 
 ### `CodexModels.swift`, `CodexInvocation.swift`, `CodexStreamReader.swift`, `CodexFailure.swift`, `CodexTaskRun.swift`
 Codex (D263), in `Agents/Codex/`, with `CodexQuota.swift` (what its account has left, as its app-server says it): its models and their efforts, `codex exec`'s words and its sandbox,
-its events read line by line, why it failed, its run in the contract. Ported from Paperclip.
+its events read line by line, why it failed, its run in the contract, and `CodexFallback.swift`: how a retry after a passing failure goes down its ladder (E-T10). Ported from Paperclip.
 
 ### `ClaudeModels.swift`
 Claude's models in the order they are shown. Ported from Paperclip.
@@ -3708,7 +3711,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2443 cases
+## `LampBoardTests/` — 2533 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4255,5 +4258,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits three hundred and fifty-nine violations and demands three hundred and fifty-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits three hundred and seventy-three violations and demands three hundred and seventy-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

@@ -52,7 +52,7 @@ extension TaskExecutor {
             }
         }
         let inner = placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run)
-        var result = barred.map { TaskRunner.unrun(spec, $0, cause: "agent_not_allowed", started: startedAt, now: now()) }
+        var result = barred.map { TaskRunner.unrun(spec, $0, cause: Self.notAllowed, started: startedAt, now: now()) }
             ?? TaskRunner.run(spec, process: TokenedProcess(inner: inner, token: token), claude: claude, home: home,
                               deadline: deadline, limits: limits, checkpoint: { try checkpoints.save($0, task: id, run: n) },
                               agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
@@ -84,6 +84,9 @@ extension TaskExecutor {
         nextInFolder(run, now: now())
         return result
     }
+
+    /// The cause of a run its grant did not let start.
+    static let notAllowed = "agent_not_allowed"
 
     /// The whole result, where `task list --json` and a person find it, and where
     /// the sweep reads it when the process that had it was killed.

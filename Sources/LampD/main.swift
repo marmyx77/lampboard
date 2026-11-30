@@ -694,6 +694,10 @@ case "projects":
     let store = ProjectsStore(paths: paths)
     let rest = Array(arguments.dropFirst())
     let folder = rest.firstIndex(of: "--").flatMap { $0 + 1 < rest.count ? rest[$0 + 1] : nil }
+    // Which folders are projects is where an agent's runs may be (D370): the person's to say.
+    if rest.first != "list", case .agent(let how) = Caller.current(environment: environment) {
+        fail("which folders are projects is the person's to say (\(how))", code: 1)
+    }
     do {
         switch rest.first {
         case "list": break
