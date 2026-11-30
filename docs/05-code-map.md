@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  62,368 lines · 421 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  62,389 lines · 421 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,833 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  38,188 lines · 213 files   2509 cases, instantaneous
+  LampBoardTests/  38,200 lines · 213 files   2510 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         25,470 lines · 216 files   lampd: the Linux machine's service
+  LampDKit/         25,478 lines · 216 files   lampd: the Linux machine's service
   LampD/              893 lines · 3 files   lampd's command line
-  LampDTests/         23,050 lines · 88 files   lampd's suite, on Linux
+  LampDTests/         23,066 lines · 88 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3704,7 +3704,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2509 cases
+## `LampBoardTests/` — 2510 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

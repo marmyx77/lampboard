@@ -36,7 +36,7 @@ extension TaskExecutor {
                 title: "Tasks on \(account) are held: \(park.reason)", detail: "\(back). \(resume).",
                 owner: ItemOwner(project: project, role: record.team?.role), account: account, author: "lampd",
                 source: ItemSource(text: park.reason, via: ItemSource.executor), createdAt: now,
-                identityKey: LimitCard.key(Self.accountKey(record.spec), resetsAt: park.resumesAt))
+                identityKey: LimitCard.resolve(Self.accountKey(record.spec), resetsAt: park.resumesAt, open: Self.openQuotaCards(paths)))
         case .blocked:
             // To the director in an Org chart team; a director's own task, or a
             // task in no team, reaches the person.
@@ -131,4 +131,12 @@ extension TaskExecutor {
 extension StoreTransaction {
     /// Something of a cap is held for this run already.
     func isHeldFor(_ run: String) throws -> Bool { try !query("SELECT 1 FROM budgetReservations WHERE run = ? LIMIT 1", [.text(run)]).isEmpty }
+}
+
+extension TaskExecutor {
+    /// The keys of the quota cards that are open: one limit is one card, whoever reads it first (D369).
+    static func openQuotaCards(_ paths: LampDPaths) -> [String] {
+        RegistroStore(paths: paths).state().all.compactMap { $0.isOpen && $0.item.kind == .quotaExhausted ? $0.item.identityKey : nil }
+            .filter { $0.hasPrefix(LimitCard.prefix) }
+    }
 }

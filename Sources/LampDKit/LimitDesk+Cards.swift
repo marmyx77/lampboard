@@ -62,7 +62,7 @@ extension TaskExecutor {
                                 // Other words when nothing goes on by itself: what is shown is told anew by its title.
                                 title: "\(item.account) is at its limit: its work \(scheduled ? "goes on at the reset" : "is held")",
                                 detail: LimitResume.nextAction(resetsAt: at, estimated: estimated, automatic: scheduled) + ". " + failure.detail,
-                                owner: item.owner, account: item.account, author: "lampd", source: item.source, createdAt: item.createdAt, identityKey: limit.episode)
+                                owner: item.owner, account: item.account, author: "lampd", source: item.source, createdAt: item.createdAt, identityKey: limit.grouping == .accountWindow ? LimitCard.resolve(run.account, resetsAt: at, open: Self.openQuotaCards(paths)) : limit.episode)
         card.edition = 1
         return card
     }

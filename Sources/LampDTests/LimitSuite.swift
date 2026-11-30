@@ -209,5 +209,21 @@ enum LimitSuite {
                 }
             }
         },
+
+        TestCase("D369: a window read with no reset, then the provider's words with one; and two readings either side of a boundary: one card each time") { t in
+            WorkF.with(t) { p in
+                let m = Machine(p)
+                func cards() -> [RegistroState.Entry] { m.registro().all.filter { $0.isOpen && $0.item.kind == .quotaExhausted } }
+                m.executor.windows = { _ in .read(session: .init(percent: 91, resetsAt: nil), week: nil) }
+                _ = m.executor.start(RunSuite.spec(p, "w1"), origin: .person, now: t0)
+                m.executor.windows = { _ in .unknown }
+                _ = m.executor.start(RunSuite.spec(p, "t1"), origin: .person, now: t0 + 10)
+                _ = m.run(t0 + 11, failure: quota(t0 + 140))
+                t.expectEqual(cards().count, 1, "the reset takes the bare card over")
+                m.executor.windows = { _ in .read(session: .init(percent: 95, resetsAt: t0 + 160), week: nil) }
+                _ = m.executor.start(RunSuite.spec(p, "w2"), origin: .person, now: t0 + 20)
+                t.expectEqual(cards().count, 1, "twenty seconds apart, either side of a boundary")
+            }
+        },
     ])
 }
