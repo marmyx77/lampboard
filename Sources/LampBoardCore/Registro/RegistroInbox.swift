@@ -118,6 +118,8 @@ public struct RegistroInbox: Sendable {
         }
         rows = Self.sorted(out)
         relate(state)
+        let joined = AttentionInbox.join(rows + more, state: state)
+        (rows, more) = (Array(joined.prefix(rows.count)), Array(joined.dropFirst(rows.count)))
     }
 
     public static let relatedShown = 3
@@ -526,6 +528,12 @@ extension RegistroInboxJSON {
             row.facts?.related = related?.map { "\(host)/\($0)" }
             let visit = row.facts?.visit
             row.facts?.visit = visit.map { Dictionary($0.map { ("\(host)/\($0.key)", $0.value) }) { first, _ in first } }
+            // One obligation's ids are the machine's too (A-A22).
+            if var obligation = row.facts?.obligation {
+                obligation.lead = "\(host)/\(obligation.lead)"
+                obligation.evidence = obligation.evidence.map { var one = $0; one.id = "\(host)/\(one.id)"; return one }
+                row.facts?.obligation = obligation
+            }
             return row
         }
         var more: [RowPayload] = []

@@ -234,6 +234,30 @@ enum AttentionSuite {
             t.expect(ordered.firstIndex { $0.id == other.id }! < leadAt, "the lead keeps its own place")
         },
 
+        TestCase("A-A22 in the Inbox: a role's failed run leads the blocked work of that role; the lead says what comes with it, the other says its lead") { t in
+            typealias R = RegistroSuite
+            func lampd(_ id: String, _ key: String, role: String) -> RegistroEvent {
+                R.ev(0, .created(R.item(id, .problem, role: role, via: ItemSource.executor, identity: key, author: "lampd")))
+            }
+            func obligations(_ events: [RegistroEvent]) -> [String: ItemObligation] {
+                let inbox = RegistroInbox(state: RegistroState(events: events), context: .init(now: R.at(20), heartbeat: R.at(20)))
+                let rows = RegistroInboxJSON.payload(inbox).rows + (RegistroInboxJSON.payload(inbox).more ?? [])
+                return Dictionary(uniqueKeysWithValues: rows.compactMap { row in row.facts?.obligation.map { (row.id, $0) } })
+            }
+            let run = lampd("run", "executor:failed:exit/dev", role: "dev"), held = lampd("held", "attention:blocker:w1", role: "dev")
+            let both = obligations([run, held])
+            t.expectEqual(both["run"]?.lead, "run"); t.expectEqual(both["held"]?.lead, "run")
+            t.expectEqual(both["run"]?.evidence.map(\.id), ["held"]); t.expectEqual(both["run"]?.evidence.first?.label, "Blocked by this run")
+            t.expectEqual(both["run"]?.evidence.first?.title, "held"); t.expectEqual(both["held"]?.evidence, [], "evidence carries no evidence")
+            let json = String(decoding: (try? JSONEncoder().encode(RegistroInboxJSON.payload(RegistroInbox(state: RegistroState(events: [run, held]),
+                context: .init(now: R.at(20), heartbeat: R.at(20)))))) ?? Data(), as: UTF8.self)
+            t.expect(json.contains("\"obligation\"") && json.contains("Blocked by this run"), "on the wire")
+            t.expectEqual(obligations([run, lampd("held", "attention:blocker:w1", role: "qa")]), [:], "another role's blocked work is its own")
+            t.expectEqual(obligations([run]), [:], "a run alone is no obligation")
+            let forged = R.ev(0, .created(R.item("held", .problem, role: "dev", identity: "attention:blocker:w1")))
+            t.expectEqual(obligations([run, forged]), [:], "an agent's item that says it is lampd's joins nothing")
+        },
+
         // A JavaScript regular expression with no `u` flag: `\w` is ASCII alone, and a string's length is in UTF-16 units.
         TestCase("A-A26 as theirs runs: an accented letter is no word character for the emphasis rule; the cut is in UTF-16 units") { t in
             t.expectEqual(AttentionExcerpt.strip("é*bold* done"), "ébold done", "theirs strips it: é is not \\w there")

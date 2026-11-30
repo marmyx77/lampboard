@@ -1818,6 +1818,14 @@ s = open(p).read()
 open(p, "w").write(s.replace('        if case .roleTest = self { return false }\n', '', 1))
 PY
 
+# One obligation from a machine keeps its ids with the machine's, or its lead says nothing (A-A22).
+protect Sources/LampBoardCore/Registro/RegistroInbox.swift
+attack_platform Scripts/test-linux.sh "an obligation merged without its machine's ids" "merged from a machine" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroInbox.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('                obligation.lead = "\\(host)/\\(obligation.lead)"\n', '', 1))
+PY
+
 # A crash in the six seconds sends nothing: a choice held is kept, never held again (D201).
 protect Sources/LampBoardCore/Registro/InboxSay.swift
 attack_platform Scripts/test-linux.sh "a held choice that leaves after a crash" "nothing leaves by itself" <<'PY'

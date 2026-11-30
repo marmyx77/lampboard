@@ -48,6 +48,35 @@ enum CardStepPageSuite {
                 t.expectEqual(item?.steps.first?.command, "lampd task retry --id t1")
             }
         },
+        TestCase("A-A22: the lead's page says what comes with it, counted once, in the mock's words; a row that comes with another, or a run alone, says nothing") { t in
+            func lampd(_ id: String, _ key: String, title: String) -> RegistroEvent {
+                var item = R.item(id, .problem, role: "dev", via: ItemSource.executor, identity: key, author: "lampd")
+                item.title = title
+                return R.ev(0, .created(item))
+            }
+            func page(_ id: String, _ events: [RegistroEvent]) -> InboxItem? {
+                let inbox = RegistroInbox(state: RegistroState(events: events), context: .init(now: R.at(20), heartbeat: R.at(20)))
+                let payload = RegistroInboxJSON.payload(inbox)
+                return (payload.rows + (payload.more ?? [])).first { $0.id == id }.map { InboxItem($0, here: .init(now: R.at(20), calendar: ItemPageSuite.utc, can: can)) }
+            }
+            let run = lampd("run", "executor:failed:exit/dev", title: "Search index failed 3 times")
+            let held = lampd("held", "attention:blocker:w1", title: "Release of the docs waits for it")
+            let comes = page("run", [run, held])?.comes
+            t.expectEqual(comes?.title, "Comes with it")
+            t.expectEqual(comes?.hint, "counted once")
+            t.expectEqual(comes?.rows.map(\.id), ["held"])
+            t.expectEqual(comes?.rows.first?.text, "Release of the docs waits for it")
+            t.expect(comes?.rows.first?.small.hasPrefix("Blocked by this run") == true, comes?.rows.first?.small ?? "none")
+            t.expectNil(page("held", [run, held])?.comes, "it comes with another: its list folds it")
+            t.expectNil(page("run", [run])?.comes, "alone")
+            // From the Mac's several machines: the ids carry the machine, the obligation's too.
+            let one = RegistroInboxJSON.payload(RegistroInbox(state: RegistroState(events: [run, held]), context: .init(now: R.at(20), heartbeat: R.at(20))))
+            let merged = RegistroInboxJSON.merge(["node-a": one])
+            let lead = merged.flatMap { ($0.rows + ($0.more ?? [])).first { $0.id == "node-a/run" } }
+            let there = lead.map { InboxItem($0, here: .init(now: R.at(20), calendar: ItemPageSuite.utc, can: can)) }?.comes
+            t.expectEqual(there?.rows.map(\.id), ["node-a/held"], "merged from a machine")
+        },
+
         TestCase("A-A06: nobody on it for a week says so, and why it came; a month with nothing says it too; the newer word of anybody counts") { t in
             func item(_ days: Double, route: ItemRoute?, said: Double? = nil) -> InboxItem? {
                 let created = RegistroItem(id: "q", kind: .question, title: "Who reads the weekly report?", owner: ItemOwner(project: "infra", role: nil, chain: route == nil ? [] : ["s1"]),
