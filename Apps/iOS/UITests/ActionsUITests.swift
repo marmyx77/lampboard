@@ -53,6 +53,8 @@ final class ActionsUITests: LampDNodeCase {
             if element(item).exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap() }
             // Late, not missed: a sheet that comes up on a loaded Mac covers the button
             // the next try would wait for (node-run, 30 November: «bar.more did not appear»).
+            // Misread: that run's video shows More open with a keyboard and taking no tap
+            // for fifty seconds, the form's keyboard left behind (see AddMachineView.field).
             if element(expected).waitForExistence(timeout: 20) { return }
         }
         XCTFail("\(item) never led to \(expected)", file: file, line: line)
