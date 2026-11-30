@@ -13,7 +13,7 @@ struct PocketRoleView: View {
 
     var body: some View {
         if let role = desk.role(slug, in: project) {
-            page(role, Pocket.page(role, machines: desk.project(project)?.machines ?? [], now: desk.source.now))
+            page(role, Pocket.page(role, machines: desk.project(project)?.machines ?? [], now: desk.source.now, cannot: desk.source.cannot))
         } else if desk.project(project) == nil {
             PocketSkeleton(lines: 6)
         } else {

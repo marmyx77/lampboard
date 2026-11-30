@@ -8,7 +8,7 @@ extension RunBoard {
 
     /// On a thread of its own, at once and then four times a day.
     func keep(until stopped: @escaping @Sendable () -> Bool, log: @escaping @Sendable (String) -> Void) {
-        Thread.detachNewThread {
+        LampDThread.start {
             while !stopped() {
                 let swept = sweep(now: Date())
                 if !swept.logs.isEmpty { log("\(swept.logs.count) run log\(swept.logs.count == 1 ? "" : "s") past \(RunLogFiles.keptDays) days removed") }

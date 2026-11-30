@@ -105,11 +105,11 @@ struct CodexQuotaProbe {
             over.set()
         }
         // Read off the main road, and no longer than this: whoever else holds a pipe is not waited for.
-        Thread.detachNewThread {
+        LampDThread.start {
             RunPipe.read(child.errors, until: { over.isSet }) { said.add($0) }
             said.close()
         }
-        Thread.detachNewThread {
+        LampDThread.start {
             RunPipe.read(child.output, until: { over.isSet }) { inbox.take($0) }
             inbox.fail(said.text(wait: 1).nilIfEmpty ?? "codex app-server closed unexpectedly")
         }

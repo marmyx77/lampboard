@@ -65,6 +65,9 @@ public protocol V1Source: AnyObject {
     func runs(_ query: RunsQuery, at now: Date) -> Result<RunsPayload, V1Failure>
     func runLog(_ query: RunLogQuery, at now: Date) -> Result<RunLogPage, V1Failure>
     func quiet(_ quiet: RunQuiet, by peer: V1Peer, at now: Date) -> V1Failure?
+
+    /// A team page's ask (mock 8), already validated, answered by the machine's desks.
+    func team(_ ask: TeamAsk, by peer: V1Peer, at now: Date) -> Result<TeamAnswer, V1Failure>
 }
 
 extension V1Source {
@@ -87,6 +90,8 @@ extension V1Source {
     public func runs(_ query: RunsQuery, at now: Date) -> Result<RunsPayload, V1Failure> { .failure(V1Failure(.notFound, "this machine runs no tasks")) }
     public func runLog(_ query: RunLogQuery, at now: Date) -> Result<RunLogPage, V1Failure> { .failure(V1Failure(.notFound, "this machine runs no tasks")) }
     public func quiet(_ quiet: RunQuiet, by peer: V1Peer, at now: Date) -> V1Failure? { V1Failure(.notFound, "this machine runs no tasks") }
+    /// A source with no teams has no team pages.
+    public func team(_ ask: TeamAsk, by peer: V1Peer, at now: Date) -> Result<TeamAnswer, V1Failure> { .failure(V1Failure(.notFound, "this machine keeps no teams")) }
 }
 
 /// What `hello` reports of a source.

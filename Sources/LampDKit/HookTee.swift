@@ -79,9 +79,9 @@ public final class HookTee: @unchecked Sendable {
     /// Accepts on `fd` until `stop`, each connection on a thread of its own.
     public func serve(_ fd: Int32) {
         locked { listener = fd }
-        Thread.detachNewThread { [self] in
+        LampDThread.start { [self] in
             while let connection = UnixSocket.accept(fd) {
-                Thread.detachNewThread { [self] in handle(connection) }
+                LampDThread.start { [self] in handle(connection) }
             }
         }
     }
@@ -154,7 +154,7 @@ public final class HookTee: @unchecked Sendable {
             let reply = route.path == AppConfig.modPath ? readMod(request) : readSignal(request)
             if reply.passOn {
                 let bytes = forwardBytes(request)
-                Thread.detachNewThread { [self] in deliver(bytes, wait: route.wait, to: nil) }
+                LampDThread.start { [self] in deliver(bytes, wait: route.wait, to: nil) }
             }
             return reply.answer
         case .forward:

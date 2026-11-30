@@ -21,6 +21,8 @@
 #
 # USAGE
 #   Apps/iOS/Scripts/lampd-node.sh up       build lampd, start both nodes, print the env
+#                                           (LAMPBOARD_LAMPD_NODE_POCKET=1: with the project
+#                                           pages' runs, caps and waiting work, fixture.py pocket)
 #   Apps/iOS/Scripts/lampd-node.sh env      the variables build.sh passes to the UI tests
 #   Apps/iOS/Scripts/lampd-node.sh status   the nodes, their lampd and their devices
 #   Apps/iOS/Scripts/lampd-node.sh control  the Inbox's tests' own line to the live node (InboxNodeUITests):
@@ -104,6 +106,11 @@ start_node() { # role port
             fi
             chown -R dev:dev /home/dev
             mkdir -p /opt/fixture && cp -r /opt/fixture-src/. /opt/fixture/
+            # No systemd in a container: a systemd-run that starts the unit as a process
+            # of its own session and a systemctl that looks at it and stops it, so that a
+            # run of a role goes, is stopped and ends as on a machine (mock 8).
+            cp /opt/fixture/systemctl /usr/bin/systemctl && chmod 755 /usr/bin/systemctl
+            cp /opt/fixture/systemd-run /usr/bin/systemd-run && chmod 755 /usr/bin/systemd-run
             rm -f /etc/ssh/ssh_host_*
             install -m 600 /keys/host /etc/ssh/ssh_host_ed25519_key
             install -m 644 /keys/host.pub /etc/ssh/ssh_host_ed25519_key.pub
@@ -172,9 +179,15 @@ EOF
         # What the actions need (W3c): the sessions' folders, a project with files,
         # a fake `claude`, a message box, a conversation in VS Code for each device.
         as_dev live "python3 /opt/fixture/fixture.py actions" >&2 || failed "the actions' fixture did not play"
+        # A team and its goal in the api project, for the project pages (mock 8).
+        as_dev live "python3 /opt/fixture/fixture.py team" >&2 || failed "the team's fixture did not play"
+        # The project pages against runs that really go (PocketNodeUITests): asked
+        # for by LAMPBOARD_LAMPD_NODE_POCKET=1, since lampd then runs directors here.
+        [ "${LAMPBOARD_LAMPD_NODE_POCKET:-}" = 1 ] && { as_dev live "python3 /opt/fixture/fixture.py pocket" >&2 || failed "the pocket fixture did not play"; }
         as_dev live "setsid nohup lampd serve >> /tmp/lampd.log 2>&1 < /dev/null &"
         for _ in $(seq 1 100); do as_dev live "lampd status > /dev/null 2>&1" && break; sleep 0.2; done
         as_dev live "lampd status" >&2 || failed "lampd never answered on the live node"
+        [ "${LAMPBOARD_LAMPD_NODE_POCKET:-}" = 1 ] && { as_dev live "python3 /opt/fixture/fixture.py pocket-runs" >&2 || failed "the pocket runs did not go"; }
         # The first session goes between working and idle every six seconds:
         # lampd sees it at its next look and the phone hears it as an event.
         as_dev live "setsid nohup bash -c 'while sleep 6; do python3 /opt/fixture/fixture.py flip > /dev/null; done' > /dev/null 2>&1 < /dev/null &"

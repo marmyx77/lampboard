@@ -74,7 +74,7 @@ public enum LampDUsage {
     /// reading every `interval`, on a thread of its own and never on the main
     /// loop, which the watchdog times.
     public static func refresh(paths: LampDPaths, name: String, every interval: TimeInterval = AppConfig.usagePollInterval) {
-        Thread.detachNewThread {
+        LampDThread.start {
             while true {
                 save(read(paths: paths, name: name), to: paths.allowanceFile)
                 Thread.sleep(forTimeInterval: interval)

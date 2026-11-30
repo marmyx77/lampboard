@@ -44,6 +44,8 @@ public struct V1Client {
         /// The executor's runs, or a page of one's log, by the request it answers.
         case runs(re: Int?, RunsPayload)
         case runLog(re: Int?, RunLogPage)
+        /// What a team page's ask came to.
+        case team(re: Int?, TeamAnswer)
         /// The day's readings arrived (D4).
         case today(TodayJSON.Payload)
         /// An answer to a request with nothing else to show.
@@ -209,6 +211,8 @@ public struct V1Client {
             return [.runs(re: message.re, runs)]
         case .runLog(let page):
             return [.runLog(re: message.re, page)]
+        case .team(let answer):
+            return [.team(re: message.re, answer)]
         case .today(let today):
             return [.today(today)]
         case .error(let failure):

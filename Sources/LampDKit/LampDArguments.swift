@@ -278,6 +278,7 @@ public enum LampDArguments {
         Verb(path: ["folder", "check"], values: ["id"], usage: "folder check --id <worktree>   (why it stays, or that it may go)"),
         Verb(path: ["folder", "remove"], values: ["id"], usage: "folder remove --id <worktree>   (git worktree remove; only one lampd made, with nothing in it git has not)"),
         Verb(path: ["goal", "show"], values: ["project"], flags: ["json"], usage: "goal show --project p [--json]"),
+        Verb(path: ["ask"], usage: "ask   (a team page's ask from a phone: one JSON object on standard input, its answer as JSON; an agent's acts refused)"),
         Verb(path: ["goal", "set"], values: ["project", "text", "measure", "target", "current", "by", "status", "owner", "expect"], freeText: true,
              usage: "goal set --project p [--text t] [--measure m] [--target n] [--current n] [--by yyyy-MM-dd] "
                  + "[--status planned|active|achieved|cancelled] [--owner r] [--expect revision]   (an empty value clears one)"),

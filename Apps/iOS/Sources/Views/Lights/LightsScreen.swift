@@ -155,7 +155,7 @@ struct LightsScreen: View {
                 .accessibilityIdentifier("bar.edit")
             }
         }
-        if store.pocket != nil {
+        if store.pocket?.heads.isEmpty == false {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Usage") { open(.pocket(.usage(from: nil))) }.accessibilityIdentifier("bar.usage")
             }

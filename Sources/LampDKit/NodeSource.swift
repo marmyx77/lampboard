@@ -240,6 +240,11 @@ public final class NodeSource: V1Source, @unchecked Sendable {
     public func runs(_ query: RunsQuery, at now: Date) -> Result<RunsPayload, V1Failure> { RunBoard(paths: paths).payload(query, now: now) }
     public func runLog(_ query: RunLogQuery, at now: Date) -> Result<RunLogPage, V1Failure> { RunLogReader(paths: paths).page(query, now: now) }
     public func quiet(_ quiet: RunQuiet, by peer: V1Peer, at now: Date) -> V1Failure? { RunBoard(paths: paths).decide(quiet, by: peer.device, now: now) }
+    /// A team page's ask: a paired device's action key is the person's own, as for an
+    /// answer; a read key only reads (the service has refused the rest).
+    public func team(_ ask: TeamAsk, by peer: V1Peer, at now: Date) -> Result<TeamAnswer, V1Failure> {
+        .success(TeamAskDesk(paths: paths, caller: peer.role == .action ? .person : nil).answer(ask))
+    }
 
     public func done(_ query: DoneQuery, at now: Date) -> DonePage? { ItemReach.done(paths: paths, query, now: now) }
     public func upload(_ upload: ItemUpload, at now: Date) -> ItemPiece { ItemFiles(paths: paths).take(upload) }
@@ -262,7 +267,7 @@ public final class NodeSource: V1Source, @unchecked Sendable {
             // the act follow apart, so a slow one never holds the phone (§7).
             let device = peer.device
             let paths = self.paths
-            Thread.detachNewThread { ItemDesk(paths: paths).follow(action, device: device, now: now) }
+            LampDThread.start { ItemDesk(paths: paths).follow(action, device: device, now: now) }
             return nil
         } catch {
             return V1Failure(.unavailable, "the Registro could not be written: \(error)")

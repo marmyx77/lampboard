@@ -1094,7 +1094,9 @@ READERS = {"CatalogCommand.swift", "CatalogFolder.swift", "TeamCommand.swift", "
            "TaskExecutor+Live.swift",
            # The team pages' reads over the Mac's link (D290): a role's files and their changes shown,
            # each act an engine verb that exists; what a run may do stays RunGrants' (GRANT below still holds).
-           "CrewDesk.swift", "CrewRead.swift"}
+           "CrewDesk.swift", "CrewRead.swift",
+           # The phone's team pages (mock 8, D310-D314): who reports to whom, shown beside a goal; nothing granted.
+           "TeamAskDesk.swift"}
 # What a team from outside asks for, read to refuse it.
 REFUSED = {"TeamFolderCommand.swift": "$0.settings.agent == .command || $0.settings.permissions == .skip"}
 FOLDER = re.compile(r"\b(TeamFolder|TeamFormat|TeamPackage|TeamRole|RoleSettings|Frontmatter|YamlReader)\b|lampboard\.yaml|TEAM\.md|AGENTS\.md")

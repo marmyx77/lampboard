@@ -7915,9 +7915,15 @@ on the Mac (the owner's choice c4, 29 November 2026).
 A name is drawn over a project's row in Sessions only where the project has a page; the row under
 it is the same, and opens what it always opened. The row's menu has the way in too.
 
-**Not built yet.** The road: no machine answers these pages. The screens are drawn on an invented
-project that only a test or a picture asks for (`-demo-project`); without it there is no way in,
-in the demo as anywhere.
+**The road.** A paired machine answers these pages over v1: `crew`, `spend` and `goal`, read by
+either key, are its own desks' answers (`CrewDesk`, `SpendDesk`, the goals' store), the same the
+Hub's pages ask on the Mac's link. What is done goes by the action key to `lampd ask`, one ask as
+JSON, where the machine's `Caller` refuses an agent's shell. A way in is drawn only over a project
+the machine says has a team. The demo's invented project is still asked for only by a test or a
+picture (`-demo-project`).
+
+**Without a road**, drawn off with why: the sign-in page, clearing an error, Pause all, a role's
+proposal (answered in the Inbox), recurring work (not merged here yet).
 
 **Signal to revisit.** A page nobody finds.
 
@@ -7931,7 +7937,8 @@ Mac already asks, and a page can be checked on Linux without a machine.
 
 ## D312 · The face is asked each time for what is the person's alone
 
-**Decided.** Raising a cap and adding a role ask Face ID at every press (c7), also inside the five
+**Decided.** Raising a cap, adding a role and setting the goal ask Face ID at every press (c7; the
+goal is the person's, as its command says), also inside the five
 minutes the action key is reused; refused, nothing leaves the phone. Nothing else on these pages
 asks it beyond what the action key already does.
 

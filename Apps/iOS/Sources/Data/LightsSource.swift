@@ -181,6 +181,9 @@ protocol LightsSource: AnyObject {
     func picture(item: String, file: ItemFile) async -> Data?
     /// A picture up, beside an item: what the machine calls it.
     func putPicture(_ data: Data, named name: String, item: String) async throws -> String
+    /// A team page's read (mock 8) over the read key; nil when the machine has no such
+    /// page, or did not answer. A requirement, as `inbox()` is.
+    func teamRead(_ ask: TeamAsk) async -> TeamAnswer?
 }
 
 extension LightsSource {
@@ -198,6 +201,13 @@ extension LightsSource {
         try await actions.prepare()
     }
     func inboxPage(_ query: DoneQuery) async -> DonePage? { nil }
+    func teamRead(_ ask: TeamAsk) async -> TeamAnswer? { nil }
+    /// A team page's act: run by the action key's `lampd ask`, the machine's own Caller
+    /// deciding; throws with words for the person when it was not done.
+    func teamAct(_ ask: TeamAsk) async throws -> TeamAnswer {
+        guard let actions else { throw PocketRefusal(words: "this phone has no action key for \(displayName)") }
+        return try await actions.team(ask)
+    }
     func picture(item: String, file: ItemFile) async -> Data? { nil }
     func putPicture(_ data: Data, named name: String, item: String) async throws -> String {
         guard let actions else { throw ItemFailure(.notSent, "This machine takes pictures only with its action key paired.") }

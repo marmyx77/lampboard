@@ -85,9 +85,9 @@ public final class LampDService: @unchecked Sendable {
         lookOnce()
         SystemdNotify.send("READY=1\nSTATUS=serving \(paths.socket)")
         log.write("serving \(paths.socket) as \(config.name)")
-        Thread.detachNewThread { [self] in acceptLoop() }
-        Thread.detachNewThread { [self] in pollLoop() }
-        if config.registro { Thread.detachNewThread { [self] in registroLoop() } }
+        LampDThread.start { [self] in acceptLoop() }
+        LampDThread.start { [self] in pollLoop() }
+        if config.registro { LampDThread.start { [self] in registroLoop() } }
         if config.allowance { LampDUsage.refresh(paths: paths, name: config.name) }
         mainLoop()
         shutDown()

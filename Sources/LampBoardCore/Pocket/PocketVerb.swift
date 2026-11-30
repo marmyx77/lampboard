@@ -21,9 +21,10 @@ extension Pocket {
         case conversation(String)
 
         /// Yours alone: the face is asked each time, and refused nothing leaves the phone.
+        /// A cap, a role (c7), and the goal, which is the person's as its command says.
         public var asksFace: Bool {
             switch self {
-            case .raise, .add: return true
+            case .raise, .add, .goal, .reading: return true
             default: return false
             }
         }

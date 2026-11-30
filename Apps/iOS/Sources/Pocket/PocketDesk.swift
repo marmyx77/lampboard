@@ -137,6 +137,13 @@ final class PocketDesk {
         guard !doing, draft.problem == nil else { return false }
         doing = true
         defer { doing = false }
+        // The goal is the person's: the face first, and refused nothing leaves.
+        face = .asking
+        guard await source.face() else {
+            face = .refused
+            return false
+        }
+        face = nil
         do {
             try await source.save(draft, revision: projects[project]?.goal?.revision ?? 0, in: project)
             await load(project)

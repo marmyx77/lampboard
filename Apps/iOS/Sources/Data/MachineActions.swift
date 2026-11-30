@@ -124,6 +124,7 @@ final class MachineActions {
     static func onlyReads(_ action: NodeAction) -> Bool {
         switch action {
         case .browse, .conversations, .files, .read, .gitStatus, .look, .projects(.list), .agents: return true
+        case .team(let ask): return ask.isRead
         case .start, .end, .move, .moveDone, .attachments, .message, .projects, .item, .pictureFolder, .pictureKeep: return false
         }
     }
@@ -246,6 +247,14 @@ final class MachineActions {
             throw ItemFailure(went ? .unknown : .notSent, Self.words(error, machine: machineName))
         }
         guard result.exitCode == 0 else { throw ItemFailure(.refused, Self.refusal(result.output)) }
+    }
+
+    /// A team page's ask, by the action key: its answer, or why there is none.
+    func team(_ ask: TeamAsk) async throws -> TeamAnswer {
+        let result = try await run(.team(ask))
+        let last = result.output.split(separator: "\n").last.map(String.init) ?? ""
+        if let answer = TeamWire.read(TeamAnswer.self, Data(last.utf8)) { return answer }
+        throw PocketRefusal(words: Self.refusal(result.output))
     }
 
     /// Why `lampd` did not take it, in its own words.
