@@ -163,6 +163,7 @@ struct InboxItemView: View {
             // Read only: what it asks is there, and why nothing can be pressed.
             InboxAskRead(item: item, copied: copied) { press($0, row) }
         }
+        InboxHolds(holding: desk.list(router.inbox).holding(row), comes: InboxList.comes(row))
         if desk.busy[id] != nil, !desk.checking.contains(id) {
             Text("Sending…").ink(12.5).foregroundStyle(InboxInk.muted).padding(.top, 10).accessibilityIdentifier("inbox.item.busy")
         }

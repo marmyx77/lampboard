@@ -50,7 +50,7 @@ extension RegistroInboxJSON.RowPayload {
     }
 
     /// The account, where it is not the person's own.
-    public var otherAccount: String? { ["default", "personal", ""].contains(account) ? nil : account }
+    public var otherAccount: String? { ["default", "personal", "", "-"].contains(account) ? nil : account }
 
     /// The last thing the person said on it, as the row quotes it.
     public var lastWords: String? {

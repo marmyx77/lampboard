@@ -477,6 +477,9 @@ enum InboxDeskSuite {
             let list = list([run, blk, orphan, row("plain")])
             t.expectEqual(Set(ids(list)), ["run", "other", "plain"])
             t.expectEqual(list.todoCount, 3, "counted once")
+            var own = run
+            own.account = "-"
+            t.expect(!InboxDeskSuite.list([own]).line(own).under.contains("·  -") && !InboxDeskSuite.list([own]).line(own).under.hasSuffix(" · -"), "lampd's own cards name no account")
             t.expectEqual(list.rows.first { $0.id == "lab/run" }?.facts?.obligation?.evidence.map(\.title), ["Release waits"])
             t.expectEqual(list.comesWith(run).map(\.title), ["Release waits"])
             t.expectEqual(list.comesWith(blk).count, 0, "only on its lead")
