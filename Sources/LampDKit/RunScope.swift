@@ -142,7 +142,7 @@ public struct RunScope: Sendable, Equatable {
 
     /// Passed to this role when its owner was gone: `item gone` writes the director's name alone.
     static func isDirector(_ entry: RegistroState.Entry, project: String, role: String) -> Bool {
-        entry.item.owner.project == project && (entry.ownerGoneTo == role || entry.ownerGoneTo == "\(project)/\(role)")
+        entry.ownerGoneTo == "\(project)/\(role)" || (entry.ownerGoneTo == role && entry.item.owner.project == project)
     }
 
     /// Given to its role, or passed to it when its owner was gone.
