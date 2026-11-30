@@ -146,6 +146,33 @@ enum AttentionDeskSuite {
             }
         },
 
+        TestCase("A-A23 in lampd's Inbox: one written parallel, one on another subject, one that governs a tool: each stands, none folds another") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let asks: [(String, Double, String)] = [
+                    ("p-a", 0, #""parallel":true,"#), ("p-b", 1, #""parallel":true,"#), ("p-c", 2, #""parallel":true,"#),
+                    ("s-a", 3, #""subject":"plan","#), ("s-b", 4, #""subject":"price","#),
+                    ("g-a", 5, ""), ("g-b", 6, "")]
+                for (id, at, _) in asks {
+                    TeamSuite.write(p, ["new", "--kind", "question", "--project", "solo", "--role", "qa", "--title", "Ship \(id)?", "--id", id], at: t0 + at)
+                }
+                try Store.open(p).write { tx in
+                    for (id, at, top) in asks {
+                        let tool = id == "g-a" ? #","toolAction":{"tool":"deploy"}"# : ""
+                        let text = #"{"kind":"request_confirmation",\#(top)"payload":{"version":1,"prompt":"Ship?"\#(tool)}}"#
+                        let payload = try JSONDecoder().decode(Engine.JSON.self, from: Data(text.utf8))
+                        var r = Engine.Request(item: id, project: "solo", kind: .requestConfirmation, payload: payload, at: t0 + at)
+                        r.addressee = "you"
+                        try tx.insert(r)
+                    }
+                }
+                let shown = Set(ItemReach.inbox(paths: p, state: RegistroStore(paths: p).state(), now: t0 + 60, heartbeat: t0 + 60).rows.map(\.id))
+                t.expect(["p-a", "p-b", "p-c"].allSatisfy(shown.contains), "parallel, beside one another: \(shown)")
+                t.expect(shown.contains("s-a") && shown.contains("s-b"), "another subject is another ask: \(shown)")
+                t.expect(shown.contains("g-a") && shown.contains("g-b"), "a tool's own confirmation is not ordinary: \(shown)")
+            }
+        },
+
         TestCase("A-A16: a role's card goes with a newer run of that role, not of another role nor of the role's other tasks' project") { t in
             WorkF.with(t) { p in
                 WorkF.shop(p)
