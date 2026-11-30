@@ -5,10 +5,10 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  55,287 lines · 360 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    43,925 lines · 229 files   shell: AppKit, network, windows
-  LampBoardTests/  33,267 lines · 192 files   2180 cases, instantaneous
-  LampBoardE2E/    8,900 lines · 35 files   288 cases, the real binary
+  LampBoardCore/  55,294 lines · 360 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    43,934 lines · 229 files   shell: AppKit, network, windows
+  LampBoardTests/  33,288 lines · 192 files   2181 cases, instantaneous
+  LampBoardE2E/    8,920 lines · 35 files   288 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -3543,7 +3543,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2180 cases
+## `LampBoardTests/` — 2181 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
