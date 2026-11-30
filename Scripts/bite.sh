@@ -844,6 +844,41 @@ s = open(p).read()
 open(p, "w").write(s.replace("due <= tx.at else { continue }", "due <= tx.at.addingTimeInterval(3600) else { continue }", 1))
 PY
 
+protect Sources/LampBoardCore/Work/RetryPlan.swift
+attack_swift "three continuations of a turn limit by default" "two continuations of a turn limit unless the role says more" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/RetryPlan.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("public static let maxTurnsDefault = 2", "public static let maxTurnsDefault = 3", 1))
+PY
+
+protect Sources/LampBoardCore/Work/RetryPlan.swift
+attack_swift "a role's turn-limit continuations with no cap" "two continuations of a turn limit unless the role says more" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/RetryPlan.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("min(max(0, maxTurns), maxTurnsCap)", "max(0, maxTurns)", 1))
+PY
+
+protect Sources/LampDKit/TeamWaker.swift
+attack_platform Scripts/test-lampd.sh "a look that writes while lampd closes" "while lampd closes a look writes nothing" <<'PY'
+p = "Sources/LampDKit/TeamWaker.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard !executor.draining() else { return [:] }", "", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Claim.swift
+attack_platform Scripts/test-lampd.sh "a role whose life failed since the dispatch, started at the last look" "read again at the last look" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Claim.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        if let team = record.team, let why = roleGate(team.project, team.role) { return .role(why) }\n", "", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Stop.swift
+attack_platform Scripts/test-lampd.sh "every Stop written as the person's" "read again at the last look" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Stop.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("$0.stopSource = request.source.rawValue", "$0.stopSource = RunCancellation.Source.operator.rawValue", 1))
+PY
+
 protect Sources/LampDKit/TaskExecutor+Dispatch.swift
 attack_platform Scripts/test-lampd.sh "a launch that does not say what its wakes were about" "the launch names b1" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Dispatch.swift"
