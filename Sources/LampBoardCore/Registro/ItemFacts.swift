@@ -226,15 +226,18 @@ extension ItemFacts {
         facts.request = context.request(entry)?.carried()
         if facts.request?.state == RequestState.pending.rawValue, open { facts.verbs += [RegistroAction.Verb.respond, .skip, .dismiss].map(\.rawValue) }
         facts.version = entry.version
-        facts.source = AttentionSource.of(entry, request: facts.request?.kind).rawValue
-        facts.seenAt = entry.seenAt
+        // Each said only where it says something a reader could not work out: a line of the
+        // Mac's link carries hundreds of rows.
+        let source = AttentionSource.of(entry, request: facts.request?.kind)
+        facts.source = source == AttentionSource.of(kind: item.kind, identity: nil, project: item.owner.project, request: facts.request?.kind) ? nil : source.rawValue
+        facts.seenAt = entry.seenAt.flatMap { $0 < entry.cameBackAt ?? entry.openedAt ? nil : $0 }
         facts.unread = entry.markedUnread ? true : nil
-        facts.changedAt = entry.changedAt
+        facts.changedAt = entry.changedAt == entry.openedAt ? nil : entry.changedAt
         facts.cameBackAt = entry.cameBackAt
         facts.archivedAt = entry.archive?.at
         facts.archivedBy = entry.archive?.by
         facts.kept = entry.keptAt == nil ? nil : true
-        facts.archivesAt = entry.archivesAt
+        facts.archivesAt = entry.archivesAt.flatMap { context.now.timeIntervalSince(entry.changedAt) >= ItemArchive.agingAfter ? $0 : nil }
         facts.waiting = item.waiting?.rawValue
         facts.holder = entry.givenTo
         facts.decideBy = entry.triage.last

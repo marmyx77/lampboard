@@ -89,6 +89,9 @@ extension RegistroInboxJSON.RowPayload {
         return facts?.decideBy?.by == "whenever" ? .low : .normal
     }
 
+    /// The last time anything that mattered happened to it.
+    public var changed: Date { facts?.changedAt ?? facts?.openedAt ?? time }
+
     /// Nothing new in it.
     public var stale: ItemStale? { facts?.stale.flatMap(ItemStale.init(rawValue:)) }
 

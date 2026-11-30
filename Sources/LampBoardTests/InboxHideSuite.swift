@@ -253,6 +253,26 @@ enum InboxHideSuite {
             t.expectEqual((try? decoder.decode(RegistroAction.self, from: Data(old.utf8)))?.holder, nil)
         },
 
+        TestCase("What a row says of this carries little: two hundred questions grow the line by under 12 KB") { t in
+            let many = (0..<200).map { i -> RegistroEvent in
+                var item = question("Question \(i)?")
+                (item.id, item.identityKey) = ("m\(i)", "m\(i)")
+                return ev(0, .created(item))
+            }
+            let rows = RegistroInboxJSON.payload(M.inbox(many, 1)).rows
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            let mine = rows.compactMap { $0.facts }.map { facts -> Int in
+                var bare = facts
+                (bare.source, bare.seenAt, bare.changedAt, bare.cameBackAt, bare.archivesAt, bare.stale, bare.decideBy) = (nil, nil, nil, nil, nil, nil, nil)
+                bare.verbs = facts.verbs.filter { !["archive", "keep", "unread", "decide_by", "withdraw"].contains($0) }
+                return (try! encoder.encode(facts)).count - (try! encoder.encode(bare)).count
+            }
+            t.expect(mine.reduce(0, +) < 12 * 1024, "\(mine.reduce(0, +)) bytes")
+            t.expectEqual(rows.first?.facts?.changedAt, nil, "said only when it is not when it opened")
+            t.expectEqual(rows.first?.facts?.archivesAt, nil, "said only within its last two months")
+        },
+
         // theirs: server/src/__tests__/issue-blocker-attention.test.ts › issue blocker attention › redacts external wait details from blocked inbox payloads and search
         TestCase("What a machine said of a failure shows no key of it; an agent's own words are as they were") { t in
             let key = "sk-live-" + "0123456789abcdef0123456789abcdef"

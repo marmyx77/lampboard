@@ -569,7 +569,7 @@ extension ItemWords {
 extension ItemWords {
     /// Why nothing is new in it.
     func stale(_ why: ItemStale, _ row: RegistroInboxJSON.RowPayload) -> String {
-        let idle = row.facts?.changedAt.map { span(now.timeIntervalSince($0)) } ?? ""
+        let idle = span(now.timeIntervalSince(row.changed))
         switch why {
         case .taskClosed: return "Its task is closed"
         case .expiring: return row.facts?.expires.map { "Ends in " + span($0.timeIntervalSince(now)) } ?? "Ends soon"
