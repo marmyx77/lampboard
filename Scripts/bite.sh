@@ -780,6 +780,69 @@ s = open(p).read()
 open(p, "w").write(s.replace("return identity.verdict(seen) == .alive", "return true", 1))
 PY
 
+protect Sources/LampBoardCore/Work/SessionRules.swift
+attack_swift "a timer about a piece of work taken for one about nothing" "a timer about nothing begins a fresh session" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/SessionRules.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('known.needsFreshSession(scoped: scoped)', 'known.needsFreshSession(scoped: !scoped)', 1))
+PY
+
+protect Sources/LampBoardCore/Work/SessionFingerprint.swift
+attack_swift "a secret named by its value" "a secret is the version it has" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/SessionFingerprint.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let version = secrets[key]', 'if let version = secrets[key], version.isEmpty', 1))
+PY
+
+protect Sources/LampBoardCore/Work/DependencyWake.swift
+attack_swift "a self-block woken straight back" "said to wait by its own role: never woken back" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/DependencyWake.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return !(r.by == owner && !changed)', 'return true', 1))
+PY
+
+protect Sources/LampBoardCore/Work/TimerPolicy.swift
+attack_swift "a cap of no money that still rings" "a cap of no money is never" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/TimerPolicy.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('|| dailyRuns == 0 || dailyMicroUsd == 0', '|| dailyRuns == 0', 1))
+PY
+
+protect Sources/LampBoardCore/Work/QueueLine.swift
+attack_swift "recovery taking a person's turn" "many slots at once: recovery's share" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/QueueLine.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('!remaining.contains(where: \\.holdsRecoveryShare), ', '', 1))
+PY
+
+protect Sources/LampBoardCore/Work/ContinuationSummary.swift
+attack_swift "an old summary's paths before the latest run's" "the latest run's paths before the older ones" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/ContinuationSummary.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('touched([run.result, section(before, "Files touched")])', 'touched([section(before, "Files touched"), run.result])', 1))
+PY
+
+protect Sources/LampDKit/WakeDesk+Messages.swift
+attack_platform Scripts/test-lampd.sh "a message changed from an older reading" "changed until a run reads it" <<'PY'
+p = "Sources/LampDKit/WakeDesk+Messages.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let version, version != wake.version { throw MessageFault.changed(version: wake.version) }', '', 1))
+PY
+
+protect Sources/LampDKit/CheckoutDesk+Work.swift
+attack_platform Scripts/test-lampd.sh "a reassignment that leaves the first's run in line" "given to another while the first's run is in line" <<'PY'
+p = "Sources/LampDKit/CheckoutDesk+Work.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            if let before = row.role { try takeFrom(tx, item, role: before, project: row.project) }\n', '', 1))
+PY
+
+protect Sources/LampDKit/WakeDesk+Round.swift
+attack_platform Scripts/test-lampd.sh "a role's clock that rings an hour early" "over the hour that happens twice" <<'PY'
+p = "Sources/LampDKit/WakeDesk+Round.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("due <= tx.at else { continue }", "due <= tx.at.addingTimeInterval(3600) else { continue }", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract

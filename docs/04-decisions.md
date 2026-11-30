@@ -8778,3 +8778,69 @@ wait. No verb, no socket and no configuration writes the word.
 **Why.** An update that began to start roles would be something automatic switched on by nobody.
 
 **Signal to revisit.** The owner's yes, with retries' brakes in.
+
+## D334 · A role has a session for each piece of work, and a change of what it was begun with begins another
+
+**Decided.** A session's scope is the role, and the piece of work the run is about. What a run
+begins with — agent, model, effort, permissions, instructions, skills, connections — is kept as
+fingerprints of its parts (`runConfigs`), with its folder; the next run of that session compares
+them, and a change begins a fresh one whose events and prompt say what changed and never with
+which value. Moments, ids of a run, paths and tokens are no part of it. A session an older lampd
+began has none, and goes on until it has: Paperclip begins every one of them again, which on an
+update would pay for each role's whole context at once. Of what an agent keeps for itself
+(Claude Code, Codex) nothing is rotated by a count; of the others at 200 runs, 2,000,000
+of input or 72 hours, or as the person says (`lampd work session`). The person's own word — that
+run's session, or a fresh one — comes before all of it, once.
+
+**Why.** One session for all a role does mixes its work, and one that goes on after its model or
+its permissions changed does what nobody configured any more.
+
+**Signal to revisit.** A role with an environment of its own (E-E): it is a part by then.
+
+## D335 · What lampd causes by itself is written, and kept until it may start anything by itself
+
+**Decided.** A piece of work whose blockers ended, a parent whose parts ended, a waiter of one
+that is stuck on the person: a wake each, written once for that state, by the look. While
+`RetrySwitch` is off it is born held (`automatic_off`) and rides with whatever else starts the
+role; the moment the word is on, it goes. A role's clock is not even claimed. The wakes of the
+roles that are not directors wait as `roles_off` while `RoleSwitch` is off (D333).
+
+**Why.** A cause forgotten because nothing starts yet is work lost on the day it may.
+
+**Signal to revisit.** Retries on.
+
+## D336 · Where a piece of work stands is written again by the write that ends each run
+
+**Decided.** One text an item (`workSummaries`): what is asked, what the last run did or what it
+failed at, the files it named, the next step. The next run reads it whatever its session, and so
+does a fresh session that has no transcript behind it. What a provider said of a failure is one
+line of it, as everything another wrote.
+
+**Why.** A session is lost, rotated or another's; the work is not.
+
+**Signal to revisit.** A page for it on the Mac and the phone (the screens' lanes).
+
+## D337 · What the person said waits behind a run as their own, and «now» stops what runs as a message's
+
+**Decided.** A message of the person's to a role is a wake of its own, and stays theirs until
+a run has read it: `lampd work edit` from the version they read, `discard`, `order`, `now`. Taken
+back, a run that was only for it is taken back with it; a run already started has it, and says so
+(`message_already_started`). `now` puts it first and stops the turn that runs with the source
+`queued_message`: what that turn had read is told again with the new words, in the run behind it,
+and not by itself a second time (`interrupted`). Only the person touches these, from their own
+hands (`WorkCaller.person`).
+
+**Why.** «Stop, do Y» with a Stop and a new wake is two gestures, and the first loses what was read.
+
+**Signal to revisit.** A screen for it on the Mac and the phone.
+
+## D338 · Given to another, the first's run in line is over
+
+**Decided.** When a piece of work changes hands, the run of the one it was taken from that has
+not started is cancelled (`item_reassigned`), its wakes about it are nobody's, and the new one is
+woken at once; one that runs is stopped as the reassignment's. A run about it of anybody else is
+left alone. An item given on a screen (`given`) is the same assignment, once for each gift.
+
+**Why.** Two roles on one thing is work done twice.
+
+**Signal to revisit.** Two roles meant to share an item.
