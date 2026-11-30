@@ -9247,6 +9247,10 @@ failed one does not. A gate of one action and a quality review are independent b
 here has no work item of its own: the asker is the role that wrote it, in its project. lampd leaves
 the older out of the Inbox it builds.
 
+In lampd the asker is the role that wrote it, on one `subject`, as a newer request takes an older's
+place (A-I12): a confirmation written `parallel` is never folded, and what makes one governed (a tool,
+a secret, a connection) or a quality review is read in its payload as written.
+
 ## D365 · A card's excerpt is its words, not its markdown
 
 **Decided.** 159 characters and three dots, as theirs; `#`, `-`, `_` inside a word stay.
