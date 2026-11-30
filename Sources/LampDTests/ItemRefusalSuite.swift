@@ -87,6 +87,25 @@ enum ItemRefusalSuite {
             }
         },
 
+        TestCase("A-A09: a gift read unheld and given meanwhile from another device is refused; the same gift again goes through; no holder, no check") { t in
+            let h = A.home()
+            let id = question(h, "Who takes the deploy?")
+            // The phone reads it unheld; the Mac takes it meanwhile.
+            t.expectNil(take(h, RegistroAction(item: id, verb: .give, to: "you", holder: ""), "mac", t0 + 1), "the first gift")
+            t.expectEqual(h.store.state()[id]?.givenTo, "you")
+            // The phone's gift, with what it read: nobody had it. The first stands.
+            let late = take(h, RegistroAction(item: id, verb: .give, text: "Please take this one.", to: "shop/director", holder: ""), "phone", t0 + 2)
+            t.expectEqual(late?.code, .alreadyGiven)
+            t.expect(late?.why.contains("It stays there") == true, late?.why ?? "")
+            t.expectEqual(h.store.state()[id]?.givenTo, "you", "still where the first gift put it")
+            // The same gift as the first, read as unheld too: the same intent, taken.
+            t.expectNil(take(h, RegistroAction(item: id, verb: .give, to: "you", holder: ""), "phone", t0 + 3), "the same gift twice")
+            t.expectEqual(h.store.state()[id]?.givenTo, "you")
+            // A gift that says nothing of what it read (a machine before `archive`): this rule does not apply.
+            let blind = ItemDesk(paths: h.paths).refuse(RegistroAction(item: id, verb: .give, to: "shop/director"), device: "phone", now: t0 + 4)
+            t.expect(blind?.code != .alreadyGiven, "no holder, no first-gift check: \(String(describing: blind?.code))")
+        },
+
         TestCase("A-I34: every refusal has its code, the same on the phone's v1 as on the desk, and a sentence") { t in
             let h = A.home()
             let id = question(h, "Which?", ["a=A"])
