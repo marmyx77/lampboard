@@ -36,6 +36,8 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var measure: Measure?
         /// The role's own conversation, when the machine ran it: its node opens it.
         public var session: String?
+        /// What went wrong in its last runs, until one ends well (E-R23). Nil from a lampd that does not say it.
+        public var trouble: RoleTrouble?
         public var state: State
         /// What it holds now: the title of its open item.
         public var doing: String?
@@ -176,8 +178,9 @@ public struct TeamLive: Codable, Sendable, Equatable {
     /// - Parameters:
     ///   - check: the folder checked (`TeamFolder.check`).
     ///   - ledgers: the brake's ledgers, keyed `project/role`.
+    ///   - work: what the round judges by (`RecoveryDesk.facts`); without it nothing is said absent.
     public static func make(folder: String, check: TeamCheck, state: RegistroState, ledgers: [String: WakeBrake.Ledger],
-                            stopped: Bool = false, now: Date) -> TeamLive {
+                            work: AssignedWork.Facts? = nil, now: Date) -> TeamLive {
         let project = (folder as NSString).lastPathComponent
         guard let team = check.team else {
             return TeamLive(project: project, folder: folder, name: project, mode: .flat, account: "", roles: [],
@@ -185,13 +188,8 @@ public struct TeamLive: Codable, Sendable, Equatable {
         }
         let open = state.all.filter { $0.isOpen && $0.item.owner.project == project }
         var roles: [Role] = []
-        var running: [String: String] = [:]
-        var intents: [String: AssignedWork.Intent] = [:]
         for role in chartOrder(team) {
             let ledger = ledgers["\(project)/\(role.slug)"]
-            if let run = ledger?.running { running[role.slug] = "since \(clock(run.startedAt))" }
-            if ledger?.pending.isEmpty == false { intents[role.slug] = .queuedWake }
-            if role.settings.wake == .timer { intents[role.slug] = intents[role.slug] ?? .scheduled }
             let held = open.filter { AssignedWork.assignee($0) == role.slug && $0.item.kind != .roleProposal }
             let state: State
             let doing: String?
@@ -227,11 +225,10 @@ public struct TeamLive: Codable, Sendable, Equatable {
             let who = String(key.dropFirst(project.count + 1))
             brake += ledger.skips.map { ($0.at, "\(clock($0.at)) · \(who) · \($0.reason)") }
         }
-        let facts = AssignedWork.Facts(now: now, liveRuns: running, intents: intents, stopped: stopped)
         return TeamLive(project: project, folder: folder, name: team.name, mode: team.mode, director: team.director,
                         account: team.account, budget: team.budget, roles: roles, proposals: proposals,
                         brake: brake.sorted { $0.0 > $1.0 }.prefix(brakeKept).map(\.1),
-                        absences: AssignedWork.violations(state, project: project, facts: facts).map(\.detail),
+                        absences: work.map { AssignedWork.violations(state, project: project, facts: $0).map(\.detail) } ?? [],
                         problems: [], at: now)
     }
 

@@ -426,6 +426,9 @@ enum ExecutorSuite {
             _ = ex.start(TaskSpec(id: "qa-1", adapter: .command, folder: folder(p), instructions: "Fix it.", command: adapter(p)),
                          origin: .auto, team: .init(project: "shop", role: "qa"), now: t0 + 60)
             _ = try? round.run(now: t0 + 120)
+            // theirs: server/src/services/recovery/assigned-work-invariant.ts#AssignedWorkFacts at dadbc495 (activeRuns: «for this task»): another item's run is no path of this one.
+            t.expectEqual(absent()?.isOpen, true, "its run is of something else (E-R1)")
+            _ = try? Store.open(p).write { try $0.query("UPDATE executions SET item = 'p1' WHERE id = 'qa-1'") }
             _ = try? round.run(now: t0 + 240)
             t.expectEqual(RegistroStore(paths: p).state().all.filter { $0.item.identityKey == "shop:absence:p1" }.count, 1)
             t.expectEqual(absent()?.isOpen, false, "a live run: the absence passes and closes")

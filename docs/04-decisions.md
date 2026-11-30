@@ -8844,3 +8844,59 @@ left alone. An item given on a screen (`given`) is the same assignment, once for
 **Why.** Two roles on one thing is work done twice.
 
 **Signal to revisit.** Two roles meant to share an item.
+
+## D323 · A block is not lifted before the run that takes it up
+
+Paperclip lifts a block when its sweep continues the task, and puts it back exactly — its
+time, its unblock owner, that the owner was told — when admission refuses. Here the sweep asks
+for a wake and changes nothing else: the checkout of the run that takes the item lifts it. A
+refused continuation has nothing to put back, and a kill between the two leaves nothing half
+done. `blocked_with_live_run` is therefore no absence: the run has it.
+
+## D324 · A wait is a fact that was looked at
+
+An item that says it is blocked on a question, an approval, a review, a limit, a cap or a stop
+waits only while there is one: an open question of its role, a window that opens at a known
+time, a cap that holds, a run the person stopped. With nothing behind it, it is an absence,
+and says what it claimed. A credential is the exception: only the person has one, and the block
+itself is the question.
+
+## D325 · A run, or a wake, is a path for its own item
+
+The run of a role used to cover every item of the role, and what the team's page judged was
+not what the round judged. Both read `RecoveryDesk.facts`, item by item: the runs that had a
+wake about it, that carry it out, or that hold it. What `lampd` wrote itself is a notice: it is
+work only once it is given to somebody, so an absence never breeds another.
+
+## D326 · Not sure is alive
+
+A run that systemd calls gone is ended; its work is taken up again by itself only when its own
+recorded process is dead too — another boot, a number nobody has, a number somebody else has.
+Where that cannot be told, the item is left and said. A run past any end and with no proof is
+asked of the person, once for the version of its row, by a card only `lampd` writes; «it has
+stopped» goes on with it, unless it is seen alive.
+
+## D327 · What a run's end asks for is looked at once, after it
+
+Not in the end's own transaction: a process killed between the two leaves it whole for the next
+look, and `recoveryRuns` makes it once. A run that fails for its own fault is continued once,
+told what was cut and which of its actions have an outcome nobody knows; that one failing too is
+one card — the failure's own — with the cause and the next step. While retries are off nothing is
+asked for, and what would have been is written beside the run (D242).
+
+## D328 · With no brake put, recovery takes nothing up
+
+The cap over every automatic road together (E-T9) is lane A's. Recovery keeps none of its own:
+`RecoveryDesk.allowance` is put by whoever has it, and until then it answers «not now» to the
+sweep and to a run's end alike. A switch that is on by mistake starts nothing.
+
+## D329 · A card lampd writes wakes nobody by itself
+
+Verifier six, on a real systemd with the retries off: a director whose run failed with a 529
+started again at 19, 34 and 38 minutes, each time woken by a card of lampd's own — «Nobody will
+pick this up» about its item, then about the failure's own card — through `problem_broken` and
+`problem_back`. D248 kept out only what the executor writes of a reader's own runs. Now every
+card lampd wrote itself (an absence, a failure, a director not responding, a cap) is read with
+the rest of the digest, and the wake it causes is automatic: born held `automatic_off` while
+nothing starts by itself, let go only when the retries are on, and then counted with the
+automatic starts. Only the person's act, or the person's words, starts a run for it.

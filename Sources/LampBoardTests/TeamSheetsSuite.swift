@@ -226,7 +226,7 @@ enum TeamSheetsSuite {
             ceo.running = WakeBrake.Run(startedAt: at(5), fingerprint: "f")
             ceo.skips = [WakeBrake.Skip(at: at(3), reason: "skip same_digest", wakes: 2), WakeBrake.Skip(at: at(1), reason: "hold gathering", wakes: 1)]
             let live = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: events),
-                                     ledgers: ["shop/ceo": ceo, "other/ceo": ceo], now: at(10))
+                                     ledgers: ["shop/ceo": ceo, "other/ceo": ceo], work: .init(now: at(10)), now: at(10))
             t.expectEqual(live.project, "shop")
             t.expectEqual(live.roles.map(\.slug), ["ceo", "cto", "qa"])
             t.expectEqual(live.roles.map(\.state), [.working, .needsYou, .waiting])

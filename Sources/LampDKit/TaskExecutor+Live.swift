@@ -38,6 +38,7 @@ extension TaskExecutor {
                 : "Before anything else, read agents/\(team.role)/\(RoleBundle.entry) in \(record.spec.folder): it says who you are. It is too long to be given to you here."
         }
         goal = { GoalStore(paths: paths).goal($0)?.line }
+        RecoveryDesk.allowance = Self.recoveryAllowance(brakes: brakes)
     }
 
     /// What the executor sets on a run's unit, of the environment it runs in.

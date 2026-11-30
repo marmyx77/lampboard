@@ -65,7 +65,7 @@ enum WorkChild {
             let items = spec.instructions.components(separatedBy: "\n").filter { $0.hasPrefix("- ") && !$0.hasPrefix("- for") && !$0.hasPrefix("- only") }
                 .compactMap { $0.dropFirst(2).split(separator: " ").first.map(String.init) }
             try? Store.append(Data("\(run) \(items.joined(separator: ","))\n".utf8), to: home + "/read.log")
-            return TaskProcessOutput(status: 0, stdout: ExecutorSuite.answer(spec.id, text: items.map { "NOTE \($0): seen" }.joined(separator: "\n")) + "\n", stderr: "")
+            return TaskProcessOutput(status: 0, stdout: ExecutorSuite.answer(spec.id, text: items.isEmpty ? "Seen." : items.map { "NOTE \($0): seen" }.joined(separator: "\n")) + "\n", stderr: "")
         }
     }
 
@@ -73,6 +73,7 @@ enum WorkChild {
         var left = nth
         func reached() { left -= 1; if left <= 0 { kill(getpid(), SIGKILL) } }
         if let fault = WorkFault(rawValue: point) { WorkFault.at = { if $0 == fault { reached() } } }
+        if let fault = RecoveryFault(rawValue: point) { RecoveryFault.at = { if $0 == fault { reached() } } }
         if let fault = StoreFault(rawValue: point) { StoreFault.at = { if $0 == fault { reached() } } }
     }
 
@@ -81,7 +82,7 @@ enum WorkChild {
         ex.control = Control(home: p.home)
         ex.bootId = "boot-1"
         // The brakes a check says are there (`WorkCrashSuite`, with the switch on).
-        if FileManager.default.fileExists(atPath: p.home + "/brakes") { ex.brakes = Set(RetrySwitch.Brake.allCases) }
+        if FileManager.default.fileExists(atPath: p.home + "/brakes") { ex.brakes = Set(RetrySwitch.Brake.allCases); RecoveryDesk.allowance = RecoverySuite.hourly }
         return ex
     }
 

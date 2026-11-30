@@ -713,7 +713,8 @@ protect Sources/LampBoardCore/Teams/RoleChain.swift
 attack_swift "a chain that does not see a manager who is over" "a healthy chain has nothing to mend" 1 <<'PY'
 p = "Sources/LampBoardCore/Teams/RoleChain.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("            if over.contains(slug) { broke(.terminated, slug) }\n", "", 1))
+open(p, "w").write(s.replace("            if boss.status == .terminated { broke(.terminated, found) }\n", "", 1))
+PY
 
 chapter "What was spent, and the caps"
 
@@ -841,6 +842,27 @@ attack_platform Scripts/test-lampd.sh "a role's clock that rings an hour early" 
 p = "Sources/LampDKit/WakeDesk+Round.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("due <= tx.at else { continue }", "due <= tx.at.addingTimeInterval(3600) else { continue }", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Dispatch.swift
+attack_platform Scripts/test-lampd.sh "a launch that does not say what its wakes were about" "the launch names b1" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Dispatch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        try Self.noteAbout(tx, won)\n", "", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Recovery.swift
+attack_platform Scripts/test-lampd.sh "an item's hour that forgets the starts a hold took from their wakes" "and the six are still counted" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Recovery.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("e.kind = ? AND j.value = ?", "e.kind = ? AND j.value = ? AND 0", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Recovery.swift
+attack_platform Scripts/test-lampd.sh "an item's hour counting another project's starts" "another project's starts of an item of the same name" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Recovery.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("FROM runs r WHERE r.project = ? AND", "FROM runs r WHERE (r.project = ? OR 1) AND", 1))
 PY
 
 protect Sources/LampDKit/CheckoutDesk.swift
@@ -2913,6 +2935,38 @@ attack_platform Scripts/test-lampd.sh "LAMPD_HOOK_PORT taken in a real home" "LA
 p = "Sources/LampDKit/HookRoutes.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("guard checkHome || fixture else {", "guard checkHome || fixture || port > 0 else {", 1))
+PY
+
+# Recovery (D323-D327): nothing of it starts anything while retries are off.
+protect Sources/LampDKit/RecoveryDesk+Sweep.swift
+attack_platform Scripts/test-lampd.sh "recovery asking for a wake with the retries off" "an item with no path is said, and nothing is asked for" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Sweep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard on else { return .off }", "", 1))
+PY
+
+# Two lampd that see the same item are one claim, because the second reads the facts again.
+protect Sources/LampDKit/RecoveryDesk+Sweep.swift
+attack_platform Scripts/test-lampd.sh "a claim on facts read before the lock" "the facts are read again under the lock" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Sweep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let fresh = RegistroStore(paths: paths).state()", "let fresh = state", 1))
+PY
+
+# Not sure is alive (D326).
+protect Sources/LampDKit/RecoveryDesk+Sweep.swift
+attack_platform Scripts/test-lampd.sh "work taken from a process nobody proved gone" "nor a process that is not proven gone" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Sweep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return identity.verdict() == .dead", "return identity.verdict() != .alive", 1))
+PY
+
+# A continuation that fails too is the person's, not a third run (E-W12).
+protect Sources/LampDKit/RecoveryDesk+Ends.swift
+attack_platform Scripts/test-lampd.sh "a continuation continued for ever" "one continuation, told what was cut" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Ends.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("f.alreadyFailed = reasons.contains { PointlessContinuation.isContinuation($0) }", "f.alreadyFailed = false", 1))
 PY
 
 # A team's files, work given, and a yes (D270-D274).

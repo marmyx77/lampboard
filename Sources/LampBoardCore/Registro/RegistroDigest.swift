@@ -53,6 +53,9 @@ public enum RegistroDigest {
         /// What the executor said of the reader's own runs: read with the rest, and no
         /// reason to start another. One that fails would wake itself for ever.
         public var own = false
+        /// Of a card lampd wrote itself (an absence, a failure, a cap): read with the rest, and
+        /// no wake of its own while nothing starts by itself (D329).
+        public var lampds = false
     }
 
     /// What a digest says, one by one. A thing that happens again has another key;
@@ -62,7 +65,8 @@ public enum RegistroDigest {
         func add(_ reason: WakeReason, _ entry: RegistroState.Entry, _ line: String, at: Date, occurrence: String? = nil) {
             let key = occurrence.map { WakeKey.item(reason, entry.item.id, $0) } ?? WakeKey.item(reason, entry.item.id, at: at)
             let own = entry.item.source.via == ItemSource.executor && entry.item.owner.role != nil && entry.item.owner.role == director
-            out.append(Entry(reason: reason, item: entry.item.id, key: key, line: line, at: at, own: own && reason != .personAnswered && reason != .itemGiven))
+            out.append(Entry(reason: reason, item: entry.item.id, key: key, line: line, at: at, own: own && reason != .personAnswered && reason != .itemGiven,
+                             lampds: entry.item.author == "lampd" && reason != .personAnswered && reason != .itemGiven))
         }
         func after(_ date: Date) -> Bool { since.map { date > $0 } ?? true }
         let mine = state.all.filter { $0.item.owner.project == project }
