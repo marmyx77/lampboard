@@ -1,13 +1,13 @@
 # Code map
 
-~255,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~257,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  75,105 lines · 523 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  75,221 lines · 523 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,844 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  45,626 lines · 247 files   3002 cases, instantaneous
+  LampBoardTests/  45,698 lines · 247 files   3006 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         37,611 lines · 306 files   lampd: the Linux machine's service
-  LampD/              1,006 lines · 5 files   lampd's command line
-  LampDTests/         36,346 lines · 136 files   lampd's suite, on Linux
+  LampDKit/         38,085 lines · 310 files   lampd: the Linux machine's service
+  LampD/              1,002 lines · 5 files   lampd's command line
+  LampDTests/         36,907 lines · 137 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2101,7 +2101,7 @@ of the Mac's own `known_hosts`, read by `MacSSHFacts`, a revoked line never).
 **What you would break**: a parse that accepts a line it does not name is a
 command from the phone on the Mac.
 
-### `MacNodeLink.swift` · 296
+### `MacNodeLink.swift` · 342
 The Mac and a node's `lampd` on the tunnel's own ssh connection (W5, §2.3,
 §2.12): the tunnel runs `lampd mac-link` on the node, or a silent wait where
 there is none. Down it, one JSON line each (`MacToNode`): where the person is
@@ -3948,7 +3948,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3002 cases
+## `LampBoardTests/` — 3006 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

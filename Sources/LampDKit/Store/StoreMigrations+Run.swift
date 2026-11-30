@@ -22,5 +22,9 @@ extension StoreMigrations {
         CREATE TABLE itemMonitors (item TEXT PRIMARY KEY NOT NULL, nextAt TEXT NOT NULL, monitorJson TEXT NOT NULL) STRICT;
         CREATE INDEX itemMonitorsDue ON itemMonitors (nextAt);
         """),
+        // A grant is taken only with lampd's seal on it: a row written past `lampd grant` is none.
+        StoreMigration(18, "a grant's seal", """
+        ALTER TABLE runGrants ADD COLUMN proof TEXT;
+        """),
     ]
 }

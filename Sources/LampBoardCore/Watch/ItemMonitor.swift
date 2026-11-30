@@ -47,7 +47,7 @@ public struct ItemMonitor: Codable, Equatable, Sendable {
     /// Why it cannot be set, or nil.
     public func problem(now: Date) -> String? {
         if item.isEmpty { return "a monitor is of an item" }
-        if nextAt < now.addingTimeInterval(Self.soonest - 1) { return "a check is at least a minute from now" }
+        if !nextAt.timeIntervalSince1970.isFinite || nextAt < now.addingTimeInterval(Self.soonest) { return "a check is at least a minute from now" }
         if nextAt > now.addingTimeInterval(Self.latest) { return "a check is within a year" }
         if note.utf8.count > 2000 { return "a note is at most 2000 bytes" }
         if let maxAttempts, !(1...100).contains(maxAttempts) { return "--max is from 1 to 100" }

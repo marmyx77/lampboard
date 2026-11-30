@@ -109,6 +109,11 @@ enum ItemRefusalSuite {
             }
             try? h.store.append(RegistroEvent(at: t0 + 2, .closed(item: id, reason: .done, by: "mac")))
             for verb in [RegistroAction.Verb.did, .spoke, .close] { t.expectEqual(desk.refuse(RegistroAction(item: id, verb: verb), device: "phone", now: t0 + 3)?.code, .closed, verb.rawValue) }
+            // The two codes a verifier saw change with every case green (i34file, i34undo).
+            t.expectNil(desk.refuse(RegistroAction(item: id, verb: .undo), device: "phone", now: t0 + 3)?.code, "within its week it may be undone")
+            t.expectEqual(desk.refuse(RegistroAction(item: id, verb: .undo), device: "phone", now: t0 + 2 + ItemFacts.undoWindow + 1)?.code, .undoExpired)
+            let open = question(h, "With a picture?")
+            t.expectEqual(desk.refuse(RegistroAction(item: open, verb: .say, text: "see", files: [String(repeating: "ab", count: 16) + ".png"]), device: "phone", now: t0 + 3)?.code, .missingFile)
             let source = F.source(h.paths)
             let failure = source.act(RegistroAction(item: id, verb: .answer, option: "a"), by: V1Peer(device: "phone", role: .action), at: t0 + 4)
             t.expectEqual(failure?.code, .badRequest)

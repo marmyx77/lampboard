@@ -191,21 +191,6 @@ enum RunCircuitSuite {
             }
         },
 
-        TestCase("E-E21: nothing a run starts holds its lock: with what it left behind alive, its exec gone is seen gone") { t in
-            guard let m = machine(t) else { return }
-            defer { try? FileManager.default.removeItem(atPath: m.home) }
-            _ = m.start("held", "ls -l /proc/self/fd > '\(m.home)/fds'; ls -l /proc/$$/fd >> '\(m.home)/fds'\n" + FakeClaude.say(FakeClaude.opening()) + "\necho $$ > '\(m.home)/claude.pid'\nsleep 300")
-            guard let claude = FakeClaude.pid(m.home + "/claude.pid"), let unit = FakeClaude.pid(m.home + "/unit.pid") else { return t.fail("not running") }
-            defer { kill(-claude, SIGKILL) }
-            let fds = (try? String(contentsOfFile: m.home + "/fds", encoding: .utf8)) ?? ""
-            t.expect(fds.contains("->") && !fds.contains(".lock"), fds)
-            t.expect(!free(m, "held", within: 0.1), "its exec holds it")
-            kill(unit, SIGKILL)
-            t.expect(free(m, "held"), "and nothing it started does")
-            // Its guard then stops what is left of it, after its grace (E-E14): nothing is orphaned.
-            t.expect(FakeClaude.gone(claude, within: RunLimits().grace + 5), "and its agent does not outlive it")
-        },
-
         TestCase("E-E14: stopped before its exec claims it, or never begun: lost within a start's own time, nothing done, and it can be gone on from") { t in
             guard let m = machine(t) else { return }
             defer { try? FileManager.default.removeItem(atPath: m.home) }
@@ -241,6 +226,22 @@ enum RunCircuitSuite {
             t.expect(free(m, "orphan"), "the guard went too")
             t.expectEqual(ex.reap(now: Date()), ["orphan"])
             t.expectEqual(guards().count, 0)
+        },
+
+        TestCase("E-E21: nothing a run starts holds its lock: only its exec and its guard do, and with both gone it is seen gone") { t in
+            // Lane work's case, with the guard of D219: the agent is stopped with its exec, so the lock is
+            // free once it is gone, never while it lives (the other half is E-E14's "exec killed outright").
+            guard let m = machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            _ = m.start("held", "ls -l /proc/self/fd > '\(m.home)/fds'; ls -l /proc/$$/fd >> '\(m.home)/fds'\n" + FakeClaude.say(FakeClaude.opening()) + "\necho $$ > '\(m.home)/claude.pid'\nsleep 300")
+            guard let claude = FakeClaude.pid(m.home + "/claude.pid"), let unit = FakeClaude.pid(m.home + "/unit.pid") else { return t.fail("not running") }
+            defer { kill(-claude, SIGKILL) }
+            let fds = (try? String(contentsOfFile: m.home + "/fds", encoding: .utf8)) ?? ""
+            t.expect(fds.contains("->") && !fds.contains(".lock"), fds)
+            t.expect(!free(m, "held", within: 0.1), "its exec holds it")
+            kill(unit, SIGKILL)
+            t.expect(FakeClaude.gone(claude, within: 8), "its agent is stopped with it")
+            t.expect(free(m, "held"), "and then nothing holds it")
         },
 
         TestCase("E-E21: everything killed outright at half: the row has the tokens so far, said incomplete, and the caps count them") { t in

@@ -9,6 +9,12 @@ extension TaskExecutor {
     func told(_ process: TaskProcess, record: TaskRecord, run n: Int, home: String, bundle: RunBundle, now: Date) -> (process: TaskProcess, scratch: RunScratch?) {
         let id = Engine.Run.id(record.id, n)
         var process = process
+        // Nearest the spawn: whatever the wrappers above made of it, lampd's secrets are out of its sight.
+        if let bwrap = mask.bwrap() {
+            // The secrets folder is there to be covered.
+            try? LampDPaths.makeDirectory(paths.stateDirectory + "/secrets")
+            process = MaskedProcess(inner: process, bwrap: bwrap, hiding: RunMask.hidden(paths, environment: environment))
+        }
         if let folder = bundle.folder { process = BundledProcess(inner: process, folder: folder) }
         if let grant = grant(record) { process = GrantedProcess(inner: process, grant: grant, home: home, privateFolder: paths.stateDirectory + "/run-private") }
         var variables = RunVariables(run: id, task: record.id, project: Self.project(record), role: record.team?.role, origin: record.origin.rawValue).values
@@ -27,6 +33,7 @@ extension TaskExecutor {
         guard let record = snapshot.tasks[id], let run = snapshot.lastRun(id) else { return "no task \(id)" }
         guard run.phase.isLive else { return "run \(run.run) of \(id) is over: lampd task resume --id \(id)" }
         guard record.spec.steer == true else { return "\(id) was not started to be spoken to while it goes" }
+        guard mask.bwrap() != nil else { return "\(id) cannot be spoken to here: lampd's secrets cannot be hidden from its run" }
         switch RunMailbox(paths: paths, task: id, run: run.run).say(RunMail(text: text, at: at, now: urgent)) {
         case .kept: return urgent ? "said to run \(run.run), now" : "said to run \(run.run), after what it does"
         case .over: return "run \(run.run) of \(id) is ending: it was not said"
@@ -35,8 +42,10 @@ extension TaskExecutor {
     }
 
     /// What its role was granted: in `lampd`'s own state and nowhere else.
+    /// None where lampd's secrets cannot be hidden from its run: fail closed.
     func grant(_ record: TaskRecord) -> RunGrant? {
-        record.team.flatMap { RunGrants(paths: paths).of(project: $0.project, role: $0.role) }
+        guard mask.bwrap() != nil else { return nil }
+        return record.team.flatMap { RunGrants(paths: paths).of(project: $0.project, role: $0.role) }
     }
 
     /// Whose temporary folders these are: another `lampd`'s are another's.
@@ -54,14 +63,15 @@ extension TaskExecutor {
     }
 
     /// The evidence of a run that ended: why, in one word, and what it moved.
-    func ended(_ result: TaskResult, record: TaskRecord, waits: Bool, items: Int) -> RunEvidence {
+    /// - Parameter stopBy: who a Stop written on its row was asked by, when one was.
+    func ended(_ result: TaskResult, record: TaskRecord, waits: Bool, items: Int, stopBy asked: String? = nil) -> RunEvidence {
         var evidence = result.run ?? RunEvidence()
         let code = result.failure?.code
         evidence.timeout = RunTimeoutPolicy.of(record.spec, else: deadline, fired: code == .timeout)
         let left = evidence.cleanup.map { !$0.afterResult && !$0.stopped.isEmpty } ?? false
         // A stop the runner made itself leaves nothing «in the background».
-        let stopped = evidence.stoppedBy != nil || evidence.askedBy != nil || code == .timeout || code == .inactivity
-        evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: code, stopBy: evidence.stoppedBy, asked: evidence.askedBy != nil, background: left && !stopped)
+        let stopped = asked != nil || evidence.stoppedBy != nil || evidence.askedBy != nil || code == .timeout || code == .inactivity
+        evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: code, stopBy: asked ?? evidence.stoppedBy, asked: evidence.askedBy != nil, background: left && !stopped)
         let how: RunLiveness.Ended = result.outcome == .pass ? .succeeded : evidence.askedBy != nil ? .interrupted(code?.rawValue) : .failed(code?.rawValue)
         evidence.liveness = RunLiveness.classify(ended: how, work: waits ? .blocked : .open, text: result.text, background: left && !stopped,
                                                  evidence: .init(items: items, files: result.products.count, tools: evidence.actions ?? 0, latestAt: result.endedAt))

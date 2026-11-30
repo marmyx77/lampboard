@@ -210,6 +210,30 @@ extension CheckoutDesk {
     /// The starts since the last recovery's, and since the last of the oldest's.
     static func starts(_ tx: StoreTransaction, now: Date) throws -> (recovery: Int, oldest: Int) { (0, 0) }
 
-    /// A run stopped while it waited: its item as it was (E-X4).
-    static func stoppedWaiting(_ tx: StoreTransaction, _ run: Engine.Run) throws {}
+    /// A run stopped while it waited (E-X4): it never started, so nothing works on what it
+    /// was for. An item of its role in progress, held by nobody else and wanted by no other
+    /// run that is alive, is to do again; anything somebody else has picked up stays theirs.
+    // theirs: server/src/services/heartbeat/stopped-waiting-task.ts#returnStoppedWaitingTaskToTodo at dadbc495
+    static func stoppedWaiting(_ tx: StoreTransaction, _ run: Engine.Run) throws {
+        guard run.startedAt == nil, let role = run.role else { return }
+        for (item, _) in try about(tx, run) {
+            guard let row = try tx.get(Engine.Work.self, item), row.state == .inProgress, row.project == run.project, row.role == role,
+                  row.run == nil || row.run == run.id, try !wantedByAnother(tx, item, not: run) else { continue }
+            let moved = try tx.move(Engine.Work.self, item, seen: row.state, version: row.version, event: .release, by: "stop") {
+                $0.run = nil
+                $0.lockedAt = nil
+            }
+            guard moved.won != nil else { continue }
+            try tx.note(run: run.id, kind: "work.release", by: "stop", payload: .object([
+                "item": .string(item), "previous": .string(row.state.rawValue), "reason": .string("stopped_while_waiting")]))
+        }
+    }
+
+    /// Another run that is alive is about the item: its own, or by a wake.
+    private static func wantedByAnother(_ tx: StoreTransaction, _ item: String, not run: Engine.Run) throws -> Bool {
+        let live = RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+        let others = try tx.all(Engine.Run.self, where: "state IN (\(live)) AND id != ?", [.text(run.id)], order: "createdAt, n")
+        for other in others where try about(tx, other).contains(where: { $0.item == item }) { return true }
+        return false
+    }
 }

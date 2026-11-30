@@ -48,13 +48,15 @@ enum RunGrantSuite {
             // theirs: packages/adapter-utils/src/local-process-sandbox.test.ts › local process sandbox › builds a fresh-root bubblewrap command with workspace access
             let c = RunConfinement(folder: "/work/shop", paths: [.init("/srv/shared", writable: true), .init("/home/dev/.claude", writable: true), .init("/work/shop/vendor", writable: false), .init("/not/there", writable: true)])
             let made = (try? args(c)) ?? []
-            t.expectEqual(made.prefix(8), ["--tmpfs", "/", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"])
+            // theirs: packages/adapter-utils/src/local-process-sandbox.ts#buildLocalProcessSandboxSpawnTarget at dadbc495 (its first five words)
+            t.expectEqual(made.prefix(5), ["--die-with-parent", "--new-session", "--unshare-pid", "--unshare-ipc", "--unshare-uts"], "processes, IPC, name and session of its own")
+            t.expectEqual(made.dropFirst(5).prefix(8), ["--tmpfs", "/", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"])
             t.expectEqual(made.suffix(4), ["--chdir", "/work/shop", "--", "/opt/agent/bin/claude"])
             func has(_ words: [String]) -> Bool { (0...(made.count - words.count)).contains { Array(made[$0..<($0 + words.count)]) == words } }
             for words in [["--symlink", "usr/bin", "/bin"], ["--symlink", "usr/lib", "/lib"], ["--ro-bind", "/usr", "/usr"], ["--ro-bind", "/etc/ssl", "/etc/ssl"], ["--ro-bind", "/opt/agent/bin", "/opt/agent/bin"],
                           ["--ro-bind", "/opt/agent/lib", "/opt/agent/lib"], ["--bind", "/work/shop", "/work/shop"], ["--bind", "/srv/shared", "/srv/shared"], ["--bind", "/home/dev/.claude", "/home/dev/.claude"],
                           ["--dir", "/home"], ["--dir", "/home/dev"], ["--dir", "/work"]] { t.expect(has(words), words.joined(separator: " ")) }
-            for word in ["/not/there", "/lib64", "/home/dev/.ssh", "--share-net", "--unshare-pid", "--new-session"] { t.expect(!made.contains(word), word) }
+            for word in ["/not/there", "/lib64", "/home/dev/.ssh", "--share-net"] { t.expect(!made.contains(word), word) }
             t.expect(!has(["--bind", "/usr", "/usr"]) && !has(["--bind", "/", "/"]) && !has(["--ro-bind", "/", "/"]), "nothing of the system to write, nor all of it to read")
             t.expectEqual(made.filter { $0 == "/work/shop" }.count, 3, "once, and where it starts")
             let shop = made.firstIndex(of: "/work/shop") ?? -1, vendor = made.firstIndex(of: "/work/shop/vendor") ?? -1

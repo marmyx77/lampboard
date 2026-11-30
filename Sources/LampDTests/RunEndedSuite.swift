@@ -1,6 +1,6 @@
 import Foundation
 @testable import LampBoardCore
-import LampDKit
+@testable import LampDKit
 import TestKit
 
 /// What a run's row says of its end, and what it was told, through the executor
@@ -10,15 +10,147 @@ enum RunEndedSuite {
 
     static func row(_ ex: TaskExecutor, _ id: String) -> TaskRunRecord? { ex.ledger.snapshot().lastRun(id) }
 
+    /// Wherever a run's lampd makes them: this process's temporary folder, and the one a
+    /// lampd started with no TMPDIR has (on macOS the two are never the same).
     static func scratches(_ p: LampDPaths) -> [String] {
         let mine = (p.stateDirectory as NSString).standardizingPath
-        let root = (NSTemporaryDirectory() as NSString).standardizingPath
-        return ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).filter { $0.hasPrefix("lampboard-run-") }.filter {
-            ((try? String(contentsOfFile: root + "/" + $0 + "/.lampboard-run-scratch.json", encoding: .utf8)) ?? "").contains(mine)
+        let roots = Set([NSTemporaryDirectory(), "/tmp"].map { ($0 as NSString).standardizingPath })
+        return roots.sorted().flatMap { root in
+            ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).filter { $0.hasPrefix("lampboard-run-") }.filter {
+                ((try? String(contentsOfFile: root + "/" + $0 + "/.lampboard-run-scratch.json", encoding: .utf8)) ?? "").contains(mine)
+            }
         }
     }
 
     static let suite = TestSuite("lampd: a run that ended", [
+
+        TestCase("E-X4: a run still in line, taken out: its item in progress is to do again and nobody's, nothing starts, and the person's word starts it with it") { t in
+            // theirs: server/src/__tests__/heartbeat-run-privacy-routes.test.ts › heartbeat run privacy routes › Stop on a task waiting in line cancels its run and wake, frees the task, and logs both changes
+            let t0 = WorkF.t0
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = WorkF.Machine(p)
+                WorkF.item(p, "b1", at: t0)
+                m.look(t0 + 1)
+                let team = TeamsConfig.load(p.teamsFile).projects["shop"]!
+                let pass = try WakeDesk(paths: p).pass(TeamWaker.role(p, .init(project: "shop", role: "ceo"), team: team, now: t0 + 61), now: t0 + 61)
+                guard let id = pass.run, let execution = m.executor.openExecution(project: "shop", role: "ceo") else { return t.fail("not queued") }
+                func work(_ item: String) -> Engine.Work? { (try? Store.open(p).read { try $0.get(Engine.Work.self, item) }) ?? nil }
+                // b1 looks busy, as an earlier hand left it; o1 is in progress for another role.
+                _ = try? Store.open(p).write { tx in
+                    if var row = try tx.get(Engine.Work.self, "b1") {
+                        row.state = .inProgress; row.role = "ceo"; row.run = nil
+                        try tx.update(row)
+                    } else { try tx.insert(Engine.Work(item: "b1", project: "shop", role: "ceo", state: .inProgress, at: t0)) }
+                }
+                t.expectEqual(work("b1")?.state, .inProgress)
+                t.expectEqual(m.executor.stop(id: execution, RunSuite.stop(), now: { t0 + 62 }), .never(id))
+                t.expectEqual(work("b1")?.state, .todo, "to do again")
+                t.expectNil(work("b1")?.run, "and nobody's")
+                let notes = (try? Store.open(p).read { try $0.query("SELECT payload FROM runEvents WHERE run = ? AND kind = 'work.release'", [.text(id)]) }) ?? []
+                t.expectEqual(notes.count, 1, "said once, with why")
+                let record = (try? Store.open(p).read { try $0.record(execution) }) ?? nil
+                t.expectEqual(record?.status, .suspended)
+                t.expect(record?.reason?.hasSuffix("before it started") == true, record?.reason ?? "")
+                m.look(t0 + 1000)
+                t.expectEqual(m.launcher.units.count, 0, "nothing starts by itself")
+                _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, now: t0 + 1100)
+                m.look(t0 + 1101)
+                t.expectEqual(m.launcher.units.count, 1, "the person's word: undone")
+            }
+        },
+
+        TestCase("E-X4: what is another role's, or the person's own, stays as it is") { t in
+            // theirs: server/src/services/heartbeat/stopped-waiting-task.ts#returnStoppedWaitingTaskToTodo at dadbc495 (its guards: the assignee, the person's own)
+            let t0 = WorkF.t0
+            for role in ["qa", nil] as [String?] {
+                WorkF.with(t) { p in
+                    WorkF.shop(p)
+                    let m = WorkF.Machine(p)
+                    WorkF.item(p, "b1", at: t0)
+                    m.look(t0 + 1)
+                    let team = TeamsConfig.load(p.teamsFile).projects["shop"]!
+                    let pass = try WakeDesk(paths: p).pass(TeamWaker.role(p, .init(project: "shop", role: "ceo"), team: team, now: t0 + 61), now: t0 + 61)
+                    guard let id = pass.run, let execution = m.executor.openExecution(project: "shop", role: "ceo") else { return t.fail("not queued") }
+                    func work() -> Engine.Work? { (try? Store.open(p).read { try $0.get(Engine.Work.self, "b1") }) ?? nil }
+                    _ = try? Store.open(p).write { tx in
+                        if var row = try tx.get(Engine.Work.self, "b1") {
+                            row.state = .inProgress; row.role = role
+                            try tx.update(row)
+                        } else { try tx.insert(Engine.Work(item: "b1", project: "shop", role: role, state: .inProgress, at: t0)) }
+                    }
+                    t.expectEqual(m.executor.stop(id: execution, RunSuite.stop(), now: { t0 + 62 }), .never(id))
+                    t.expectEqual(work()?.state, .inProgress, "\(role ?? "the person")'s stays in progress")
+                    t.expectEqual(work()?.role, role)
+                }
+            }
+        },
+
+        TestCase("E-X6: Don't try again, said at the moment the retry's time comes: whichever is first, it ends stopped, once, and nothing more starts") { t in
+            // Ours: no case of theirs states this race (searched: heartbeat-retry-scheduling, wake-queue use-cases, task-retry).
+            let t0 = WorkF.t0
+            var first: [String: Int] = [:]
+            for round in 0..<16 {
+                WorkF.with(t) { p in
+                    let m = RetrySuite.woken(p)
+                    _ = m.run(t0 + 70, failure: WorkF.busy)
+                    guard m.states().last == "scheduled", let execution = m.executor.openExecution(project: "shop", role: "ceo"),
+                          let due = m.runs().last?.notBefore else { return t.fail("not scheduled") }
+                    let units = m.launcher.units.count
+                    let other = WorkF.Machine(p)
+                    let group = DispatchGroup()
+                    let at = due + 1
+                    // Promotion and the Stop at once, from two lampd's of their own.
+                    DispatchQueue.global().async(group: group) { if round % 2 == 0 { usleep(UInt32(round * 50)) }; _ = m.look(at) }
+                    DispatchQueue.global().async(group: group) {
+                        if round % 2 == 1 { usleep(UInt32(round * 50)) }
+                        _ = other.executor.stop(id: execution, RunSuite.stop(), now: { at }, patience: 0.5)
+                    }
+                    group.wait()
+                    let last = m.runs().last
+                    let launched = m.launcher.units.count - units
+                    first[launched == 0 ? "stop" : "promotion", default: 0] += 1
+                    t.expect(launched <= 1, "round \(round): one start at most")
+                    if launched == 0 {
+                        t.expectEqual(last?.state, .cancelled, "round \(round): stopped before it started")
+                        t.expectEqual(last?.workStarted, false)
+                    } else {
+                        t.expect(other.control.stops.contains(m.launcher.units.last!.name), "round \(round): its unit is asked to stop")
+                    }
+                    t.expectNil(m.executor.openExecution(project: "shop", role: "ceo").flatMap { _ in m.runs().last.map(\.state) == .scheduled ? "" : nil }, "never scheduled again")
+                    for s in [100.0, 1000, 4000] as [TimeInterval] { _ = m.look(at + s) }
+                    t.expectEqual(m.launcher.units.count - units, launched, "round \(round): nothing more starts")
+                    t.expect(m.runs().filter { $0.state == .scheduled }.isEmpty, "round \(round): no retry waits")
+                }
+            }
+            t.expect(first.values.reduce(0, +) == 16, "\(first)")
+        },
+
+        TestCase("E-E31: a run starts in the folder it was given, however its name is swapped with a link meanwhile (verifier three's race)") { t in
+            let p = H.home()
+            let folder = p.home + "/work-race", secret = p.home + "/secret-place", link = p.home + "/swap"
+            for dir in [folder, secret] { try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true) }
+            try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: secret)
+            let stop = Flag()
+            typealias Exchange = @convention(c) (Int32, UnsafePointer<CChar>, Int32, UnsafePointer<CChar>, UInt32) -> Int32
+            guard let symbol = dlsym(dlopen(nil, RTLD_NOW), "renameat2") else { return t.fail("no renameat2 here") }
+            let exchange = unsafeBitCast(symbol, to: Exchange.self)
+            let swapper = Thread {
+                // RENAME_EXCHANGE: the folder's name and the link's change places, every half millisecond.
+                while !stop.isSet { _ = exchange(AT_FDCWD, folder, AT_FDCWD, link, 2); usleep(500) }
+            }
+            swapper.start()
+            let log = p.home + "/cwds"
+            for _ in 0..<200 {
+                let call = TaskInvocation(tool: "/bin/sh", arguments: ["-c", "pwd -P >> '\(log)'"], directory: folder, environment: [:], input: Data())
+                _ = try? LiveTaskProcess().run(call, deadline: 10) { _ in true }
+            }
+            stop.set()
+            usleep(20_000)
+            let seen = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n")
+            t.expect(seen.count > 20, "it started often enough to tell: \(seen.count)")
+            t.expectEqual(seen.filter { $0.contains("secret-place") }.count, 0, "never where the link led")
+        },
 
         TestCase("E-F10: each end by its one word, on its row, in the list and in the kept result's time") { t in
             let p = H.home()
@@ -151,6 +283,15 @@ enum RunEndedSuite {
             try? FileManager.default.createSymbolicLink(atPath: file, withDestinationPath: other)
             t.expectEqual(H.exec(p, ex, id: "p3", poisoned, session: FakeClaude.session, configDir: config)?.outcome, .pass)
             t.expect((try? FileManager.default.destinationOfSymbolicLink(atPath: file)) != nil && FileManager.default.fileExists(atPath: other), "a link is left as it is")
+            // e25real: a folder reached by a link: its transcript lies under the folder's real name.
+            let real = p.home + "/real-folder", linked = p.home + "/linked-folder"
+            try? FileManager.default.createDirectory(atPath: real, withIntermediateDirectories: true)
+            try? FileManager.default.createSymbolicLink(atPath: linked, withDestinationPath: real)
+            let under = config + "/projects/" + PoisonedSession.folderName(URL(fileURLWithPath: real).resolvingSymlinksInPath().path)
+            try? FileManager.default.createDirectory(atPath: under, withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: under + "/\(FakeClaude.session).jsonl", contents: Data("{}\n".utf8))
+            let moved = PoisonedSession.setAside(FakeClaude.session, directory: linked, config: config, into: trash, now: Date())
+            t.expect(moved != nil && !FileManager.default.fileExists(atPath: under + "/\(FakeClaude.session).jsonl"), "found under its real name")
         },
 
         TestCase("E-E3, E-E32: a run is told who it is, over what it inherits, in a temporary folder of its own that goes with it") { t in
@@ -194,8 +335,11 @@ enum RunEndedSuite {
             t.expectEqual(scratches(m.paths).count, 2)
             kill(dead.unit, SIGKILL)
             t.expect(FakeClaude.gone(dead.claude, within: 5) && RunCircuitSuite.free(m, "dead"), "gone")
-            // The round's sweep (TeamWaker asks the executor's reap); a listing writes nothing (p-work).
-            _ = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none }).reap(now: Date())
+            // The service's look reaps (TeamWaker); `task list` only reads.
+            let sweeper = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none })
+            sweeper.reap(now: Date())
+            // A sweep is bounded and goes round by the minute: with many folders of other runs about, a few rounds.
+            for minute in 1..<400 where !scratches(m.paths).filter({ $0.contains("dead-1") }).isEmpty { sweeper.sweepScratch(now: Date() + Double(minute) * 60) }
             t.expectEqual(scratches(m.paths).filter { $0.contains("dead-1") }, [])
             t.expectEqual(scratches(m.paths).count, 1, "the live one's stays")
             kill(live.unit, SIGTERM)
@@ -262,4 +406,11 @@ enum RunEndedSuite {
             try LiveTaskProcess().run(invocation, deadline: seconds, line: line)
         }
     }
+}
+
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+    func set() { lock.lock(); value = true; lock.unlock() }
 }

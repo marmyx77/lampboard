@@ -45,6 +45,9 @@ extension TaskExecutor {
         let review = PlanReview(paths: paths, planFile: { $0.planFile })
         plan = RunPlan(began: { try review.began($0, run: $1, spec: $2) },
                        ended: { end, spec in _ = try review.ended(end.execution, run: end.run, spec: spec, project: end.project, role: end.role, session: end.session, now: end.at) })
+        // E-E7: a role of teams.json has the skills its AGENTS.md names that its team's folder ships.
+        skills = { record in Self.teamSkills(paths, record) }
+        history = { session in RegistroCollect(paths: paths).handoff(session: session).flatMap { SessionHandoff.hasHistory($0) ? $0 : nil } }
     }
 
     /// What the executor sets on a run's unit, of the environment it runs in.
@@ -52,5 +55,15 @@ extension TaskExecutor {
         ["HOME", "PATH", "LANG", AppConfig.homeOverrideVariable].reduce(into: [:]) { out, key in
             if let value = environment[key], !value.isEmpty { out[key] = value }
         }
+    }
+
+    /// The skills of a role's run (E-E7, lane roles' reading): the names in its AGENTS.md header that
+    /// are skills of its team's own folder (`skills/<name>/SKILL.md`), for a role of teams.json only.
+    static func teamSkills(_ paths: LampDPaths, _ record: TaskRecord) -> [RunBundle.Skill] {
+        guard let team = record.team, let entry = TeamsConfig.load(paths.teamsFile).projects[team.project], let folder = entry.folder,
+              entry.director == team.role || (entry.roles ?? []).contains(team.role),
+              let package = TeamFolder.check(folder: folder).team, let role = package.role(team.role) else { return [] }
+        // One that is not the folder's is given nothing, and said: the bundle finds no SKILL.md for it.
+        return role.skills.map { RunBundle.Skill(name: $0, folder: package.localSkills.contains($0) ? folder + "/skills/" + $0 : folder + "/skills/.not-shipped/" + $0) }
     }
 }

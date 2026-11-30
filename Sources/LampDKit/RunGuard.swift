@@ -62,6 +62,13 @@ public enum RunGuard {
     }
 
     /// What `lampd task guard` does, until it is over.
+    /// `task guard --group <n> --mark <word> [--grace s]`: false when it says too little to watch anything.
+    public static func command(_ option: (String) -> String?) -> Bool {
+        guard let group = option("group").flatMap(pid_t.init), group > 1, let mark = option("mark"), !mark.isEmpty else { return false }
+        watch(group: group, mark: mark, grace: option("grace").flatMap(Double.init) ?? RunLimits().grace)
+        return true
+    }
+
     public static func watch(group: pid_t, mark: String, grace: TimeInterval, input: Int32 = 0) {
         for number in [SIGTERM, SIGINT, SIGHUP, SIGPIPE] { signal(number, SIG_IGN) }
         var word: UInt8 = 0

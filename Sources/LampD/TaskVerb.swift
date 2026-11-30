@@ -70,7 +70,7 @@ func taskVerb() {
         exit(result.outcome.exitCode)
     case "say":
         guard let id = option("id"), let text = option("text") else { fail("task say --id <task> --text <words> [--now]") }
-        if let refusal = GrantCommand(paths: paths, environment: environment).refusal { fail(refusal.replacingOccurrences(of: "gives a role more", with: "speaks to a run"), code: 1) }
+        if let refusal = GrantCommand.refusal(Caller.current(environment: environment), "speaks to a run") { fail(refusal, code: 1) }
         let said = executor().say(text, to: id, now: arguments.contains("--now"), at: Date())
         if !said.hasPrefix("said ") { fail(said, code: 1) }
         print(said)

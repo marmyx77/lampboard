@@ -92,7 +92,7 @@ public struct RunScope: Sendable, Equatable {
     /// What a run may call: the rest of `lampd` is the person's or the machine's, and a command
     /// added to it is refused here until it is put here.
     static let machine: Set<String> = ["guard", "skill", "version", "--version"]
-    static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver", "resubmit", "require"]
+    static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver", "resubmit", "require", "monitor"]
     static let byProject: Set<String> = ["new", "probe", "list", "prior", "stats"]
     /// By an item or by a product of one.
     static let byProduct: Set<String> = ["product"]

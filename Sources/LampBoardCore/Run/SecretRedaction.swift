@@ -59,7 +59,10 @@ public enum SecretRedaction {
         // JSON's own strings first, whole: a quote inside one ends nothing.
         var loose = SecretScan(Array(AuthorizationScan.redact(text).scanned(json: true).utf8))
         let signed = SignedLinks.protect(String(decoding: loose.looseFields(), as: UTF8.self), holdsSecret: holdsToken)
-        return signed.restore(tokens(named(signed.text, json: false))).scanned(json: true)
+        // Past theirs: a value under a secret's name in shapes they let through (verifier two,
+        // 30 Nov), with a signed link still set aside.
+        var ours = SecretScan(Array(tokens(named(signed.text, json: false)).utf8))
+        return signed.restore(String(decoding: ours.namedValues(), as: UTF8.self)).scanned(json: true)
     }
 
     // MARK: names

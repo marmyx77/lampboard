@@ -100,8 +100,7 @@ setvbuf(stdout, nil, _IOLBF, 0)
 
 let version = LampDVersion.current
 let arguments = Array(CommandLine.arguments.dropFirst())
-// A run's stop may come before its first line: kept from here.
-if arguments.first == "task", arguments.dropFirst().first == "exec" { RunSignals.shared.listen() }
+if arguments.first == "task", arguments.dropFirst().first == "exec" { RunSignals.shared.listen() } // a run's stop may come before its first line
 let environment = ProcessInfo.processInfo.environment
 let paths = LampDPaths.current(environment: environment)
 /// Where this binary is, on Linux; the words it was started with elsewhere.
@@ -182,6 +181,7 @@ case "item", "voce":
         print(digest.lines.joined(separator: "\n"))
         exit(0)
     }
+    if arguments.dropFirst().first == "monitor" { let r = MonitorCommand.run(paths: paths, option: { option($0) }, clear: arguments.contains("--clear"), person: Caller.current(environment: environment) == .person, role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
     if arguments.dropFirst().first == "list" {
         // For the director and the agents: the items of a project, a kind, open only.
         let kind = option("kind").flatMap(ItemKind.init(rawValue:))
@@ -453,12 +453,8 @@ case "today":
     print(NodeToday.text(page.today, skipped: page.skipped))
 
 case "grant":
-    let output = GrantCommand(paths: paths, environment: environment).run(
-        Array(arguments.dropFirst().prefix { !$0.hasPrefix("-") }),
-        options: ["project", "role", "permissions", "tools", "folders", "mcp", "confine"].reduce(into: [:]) { $0[$1] = option($1) },
-        home: environment["HOME"] ?? paths.home, now: Date())
-    if output.code != 0 { fail(output.text, code: output.code) }
-    print(output.text)
+    let output = GrantCommand(paths: paths, caller: Caller.current(environment: environment)).run(arguments, option: { option($0) }, home: environment["HOME"] ?? paths.home)
+    if output.code != 0 { fail(output.text, code: output.code) }; print(output.text)
 case "task":
     taskVerb()
 

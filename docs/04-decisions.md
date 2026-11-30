@@ -8770,7 +8770,10 @@ its own folder says so is nobody's decision.
 
 ## D396 · The person may speak to a run while it goes, when its task says so
 
-**Decided.** The engine is the CLI with `stream-json`. A task that says `steer` has its instructions
+**Decided, in part.** Which engine (E33: the CLI, or Paperclip's ACP lane) is the owner's to say, and he
+has not said it: staying on the CLI is proposed, not ratified. What is built here is on the CLI because it
+is the engine there is, and steering stays off. Paperclip's ACP cases wait for that word, none refused.
+A task that says `steer` has its instructions
 as the first message of `--input-format stream-json`, and its input stays open. `lampd task say`
 puts a message by; the run's `exec` writes it, and it is delivered when Claude Code says it again
 with its id (`--replay-user-messages`), by nothing else. `--now` interrupts the turn it is in, and
@@ -8799,6 +8802,8 @@ Set again while it was looked at, the new one stays.
   and runs are the same stop.
 
 **Signal to revisit.** A monitor somebody needed and that did not fire.
+
+**Set by a verb.** `lampd item monitor --item … (--at | --in) [--note] [--service] [--max] | --clear` keeps a monitor: a role's run on its own role's items (whose it is read from its unit's task in lampd's store, never from what it says), the person on any; who set it is lampd's word, not the asker's. Nothing sweeps them yet: the brakes come first. A monitor the person set is the person's: a role neither replaces nor clears it. `--in` is whole seconds, a minute at least; `--max` a whole number; a time that is no time is refused.
 
 ## D250 · A run's log is a file that says by itself how it stands
 
@@ -8950,6 +8955,8 @@ nowhere. A conversation that is gone is handed over once, at the start that find
 times carried three prompts, each inside the next.
 
 **Signal to revisit.** A person who needs the prompt of a run that is over: it belongs in its log.
+
+**A fresh session, 30 Nov (E-E12, lane work's yes).** A director's wake with no session to resume is told, after who it is, that it is a new conversation, and given what is left of the one before quoted as data (whole, or a pointer when longer than a preamble may be); a resumed one gets neither, and a role that is not the director still has no NOTE lines.
 
 ## D246 · An answer's trip is a row, made from the answer that is already there
 
@@ -10227,3 +10234,18 @@ true. While a limit met after a run that went well holds, it stays.
 The key is claimed in engine.db (step 85, `quotaCards`): what is open is read and the new one
 written in one transaction, so two that meet the limit at the same moment write one card. A card
 that closes frees its key.
+## D398 · The person stops a run from the Mac, over the Mac's own link
+
+**Decided.** A line of the Mac's (`MacToNode.stop`, a task's id and why) asks `lampd mac-link`
+to Stop that task's open run, as `task stop` does (E-X1): written first, then its unit, and said
+done only when nothing of it is alive. It is the person's alone: `mac-link` is refused to an agent
+at its start, and each Stop asks the one `Caller` again; what cannot be shown to be the person is
+refused and nothing moves. What became of it is said back (`NodeToMac.stopped`: stopped,
+stopping, never, nothing, refused), so the page never shows «stopping» for nothing. The run's row
+says it was stopped by the operator, named «the Mac», with the person's reason.
+
+**Why.** The run page on the Mac (lane ui-recurring) had no road to stop a live run but a terminal.
+
+**Not yet.** The door of D307 (a login from another machine above, a program of the system's)
+comes with lane agents' `Caller`; the case already goes through such a door, and the refusal
+without one is added when it lands.

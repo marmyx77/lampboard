@@ -42,6 +42,12 @@ extension TaskExecutor {
         // A Codex retry after a passing failure goes down its ladder (E-T10).
         let fallback = CodexFallback.of(adapter: spec.adapter, lane: run.lane, attempt: run.attempt)
         spec = fallback?.applied(spec) ?? spec
+        // Not to be spoken to where its words could be forged: lampd's secrets in its sight (E-X5).
+        let steered = spec.steer == true
+        if steered, mask.bwrap() == nil { spec.steer = nil }
+        // What the person said to its last run and nobody took: the next of the same owner has it.
+        let carried = RunMailbox.takeLeft(paths, owner: Self.mailOwner(record))
+        if !carried.isEmpty { spec.instructions += "\n\n" + RunMailbox.section(carried) }
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: agents.find(spec.adapter)?.descriptor.streams != true)
         recorder.start()
@@ -74,9 +80,18 @@ extension TaskExecutor {
         if !bundle.skills.isEmpty { (evidence.skills, evidence.bundle) = (bundle.skills, bundle.key) }
         evidence.granted = grant(record)?.line
         fallback.map { evidence.note($0.note) }
+        if mask.bwrap() == nil {
+            if record.team.flatMap({ RunGrants(paths: paths).of(project: $0.project, role: $0.role) }) != nil { evidence.note("lampd's secrets cannot be hidden from its run here: its grant was not given") }
+            if steered { evidence.note("lampd's secrets cannot be hidden from its run here: it could not be spoken to") }
+        }
         if let left {
             evidence.replacedSession = left
             evidence.note("«\(left)» was given another system prompt, or other skills: a fresh session")
+        }
+        if !carried.isEmpty {
+            // Kept until a run did work with them: one that failed before a word of its own (a 529, a start that never was) gives them back.
+            if result.outcome != .pass && result.tokens.output == 0 { carried.forEach { RunMailbox.keep(paths, owner: Self.mailOwner(record), $0) } }
+            else { evidence.note(carried.count == 1 ? "it was given one message its last run had not taken" : "it was given \(carried.count) messages its last run had not taken") }
         }
         let unheard = RunMailbox(paths: paths, task: id, run: n).settle(paths, owner: Self.mailOwner(record))
         if !unheard.isEmpty {
