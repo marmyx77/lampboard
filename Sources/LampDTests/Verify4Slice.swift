@@ -53,6 +53,29 @@ enum Verify4Slice {
                 t.expect(unreached.isEmpty, "the person is asked to raise a cap that is not reached: \(incidents)")
             }
         },
+        TestCase("X8 a run that finds the room held by runs still at work: the held-room card, its task waits, and goes on when the room is given back") { t in
+            with(t) { b in
+                try b.cap(.project("shop"), 200, .tokens, .lifetime)
+                try b.run("a", role: "a"); let a = try proc(b, "a#1"); _ = a.line?(say("a0", 1))
+                try b.run("b", role: "b"); let pb = try proc(b, "b#1")
+                var k = 0
+                while k < 400 { k += 1; if pb.line?(say("b\(k)", 5)) == true { break } }
+                a.line = nil; pb.line = nil
+                let held = try b.see { try $0.incidents(open: true).filter { $0.threshold == .hard } }
+                t.expectEqual(held.count, 1, "the held-room card")
+                t.expect(held.allSatisfy { $0.observed < $0.amountLimit }, "not reached: held \(held.map(\.observed))")
+                t.expectNotNil(try b.see { try $0.stops("run = 'b#1'").first }, "its stop is the cap's")
+                try b.end("b", .cancelled, by: "budget"); try b.suspend("b")
+                _ = b.round()
+                t.expectEqual(try b.see { try $0.incidents(open: true).count }, 1, "the card stays while the room is held")
+                try b.end("a", .succeeded)
+                _ = try RunCosts(paths: b.p).settleAll()
+                let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
+                var went: [String] = []
+                for _ in 0..<3 { b.clock.tick(120); went += b.round(b.executor(launcher)).resumed }
+                t.expectEqual(went, ["b"], "the room given back, it goes on, once")
+            }
+        },
         TestCase("X3 fifty runs, 300 worlds, lines up to 400, round robin and bursts, two caps at once") { t in
             var r = Verify4Pure.RNG(77); var bad = 0, worst = 0.0
             for w in 0..<60 {

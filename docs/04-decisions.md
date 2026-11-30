@@ -9138,7 +9138,10 @@ spent past what was read is what each had printed and not yet been read, and its
 were spent before). A cap lowered while runs go is obeyed at their next line: no slice of before
 passes it. What a run holds and does not use is taken back once it has been quiet three seconds
 (it has then written all it used), so one that thinks, or was killed holding a slice, keeps no
-other waiting. A run cut short is charged what was seen of it at the card's
+other waiting; one whose room is held by runs still at work waits ten seconds, then stops with
+the held-room card (a hard incident below the cap): its task waits, and goes on when the room is
+given back, or at a raise. A confined run is in a session of its own: it is frozen through its
+process table (lane run, at the merge); until then its bound is in lines read only. A run cut short is charged what was seen of it at the card's
 price in dollars too, as a lower bound: a cap in dollars and the reports see its dollars. A run whose
 slice is used while the others hold what is left waits for them a while (ten seconds), and stops if
 they do not use it. Dollars nobody can price under a cap in dollars stop the run at that line,
