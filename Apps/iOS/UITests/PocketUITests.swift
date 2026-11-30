@@ -139,7 +139,8 @@ final class PocketUITests: InboxCase {
     func testAProjectWithNothingAsksForAGoal() {
         start(at: "lampboard://project/invoices")
         waitFor("pocket.goal.none")
-        waitFor("pocket.team.none")
+        // No team: its conversations, as the mock draws them since 8257ae63.
+        waitFor("pocket.conversation.invoices")
         waitFor("pocket.goal.add").tap()
         let sentence = waitFor("pocket.goal.sentence")
         XCTAssertFalse(element("pocket.goal.save").isEnabled)
@@ -177,8 +178,11 @@ final class PocketUITests: InboxCase {
 
     func testUsageByPeriodAndByWhom() {
         start(at: "lampboard://usage")
-        waitFor("pocket.day.26")
-        element("pocket.day.26").tap()
+        // The fourth bar, whatever day it is: the demo's days end today.
+        let bars = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'pocket.day.'"))
+        XCTAssertTrue(bars.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(bars.count, 7)
+        bars.element(boundBy: 3).tap()
         waitFor("pocket.days.head", toSay: "980k")
         element("pocket.by.Model").tap()
         XCTAssertTrue(waitFor("pocket.spent.opus").exists)
