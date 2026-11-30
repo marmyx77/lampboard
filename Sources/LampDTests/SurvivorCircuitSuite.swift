@@ -2,6 +2,24 @@ import Foundation
 import LampBoardCore
 @testable import LampDKit
 import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+/// A descriptor closed by the C library of the machine: the suite has a `close` of its own.
+private func closeDescriptor(_ fd: Int32) {
+    #if canImport(Glibc)
+    _ = Glibc.close(fd)
+    #elseif canImport(Musl)
+    _ = Musl.close(fd)
+    #else
+    _ = Darwin.close(fd)
+    #endif
+}
 
 /// A case for each fault of verifier three's that lived on the real `lampd` (A-D02, D04, D05, D07,
 /// D08, D11, A-W07, A-I15): named by its switch, so that the fault is red here.
@@ -291,12 +309,12 @@ enum SurvivorCircuitSuite {
 
         TestCase("L_500: a service that answers 500 is not healthy") { t in
             guard let fd = LoopbackTCP.listen(port: 0), let port = LoopbackTCP.boundAddress(fd)?.port else { return t.fail("no port") }
-            defer { Glibc.close(fd) }
+            defer { closeDescriptor(fd) }
             Thread.detachNewThread {
                 while let connection = UnixSocket.accept(fd) {
                     _ = UnixSocket.readSome(connection)
                     _ = UnixSocket.sendAll(connection, Array("HTTP/1.0 500 Oops\r\n\r\n".utf8))
-                    Glibc.close(connection)
+                    closeDescriptor(connection)
                 }
             }
             t.expectEqual(LiveProductReader.service("http://127.0.0.1:\(port)/"), .some(LiveProduct.Service(isRunning: true, isHealthy: false)))
