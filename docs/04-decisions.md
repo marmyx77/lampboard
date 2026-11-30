@@ -9146,6 +9146,11 @@ the store at each look: `work` for where each stands, part C's `workLinks` and l
 has in hand. One card per terminal blocker, «holds N»; a table that is not there is said, never
 taken for «nothing waits».
 
+In the Inbox lampd joins its own cards: a role's failed run leads the «holds N» cards of the same
+project and role, which are «Blocked by this run». Paperclip ties a run to the issues its own issue
+blocks; a lampd run belongs to a role, so the role is the tie. Each row of the obligation says it in
+`facts.obligation` (docs/10); an item an agent wrote joins nothing, whatever key it carries.
+
 ## D364 · Only the newest ordinary confirmation of an item is asked
 
 **Decided.** For one item and one addressee. A settled newer one hides the older; a cancelled or

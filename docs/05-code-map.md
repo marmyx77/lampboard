@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  62,627 lines · 423 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  62,703 lines · 424 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,833 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  38,400 lines · 214 files   2532 cases, instantaneous
+  LampBoardTests/  38,424 lines · 214 files   2533 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -2921,6 +2921,7 @@ lanes ui-cards and ui-lists.
 | File | What it holds |
 |---|---|
 | `AttentionCard.swift` | a card, its order, and one obligation one card: the lead, one placement, evidence folded (D363) |
+| `AttentionInbox.swift` | the Inbox's rows as obligations: lampd's failed run leads its role's blocked work, `facts.obligation` (D363) |
 | `AttentionHide.swift` | a hide of evidence is its lead's; a search finds a card through its evidence |
 | `RequestCollapse.swift` | only the newest ordinary confirmation of an item and addressee (D364) |
 | `AttentionExcerpt.swift` | a card's excerpt: its words, not its markdown (D365) |
@@ -3706,7 +3707,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2532 cases
+## `LampBoardTests/` — 2533 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
