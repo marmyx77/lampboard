@@ -148,7 +148,7 @@ let suites: [TestSuite] = [
     RoleEligibilitySuite.suite,
     RoleAssignmentSuite.suite,
     RoleRosterSuite.suite,
-    TeamRevisionSuite.suite,
+    TeamRevisionSuite.suite, CheckRoleSuite.suite,
     AssignmentWakeSuite.suite,
     RoleLifecycleSuite.suite,
     RoleWorkSuite.suite,

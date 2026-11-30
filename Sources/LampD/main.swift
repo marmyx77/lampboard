@@ -150,6 +150,7 @@ let bound = arguments.prefix(2) == ["task", "exec"] ? nil : RunScope.current(arg
 if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) })
     ?? bound.refusal { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
+proveRuns()
 
 switch arguments.first {
 case "serve":
@@ -164,14 +165,10 @@ case "serve":
     exit(service.run())
 
 case "mac-link":
-    // The Mac's own road, over ssh: an agent's hands on it are not the Mac's.
-    if let why = PersonOnly.refusal(.current(environment: environment), to: "speak for their Mac") { fail(why, code: 1) }
-    let client = MacLinkClient(paths: paths, readingsFolder: NodeToday.folder(paths: paths, config: config)) { line in
-        UnixSocket.sendAll(1, Array((line + "\n").utf8))
-    }
-    exit(client.run(lines: MacLinkClient.standardInputLines()))
+    macLinkVerb()
 
 case "item", "voce":
+    refuseWhatACheckerMayNot()
     if arguments.dropFirst().first == "digest" {
         // For whatever wakes a director: what changed of class since the last
         // digest, and its fingerprint. Exit 3 when there is nothing new — the

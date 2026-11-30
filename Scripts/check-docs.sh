@@ -1071,7 +1071,9 @@ READERS = {"CatalogCommand.swift", "CatalogFolder.swift", "TeamCommand.swift", "
            # Which agent a role's file names (D262): it runs only as the person let it (AgentGrants.pinned).
            "TeamSpec.swift",
            # A note that Codex reads AGENTS.md by itself: nothing is taken from it.
-           "CodexAgent.swift"}
+           "CodexAgent.swift",
+           # Whether a role only checks (D380): it takes away what a role may do, and gives nothing.
+           "RoleAssignDesk.swift"}
 # What a team from outside asks for, read to refuse it.
 REFUSED = {"TeamFolderCommand.swift": "$0.settings.agent == .command || $0.settings.permissions == .skip"}
 FOLDER = re.compile(r"\b(TeamFolder|TeamFormat|TeamPackage|TeamRole|RoleSettings|Frontmatter|YamlReader)\b|lampboard\.yaml|TEAM\.md|AGENTS\.md")

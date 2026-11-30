@@ -235,7 +235,7 @@ enum TeamsSuite {
                     agent: claude
                 """ }
             t.expectEqual(said(check(f, folder: "front-desk")), [
-                ".lampboard.yaml: roles.front-desk.color is not a setting (agent, wake, every, runs, permissions, tokens, host)",
+                ".lampboard.yaml: roles.front-desk.color is not a setting (agent, wake, every, runs, permissions, tokens, host, check)",
                 ".lampboard.yaml: roles.front-desk: a timer role says how often (every: minutes)",
                 ".lampboard.yaml: roles.front-desk: a role that ends with its terminal cannot wake on a timer",
                 ".lampboard.yaml: roles.ghost is not a role of this team",

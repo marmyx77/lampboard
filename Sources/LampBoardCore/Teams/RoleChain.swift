@@ -36,11 +36,14 @@ public enum RoleChain {
         /// Nil when how it stands cannot be read.
         public var status: RoleLifecycle.Status?
         public var reportsTo: String?
-        public init(slug: String, name: String? = nil, status: RoleLifecycle.Status? = .idle, reportsTo: String? = nil) {
+        /// It only checks (D380).
+        public var check: Bool
+        public init(slug: String, name: String? = nil, status: RoleLifecycle.Status? = .idle, reportsTo: String? = nil, check: Bool = false) {
             self.slug = slug
             self.name = name ?? slug
             self.status = status
             self.reportsTo = reportsTo
+            self.check = check
         }
     }
 

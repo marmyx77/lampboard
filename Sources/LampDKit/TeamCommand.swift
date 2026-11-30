@@ -321,6 +321,8 @@ extension TeamCommand {
         case .stop: return stop(paths: paths, project: action.project, now: now)
         case .resume: return resume(paths: paths, project: action.project, now: now)
         case .wake: return queueWake(paths: paths, project: action.project, role: action.role, now: now)
+        case .rolesResume:
+            return RoleCommand.resumeAll(paths: paths, project: action.project, environment: ProcessInfo.processInfo.environment, caller: .person)
         case .rolePause, .roleResume, .roleRetry, .roleEnd:
             // The Mac's gesture is the person's: its road is the Mac's alone (D232).
             let verbs: [TeamAction.Verb: String] = [.rolePause: "pause", .roleResume: "resume", .roleRetry: "retry", .roleEnd: "terminate"]

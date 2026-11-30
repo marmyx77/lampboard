@@ -21,6 +21,8 @@ public enum TeamLimits {
             var role = role
             role.settings.permissions = now.role(role.slug)?.settings.permissions ?? .deny
             if let there = now.role(role.slug) { role.settings.tokens = there.settings.tokens }
+            // One that only checks now stays so; one that works does not become one by it (D383).
+            if let there = now.role(role.slug) { role.settings.check = there.settings.check }
             return role
         }
         if wanted == then { return sidecar }
@@ -54,7 +56,8 @@ public enum TeamLimits {
             if was.settings.permissions != role.settings.permissions {
                 end += set("permissions", role.settings.permissions == .deny ? nil : role.settings.permissions.rawValue, in: (head + 1)..<end, indent: "    ")
             }
-            if was.settings.tokens != role.settings.tokens { _ = set("tokens", role.settings.tokens.map(String.init), in: (head + 1)..<end, indent: "    ") }
+            if was.settings.tokens != role.settings.tokens { end += set("tokens", role.settings.tokens.map(String.init), in: (head + 1)..<end, indent: "    ") }
+            if was.settings.check != role.settings.check { _ = set("check", role.settings.check ? "true" : nil, in: (head + 1)..<end, indent: "    ") }
         }
         return lines.joined(separator: "\n")
     }

@@ -66,6 +66,30 @@ enum RoleWorkGivenSuite {
     }
 
     static let strangers: [TestCase] = [
+        bench("verify7 (4): with lane agents' proof, the run is the proved one; a unit named in the cgroup and not proved is nobody's; with none proved and no unit, the conversation is read as before") { t, b in
+            b.start("qa"); b.start("cto")
+            let forged = "0::/user.slice/user@1000.service/app.slice/\(TaskExecutor.unitName("core-qa-1")).service\n"
+            func actor(_ proof: RoleAssignDesk.ProvedRun?, _ cgroup: String = "0::/user.slice\n", _ session: String? = nil) -> RoleAssignment.Actor {
+                RoleAssignDesk.actor(paths: b.paths, caller: .agent("x"), cgroup: cgroup, session: session, proved: proof)
+            }
+            t.expectEqual(actor(nil, forged), qa, "today: by its name")
+            t.expectEqual(actor({ nil }, forged), .stranger, "named, and not proved")
+            t.expectEqual(actor({ ("core-exec-team", "cto") }, forged), cto, "the proof, not the name")
+            t.expectEqual(actor({ ("core-exec-team", nil) }), .stranger, "a run of no role")
+            let other = "22222222-2222-4222-8222-222222222222"
+            _ = try TeamCommand.updateTeams(b.paths) { $0.projects[b.project]?.directorSession = other }
+            t.expectEqual(actor({ nil }, "0::/user.slice\n", other), ceo, "no run claimed: the conversation")
+            t.expectEqual(actor({ nil }, forged, other), .stranger, "a run claimed and not proved is not taken for its conversation either")
+        },
+        // The seam lampd's main gives (D381): without `proveRuns()` the process is taken for what it is told.
+        bench("verify7 (5), by the real binary: a process told it is qa's run, with no run of qa's above it, is nobody's role; lampd asks the proof, never what it was told") { t, b in
+            item(b, "own", "qa")
+            b.environment[RunScope.projectVariable] = b.project
+            b.environment[RunScope.roleVariable] = "qa"
+            let out = TeamDeskSuite.lampd(b, ["item", "say", "--item", "own", "--text", "mine"], agent: true)
+            t.expect(out.code == 1 && out.err.contains("whose you are is not known"), "\(out.code) \(out.err)")
+            t.expectEqual(store(b).state()["own"]?.thread.count, 0, "nothing was said in qa's name")
+        },
         bench("verify3: whose session it is is read below the outermost agent above, not from what a command cleans or changes of its own; with none above, from its own") { t, b in
             let a = "11111111-1111-4111-8111-111111111111", other = "22222222-2222-4222-8222-222222222222"
             func session(_ mine: String?, _ above: [(String, [String: String])]) -> String? {

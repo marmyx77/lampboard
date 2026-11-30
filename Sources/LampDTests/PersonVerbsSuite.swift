@@ -23,6 +23,35 @@ enum PersonVerbsSuite {
     }
 
     static let suite = TestSuite("lampd: every verb of the person's asks who speaks", [
+        TestCase("role resume --all by the real binary, and roles_resume by the Mac's link: every role the person paused goes on, one held by its cap stays, said; an agent's word does nothing") { t in
+            let b = Bench()
+            defer { b.remove() }
+            guard ProcessInfo.processInfo.environment["LAMPD_BIN"] != nil else { return t.fail("no LAMPD_BIN") }
+            t.expectEqual(D.lampd(b, ["team", "apply", "--folder", b.folder]).code, 0)
+            for role in ["ceo", "cto", "qa"] { t.expectEqual(D.lampd(b, ["role", "pause", "--project", b.project, "--role", role]).code, 0, role) }
+            _ = try? Store.open(b.paths).write { try RoleGate.budget(true, project: b.project, role: "qa", in: $0) }
+            let all = ["role", "resume", "--project", b.project, "--all"]
+            let before = state(b)
+            let agent = D.lampd(b, all, agent: true)
+            t.expect(agent.code == 2 && agent.err.contains("the person's"), agent.err)
+            t.expectEqual(state(b), before)
+            t.expectEqual(TeamCommand.act(paths: b.paths, TeamAction(verb: .rolesResume, project: b.project, role: "qa"), now: b.now).code, 2, "it names no role")
+            t.expectEqual(D.lampd(b, ["role", "resume", "--project", b.project, "--role", "qa", "--all"]).code, 2)
+            let out = D.lampd(b, all)
+            t.expectEqual(out.code, 0, out.err)
+            t.expectEqual([b.role("ceo")?.state, b.role("cto")?.state], [.ready, .ready])
+            t.expectEqual(b.role("qa")?.state, .paused, "its cap holds it")
+            t.expect(b.role("qa")?.holds == [.budget], "\(String(describing: b.role("qa")?.holds))")
+            t.expectEqual(D.lampd(b, all).code, 3, "nothing paused by the person is left")
+            // The Mac's gesture: the same, as the person's.
+            for role in ["ceo", "cto"] { _ = D.lampd(b, ["role", "pause", "--project", b.project, "--role", role]) }
+            setenv("LAMPD_SYSTEMCTL", b.probe.bin + "/systemctl", 1)
+            defer { unsetenv("LAMPD_SYSTEMCTL") }
+            let mac = TeamCommand.act(paths: b.paths, TeamAction(verb: .rolesResume, project: b.project), now: b.now)
+            t.expectEqual(mac.code, 0, mac.text)
+            t.expectEqual([b.role("ceo")?.state, b.role("cto")?.state], [.ready, .ready])
+            t.expectEqual(TeamCommand.act(paths: b.paths, TeamAction(verb: .rolesResume, project: "nowhere"), now: b.now).code, 2)
+        },
         TestCase("pause, resume, terminate, retry, approve, reject, revise, may, purge, duplicate, draft, test of a draft, files, restore, account, goal, apply: an agent's word changes nothing") { t in
             let b = Bench()
             defer { b.remove() }
@@ -45,7 +74,7 @@ enum PersonVerbsSuite {
                 ("remove", ["role", "remove", "--path", "a.md", "--expect", "none", "--yes"] + p, nil),
                 ("restore", ["team", "restore", "--project", b.project, "--to", "1", "--yes"], nil), ("account", ["team", "account", "--name", "work", "--folder", "/tmp"], nil),
                 ("goal", ["goal", "set", "--project", b.project, "--text", "Grow."], nil), ("apply files", ["team", "apply", "--folder", b.folder, "--files", "-"], change),
-                ("resume all", ["resume"], nil), ("resume project", ["resume", "--project", b.project], nil),
+                ("resume all", ["resume"], nil), ("resume every role", ["role", "resume", "--project", b.project, "--all"], nil), ("resume project", ["resume", "--project", b.project], nil),
             ]
             for (name, words, input) in verbs {
                 let before = state(b)
