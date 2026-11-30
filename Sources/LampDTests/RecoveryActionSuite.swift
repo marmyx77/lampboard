@@ -151,7 +151,7 @@ extension RecoverySuite {
             }
         },
 
-        TestCase("E-R3, E-R7: the engine's clock looks again at the end of a run's grace, and when a refused state may be asked") { t in
+        TestCase("E-R3, E-R7: with retries on, the engine's clock looks again at the end of a run's grace, and when a refused state may be asked; off, nothing is due") { t in
             WorkF.with(t) { p in
                 let m = off(p)
                 _ = m.executor.start(ExecutorSuite.spec(p, id: "t1"), origin: .person, now: t0)
@@ -161,9 +161,13 @@ extension RecoverySuite {
                     try tx.query("INSERT INTO recoveryClaims (id, project, role, item, violation, stateKey, attempt, outcome, message, refusedAt, at, updatedAt) VALUES ('c', 'shop', 'qa', 'i', 'no_pending_path', 'k', 1, 'not_started', 'm', ?, ?, ?)",
                                  Array(repeating: .text(EngineRowCodec.stamp(t0)), count: 3))
                 }
-                t.expectEqual(try store.read { try EngineClock.next($0, after: t0 + 20) ?? t0 }, t0 + 100)
-                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 101) }, [t0 + 120])
-                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 500) }, [])
+                let all = Set(RetrySwitch.Brake.allCases)
+                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 20, built: all) }, [], "retries off: nothing is due")
+                WorkF.switchOn(p)
+                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 20) }, [], "the word alone: nothing is due")
+                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 20, built: all) }, [t0 + 100, t0 + 120])
+                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 101, built: all) }, [t0 + 120])
+                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 500, built: all) }, [])
             }
         },
 

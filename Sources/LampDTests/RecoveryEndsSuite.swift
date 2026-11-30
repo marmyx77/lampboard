@@ -347,12 +347,27 @@ extension RecoverySuite {
                         if child.terminationReason == .uncaughtSignal { killed += 1; reached.insert(point) }
                     }
                     WorkCrashSuite.settle(p.home)
-                    // What is left of it is finished with nobody killed.
-                    for look in 0..<3 { _ = WorkCrashSuite.look(p, now + 300 + Double(look) * 65); WorkCrashSuite.settle(p.home) }
-                    close(p, "k\(i)", at: now + 600)
-                    now += 4000
+                    // What is left of it is finished with nobody killed: each look at the pace of a refusal.
+                    func ran() -> Bool {
+                        ((try? Store.open(p).read { try $0.query("SELECT 1 FROM wakes WHERE item = ? AND actor = ? AND state = 'delivered'", [.text("k\(i)"), .text(RecoveryDesk.actor)]) }) ?? []).isEmpty == false
+                    }
+                    var at = now + 300
+                    for _ in 0..<20 where !ran() { _ = WorkCrashSuite.look(p, at); WorkCrashSuite.settle(p.home); at += 300 }
+                    if !ran() {
+                        func rows(_ sql: String, _ names: [String]) -> [String] {
+                            let found = (try? Store.open(p).read { try $0.query(sql, [.text("k\(i)")]) }) ?? []
+                            return found.map { row in names.map { row[$0]?.text ?? "-" }.joined(separator: " ") }
+                        }
+                        let said = rows("SELECT reason, state, holdReason, run FROM wakes WHERE item = ?", ["reason", "state", "holdReason", "run"])
+                            + rows("SELECT id, state, errorCode FROM runs WHERE role = 'qa' AND ? IS NOT NULL ORDER BY createdAt DESC LIMIT 3", ["id", "state", "errorCode"])
+                            + rows("SELECT outcome, message FROM recoveryClaims WHERE item = ?", ["outcome", "message"])
+                        t.fail("k\(i), killed at \(point) (\(nth)): nobody ran it: \(said)")
+                    }
+                    close(p, "k\(i)", at: at)
+                    now = at + 4000
                 }
-                _ = WorkCrashSuite.look(p, now); _ = WorkCrashSuite.look(p, now + 100)
+                _ = WorkCrashSuite.look(p, now); WorkCrashSuite.settle(p.home); _ = WorkCrashSuite.look(p, now + 100); WorkCrashSuite.settle(p.home)
+                for _ in 0..<3 { now += 4000; _ = WorkCrashSuite.look(p, now); WorkCrashSuite.settle(p.home) }
                 t.expect(killed >= 100, "killed \(killed)")
                 for point in points.prefix(3) + ["begun", "beforeCommit", "committed"] { t.expect(reached.contains(point), "never killed at \(point)") }
                 let m = Machine(p)

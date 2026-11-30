@@ -162,7 +162,10 @@ extension RecoveryDesk {
 /// What waits and nobody takes, and when recovery next has something to look at.
 extension RecoveryDesk {
 
-    static func moments(_ tx: StoreTransaction, after: Date) throws -> [Date] {
+    /// Only while something may be taken up by itself: with retries off nothing of it is
+    /// due, and the round says what is absent at its own pace.
+    static func moments(_ tx: StoreTransaction, after: Date, built: Set<RetrySwitch.Brake> = RetrySwitch.built) throws -> [Date] {
+        guard RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: built) else { return [] }
         let grace = EngineRowCodec.stamp(after.addingTimeInterval(-AssignedWork.settling))
         var out = try tx.query("SELECT min(endedAt) AS at FROM runs WHERE endedAt > ?", [.text(grace)]).compactMap { $0["at"]?.text.flatMap(EngineRowCodec.date)?.addingTimeInterval(AssignedWork.settling) }
         for row in try tx.query("SELECT project, item, stateKey, max(at) AS at FROM recoveryClaims WHERE outcome = 'not_started' AND refusedAt > ? GROUP BY project, item",
