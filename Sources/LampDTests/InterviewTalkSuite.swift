@@ -128,6 +128,13 @@ enum InterviewTalkSuite {
             t.expectEqual(made?.stage, .open)
             t.expectEqual(launched?.id, made?.task)
         },
+        TestCase("a run of the first task is held, whatever the task is called; another task's run is not (a planted fault survived here)") { t in
+            let p = home()
+            guard let (_, task, _) = started(t, p) else { return }
+            t.expectNotNil(InterviewDesk.refusal(["task", "run"], task: task, paths: p), task)
+            t.expectNil(InterviewDesk.refusal(["task", "run"], task: "another", paths: p))
+            t.expectNil(InterviewDesk.refusal(["routine", "list"], task: task, paths: p), "what makes nothing")
+        },
         TestCase("the binary itself: started under a program called claude it is refused and nothing is made; the state is read by anybody") { t in
             let home = RoutineMoreSuite.binaryHome()
             try? FileManager.default.createDirectory(atPath: home.p.configDirectory, withIntermediateDirectories: true)
