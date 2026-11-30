@@ -1,0 +1,171 @@
+import Foundation
+import LampBoardCore
+
+/// A run takes its wakes up: what it will read is made now, from what they name.
+extension WakeDesk {
+
+    /// What the run starts on: its session, or the note a fresh one starts from.
+    struct Footing {
+        var session: String?
+        var note: String?
+        /// The conversation the note is of.
+        var leaving: String?
+        var instructionsAtStart: String?
+        /// What its role reads first: in its system prompt, or before everything else
+        /// where there is none.
+        var preamble: String?
+        /// The project's goal, in a line.
+        var goal: String?
+        /// What a director reads, as it stood just before the claim.
+        var entries: [RegistroDigest.Entry] = []
+        /// The answers among them that are its own to hear.
+        var hears: Set<String> = []
+    }
+
+    /// The prompt of a run and its wakes claimed, in the claim's own transaction.
+    /// Digest and answers are read as they are now; every wake whose cause is among
+    /// them is this run's, and one whose cause is gone is nobody's.
+    func read(_ tx: StoreTransaction, _ run: Engine.Run, _ record: inout TaskRecord, footing: Footing, state: RegistroState) throws {
+        if record.team != nil {
+            try readRole(tx, run, &record, footing: footing, state: state)
+        } else {
+            try readTask(tx, run, &record, footing: footing, state: state)
+        }
+    }
+
+    private func readRole(_ tx: StoreTransaction, _ run: Engine.Run, _ record: inout TaskRecord, footing: Footing, state: RegistroState) throws {
+        guard let team = record.team else { return }
+        let scope = Scope.of(record)
+        let before = try Self.wakes(tx, of: run.id, [.queued])
+        // A run started by hand, with no wake of its own, keeps the words it was given.
+        guard !before.isEmpty else { return }
+        let isDirector = Self.isDirector(paths, scope)
+        // A run about one piece of work reads that: the digest waits for its own.
+        var footing = footing
+        if !isDirector {
+            footing.entries = self.entries(state, scope, since: try Self.lastRead(tx, scope), now: tx.at)
+            footing.hears = Set(footing.entries.filter { $0.reason == .personAnswered }.map(\.item))
+        }
+        let entries = record.item == nil ? footing.entries : []
+        let keys = Set(entries.map(\.key))
+        if record.item == nil { try Self.derive(tx, scope, entries, since: nil) }
+        // What the person stopped is read again at their word.
+        let lifted = before.contains(where: Self.isPersons)
+        for wake in try Self.wakes(tx, scope, Self.waiting) where Self.reason(wake).isDerived && wake.idempotencyKey.map(keys.contains) == true
+            && (lifted || Self.hold(wake) != .stoppedByPerson) {
+            try Self.attach(tx, wake, to: run.id)
+        }
+        var claimed: [Engine.Wake] = []
+        for wake in try Self.wakes(tx, of: run.id, [.queued]) {
+            if Self.reason(wake).isDerived, record.item == nil, let key = wake.idempotencyKey, !keys.contains(key) {
+                try Self.cancel(tx, wake, "its cause is gone")
+            } else if footing.hears.contains(wake.item ?? ""), let entry = wake.item.flatMap({ state[$0] }), Self.reason(wake) == .personAnswered,
+                      try !DeliveryDesk.handOver(tx, wake, run: run, entry: entry) {
+                try Self.cancel(tx, wake, "its conversation has it")
+            } else if let won = try tx.move(Engine.Wake.self, wake.id, seen: .queued, event: .claim, by: "exec", change: { $0.claimedAt = tx.at }).won {
+                claimed.append(won)
+            }
+        }
+        record.spec.session = footing.session
+        record.rotatedFrom = footing.leaving
+        record.instructionsAtStart = footing.instructionsAtStart ?? record.instructionsAtStart
+        let preamble = record.spec.adapter == .claude ? nil : footing.preamble
+        if isDirector, record.item == nil {
+            record.spec.instructions = TeamWaker.instructions(project: team.project, director: team.role, wakes: claimed,
+                                                              digest: RegistroDigest.lines(entries), handoff: footing.note, preamble: preamble, goal: footing.goal)
+        } else {
+            record.spec.instructions = try Self.words(tx, scope, run: run, item: record.item.flatMap { state[$0] }, wakes: claimed,
+                                                      lines: entries.map(\.line), footing: footing, preamble: preamble)
+        }
+        // A role's deferred tasks, ended: this run carries what they waited for.
+        for other in try tx.all(Engine.Execution.self, where: "project = ? AND role = ? AND status = 'deferred' AND id <> ?",
+                                [.text(team.project), .text(team.role), .text(record.id)]) {
+            guard var ended = TaskRecord(other) else { continue }
+            ended.status = .done
+            ended.reason = "carried by the wake \(record.id)"
+            ended.at = tx.at
+            try tx.put(ended)
+        }
+    }
+
+    /// The same for a run that something else runs: it is handed the digest, and has the
+    /// wakes it was queued with.
+    func readExternal(_ tx: StoreTransaction, _ run: Engine.Run) throws {
+        for wake in try Self.wakes(tx, of: run.id, [.queued]) {
+            _ = try tx.move(Engine.Wake.self, wake.id, seen: .queued, event: .claim, by: "team wake") { $0.claimedAt = tx.at }
+        }
+    }
+
+    private func readTask(_ tx: StoreTransaction, _ run: Engine.Run, _ record: inout TaskRecord, footing: Footing, state: RegistroState) throws {
+        var claimed: [Engine.Wake] = []
+        for wake in try Self.wakes(tx, of: run.id, [.queued]) {
+            if Self.reason(wake) == .personAnswered, let entry = wake.item.flatMap({ state[$0] }), try !DeliveryDesk.handOver(tx, wake, run: run, entry: entry) {
+                try Self.cancel(tx, wake, "its conversation has it")
+            } else if let won = try tx.move(Engine.Wake.self, wake.id, seen: .queued, event: .claim, by: "exec", change: { $0.claimedAt = tx.at }).won { claimed.append(won) }
+        }
+        guard run.n > 1 || !claimed.isEmpty else { return }
+        record.spec.session = footing.session
+        record.spec.instructions = [footing.note.map { "Your previous session's handoff note:\n\n" + $0 },
+                                    TaskExecutor.resumedInstructions(record, items: claimed.compactMap(\.item), state: state)].compactMap { $0 }.joined(separator: "\n\n")
+        record.rotatedFrom = footing.leaving
+    }
+
+    static func isDirector(_ paths: LampDPaths, _ scope: Scope) -> Bool {
+        let config = TeamsConfig.load(paths.teamsFile).projects[scope.project]
+        return config?.mode == .org && config?.director == scope.role
+    }
+
+    static func road(_ run: Engine.Run) -> String { "run:\(run.id)" }
+
+    /// The run has wakes of its own and every one of them went before it read them.
+    static func hasNothing(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
+        let all = try tx.query("SELECT state FROM wakes WHERE run = ?", [.text(run.id)]).compactMap { $0["state"]?.text }
+        return !all.isEmpty && all.allSatisfy { $0 == WakeState.cancelled.rawValue }
+    }
+
+    /// What a director reads. An answer its own conversation has already, or is
+    /// being given, is not said to it a second time.
+    func entries(_ state: RegistroState, _ scope: Scope, since: Date?, now: Date) -> [RegistroDigest.Entry] {
+        var all = RegistroDigest.entries(state, project: scope.project, since: since, now: now, director: scope.role)
+        if !Self.isDirector(paths, scope) {
+            // What is of class in the project is its director's to read; a role has what is its own.
+            let reach = ItemReach(paths: paths, state: state)
+            all = all.filter { one in
+                one.reason == .itemGiven || (one.reason == .personAnswered && state[one.item].map { reach.answers(scope.role, for: $0) } == true)
+            }
+        }
+        guard all.contains(where: { $0.reason == .personAnswered }) else { return all }
+        let reach = ItemReach(paths: paths, state: state)
+        return all.filter { one in
+            guard one.reason == .personAnswered, let entry = state[one.item] else { return true }
+            return !((entry.delivery.delivered || entry.delivery.unknown) && reach.answers(scope.role, for: entry))
+        }
+    }
+
+    /// The answer is this role's to hear, and nothing has carried it.
+    private func hears(_ scope: Scope, _ entry: RegistroState.Entry, _ reach: ItemReach) -> Bool {
+        !entry.delivery.delivered && !entry.delivery.unknown && (scope.task != nil || reach.answers(scope.role, for: entry))
+    }
+
+    /// What the end of a run says of the answers and gifts it read: arrived when it
+    /// ended well, given back otherwise, with why.
+    func endings(_ tx: StoreTransaction, run: Engine.Run, session: String?, well: Bool, why: String?, now: Date) throws -> [RegistroEvent] {
+        let claimed = try Self.wakes(tx, of: run.id, [.claimed]).filter { $0.item != nil }
+        guard let first = claimed.first else { return [] }
+        let state = RegistroStore(paths: paths).state()
+        let reach = ItemReach(paths: paths, state: state)
+        let scope = Scope(project: first.project, role: first.role)
+        let outcome: DeliveryOutcome = well ? .delivered : .failed
+        let detail = well ? nil : "The run that read it did not end well\(why.map { " (\($0.prefix(200)))" } ?? ""): it goes with the next one."
+        return claimed.compactMap { wake in
+            guard let item = wake.item, let entry = state[item] else { return nil }
+            switch Self.reason(wake) {
+            case .personAnswered where hears(scope, entry, reach):
+                return RegistroEvent(at: now, .delivery(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
+            case .itemGiven where !entry.gift.delivered:
+                return RegistroEvent(at: now, .handed(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
+            default: return nil
+            }
+        }
+    }
+}

@@ -1,0 +1,270 @@
+import Foundation
+import LampBoardCore
+@testable import LampDKit
+import TestKit
+
+/// The retries: off in every lampd there is, and what they do with the switch on and
+/// the brakes there, which only a check can say.
+enum RetrySuite {
+
+    static let t0 = WorkF.t0
+    typealias Machine = WorkF.Machine
+
+    static func machine(_ p: LampDPaths) -> Machine {
+        WorkF.shop(p)
+        let m = Machine(p)
+        m.executor.brakes = Set(RetrySwitch.Brake.allCases)
+        WorkF.switchOn(p)
+        return m
+    }
+    static func woken(_ p: LampDPaths, _ on: Bool = true) -> Machine {
+        let m = on ? machine(p) : { WorkF.shop(p); return Machine(p) }()
+        WorkF.item(p, "b1", at: t0)
+        m.look(t0 + 1); m.look(t0 + 61)
+        return m
+    }
+    static func kinds(_ p: LampDPaths, _ run: String) -> [String] { RunSuite.events(p, run).map(\.kind).filter { $0.hasPrefix("retry.") } }
+
+    static let suite = TestSuite("lampd: retries, and the switch", [
+
+        TestCase("off as it comes: a 529 is not tried again in an hour; with the word alone it is not; with every brake and no word it is not") { t in
+            for (name, word, brakes) in [("as it comes", false, false), ("the word alone", true, false), ("the brakes alone", false, true)] {
+                WorkF.with(t) { p in
+                    let m = woken(p, false)
+                    if word { WorkF.switchOn(p) }
+                    if brakes { m.executor.brakes = Set(RetrySwitch.Brake.allCases) }
+                    _ = m.run(t0 + 70, failure: WorkF.busy)
+                    for s in stride(from: 80.0, to: 3700, by: 30) { m.look(t0 + s) }
+                    t.expectEqual(m.states(), ["failed"], name); t.expectEqual(m.launcher.units.count, 1, name)
+                    t.expectEqual(kinds(p, m.runs()[0].id), ["retry.off"], name)
+                    t.expectEqual(m.said(), ["item_blocked:b1 held(retry_off)"], name)
+                    t.expectNil(try Store.open(p).read { try EngineClock.next($0, after: t0) }, "no deadline of its own: \(name)")
+                }
+            }
+        },
+
+        TestCase("no verb, no configuration and no round writes the word") { t in
+            WorkF.with(t) { p in
+                ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop"],"automaticRetries":"on","retries":true,"caps":{"automaticRetries":1}}"#)
+                ExecutorSuite.shop(p, adapter: ExecutorSuite.adapter(p))
+                let m = Machine(p)
+                WorkF.item(p, "b1", at: t0)
+                m.look(t0 + 1); m.look(t0 + 61)
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                _ = try RegistroRound(paths: p, waker: m.waker).run(now: t0 + 200)
+                t.expectNil(try Store.open(p).read { try $0.setting(RetrySwitch.name) })
+                let writers = try StopSuite.sources("LampDKit").merging(StopSuite.sources("LampD")) { a, _ in a }.filter { $0.value.contains("RetrySwitch.name, to:") || $0.value.contains("automaticRetries") }
+                t.expectEqual(writers.keys.sorted(), [], "nothing in lampd writes it")
+            }
+        },
+
+        TestCase("on: at 30 s, then at 60 s, each on the dot, with what it carried; then exhausted, once, and the wake waits for the person") { t in
+            WorkF.with(t) { p in
+                let m = woken(p)
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                let first = m.runs().last
+                t.expectEqual(m.states(), ["failed", "scheduled"])
+                t.expectEqual(first?.notBefore, t0 + 100); t.expectEqual(first?.lane, .transient); t.expectEqual(first?.attempt, 1); t.expectEqual(first?.predecessor, m.runs()[0].id)
+                t.expectEqual(m.said(), ["item_blocked:b1 queued"], "on its successor, whole")
+                t.expectEqual(kinds(p, m.runs()[0].id), ["retry.scheduled"])
+                t.expectEqual(m.waker.executor.ledger.snapshot().all.last?.status, .ready)
+                m.look(t0 + 99.9)
+                t.expectEqual(m.launcher.units.count, 1, "not before")
+                m.look(t0 + 100)
+                t.expectEqual(m.launcher.units.count, 2)
+                t.expect(m.run(t0 + 101, failure: WorkF.busy)?.contains("b1") == true, "reads it again")
+                t.expectEqual(m.runs().last?.notBefore, t0 + 161); t.expectEqual(m.runs().last?.attempt, 2)
+                m.look(t0 + 161)
+                _ = m.run(t0 + 162, failure: WorkF.busy)
+                t.expectEqual(m.states(), ["failed", "failed", "failed"])
+                t.expectEqual(kinds(p, m.runs()[2].id), ["retry.exhausted"])
+                for s in stride(from: 170.0, to: 4000, by: 60) { m.look(t0 + s) }
+                t.expectEqual(m.launcher.units.count, 3); t.expectEqual(m.said(), ["item_blocked:b1 held(retry_off)"])
+            }
+        },
+
+        TestCase("on: one that works the second time delivers what it carried, and the chain is over") { t in
+            WorkF.with(t) { p in
+                let m = woken(p)
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                m.look(t0 + 100)
+                _ = m.run(t0 + 101)
+                t.expectEqual(m.states(), ["failed", "succeeded"]); t.expectEqual(m.said(), ["item_blocked:b1 delivered"])
+                m.look(t0 + 2000)
+                t.expectEqual(m.launcher.units.count, 2)
+            }
+        },
+
+        TestCase("on: two looks at once, and a hundred of them, start one retry; a run that ended is followed by one successor") { t in
+            WorkF.with(t) { p in
+                let m = woken(p)
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                let machines = (0..<6).map { _ in machine(p) }
+                machines.forEach { $0.control.states = m.control.states }
+                DispatchQueue.concurrentPerform(iterations: 6) { machines[$0].look(t0 + 100) }
+                t.expectEqual(machines.map(\.launcher.units.count).reduce(0, +), 1)
+                t.expectEqual(m.runs().count, 2)
+                // The end told again by a sweep that read it late: no second successor.
+                let run = m.runs()[0]
+                t.expect(!m.executor.finish(run, try Store.open(p).read { try $0.record(run.execution) }!, RunSuite.result(p, ExecutorSuite.answer(run.execution, outcome: "fail", failure: WorkF.busy)), now: t0 + 110), "lost")
+                t.expectEqual(m.runs().count, 2)
+            }
+        },
+
+        TestCase("on: a new cause joins the retry that waits, and goes at its time, both in one; the person's goes now") { t in
+            WorkF.with(t) { p in
+                let m = woken(p)
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                WorkF.item(p, "b2", at: t0 + 80)
+                m.look(t0 + 81)
+                t.expectEqual(m.said(), ["item_blocked:b1 queued", "item_blocked:b2 queued"]); t.expectEqual(m.launcher.units.count, 1)
+                m.look(t0 + 100)
+                let read = m.run(t0 + 101, failure: WorkF.busy) ?? ""
+                t.expect(read.contains("b1") && read.contains("b2"), read)
+                _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, now: t0 + 110)
+                m.look(t0 + 111)
+                t.expectEqual(m.launcher.units.count, 3, "the person does not wait for 161")
+                _ = m.run(t0 + 112)
+                t.expectEqual(Set(m.said()), ["item_blocked:b1 delivered", "item_blocked:b2 delivered", "person_message delivered"])
+            }
+        },
+
+        TestCase("on: never before the moment the provider named; a limit waits for its reset and no longer") { t in
+            WorkF.with(t) { p in
+                let m = woken(p)
+                let iso = ISO8601DateFormatter().string(from: t0 + 250)
+                _ = m.run(t0 + 70, failure: #"{"category":"quotaExhausted","detail":"You've hit your session limit","resetsAt":"\#(iso)"}"#)
+                t.expectEqual(m.runs().last?.notBefore, t0 + 250); t.expectEqual(m.runs().last?.lane, .quota)
+                m.look(t0 + 249); t.expectEqual(m.launcher.units.count, 1)
+                m.look(t0 + 250); t.expectEqual(m.launcher.units.count, 2)
+                _ = m.run(t0 + 251)
+                t.expectEqual(m.said(), ["item_blocked:b1 delivered"])
+            }
+        },
+
+        TestCase("on: STOP while it counts down starts nothing; it goes when STOP does; a Stop of the person's ends it") { t in
+            WorkF.with(t) { p in
+                let m = woken(p)
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                try RegistroSwitches(paths: p).setStopped(true)
+                m.look(t0 + 100); m.look(t0 + 200)
+                t.expectEqual(m.launcher.units.count, 1)
+                try RegistroSwitches(paths: p).setStopped(false)
+                m.look(t0 + 300)
+                t.expectEqual(m.launcher.units.count, 2, "once it is taken away")
+                _ = m.run(t0 + 301, failure: WorkF.busy)
+                t.expectEqual(m.states().last, "scheduled")
+                guard let id = m.executor.openExecution(project: "shop", role: "ceo") else { return t.fail("not scheduled") }
+                _ = m.executor.stop(id: id, RunSuite.stop(), now: { t0 + 310 })
+                for s in [400.0, 1000, 4000] { m.look(t0 + s) }
+                t.expectEqual(m.launcher.units.count, 2); t.expectEqual(m.said(), ["item_blocked:b1 held(stopped_by_person)"])
+                t.expectEqual(kinds(p, m.runs()[2].id), [], "a stop plans no retry")
+            }
+        },
+
+        TestCase("switched off again: what was scheduled is cancelled, what it carried waits, and a new cause is not stuck behind it") { t in
+            WorkF.with(t) { p in
+                let m = woken(p)
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                try Store.open(p).write { try $0.set(RetrySwitch.name, to: "off", by: "check") }
+                m.look(t0 + 100)
+                t.expectEqual(m.states(), ["failed", "cancelled"]); t.expectEqual(m.said(), ["item_blocked:b1 held(retry_off)"]); t.expectEqual(m.launcher.units.count, 1)
+                WorkF.item(p, "b2", at: t0 + 110)
+                m.look(t0 + 111); m.look(t0 + 200)
+                t.expectEqual(m.launcher.units.count, 2)
+                let read = m.run(t0 + 201) ?? ""
+                t.expect(read.contains("b1") && read.contains("b2"), read)
+            }
+        },
+
+        TestCase("S1b, on: the machine dies in the middle of a run: after the boot it is proven dead, continued once, at once, and done") { t in
+            WorkF.with(t) { p in
+                let m = woken(p)
+                let id = m.launcher.units[0].command[4]
+                _ = m.executor.claim(id: id, run: 1, now: t0 + 65)
+                m.executor.bootId = "boot-2"
+                m.look(t0 + 90)
+                t.expectEqual(m.states(), ["failed", "launched"], "proven dead, and taken up again at once")
+                t.expectEqual(m.runs()[1].lane, .restart)
+                t.expect(m.run(t0 + 95)?.contains("b1") == true, "with what the dead one had read")
+                t.expectEqual(m.said(), ["item_blocked:b1 delivered"])
+                m.look(t0 + 4000)
+                t.expectEqual(m.launcher.units.count, 2)
+            }
+            // Off: proven dead all the same, said, and left to the person.
+            WorkF.with(t) { p in
+                let m = woken(p, false)
+                _ = m.executor.claim(id: m.launcher.units[0].command[4], run: 1, now: t0 + 65)
+                m.executor.bootId = "boot-2"
+                m.look(t0 + 90); m.look(t0 + 4000)
+                t.expectEqual(m.states(), ["failed"]); t.expectEqual(m.runs()[0].errorCode, "process_lost")
+                t.expectEqual(m.said(), ["item_blocked:b1 held(retry_off)"])
+                _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, now: t0 + 4100)
+                m.look(t0 + 4101)
+                t.expect(m.run(t0 + 4102)?.contains("b1") == true, "the person's start carries it")
+            }
+        },
+
+        TestCase("a start that never happened goes again by itself, retries off or on, six times an hour and no more") { t in
+            WorkF.with(t) { p in
+                let m = woken(p, false)
+                for k in 1...6 {
+                    // systemd had it and lost it before its exec: nothing was spawned.
+                    m.control.other = .inactive
+                    m.look(t0 + 61 + Double(k) * 130)
+                }
+                t.expectEqual(m.launcher.units.count, 6)
+                t.expectEqual(Set(m.states()), ["failed"])
+                t.expectEqual(m.said(), ["item_blocked:b1 held(start_lost)"])
+                m.look(t0 + 1500)
+                t.expectEqual(m.launcher.units.count, 6)
+                m.control.other = .active(invocation: nil)
+                m.look(t0 + 61 + 3600 + 800)
+                t.expectEqual(m.launcher.units.count, 7, "an hour later it is tried again")
+                t.expect(m.run(t0 + 5000)?.contains("b1") == true, "and read")
+            }
+        },
+
+        TestCase("a task at rest whose answers came, and whose start never was: it waits for them still, and is started again for them") { t in
+            WorkF.with(t) { p in
+                let m = Machine(p)
+                guard let item = ExecutorSuite.deferred(p, m.executor, answered: true) else { return t.fail("not deferred") }
+                m.control.states["lampboard-task-t1"] = .inactive
+                m.launcher.outcome = .failed("no bus")
+                m.look(t0 + 100)
+                t.expectEqual(ExecutorSuite.task(p, "t1")?.status, .deferred); t.expectEqual(ExecutorSuite.task(p, "t1")?.waitingOn, [item])
+                m.launcher.outcome = .launched
+                m.look(t0 + 200)
+                // systemd had it and lost it before its exec.
+                m.control.states["lampboard-task-t1"] = .inactive
+                m.look(t0 + 300)
+                t.expectEqual(ExecutorSuite.task(p, "t1")?.status == .failed, false)
+                for s in [400.0, 500] where m.launcher.units.count < 4 { m.look(t0 + s) }
+                t.expect(m.run(t0 + 600)?.contains("the person answered: Pay it") == true, "told")
+                t.expectEqual(m.said(), ["person_answered:\(item) delivered"], "one wake, whatever the starts")
+            }
+        },
+
+        TestCase("a task of the person's: not tried again off; on, it goes on from its session with its own words") { t in
+            WorkF.with(t) { p in
+                let m = machine(p)
+                _ = m.executor.start(RunSuite.spec(p), origin: .person, now: t0)
+                _ = m.run(t0 + 5, failure: WorkF.busy)
+                t.expectEqual(m.states(), ["failed", "scheduled"])
+                t.expectEqual(m.executor.dispatchDue(now: t0 + 35, enabled: []), ["t1#2": .launched(run: 2, unit: "lampboard-task-t1")])
+                let read = m.run(t0 + 36) ?? ""
+                t.expect(read.hasSuffix("Your task was:\n\nTidy the notes."), read)
+                t.expectEqual(ExecutorSuite.task(p, "t1")?.status, .done)
+            }
+            // The person's resume is the retry's own run, now.
+            WorkF.with(t) { p in
+                let m = machine(p)
+                _ = m.executor.start(RunSuite.spec(p), origin: .person, now: t0)
+                _ = m.run(t0 + 5, failure: WorkF.busy)
+                t.expectEqual(m.executor.resume(id: "t1", now: t0 + 6), .launched(run: 2, unit: "lampboard-task-t1"))
+                t.expectEqual(m.runs().count, 2, "one run, not two")
+                guard case .refused = m.executor.resume(id: "t1", now: t0 + 7) else { return t.fail("a second tap started another") }
+            }
+        },
+    ])
+}

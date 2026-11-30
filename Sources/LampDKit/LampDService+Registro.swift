@@ -19,6 +19,7 @@ extension LampDService {
         let round = RegistroRound(paths: paths)
         let store = RegistroStore(paths: paths)
         var shown = ItemReach.inbox(paths: paths, state: store.state(), now: Date(), heartbeat: Date())
+        var clock = EngineClock(paths: paths)
         while !state.synchronized({ stopping }) {
             do {
                 let now = Date()
@@ -35,11 +36,7 @@ extension LampDService {
             } catch {
                 log.write("registro: \(error)")
             }
-            var waited: TimeInterval = 0
-            while waited < RegistroRound.every && !state.synchronized({ stopping }) {
-                Thread.sleep(forTimeInterval: 1)
-                waited += 1
-            }
+            engineWait(&clock)
         }
     }
 }

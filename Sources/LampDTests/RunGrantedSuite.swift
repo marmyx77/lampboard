@@ -20,7 +20,13 @@ enum RunGrantedSuite {
         return ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, words), home: p.home)
     }
 
-    static func argv(_ p: LampDPaths) -> [String] { ((try? String(contentsOfFile: p.home + "/argv", encoding: .utf8)) ?? "").split(separator: "\0").map(String.init) }
+    static func raw(_ p: LampDPaths) -> [String] { ((try? String(contentsOfFile: p.home + "/argv", encoding: .utf8)) ?? "").split(separator: "\0").map(String.init) }
+    /// Its words but the session it goes on (a role's runs go on its conversation, lane work's).
+    static func argv(_ p: LampDPaths) -> [String] {
+        let words = raw(p)
+        guard let at = words.firstIndex(of: "--resume"), at + 1 < words.count else { return words }
+        return Array(words[..<at] + words[(at + 2)...])
+    }
 
     static func skill(_ root: String, _ name: String, _ text: String = "---\nname: x\n---\nDo it.") -> RunBundle.Skill {
         let folder = root + "/kept/" + name
@@ -49,7 +55,7 @@ enum RunGrantedSuite {
             let r = role(p, ex, id: "g1")
             t.expectEqual(argv(p), fixed + ["--dangerously-skip-permissions", "--add-dir", p.home + "/extra"])
             t.expectEqual(r?.run?.granted, "skip; also in \(p.home)/extra")
-            t.expectEqual(r?.run?.invocation?.arguments, argv(p), "its row says what was really started")
+            t.expectEqual(r?.run?.invocation?.arguments, raw(p), "its row says what was really started")
             _ = role(p, ex, id: "g2", role: "ceo")
             t.expect(!argv(p).contains("--dangerously-skip-permissions"), "another role")
             let spec = TaskSpec(id: "g3", adapter: .claude, folder: folder, instructions: "x")
@@ -59,6 +65,15 @@ enum RunGrantedSuite {
             t.expectEqual(try? grants.revoke(project: "shop", role: "qa"), true)
             _ = role(p, ex, id: "g4")
             t.expect(!argv(p).contains("--dangerously-skip-permissions"), "taken back")
+            // Written past `lampd grant`, with sqlite: no seal, no grant (verifier two).
+            _ = try? Store.open(p).write { try $0.query("INSERT INTO runGrants (project, role, grantJson, grantedBy, grantedAt) VALUES ('shop', 'qa', '{\"permissions\":\"skip\"}', 'terminal', '2026-11-30T00:00:00.000Z')") }
+            t.expectEqual(grants.all().count, 0, "a row with no seal is none")
+            _ = role(p, ex, id: "g4s")
+            t.expect(!argv(p).contains("--dangerously-skip-permissions"), "and its run has nothing more")
+            try? grants.set(project: "shop", role: "qa", RunGrant(permissions: .plan), by: "terminal", now: Date())
+            _ = try? Store.open(p).write { try $0.query("UPDATE runGrants SET grantJson = '{\"permissions\":\"skip\"}' WHERE project = 'shop'") }
+            t.expectEqual(grants.all().count, 0, "a sealed row changed is none")
+            _ = try? grants.revoke(project: "shop", role: "qa")
             // One that cannot be read is none, never more.
             try? grants.set(project: "shop", role: "qa", RunGrant(permissions: .skip), by: "terminal", now: Date())
             _ = try? Store.open(p).write { try $0.query("UPDATE runGrants SET grantJson = '{\"permissions\":\"everything\"}'") }
@@ -89,6 +104,10 @@ enum RunGrantedSuite {
                 ("unshare -U -C, its own namespace", Caller.of(environment: [:], cgroup: "0::/", ancestors: [], apart: true)),
                 ("unshare -C, a root cgroup under one that is not", Caller.of(environment: [:], cgroup: "0::/", ancestors: [], parentCgroup: manager)),
                 ("a /proc it cannot read", Caller.of(environment: [:], cgroup: "", ancestors: [], unreadable: true)),
+                // Verifier two: a unit the run wrote, reloaded and started, under the user's manager.
+                ("a unit of the user's manager that lampd did not make", Caller.of(environment: [:], cgroup: "0::/user.slice/user-1000.slice/user@1000.service/app.slice/evil.service",
+                                                                                    ancestors: ["systemd"], parentCgroup: manager)),
+                ("systemd-run --user's scope", Caller.of(environment: [:], cgroup: "0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-r1.scope", ancestors: ["systemd"])),
             ]
             for (road, caller) in roads {
                 let out = GrantCommand(paths: p, caller: caller).run(["set"], options: asked, home: p.home, now: Date())
@@ -145,12 +164,12 @@ enum RunGrantedSuite {
             for name in ["notes", "audit"] { t.expectEqual(try? String(contentsOfFile: at + "/.claude/skills/\(name)/SKILL.md", encoding: .utf8), "---\nname: x\n---\nDo it.") }
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › resumes a stable Claude prompt bundle with %s MCP tools
             let again = role(p, ex, id: "s2", session: first?.session, prompt: "You are qa.")
-            t.expectEqual(argv(p).contains("--resume"), true, "the same: the session goes on")
+            t.expectEqual(raw(p).contains("--resume"), true, "the same: the session goes on")
             t.expectEqual(again?.run?.bundle, first?.run?.bundle)
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › starts a fresh Claude session when the stable prompt bundle changes
             _ = FileManager.default.createFile(atPath: p.home + "/kept/notes/SKILL.md", contents: Data("Do another.".utf8))
             let changed = role(p, ex, id: "s3", session: first?.session, prompt: "You are qa.")
-            t.expect(!argv(p).contains("--resume"), "another content: a fresh one")
+            t.expect(!raw(p).contains("--resume"), "another content: a fresh one")
             t.expectEqual(changed?.run?.replacedSession, first?.session)
             t.expect(changed?.run?.bundle != first?.run?.bundle, "another key")
             t.expectEqual(try? String(contentsOfFile: at + "/.claude/skills/notes/SKILL.md", encoding: .utf8), "---\nname: x\n---\nDo it.", "what ran has what it had")

@@ -124,6 +124,8 @@ struct SecretScan {
     private func assigned(_ end: Int) -> Range<Int>? {
         var i = skipSpace(end)
         guard at(i) == 0x3D else { return nil }
+        // Ours: `=>` is an arrow, and its value is what follows it (theirs takes out the `>`).
+        if at(i + 1) == 0x3E { i += 1 }
         i = skipSpace(i + 1)
         guard let first = at(i) else { return nil }
         // \" … \", across lines.
@@ -190,6 +192,61 @@ struct SecretScan {
             var j = i + 2
             while let c = scan.at(j), c != 0x5C, c != 0x0D, c != 0x0A { j += 1 }
             return j > i + 2 && scan.at(j) == 0x5C && scan.at(j + 1) == 0x22 ? scan.replace(i + 2..<j) : nil
+        }
+    }
+
+    // MARK: past theirs
+
+    /// A value under a secret's name, in shapes neither side took out: a quoted name with
+    /// `=`, `=>` or `:`, any white space around, a quote escaped any number of times, and
+    /// a quote that never closes. LampBoard's own, not Paperclip's: after a colon a bare
+    /// value is taken only when it looks like no word (it has a digit or a sign of a key).
+    mutating func namedValues() -> [UInt8] {
+        walk { scan, start, end in
+            let name = scan.bytes[start..<end].suffix(160)
+            guard SecretRedaction.isSecretName(name) || SecretRedaction.isFieldName(name) else { return nil }
+            var i = end
+            // The name's own closing quote, escaped or not.
+            var slashes = 0
+            while scan.at(i + slashes) == 0x5C { slashes += 1 }
+            if let q = scan.at(i + slashes), Self.quote(q) { i += slashes + 1 }
+            i = scan.skipSpace(i)
+            let colon: Bool
+            switch scan.at(i) {
+            case 0x3D?: i += scan.at(i + 1) == 0x3E ? 2 : 1; colon = false
+            case 0x3A? where scan.at(i + 1) != 0x3A: i += 1; colon = true
+            default: return nil
+            }
+            i = scan.skipSpace(i)
+            var k = 0
+            while scan.at(i + k) == 0x5C { k += 1 }
+            let value: Range<Int>
+            if let q = scan.at(i + k), Self.quote(q) {
+                let open = i + k + 1
+                var j = open
+                // To the same quote, escaped as it was opened, or to the end of the line.
+                while let c = scan.at(j), c != 0x0A, c != 0x0D {
+                    if c == q, (0..<k).allSatisfy({ scan.at(j - 1 - $0) == 0x5C }), k == 0 || scan.at(j - 1 - k) != 0x5C { break }
+                    j += 1
+                }
+                var stop = j
+                if scan.at(j) == q { stop = j - k } else { stop = scan.bareEnd(open) }
+                guard stop > open else { return nil }
+                value = open..<stop
+            } else {
+                guard k == 0 else { return nil }
+                let close = scan.bareEnd(i)
+                guard close > i else { return nil }
+                value = i..<close
+                if colon {
+                    let word = scan.bytes[value]
+                    guard word.count >= 8, word.contains(where: { (0x30...0x39).contains($0) || [0x2D, 0x5F, 0x2E, 0x2F, 0x2B, 0x3D].contains($0) }) else { return nil }
+                }
+            }
+            let text = String(decoding: scan.bytes[value], as: UTF8.self)
+            if text.hasPrefix(SecretRedaction.redacted) { return value.upperBound }
+            if SecretRedaction.isOrdinary(String(decoding: name, as: UTF8.self), text) { return value.upperBound }
+            return scan.replace(value)
         }
     }
 

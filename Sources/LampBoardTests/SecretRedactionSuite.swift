@@ -282,5 +282,23 @@ enum SecretRedactionSuite {
             t.expectEqual(out("Bearer tokens."), "Bearer tokens.")
             t.expectEqual(out("Bearer authentication-schemes-here"), "Bearer \(m)", "a longer word is no term of the trade")
         },
+
+        TestCase("E-E20: past theirs, a value under a secret's name in the shapes both sides let through (verifier two)") { t in
+            let m = SecretRedaction.redacted
+            func out(_ text: String) -> String { SecretRedaction.text(text, known: [])}
+            for (text, value) in [(#""apiKey" = "opaque-v1""#, "opaque-v1"), ("token :  opaque-v2x", "opaque-v2x"), ("api_key\t=\topaque-v3", "opaque-v3"),
+                                  ("secret:\topaque-v4x", "opaque-v4x"), (#"{"password" => "opaque v5"}"#, "opaque v5"), (#":api_key => 'opaque-v6'"#, "opaque-v6"),
+                                  ("refresh_token='opaque-v7 more", "opaque-v7"), (#"{\\\"api_key\\\":\\\"opaque-v8\\\"}"#, "opaque-v8"),
+                                  (#"auth_token = \"opaque-v9\""#, "opaque-v9")] {
+                let said = out(text)
+                t.expect(!said.contains(value) && said.contains(m), "\(text) -> \(said)")
+            }
+            // What follows an unclosed quote's first word stays.
+            t.expect(out("refresh_token='opaque-v7 more").hasSuffix(" more"))
+            // Prose is not a secret: a colon and a word.
+            for text in ["token: the next step", "Password: required", "secret: ask them", "token count: 3", "MAX_TOKENS: 4096", "the token: renewed daily"] {
+                t.expectEqual(out(text), text)
+            }
+        },
     ])
 }

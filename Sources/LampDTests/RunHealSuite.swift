@@ -1,6 +1,6 @@
 import Foundation
 import LampBoardCore
-import LampDKit
+@testable import LampDKit
 import TestKit
 
 /// A dead session and the run that goes on without it (D217), and what a failed
@@ -93,7 +93,9 @@ enum RunHealSuite {
             t.expectNil(TaskExecutor.continuity(ex.ledger.snapshot().runs["p1"] ?? [])?.resume)
             // The task started again by hand starts afresh: no --resume of any id.
             t.expectEqual(ex.resume(id: "p1", now: Date()), .launched(run: 2, unit: "lampboard-task-p1"))
-            t.expectNil(ex.ledger.snapshot().tasks["p1"]?.spec.session)
+            guard let task = ex.ledger.snapshot().tasks["p1"] else { return t.fail("no task") }
+            t.expectNil(ex.nextSession(of: task, prompt: nil).session)
+            t.expectNil(ex.claim(id: "p1", run: 2, now: Date())?.1.spec.session, "what it starts on")
         },
 
         TestCase("E-E24: a run that had done something is not started again; nor one with no session to blame, nor one its runner stopped") { t in

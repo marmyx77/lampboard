@@ -94,7 +94,7 @@ public struct TeamDraft: Sendable, Equatable {
         var n = 2
         while roles.contains(where: { $0.slug == slug }) { slug = "\(base)-\(n)"; n += 1 }
         let words = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        roles.append(Role(slug: slug, name: words, instructions: instructions ?? "You are the \(words) of this project: say what you did, and what you need."))
+        roles.append(Role(slug: slug, name: words, instructions: instructions ?? RoleTemplate.standard(name: words, project: self.name)))
         return slug
     }
 

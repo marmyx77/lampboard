@@ -4,86 +4,126 @@ import LampBoardCore
 /// A task started again on its last session, with what the person answered.
 extension TaskExecutor {
 
-    /// Starts a deferred, suspended, cut-short or ended task again, on its last
-    /// session, told what the person answered meanwhile.
-    /// - Parameter onlyIf: start it only if it still stands so when the lock
-    ///   is taken: the round's own resume, which two rounds may both try.
-    public func resume(id: String, now: Date, onlyIf: TaskRecord.Status? = nil) -> Outcome {
-        let snapshot = ledger.snapshot()
-        guard let known = snapshot.tasks[id] else { return .refused("no task \(id)") }
-        var spec = known.spec
-        let next = Self.continuity(snapshot.runs[id] ?? [], prompt: known.spec.appendSystemPrompt)
-        if let next {
-            // Nil when the last run dropped it: the task starts afresh.
-            spec.session = next.resume
-            spec.instructions = Self.resumedInstructions(known, state: RegistroStore(paths: paths).state())
+    /// The person's: starts a deferred, suspended, cut-short or ended task again, on
+    /// its last session, told what they answered meanwhile. What waits for it goes
+    /// with it, whatever it waited for.
+    /// - Parameter onlyIf: refused when it stands otherwise by then.
+    public func resume(id: String, now: Date, onlyIf: TaskRecord.Status? = nil, byPerson: Bool = true) -> Outcome {
+        guard let known = (try? Store.open(paths).read { try $0.record(id) }) ?? nil else { return .refused("no task \(id)") }
+        // Nobody but the person lifts a person's Stop.
+        if !byPerson, let last = (try? Store.open(paths).read({ try $0.all(Engine.Run.self, where: "execution = ?", [.text(id)], order: "n").last })) ?? nil,
+           Self.stoppedByPerson(last) {
+            return .refused("\(id) was stopped by the person: theirs to start again")
         }
+        // Nor ends for them a run nobody can prove (one lost before its unit ran nothing, and
+        // never will: its exec does not claim it), nor starts a retry before its time.
+        if !byPerson, let open = (try? Store.open(paths).read({ tx in
+            try tx.all(Engine.Run.self, where: "execution = ? AND state IN ('unknown', 'launch_unsure', 'scheduled') AND NOT (\(BudgetBook.neverRan))", [.text(id)]).last })) ?? nil {
+            return .refused("\(open.id) is \(open.state.rawValue): the person's to start again")
+        }
+        // A run given up without proof is ended by the person's word, not by a guess of ours.
+        if let onlyIf, known.status != onlyIf { return .refused("\(id) is \(known.status.rawValue)") }
+        settleUnsure(id, now: now)
+        if let waiting = (try? Store.open(paths).read { try $0.openRuns(of: id).first { $0.state == .scheduled } }) ?? nil { return startNow(waiting.id, now: now) }
         var record = known
-        record.spec = spec
         record.status = .ready
         record.reason = nil
-        record.waitingOn = []
         record.rotatedFrom = nil
         record.at = now
-        return launch(record, now: now) { current in
-            guard let onlyIf, current.tasks[id]?.status != onlyIf else { return nil }
-            return "\(id) is no longer \(onlyIf.rawValue)"
+        let scope = WakeDesk.Scope.of(record)
+        return launch(record, now: now, attaching: { tx, run in
+            for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) where byPerson || WakeDesk.hold(wake) != .stoppedByPerson { try WakeDesk.attach(tx, wake, to: run.id) }
+            // What it waited on, told with it; read again when it starts.
+            for item in known.waitingOn {
+                let wake = WakeDesk.make(scope, .taskResumed, source: .onDemand, item: item, by: byPerson ? .person : .lampd, "task resume", at: tx.at)
+                try tx.insert(wake)
+                try WakeDesk.attach(tx, wake, to: run.id)
+            }
+        }) { found in onlyIf == nil || found?.status == onlyIf ? nil : "\(id) is \(found?.status.rawValue ?? "not there")" }
+    }
+
+    static func stoppedByPerson(_ run: Engine.Run) -> Bool { run.stopRequestedAt != nil && run.stopSource == RunCancellation.Source.operator.rawValue }
+
+    /// Its runs whose process is gone, ended; one with no proof either way is the
+    /// person's to end, and starting it again is how they say so.
+    private func settleUnsure(_ id: String, now: Date) {
+        let open = ((try? Store.open(paths).read { tx in
+            try tx.all(Engine.Run.self, where: "execution = ? AND state IN ('launching', 'launched', 'launch_unsure', 'running', 'settling', 'stopping', 'unknown')", [.text(id)])
+        }) ?? nil) ?? []
+        for run in open where run.state != .unknown { _ = settle(live: run, now: now) }
+        try? ledger.transact(now: now) { tx in
+            for run in try tx.all(Engine.Run.self, where: "execution = ? AND state IN ('launch_unsure', 'unknown')", [.text(id)]) {
+                var seen = run.state
+                // A start that had no answer, with nothing here to ask: past any launch, it is theirs.
+                if seen == .launchUnsure {
+                    guard now.timeIntervalSince(run.updatedAt) > Self.launchLost, proof(run) != .alive,
+                          try tx.move(Engine.Run.self, run.id, seen: seen, event: .unsure, by: "person").won != nil else { continue }
+                    seen = .unknown
+                }
+                let won = try tx.move(Engine.Run.self, run.id, seen: seen, event: .cancel, by: "person") {
+                    $0.endedAt = tx.at
+                    $0.detail = "the person started it again"
+                }.won
+                if let won { try tx.tell(won) }
+            }
         }
     }
 
-    /// The deferred tasks whose every item is answered, started again once, on
-    /// the round (§10, `defer`): the resume is how the answer reaches a task
-    /// with no live process. The answer's other road, `AnswerCourier`, carries
-    /// it into a live session's box; so a task is resumed only when no answer
-    /// it waits on was delivered or is being delivered, and its session has no
-    /// box now. Each answer is claimed for the resume (`delivery` sending)
-    /// before the launch, and settled after it, so the courier never sends it too.
+    /// The deferred tasks whose every item is answered, started again once, on the
+    /// round (§10, `defer`): how the answer reaches a task with no live process. Each
+    /// answer is a wake of the task's own, written first; a run that reads it and does
+    /// not end well gives it back. The answer's other road, `AnswerCourier`, carries
+    /// it into a live session's box: so a task is resumed only when no answer it waits
+    /// on was delivered or is being, and its session has no box now.
     /// - Parameter enabled: the projects whose teams' tasks may resume; the
-    ///   person's own tasks always may. A director's never: its next wake does it.
+    ///   person's own tasks always may. A director's never: its own wakes do it.
     @discardableResult
     public func resumeAnswered(now: Date, enabled: Set<String>, projectStopped: (String) -> Bool = { _ in false },
                                boxes: SessionBoxes? = nil) -> [String: Outcome] {
-        let snapshot = ledger.snapshot()
-        let store = RegistroStore(paths: paths)
-        let state = store.state()
+        let state = RegistroStore(paths: paths).state()
         let boxes = boxes ?? SessionBoxes(directory: paths.claudeDirectory + "/sessions")
         let teams = TeamsConfig.load(paths.teamsFile)
+        let waiting = ((try? Store.open(paths).read { try $0.all(Engine.Execution.self, where: "status = 'deferred'", order: "rowid") }) ?? nil) ?? []
         var out: [String: Outcome] = [:]
-        for record in snapshot.all where record.status == .deferred && !record.waitingOn.isEmpty {
+        for record in waiting.compactMap({ TaskRecord($0) }) where !record.waitingOn.isEmpty {
             guard record.team.map({ enabled.contains($0.project) }) ?? (record.origin == .person) else { continue }
-            // A director hears the answer in its next digest («The person
-            // answered»), and that wake takes its session: not resumed here too.
+            // A director hears the answer as a wake of its own.
             if let team = record.team, teams.projects[team.project]?.director == team.role { continue }
             let entries = record.waitingOn.compactMap { state[$0] }
-            // A project stopped alone starts nothing again, a task of its team or one that asked in it.
-            if record.team.map({ projectStopped($0.project) }) == true || entries.contains(where: { projectStopped($0.item.owner.project) }) { continue }
             guard entries.count == record.waitingOn.count, entries.allSatisfy({ $0.closed?.reason == .answered }),
                   entries.allSatisfy({ !$0.delivery.delivered && !$0.delivery.unknown }) else { continue }
-            let session = Self.continuity(snapshot.runs[record.id] ?? [])?.resume
-            if let session, boxes.find(session) != nil { continue }
-            let road = session ?? "task:\(record.id)"
-            let claims = entries.map { RegistroEvent(at: now, .delivery(item: $0.item.id, session: road, outcome: .sending,
-                                                                        detail: "carried by the task's resume")) }
-            guard (try? store.append(claims)) != nil else { continue }
-            let outcome = resume(id: record.id, now: now, onlyIf: .deferred)
-            out[record.id] = outcome
-            switch outcome {
-            case .launched:
-                _ = try? store.append(entries.map { RegistroEvent(at: now, .delivery(item: $0.item.id, session: road, outcome: .delivered, detail: nil)) })
-            case .refused:
-                // Another round took it: its claim, its result.
-                break
-            default:
-                _ = try? store.append(entries.map { RegistroEvent(at: now, .delivery(item: $0.item.id, session: road, outcome: .failed,
-                                                                                     detail: "The task's resume did not start: \(outcome.line)")) })
+            if let session = session(of: record), boxes.find(session) != nil { continue }
+            let scope = WakeDesk.Scope.of(record)
+            let asked = entries.map { entry in
+                WakeDesk.make(scope, .personAnswered, source: .automation, item: entry.item.id, by: .person, entry.closedBy ?? "person",
+                              key: WakeKey.item(.personAnswered, entry.item.id, at: entry.closed?.at ?? entry.openedAt) + "@" + record.id, at: now)
             }
+            if let outcome = wakeTask(record, scope: scope, asked: asked, now: now) { out[record.id] = outcome }
         }
         return out
     }
 
-    static func resumedInstructions(_ record: TaskRecord, state: RegistroState) -> String {
+    /// A task's own wakes looked at, and the run they come to, started.
+    func wakeTask(_ record: TaskRecord, scope: WakeDesk.Scope, asked: [Engine.Wake], now: Date) -> Outcome? {
+        var facts = WakeAdmission.Facts()
+        // A project stopped alone starts nothing again: its task's wakes wait for it.
+        facts.stopped = isStopped(record)
+        let role = WakeDesk.Role(scope: scope, facts: facts, record: { tx in
+            var again = try tx.record(record.id) ?? record
+            again.status = .ready
+            again.reason = nil
+            again.at = now
+            return again
+        }, gathers: false)
+        guard let pass = try? WakeDesk(paths: paths).pass(role, asked: asked, now: now), let run = pass.run else { return nil }
+        return dispatch(run, now: now)
+    }
+
+    /// What a task started again reads: what came of what it waited on, and its own words.
+    static func resumedInstructions(_ record: TaskRecord, items: [String], state: RegistroState) -> String {
         var lines: [String] = []
-        for id in record.waitingOn {
+        var seen = Set<String>()
+        for id in items + record.waitingOn where seen.insert(id).inserted {
             guard let entry = state[id] else { continue }
             if let answer = entry.answer {
                 let said = entry.item.options.first { $0.id == answer }?.label ?? answer
@@ -96,20 +136,5 @@ extension TaskExecutor {
         }
         let head = lines.isEmpty ? "You were stopped and are started again." : "Since you stopped:\n" + lines.joined(separator: "\n")
         return head + "\n\nGo on from where you stopped. Your task was:\n\n" + record.spec.instructions
-    }
-
-    /// A role's deferred tasks, ended: a newer wake carries what they waited for.
-    public func supersedeDeferred(project: String, role: String, by id: String, now: Date) {
-        let team = TaskRecord.TeamRef(project: project, role: role)
-        try? ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: Void) in
-            let ended = snapshot.all.filter { $0.team == team && $0.status == .deferred && $0.id != id }.map { record -> TaskRecord in
-                var after = record
-                after.status = .done
-                after.reason = "carried by the wake \(id)"
-                after.at = now
-                return after
-            }
-            return (ended, [], ())
-        }
     }
 }

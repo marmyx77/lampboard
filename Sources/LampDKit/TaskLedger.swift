@@ -8,11 +8,11 @@ import Musl
 import Darwin
 #endif
 
-/// The executor's tasks and runs, as it reads and writes them today: rows of the
-/// engine's store (`executions`, `runs`), with a lock of their own around each
-/// change. The two files of before, `tasks.jsonl` and `task-runs.jsonl`, are
+/// The executor's tasks and runs as an older `lampd` says them: what is shown of
+/// them, and the two files of before. `tasks.jsonl` and `task-runs.jsonl` are
 /// read in once and then written after every commit, in their own shape: an
-/// older `lampd` put back reads them and goes on (docs/11, "Going back").
+/// older `lampd` put back reads them and goes on (docs/11, "Going back"). A
+/// run's state is never written from here: it is moved (`TaskExecutor`).
 public struct TaskLedger {
 
     public let tasksPath: String
@@ -71,34 +71,36 @@ public struct TaskLedger {
         return s
     }
 
-    /// Reads, decides and writes under the lock, in one transaction of the
-    /// store: what `body` returns is written before the lock is let go.
-    public func update<T>(_ body: (Snapshot) throws -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: T)) throws -> T {
+    /// One transaction of the engine's: the files of before read in first, under
+    /// their own lock, and their lines written after it is committed. What was
+    /// posted for the Registro is written once the lock is let go. A file that
+    /// cannot be written (a full disk) waits in the outbox, and undoes nothing.
+    func transact<T>(now: Date, _ body: (StoreTransaction) throws -> T) throws -> T {
         try LampDPaths.makeDirectory(paths.stateDirectory)
-        return try FileLock.with(lockPath) {
-            let store = try Store.open(paths)
+        let (store, value) = try FileLock.with(lockPath) { () -> (Store, T) in
+            let store = try Store.open(paths, now: { now })
             if try store.hasForeignLines() { try store.importLocked() }
-            let value = try store.write { tx -> T in
-                let (tasks, runs, value) = try body(tx.tasks())
-                for task in tasks {
-                    try tx.write(task)
-                    try tx.post(String(decoding: try Self.encoder.encode(task), as: UTF8.self), to: .tasks)
-                }
-                for run in runs {
-                    try tx.write(run, by: "executor")
-                    try tx.post(String(decoding: try Self.encoder.encode(run), as: UTF8.self), to: .taskRuns)
-                }
-                return value
-            }
-            // Committed: the older files follow. One that cannot be written
-            // (a full disk) waits in the outbox, and undoes nothing.
+            let value = try store.write(body)
             for file in Store.imported { _ = try? store.flushLocked(file) }
-            return value
+            return (store, value)
         }
+        _ = try? store.flush([.registro])
+        return value
     }
 
-    public func write(tasks: [TaskRecord] = [], runs: [TaskRunRecord] = []) throws {
-        try update { _ in (tasks, runs, ()) }
+    /// Rows put there as they are, for a check to start from: no state is moved
+    /// by it, and nothing outside the checks calls it.
+    package func write(tasks: [TaskRecord] = [], runs: [TaskRunRecord] = [], now: Date = Date()) throws {
+        try transact(now: now) { tx in
+            for task in tasks {
+                try tx.write(task)
+                try tx.post(String(decoding: try Self.encoder.encode(task), as: UTF8.self), to: .tasks)
+            }
+            for run in runs {
+                try tx.write(run, by: "executor")
+                try tx.post(String(decoding: try Self.encoder.encode(run), as: UTF8.self), to: .taskRuns)
+            }
+        }
     }
 
     static let encoder: JSONEncoder = {

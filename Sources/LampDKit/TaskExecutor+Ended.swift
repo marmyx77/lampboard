@@ -54,14 +54,15 @@ extension TaskExecutor {
     }
 
     /// The evidence of a run that ended: why, in one word, and what it moved.
-    func ended(_ result: TaskResult, record: TaskRecord, waits: Bool, items: Int) -> RunEvidence {
+    /// - Parameter stopBy: who a Stop written on its row was asked by, when one was.
+    func ended(_ result: TaskResult, record: TaskRecord, waits: Bool, items: Int, stopBy asked: String? = nil) -> RunEvidence {
         var evidence = result.run ?? RunEvidence()
         let code = result.failure?.code
         evidence.timeout = RunTimeoutPolicy.of(record.spec, else: deadline, fired: code == .timeout)
         let left = evidence.cleanup.map { !$0.afterResult && !$0.stopped.isEmpty } ?? false
         // A stop the runner made itself leaves nothing «in the background».
-        let stopped = evidence.stoppedBy != nil || evidence.askedBy != nil || code == .timeout || code == .inactivity
-        evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: code, stopBy: evidence.stoppedBy, asked: evidence.askedBy != nil, background: left && !stopped)
+        let stopped = asked != nil || evidence.stoppedBy != nil || evidence.askedBy != nil || code == .timeout || code == .inactivity
+        evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: code, stopBy: asked ?? evidence.stoppedBy, asked: evidence.askedBy != nil, background: left && !stopped)
         let how: RunLiveness.Ended = result.outcome == .pass ? .succeeded : evidence.askedBy != nil ? .interrupted(code?.rawValue) : .failed(code?.rawValue)
         evidence.liveness = RunLiveness.classify(ended: how, work: waits ? .blocked : .open, text: result.text, background: left && !stopped,
                                                  evidence: .init(items: items, files: result.products.count, tools: evidence.actions ?? 0, latestAt: result.endedAt))

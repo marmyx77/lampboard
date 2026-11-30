@@ -29,6 +29,8 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
         /// The model its runs are started with, and how hard it thinks.
         public var model: String?
         public var effort: String?
+        /// A program of the person's, told of every role that becomes ready by their yes (T-H14).
+        public var onHired: String?
         public init(mode: RegistroRouting.Mode, director: String?, directorSession: String? = nil, account: String? = nil,
                     folder: String? = nil, roles: [String]? = nil, adapter: TaskAdapter? = nil, command: String? = nil,
                     configDir: String? = nil, maxTurns: Int? = nil, tokens: Int? = nil, timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil) {
@@ -75,6 +77,7 @@ extension TeamsConfig {
                          account: team.account, folder: folder, roles: team.roles.map(\.slug), adapter: previous?.adapter,
                          command: previous?.command, configDir: previous?.configDir, maxTurns: previous?.maxTurns,
                          tokens: previous?.tokens, timeoutSeconds: previous?.timeoutSeconds, inactivitySeconds: previous?.inactivitySeconds, model: previous?.model, effort: previous?.effort)
+        entry.onHired = previous?.onHired
         if previous?.director != team.director { entry.directorSession = nil }
         return entry
     }

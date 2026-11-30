@@ -125,7 +125,9 @@ enum RunCircuitSuite {
             t.expectEqual(run?.evidence?.model, "claude-opus-4-5")
             t.expect(FakeClaude.pid(m.home + "/server").map { FakeClaude.gone($0, within: 2) } == true, "the server is gone")
             t.expectEqual(try? String(contentsOfFile: m.home + "/stdin", encoding: .utf8), "Tidy the notes.")
-            let kept = (try? FileManager.default.contentsOfDirectory(atPath: m.paths.stateDirectory + "/task-usage")) ?? []
+            func left() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: m.paths.stateDirectory + "/task-usage")) ?? [] }
+            for _ in 0..<200 where !left().isEmpty { usleep(10_000) }
+            let kept = left()
             t.expectEqual(kept, [], "what it spent so far is on its row now, and its file is gone")
             let list = m.call(["task", "list"]).out
             t.expect(list.contains("ok  done  run 1 finished") && list.contains("pass") && list.contains("stopped sleep"), list)
@@ -222,6 +224,22 @@ enum RunCircuitSuite {
             t.expectEqual(guards().count, 0)
         },
 
+        TestCase("E-E21: nothing a run starts holds its lock: only its exec and its guard do, and with both gone it is seen gone") { t in
+            // Lane work's case, with the guard of D219: the agent is stopped with its exec, so the lock is
+            // free once it is gone, never while it lives (the other half is E-E14's "exec killed outright").
+            guard let m = machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            _ = m.start("held", "ls -l /proc/self/fd > '\(m.home)/fds'; ls -l /proc/$$/fd >> '\(m.home)/fds'\n" + FakeClaude.say(FakeClaude.opening()) + "\necho $$ > '\(m.home)/claude.pid'\nsleep 300")
+            guard let claude = FakeClaude.pid(m.home + "/claude.pid"), let unit = FakeClaude.pid(m.home + "/unit.pid") else { return t.fail("not running") }
+            defer { kill(-claude, SIGKILL) }
+            let fds = (try? String(contentsOfFile: m.home + "/fds", encoding: .utf8)) ?? ""
+            t.expect(fds.contains("->") && !fds.contains(".lock"), fds)
+            t.expect(!free(m, "held", within: 0.1), "its exec holds it")
+            kill(unit, SIGKILL)
+            t.expect(FakeClaude.gone(claude, within: 8), "its agent is stopped with it")
+            t.expect(free(m, "held"), "and then nothing holds it")
+        },
+
         TestCase("E-E21: everything killed outright at half: the row has the tokens so far, said incomplete, and the caps count them") { t in
             guard let m = machine(t) else { return }
             defer { try? FileManager.default.removeItem(atPath: m.home) }
@@ -238,7 +256,8 @@ enum RunCircuitSuite {
             t.expectNil(ex.exec(id: "half", run: 1, process: LiveTaskProcess(), claude: "/bin/false", home: m.home), "it is nobody else's to run")
             t.expectEqual(ex.reap(now: Date()), ["half"], "and at once, its process is proven gone")
             let run = m.run("half")
-            t.expectEqual(run?.phase, .lost)
+            t.expectEqual(run?.phase, .finished)
+            t.expectEqual(run?.outcome, .cantTell)
             t.expectEqual(run?.tokens?.total, 1130)
             t.expectEqual(run?.evidence?.usageComplete, false)
             t.expectEqual(run?.evidence?.model, "claude-opus-4-5")

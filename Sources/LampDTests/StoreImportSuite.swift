@@ -164,6 +164,62 @@ enum StoreImportSuite {
             }
         },
 
+        TestCase("what an older lampd calls lost and the store has ended stays ended: the end could not be written to its file, and the line it wrote then is kept as a loss") { t in
+            StoreSuite.with(t) { p in
+                let ledger = TaskLedger(paths: p)
+                try ledger.write(tasks: [StoreChild.task("a")], runs: [StoreChild.run("a")])
+                let path = StoreFile.taskRuns.path(p), tasks = StoreFile.tasks.path(p)
+                guard FileManager.default.fileExists(atPath: "/dev/full") else { return }
+                for file in [path, tasks] {
+                    try FileManager.default.moveItem(atPath: file, toPath: file + ".kept")
+                    try FileManager.default.createSymbolicLink(atPath: file, withDestinationPath: "/dev/full")
+                }
+                // Ended well, in the store alone: its lines wait.
+                let store = try Store.open(p)
+                try store.write { _ = try $0.move(Engine.Run.self, "a#1", seen: .running, event: .exited, by: "t") }
+                var end = RunEnd(run: "a#1", event: .succeed, by: "t")
+                end.execution = try store.read { try $0.get(Engine.Execution.self, "a") }
+                end.execution?.status = "done"
+                t.expect(try store.end(end) { $0.outcome = .pass }.won != nil, "ended")
+                for file in [path, tasks] {
+                    try FileManager.default.removeItem(atPath: file)
+                    try FileManager.default.moveItem(atPath: file + ".kept", toPath: file)
+                }
+                // The older one, put back: it sees it started, and reaps it.
+                try StoreImportSuite.append(StoreImportSuite.line(StoreChild.run("a", .lost)) + "\n", to: .taskRuns, p)
+                var lost = StoreChild.task("a")
+                lost.status = .unknown
+                try StoreImportSuite.append(StoreImportSuite.line(lost) + "\n", to: .tasks, p)
+                let seen = ledger.snapshot()
+                t.expectEqual(seen.runs["a"]?.last?.phase, .finished); t.expectEqual(seen.runs["a"]?.last?.outcome, .pass); t.expectEqual(seen.tasks["a"]?.status, .done)
+                let after = try store.read { try $0.get(Engine.Run.self, "a#1") }
+                t.expectEqual(after?.state, .succeeded)
+                t.expectEqual(try store.read { try $0.query("SELECT tableName, wanted, found FROM casLosses ORDER BY tableName").map { $0.values.compactMap(\.text).sorted() } },
+                              [["executions", "unknown", "done"].sorted(), ["runs", "unknown", "succeeded"].sorted()], "each kept")
+                _ = ledger.snapshot()
+                t.expectEqual(try store.read { try $0.query("SELECT 1 FROM casLosses").count }, 2, "once")
+                try store.flush()
+                t.expectEqual(older(p).runs["a"]?.last?.phase, .finished, "and the file ends by saying so")
+            }
+        },
+
+        TestCase("no line and no check's write takes a run out of the end it has: each kept as a loss") { t in
+            for (state, phase, outcome) in [(RunState.cancelled, TaskRunRecord.Phase.finished, TaskOutcome.pass), (.succeeded, .finished, .fail), (.failed, .started, nil), (.interrupted, .lost, nil)] {
+                StoreSuite.with(t) { p in
+                    let ledger = TaskLedger(paths: p)
+                    try ledger.write(tasks: [StoreChild.task("a")], runs: [StoreChild.run("a")])
+                    let store = try Store.open(p)
+                    try store.write { try $0.query("UPDATE runs SET state = ?", [.text(state.rawValue)]) }
+                    var said = StoreChild.run("a", phase)
+                    said.outcome = outcome
+                    try ledger.write(runs: [said])
+                    let after = try store.read { try $0.get(Engine.Run.self, "a#1") }
+                    t.expectEqual(after?.state, state, state.rawValue)
+                    t.expectEqual(try store.read { try $0.query("SELECT 1 FROM casLosses").count }, 1, state.rawValue)
+                }
+            }
+        },
+
         TestCase("a round writes what a killed process posted and did not write") { t in
             StoreSuite.with(t) { p in
                 try Store.open(p).write { try $0.post(StoreChild.event("late")) }

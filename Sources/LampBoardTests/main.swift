@@ -112,6 +112,21 @@ let suites: [TestSuite] = [
     RunSilenceSuite.suite,
     QueuedRunSuite.suite,
     QuotaResetSuite.suite,
+    LimitRulesSuite.suite,
+    RetryRulesSuite.suite,
+    RetryAskSuite.suite,
+    ProbeSafetySuite.suite,
+    ProbeTablesSuite.suite,
+    RoleProposalSuite.suite,
+    RoleChainSuite.suite,
+    RoleEligibilitySuite.suite,
+    RoleAssignmentSuite.suite,
+    RoleRosterSuite.suite,
+    TeamRevisionSuite.suite,
+    AssignmentWakeSuite.suite,
+    RoleLifecycleSuite.suite,
+    RoleWorkSuite.suite,
+    RoleEdgesSuite.suite,
     TeamsSuite.suite,
     EngineSuite.suite,
     TeamWorkSuite.suite,
@@ -247,7 +262,10 @@ let suites: [TestSuite] = [
     NodeActionsSuite.suite,
     MacNodeLinkSuite.suite,
     MacNodeSyncSuite.suite,
-]
+    CostSuite.suite,
+    BudgetSuite.suite,
+    QuotaRowSuite.suite,
+] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites
 
 let filter = CommandLine.arguments.dropFirst().first
 exit(TestRunner.runAndReport(suites, filter: filter))

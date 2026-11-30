@@ -237,16 +237,18 @@ lampd task run --spec task.json
 
 `lampd task start --spec task.json [--auto]` runs the task as a transient systemd
 user unit, `lampboard-task-<id>`, and returns at once (exit 0 launched, 3 held by a
-cap, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
+cap or queued, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
 
-- Its row is written before `systemd-run` is called. A start that times out, or a
-  run that never says it ended, leaves the task `unknown`: it is never started
-  again by itself.
+- Its row is written before `systemd-run` is called. A run whose unit is gone is ended
+  with what it left; a start that times out, or a run that cannot be proven dead, leaves
+  the task `unknown`. Nothing is tried again by itself.
+- `lampd task stop --id <id>` (or `--project p --role r`) stops its run: what was asked is
+  written first; exit 0 when nothing of it is alive, 3 when that is not proven yet.
 - The unit writes the result, the items of its final text into the Registro, and
   the task's end. A task whose text asks the person something is `deferred`: no
   process is left alive. With `executor` on, the round starts it again by itself,
   once, when every item it waits on is answered, on its last session and told the
-  answers; the answer is then not also sent into the session's box. A director's
+  answers; they are delivered when that run ends well, and go with the next one otherwise. A director's
   wake is not resumed: its next wake reads the answer in its digest. `lampd task
   resume --id <id>` does the same by hand.
 - Caps are costs: one task may spend 5% of the five-hour window (about 2.8 $, from
@@ -283,7 +285,7 @@ schema: lampboard/v1
 mode: org            # or flat: no director, roles wake by task
 director: ceo        # the top of the chart: TEAM.md's manager
 account: default     # every role runs on it; a role never chooses its own
-budget: 3000000      # the team's tokens a week (optional)
+budget: 3000000      # a proposal, in tokens a week: no cap until the person sets one (`lampd budget set`)
 roles:
   qa:
     agent: claude    # antigravity, opencode, command (your own), codex, consult
@@ -291,7 +293,7 @@ roles:
     every: 120       # minutes, for a timer
     runs: task       # tmux, terminal
     permissions: deny  # skip; ask only for a role in a session open in front of the person
-    tokens: 500000   # a week
+    tokens: 500000   # a proposal, a week: the same
 ```
 
 `lampd team check <folder>` says what is wrong, one sentence per problem, and exits 1.
@@ -306,7 +308,33 @@ role that leaves passes its open items on, as `lampd item gone` does, and its fo
 is kept under the state directory's `removed-roles/`, never deleted.
 `lampd team live` prints every team as it runs, which the Mac draws in the Hub.
 
-To propose a new role, write a `role_proposal` with what the person needs to decide:
+**A team that is there is the person's to change.** You read it (`lampd role files`, `read`,
+`chart`, `show`, `lampd team history`, `diff`) and change none of its files, your own words
+among them: say in a question what you would change. What a run changes of them on the disk is
+asked of the person, who keeps it or puts it back (D271).
+
+**Giving work.** `lampd item give --item <id> --to <project/role>`, or an item you write for
+another role. Told that a role takes none — it ended, is paused, is not below you, its person
+turned it off — do not try another way: keep it, or say so to the person. Nor hand work back to
+who handed it to you.
+
+### Propose a role
+
+1. **Who you are**: your project and your role. A role may propose another until the person
+   says no (`lampd role may`). Told that it is final, do not ask in another way: say in your
+   report what is not getting done.
+2. **What there is**: `lampd role chart --project <folder>` and `lampd role list`. A role that
+   could do it already is not a new one.
+3. **Its words**: one short paragraph of who it is and what it owns. `lampd role template` has
+   four to start from (`"template":"qa"` in the proposal takes one); with neither words nor a
+   template it gets the standard ones. No manual of work: the project's files and its skills
+   are that.
+4. **How it runs**: it wakes for a task and is denied what it would have to ask, unless the
+   proposal says otherwise. A timer, `permissions: skip`, a skill or a tool that reaches out
+   of the folder: say why in `why`.
+5. **Look it over**: the name says what it owns; `reportsTo` is a role that is there; no key
+   or password in its words; `from` names the items it comes from.
+6. **Send it**, once:
 
 ```sh
 lampd item new --kind role_proposal --project <folder> --role <you> --title "Add a role: Growth" \
@@ -315,15 +343,27 @@ lampd item new --kind role_proposal --project <folder> --role <you> --title "Add
                "reportsTo":"ceo","estimatedTokens":120000}'
 ```
 
-It has no default and no deadline: nothing happens unless the person adds it, and
-after seven days unanswered it becomes «Not now». In an org chart a role's proposal
-goes to the director first, like its questions.
+   The fields: `role` `name` `why` `tokens`, and when needed `instructions` or `template`,
+   `title` `reportsTo` `agent` `skills` `tools` `wake` `every` `runs` `permissions` `host`
+   `estimatedTokens` `from`. One it does not know is refused, and each thing wrong is said.
+7. **The same words again** are the same proposal, and answer with its item. Other words for
+   the same role are refused while the first is open: withdraw it (`lampd item withdraw`).
+8. **What comes of it**: nothing is written until the person says yes, from any device; you do
+   not answer it. A yes writes the role, starts its agent once to say hello, and settles the
+   item when the role is ready; when it is not, the item is the person's again with why. It
+   has no default and no deadline: after seven days unanswered it becomes «Not now». In an
+   org chart a role's proposal goes to the director first, like its questions; a yes the person
+   gives it there is a yes.
+9. **Asked to change**: the person's words on it are what to change, and neither a yes nor a no.
+   Propose the role again, changed, under the same role of yours: what was asked is put beside
+   it. The same words again are refused.
 
 Whatever wakes a director asks the brake first:
 `lampd team wake --project <folder> --trigger message|blocked|digest|timer`. It
 prints `run …` with the digest to start the director with (exit 0), or `skip …` /
-`hold …` with the reason (exit 3): nothing of class, the same digest as the last
-run, wakes gathered into one, too soon, or slowed after runs that moved nothing.
-The person's message always runs. When the director's turn ends, say
-`lampd team done --project <folder>` (`--failed` if it failed); `lampd team log`
-shows every skip and hold.
+`hold …` with the reason (exit 3): nothing that no run has read, wakes gathered into one,
+too soon, or slowed after runs that moved nothing. The person's message always runs.
+When the director's turn ends, say `lampd team done --project <folder>` (`--failed` if it
+failed: what it had read is then read again by the next); `lampd team log` shows every
+skip and hold. A director that lampd runs itself (`executor` on, its project in `teams`) is
+never handed over: the answer is `queued …`, exit 3, and lampd starts it.

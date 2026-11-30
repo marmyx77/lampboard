@@ -262,25 +262,15 @@ final class HubTeams: ObservableObject {
         return process.terminationStatus == 0
     }
 
-    /// A role proposal answered from the team column: «Add» says the one yes to
-    /// the Registro and writes the role into the team; «Not now» only answers.
+    /// A role proposal answered from the team column: the answer alone, as a phone gives
+    /// it. The node carries the yes out: it writes the role, tests it, and says on the
+    /// item what came of it (D234).
     func answer(_ proposal: TeamLive.Proposal, host: String?, ref: HubProjectRef, add: Bool) async {
         let option = add ? RoleProposal.add : RoleProposal.notNow
         let went = host.map { send($0, RegistroAction(item: proposal.item, verb: .answer, option: option)) } ?? false
-        guard add else {
-            result = went ? "Not now: \(proposal.name) is not added." : "Not sent: \(host ?? "this Mac") keeps no Registro here."
-            return
-        }
-        guard let read = await package(ref) else { result = "The team could not be read: \(proposal.name) is not added."; return }
-        var draft = TeamDraft(read.team, extra: read.extra)
-        var settings = RoleSettings()
-        settings.agent = RoleSettings.Agent(rawValue: proposal.agent) ?? .claude
-        settings.tokens = proposal.tokens
-        draft.roles.append(TeamDraft.Role(slug: proposal.role, name: proposal.name, instructions: proposal.instructions,
-                                          reportsTo: proposal.reportsTo, settings: settings))
-        if await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name))) {
-            result = "Added \(proposal.name)." + (went ? "" : " The proposal's item was not answered: \(host ?? "this Mac") is not connected.")
-        }
+        guard went else { result = "Not sent: \(host ?? "this Mac") keeps no Registro here."; return }
+        result = add ? "Adding \(proposal.name): it is written and tested on \(host ?? "its machine"), and its item says when it is ready."
+            : "Not now: \(proposal.name) is not added."
     }
 
     /// The project page's «+ Add role» (the mock's inline form): a role written
@@ -300,7 +290,7 @@ final class HubTeams: ObservableObject {
         settings.runs = RoleSettings.Runs(rawValue: runs) ?? .task
         settings.permissions = RoleSettings.Permissions(rawValue: permissions) ?? .deny
         settings.tokens = tokens
-        draft.roles.append(TeamDraft.Role(slug: slug, name: clean, instructions: "You are the \(clean) of this project. Report to the manager.",
+        draft.roles.append(TeamDraft.Role(slug: slug, name: clean, instructions: RoleTemplate.standard(name: clean, project: ref.name),
                                           reportsTo: read.team.director ?? read.team.manager, settings: settings))
         let problems = draft.problems
         guard problems.isEmpty else { result = problems.joined(separator: "\n"); return false }

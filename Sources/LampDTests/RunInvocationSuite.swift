@@ -163,9 +163,10 @@ enum RunInvocationSuite {
             try? ex.ledger.write(tasks: [TaskRecord(id: "w1", spec: spec(), origin: .auto, team: team, status: .done, at: Date())],
                                  runs: [TaskRunRecord(task: "w1", run: 1, unit: "u", phase: .finished, at: Date(), account: "x", outcome: .pass, session: FakeClaude.fresh,
                                                       evidence: { var e = RunEvidence(); e.systemPrompt = SystemPrompt.fingerprint(words); return e }())])
-            t.expectEqual(ex.lastSession(project: "shop", role: "qa", prompt: words)?.session, FakeClaude.fresh)
-            t.expectNil(ex.lastSession(project: "shop", role: "qa", prompt: "other")?.session)
-            t.expectEqual(ex.lastSession(project: "shop", role: "qa", prompt: "other")?.dropped, FakeClaude.fresh, "for its handoff")
+            guard let role = ex.ledger.snapshot().tasks["w1"] else { return t.fail("no w1") }
+            t.expectEqual(ex.nextSession(of: role, prompt: words).session, FakeClaude.fresh)
+            t.expectNil(ex.nextSession(of: role, prompt: "other").session)
+            t.expectEqual(ex.nextSession(of: role, prompt: "other").left, FakeClaude.fresh, "for its handoff")
         },
     ])
 }

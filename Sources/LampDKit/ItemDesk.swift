@@ -12,6 +12,14 @@ public struct ItemDesk {
     /// not run. Injected by the tests.
     var check: (String) -> Bool?
     var act: (FrozenAct) -> ActRunner.Outcome
+    /// A yes to a role proposal carried out.
+    public var hire: (String) -> Void
+    /// Who asks. A phone's and the Mac's words come through processes no agent is above.
+    var caller: () -> Caller = { .current() }
+    /// An answer about a change of a team's files carried out.
+    public var edits: (String) -> Void
+    /// Who acts: the person, from a device or a terminal, unless it is said.
+    public var actor: RoleAssignment.Actor = .person
 
     public static let checkDeadline: TimeInterval = 30
 
@@ -19,6 +27,11 @@ public struct ItemDesk {
         self.paths = paths
         self.check = check
         self.act = act
+        hire = { item in
+            guard RegistroStore(paths: paths).state()[item]?.item.proposal != nil else { return }
+            RoleHireDesk.live(paths).run(item)
+        }
+        edits = { item in TeamEdits(paths: paths).answered(item) }
     }
 
     /// The item's own check, as `ItemCheck` lets it be: exit 0, done.
@@ -36,11 +49,15 @@ public struct ItemDesk {
     public func refuse(_ action: RegistroAction, device: String, now: Date) -> ItemRefusal? {
         func no(_ code: ItemRefusal.Code, _ why: String) -> ItemRefusal { ItemRefusal(item: action.item, why: why, code: code) }
         if let problem = action.problem { return no(.invalid, problem) }
+        if ItemReserved.isCard(action.item) || action.to.map(ItemReserved.isCard) == true,
+           let why = PersonOnly.refusal(caller(), to: "answer for a cap") { return no(.invalid, why) }
         let state = RegistroStore(paths: paths).state()
         guard let entry = state[action.item] else { return no(.notFound, "no such item: \(action.item)") }
         switch action.verb {
         case .give:
             guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
+            // Work for a role that cannot take it, or not from who gives it.
+            if let why = RoleAssignDesk(paths: paths).refusal(give: entry, to: action.to ?? "you", by: actor, in: state) { return no(.invalid, why) }
             // A name nobody answers to would take the item away and tell no one.
             guard let to = action.to, to != "you" else { return nil }
             let reach = ItemReach(paths: paths, state: state)
@@ -69,7 +86,7 @@ public struct ItemDesk {
             if let late = ItemRefusal.answering(entry, option: action.option, text: action.text, device: device, now: now) { return late }
             if entry.isOpen, let why = entry.stale(option: action.option, version: action.version) { return no(.stale, why) }
         case .tick:
-            guard entry.isOpen, entry.item.steps?.indices.contains(action.step ?? -1) == true else { return no(.noSuchStep, "\(action.item) has no such step") }
+            guard entry.isOpen, entry.item.proposal == nil, entry.item.steps?.indices.contains(action.step ?? -1) == true else { return no(.noSuchStep, "\(action.item) has no such step") }
         case .wake:
             guard entry.isOpen, entry.snoozedUntil != nil else { return no(.notPutOff, "\(action.item) is not put off") }
         case .reopen:
@@ -163,7 +180,10 @@ public struct ItemDesk {
         let store = RegistroStore(paths: paths)
         switch action.verb {
         case .answer, .give, .undo, .say, .change, .retry:
-            return AnswerCourier(paths: paths).run(now: now, only: [action.item])
+            let carried = AnswerCourier(paths: paths).run(now: now, only: [action.item])
+            // A yes to a role proposal makes the role (D234).
+            if action.verb == .answer { hire(action.item); edits(action.item) }
+            return carried
         case .did:
             guard let entry = store.state()[action.item], entry.isOpen, entry.checkAskedAt != nil, let command = entry.item.check else { return [] }
             let ok = check(command)

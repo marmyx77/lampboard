@@ -6,42 +6,42 @@ extension TaskExecutor {
 
     // MARK: exec
 
-    /// What the unit runs: the task's run, its result kept, its items and its
-    /// end written. Nil when the run is not this unit's to run.
+    /// What the unit runs: the run claimed, the task run, its result kept, and its
+    /// end written as one. Nil when the run is not this unit's to run.
+    /// - Parameter interrupted: the unit was told to stop from outside.
     @discardableResult
     public func exec(id: String, run n: Int, process: TaskProcess, claude: String?, home: String,
-                     now: @escaping () -> Date = Date.init) -> TaskResult? {
-        // Taken before the claim: «started» means somebody holds it, or is dead.
+                     interrupted: () -> Bool = { false }, now: @escaping () -> Date = Date.init) -> TaskResult? {
+        // Taken before the claim: a run that says «running» and whose lock is free is dead.
         let lock: RunLock?
         switch RunLock.take(paths, id, n) {
         case .held(let held): lock = held
         case .busy: return nil
         case .none: lock = nil
         }
-        // Claimed under the lock: a second `exec` of the same run finds it started.
-        let startedAt = now()
-        let claimed = try? ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: (TaskRecord, TaskRunRecord)?) in
-            guard let record = snapshot.tasks[id], var run = snapshot.runs[id]?.first(where: { $0.run == n }),
-                  run.phase == .launched || run.phase == .launching else { return ([], [], nil) }
-            run.phase = .started
-            run.at = startedAt
-            return ([], [run], (record, run))
-        }
-        guard let (record, claimedRun) = claimed ?? nil else {
+        // Claimed by compare-and-set: a second `exec` of the same run finds it running.
+        guard let (run, record) = claim(id: id, run: n, now: now()) else {
             lock?.letGo()
             return nil
         }
-        var run = claimedRun
-
+        WorkFault.reach(.claimed)
+        // Read again now, with the run its own: what was said between the row and here holds (E-Q17).
+        if let held = lastGate(run, record) {
+            endUnread(run, record, held, now: now())
+            lock?.release(paths, id, n)
+            return nil
+        }
         let checkpoints = RunCheckpoints(paths: paths)
         let bundle = RunBundle.prepare(instructions: record.spec.appendSystemPrompt, skills: record.spec.adapter == .claude ? skills(record) : [],
                                        in: paths.stateDirectory + "/run-bundles")
-        let (spec, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
+        let (heard, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
+        let spec = placed(heard, run)
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: spec.adapter == .command)
         recorder.start()
         let unplanned = planBegan(record, run: n)
-        let (told, scratch) = told(process.tapped(by: recorder), record: record, run: n, home: home, bundle: bundle, now: startedAt)
+        let startedAt = run.startedAt ?? now()
+        let (told, scratch) = told(placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), record: record, run: n, home: home, bundle: bundle, now: startedAt)
         var result = TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
                                     checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
                                     mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history, now: now)
@@ -64,76 +64,37 @@ extension TaskExecutor {
             evidence.note(unheard.count == 1 ? "one message to it was not taken: it is kept for its next run" : "\(unheard.count) messages to it were not taken: they are kept for its next run")
         }
         result.run = evidence.isEmpty ? nil : evidence
+        WorkFault.reach(.answered)
         let end = now()
         keep(result, run: n)
-
-        let store = RegistroStore(paths: paths)
-        let teams = TeamsConfig.load(paths.teamsFile)
-        var events = Self.items(result, record: record, run: n, teams: teams).map { RegistroEvent(at: end, .created($0)) }
-        if let team = record.team, teams.projects[team.project]?.director == team.role {
-            events += Self.directorNotes(result.text, project: team.project, state: store.state()).map { RegistroEvent(at: end, $0) }
-        }
-        if let old = record.rotatedFrom ?? result.run?.replacedSession, let new = result.session, new != old {
-            events.append(RegistroEvent(at: end, .relinked(from: old, to: new)))
-        }
-        try? store.append(events)
-        let state = store.state()
-        let created: [String] = events.compactMap {
-            guard case .created(let item) = $0.change else { return nil }
-            if state[item.id] != nil { return item.id }
-            return state.all.first { $0.isOpen && $0.item.identityKey != nil && $0.item.identityKey == item.identityKey }?.item.id
-        }
-
-        var after = record
-        after.at = end
-        if let why = ExecutorCaps.over(settings, usd: result.costUsd, tokens: result.tokens.total) {
-            after.status = .suspended
-            after.reason = why
-            _ = try? writePark(.init(kind: .blocked, reason: why, resumesAt: nil), record: after, now: end)
-        } else if let why = result.failure.flatMap({ hold($0, record: record, now: end) }) {
-            after.status = .suspended
-            after.reason = why
-        } else {
-            let waits = created.filter { id in
-                guard let kind = state[id]?.item.kind else { return false }
-                return kind == .question || kind == .onlyYou || kind == .blocked
-            }
-            if !waits.isEmpty {
-                after.status = .deferred
-                after.waitingOn = waits
-                after.reason = "waits on the person"
-            } else {
-                after.status = result.outcome == .pass ? .done : .failed
-                after.reason = result.failure?.detail
-            }
-        }
-        // Before the row says it ended: killed between the two, it would be silent.
-        noteFailure(result, record: record, failed: after.status == .failed, now: end)
-        run.phase = .finished
-        run.at = end
-        run.outcome = result.outcome
-        run.failure = result.failure
-        run.session = result.session
-        run.tokens = result.tokens
-        run.costUsd = result.costUsd
-        run.items = created
-        run.evidence = ended(result, record: record, waits: after.status == .deferred, items: created.count)
-        if (try? ledger.write(tasks: [after], runs: [run])) != nil {
+        WorkFault.reach(.kept)
+        let ended = finish(run, record, result, interrupted: interrupted(), now: end)
+        // Its result says it whole: the checkpoint is a receipt only of a run that left none.
+        if ended {
             checkpoints.settle(id, n)
             lock?.release(paths, id, n)
-        }
-
-        if let team = record.team {
-            _ = TeamCommand.done(paths: paths, project: team.project, role: team.role, failed: result.outcome != .pass,
-                                 progress: nil, now: end)
-        }
+        } else { lock?.letGo() }
+        settleCosts(run: Engine.Run.id(id, n))
+        // Its lock is let go: the first that waits for its folder goes.
+        nextInFolder(run, now: now())
         return result
     }
 
-    /// The whole result, where `task list --json` and a person find it.
+    /// The whole result, where `task list --json` and a person find it, and where
+    /// the sweep reads it when the process that had it was killed.
     func keep(_ result: TaskResult, run: Int) {
         let folder = paths.stateDirectory + "/task-results"
         try? LampDPaths.makeDirectory(folder)
-        try? AtomicFile.write(Data(TaskContract.json(result).utf8), to: "\(folder)/\(result.id)-\(run).json")
+        try? AtomicFile.write(Data(TaskContract.json(result).utf8), to: Self.resultFile(paths, result.id, run))
+    }
+
+    static func resultFile(_ paths: LampDPaths, _ execution: String, _ run: Int) -> String {
+        "\(paths.stateDirectory)/task-results/\(execution)-\(run).json"
+    }
+
+    /// The result kept of a run whose process is gone.
+    func kept(_ run: Engine.Run) -> TaskResult? {
+        guard let data = FileManager.default.contents(atPath: Self.resultFile(paths, run.execution, run.n)) else { return nil }
+        return try? TaskContract.decoder.decode(TaskResult.self, from: data)
     }
 }

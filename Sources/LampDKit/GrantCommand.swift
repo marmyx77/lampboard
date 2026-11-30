@@ -30,6 +30,12 @@ public struct GrantCommand {
         return "only the person \(what): this is \(why)"
     }
 
+    /// As the command line says it: `grant <verb> --name value…`.
+    public func run(_ arguments: [String], option: (String) -> String?, home: String) -> Output {
+        run(Array(arguments.dropFirst().prefix { !$0.hasPrefix("-") }),
+            options: ["project", "role", "permissions", "tools", "folders", "mcp", "confine"].reduce(into: [:]) { $0[$1] = option($1) }, home: home, now: Date())
+    }
+
     /// `grant list`, `grant set --project p --role r …`, `grant revoke --project p --role r`.
     public func run(_ words: [String], options: [String: String], home: String, now: Date) -> Output {
         let grants = RunGrants(paths: paths)

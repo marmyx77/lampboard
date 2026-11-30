@@ -1,6 +1,6 @@
 import Foundation
 import LampBoardCore
-import LampDKit
+@testable import LampDKit
 import TestKit
 
 /// What a run's row says of its end, and what it was told, through the executor
@@ -19,6 +19,108 @@ enum RunEndedSuite {
     }
 
     static let suite = TestSuite("lampd: a run that ended", [
+
+        TestCase("E-X4: a run still in line, taken out: its item in progress is to do again and nobody's, nothing starts, and the person's word starts it with it") { t in
+            // theirs: server/src/__tests__/heartbeat-run-privacy-routes.test.ts › heartbeat run privacy routes › Stop on a task waiting in line cancels its run and wake, frees the task, and logs both changes
+            let t0 = WorkF.t0
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = WorkF.Machine(p)
+                WorkF.item(p, "b1", at: t0)
+                m.look(t0 + 1)
+                let team = TeamsConfig.load(p.teamsFile).projects["shop"]!
+                let pass = try WakeDesk(paths: p).pass(TeamWaker.role(p, .init(project: "shop", role: "ceo"), team: team, now: t0 + 61), now: t0 + 61)
+                guard let id = pass.run, let execution = m.executor.openExecution(project: "shop", role: "ceo") else { return t.fail("not queued") }
+                func work(_ item: String) -> Engine.Work? { (try? Store.open(p).read { try $0.get(Engine.Work.self, item) }) ?? nil }
+                // b1 looks busy, as an earlier hand left it; o1 is in progress for another role.
+                _ = try? Store.open(p).write { tx in
+                    if var row = try tx.get(Engine.Work.self, "b1") {
+                        row.state = .inProgress; row.role = "ceo"; row.run = nil
+                        try tx.update(row)
+                    } else { try tx.insert(Engine.Work(item: "b1", project: "shop", role: "ceo", state: .inProgress, at: t0)) }
+                }
+                t.expectEqual(work("b1")?.state, .inProgress)
+                t.expectEqual(m.executor.stop(id: execution, RunSuite.stop(), now: { t0 + 62 }), .never(id))
+                t.expectEqual(work("b1")?.state, .todo, "to do again")
+                t.expectNil(work("b1")?.run, "and nobody's")
+                let notes = (try? Store.open(p).read { try $0.query("SELECT payload FROM runEvents WHERE run = ? AND kind = 'work.release'", [.text(id)]) }) ?? []
+                t.expectEqual(notes.count, 1, "said once, with why")
+                let record = (try? Store.open(p).read { try $0.record(execution) }) ?? nil
+                t.expectEqual(record?.status, .suspended)
+                t.expect(record?.reason?.hasSuffix("before it started") == true, record?.reason ?? "")
+                m.look(t0 + 1000)
+                t.expectEqual(m.launcher.units.count, 0, "nothing starts by itself")
+                _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, now: t0 + 1100)
+                m.look(t0 + 1101)
+                t.expectEqual(m.launcher.units.count, 1, "the person's word: undone")
+            }
+        },
+
+        TestCase("E-X4: what is another role's, or the person's own, stays as it is") { t in
+            // theirs: server/src/services/heartbeat/stopped-waiting-task.ts#returnStoppedWaitingTaskToTodo at dadbc495 (its guards: the assignee, the person's own)
+            let t0 = WorkF.t0
+            for role in ["qa", nil] as [String?] {
+                WorkF.with(t) { p in
+                    WorkF.shop(p)
+                    let m = WorkF.Machine(p)
+                    WorkF.item(p, "b1", at: t0)
+                    m.look(t0 + 1)
+                    let team = TeamsConfig.load(p.teamsFile).projects["shop"]!
+                    let pass = try WakeDesk(paths: p).pass(TeamWaker.role(p, .init(project: "shop", role: "ceo"), team: team, now: t0 + 61), now: t0 + 61)
+                    guard let id = pass.run, let execution = m.executor.openExecution(project: "shop", role: "ceo") else { return t.fail("not queued") }
+                    func work() -> Engine.Work? { (try? Store.open(p).read { try $0.get(Engine.Work.self, "b1") }) ?? nil }
+                    _ = try? Store.open(p).write { tx in
+                        if var row = try tx.get(Engine.Work.self, "b1") {
+                            row.state = .inProgress; row.role = role
+                            try tx.update(row)
+                        } else { try tx.insert(Engine.Work(item: "b1", project: "shop", role: role, state: .inProgress, at: t0)) }
+                    }
+                    t.expectEqual(m.executor.stop(id: execution, RunSuite.stop(), now: { t0 + 62 }), .never(id))
+                    t.expectEqual(work()?.state, .inProgress, "\(role ?? "the person")'s stays in progress")
+                    t.expectEqual(work()?.role, role)
+                }
+            }
+        },
+
+        TestCase("E-X6: Don't try again, said at the moment the retry's time comes: whichever is first, it ends stopped, once, and nothing more starts") { t in
+            // Ours: no case of theirs states this race (searched: heartbeat-retry-scheduling, wake-queue use-cases, task-retry).
+            let t0 = WorkF.t0
+            var first: [String: Int] = [:]
+            for round in 0..<16 {
+                WorkF.with(t) { p in
+                    let m = RetrySuite.woken(p)
+                    _ = m.run(t0 + 70, failure: WorkF.busy)
+                    guard m.states().last == "scheduled", let execution = m.executor.openExecution(project: "shop", role: "ceo"),
+                          let due = m.runs().last?.notBefore else { return t.fail("not scheduled") }
+                    let units = m.launcher.units.count
+                    let other = WorkF.Machine(p)
+                    let group = DispatchGroup()
+                    let at = due + 1
+                    // Promotion and the Stop at once, from two lampd's of their own.
+                    DispatchQueue.global().async(group: group) { if round % 2 == 0 { usleep(UInt32(round * 50)) }; _ = m.look(at) }
+                    DispatchQueue.global().async(group: group) {
+                        if round % 2 == 1 { usleep(UInt32(round * 50)) }
+                        _ = other.executor.stop(id: execution, RunSuite.stop(), now: { at }, patience: 0.5)
+                    }
+                    group.wait()
+                    let last = m.runs().last
+                    let launched = m.launcher.units.count - units
+                    first[launched == 0 ? "stop" : "promotion", default: 0] += 1
+                    t.expect(launched <= 1, "round \(round): one start at most")
+                    if launched == 0 {
+                        t.expectEqual(last?.state, .cancelled, "round \(round): stopped before it started")
+                        t.expectEqual(last?.workStarted, false)
+                    } else {
+                        t.expect(other.control.stops.contains(m.launcher.units.last!.name), "round \(round): its unit is asked to stop")
+                    }
+                    t.expectNil(m.executor.openExecution(project: "shop", role: "ceo").flatMap { _ in m.runs().last.map(\.state) == .scheduled ? "" : nil }, "never scheduled again")
+                    for s in [100.0, 1000, 4000] as [TimeInterval] { _ = m.look(at + s) }
+                    t.expectEqual(m.launcher.units.count - units, launched, "round \(round): nothing more starts")
+                    t.expect(m.runs().filter { $0.state == .scheduled }.isEmpty, "round \(round): no retry waits")
+                }
+            }
+            t.expect(first.values.reduce(0, +) == 16, "\(first)")
+        },
 
         TestCase("E-F10: each end by its one word, on its row, in the list and in the kept result's time") { t in
             let p = H.home()
@@ -191,7 +293,8 @@ enum RunEndedSuite {
             t.expectEqual(scratches(m.paths).count, 2)
             kill(dead.unit, SIGKILL)
             t.expect(FakeClaude.gone(dead.claude, within: 5) && RunCircuitSuite.free(m, "dead"), "gone")
-            _ = m.call(["task", "list"])
+            // The service's look reaps (TeamWaker); `task list` only reads.
+            TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none }).reap(now: Date())
             t.expectEqual(scratches(m.paths).filter { $0.contains("dead-1") }, [])
             t.expectEqual(scratches(m.paths).count, 1, "the live one's stays")
             kill(live.unit, SIGTERM)

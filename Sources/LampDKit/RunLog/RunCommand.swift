@@ -49,6 +49,15 @@ public struct RunCommand {
 
     // MARK: live
 
+    /// `lampd task live|log|quiet`.
+    public func run(_ verb: String, _ arguments: [String], now: Date = Date(), write: (String) -> Bool) -> Output {
+        switch verb {
+        case "live": return live(arguments, now: now)
+        case "quiet": return quiet(arguments, now: now)
+        default: return log(arguments, write: write)
+        }
+    }
+
     public func live(_ arguments: [String], now: Date) -> Output {
         let options = Options(arguments)
         var query = RunsQuery()

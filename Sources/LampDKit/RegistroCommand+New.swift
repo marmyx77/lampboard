@@ -75,6 +75,7 @@ extension RegistroCommand {
             waiting: need("waiting").flatMap(WaitingReason.init(rawValue:)),
             probeEvery: need("every").flatMap(TimeInterval.init), gesture: o.flag("gesture"), verified: o.flag("verified"),
             why: need("why"), step: need("step")?.trimmed.nilIfEmpty, check: need("check"), link: link, ifNothing: need("if-nothing"))
+        if let why = ItemReserved.refusal(item) { return .failed(why) }
         if let why = shape(&item, o, state: state) { return .failed(why) }
         if kind == .question, item.recommended != nil, item.deadline == nil {
             return .failed("a question with a proposal carries its deadline (--deadline)")
@@ -91,16 +92,36 @@ extension RegistroCommand {
                 item.detail = "No reset in the provider's words: the account needs looking at."
             }
         }
+        var revised: String?
         // A role proposal carries the role it proposes, and never a default (P13).
         if kind == .roleProposal {
             if let json = need("proposal") {
-                guard let proposal = try? JSONDecoder().decode(RoleProposal.self, from: Data(json.utf8)) else {
-                    return .failed(#"--proposal is not a role proposal: {"role":…,"name":…,"why":…,"instructions":…,"tokens":…}"#)
+                let proposal: RoleProposal
+                switch RoleProposal.read(Data(json.utf8), project: project) {
+                case .success(let read): proposal = read
+                case .failure(let problems): return .failed("--proposal: " + problems.lines.joined(separator: "; "))
                 }
-                let problems = proposal.problems()
-                guard problems.isEmpty else { return .failed("--proposal: " + problems.joined(separator: "; ")) }
+                let team = teams.projects[project]
+                var routed = false
+                if case .toDirector = RegistroRouting.admit(item, mode: team?.mode ?? .flat, director: team?.director) { routed = true }
+                switch proposal.admission(project: project, routed: routed, in: state) {
+                case .new: break
+                case .same(let item): return .wrote([], echo: item)
+                case .refused(let why): return .failed("--proposal: " + why)
+                }
                 item.proposal = proposal
-                if item.options.isEmpty { item.options = proposal.options }
+                if item.steps == nil { item.steps = RoleProposal.steps }
+                // Proposed again after the person asked for changes: what they said stays beside it.
+                if let before = proposal.revises(project: project, by: role, in: state) {
+                    item.prior = ItemPrior(item: before.item.id, text: before.answer ?? before.item.title, at: before.closed?.at ?? before.openedAt)
+                    revised = before.item.id
+                }
+                item.identityKey = proposal.identity(project, routed: routed, in: state)
+                // What the person reads of it, and what each answer does, are the proposal's own:
+                // words of its writer's go before them, and no option of theirs.
+                guard item.options.isEmpty else { return .failed("a role proposal has its own answers: no --option") }
+                item.options = proposal.options
+                item.detail = [item.detail, proposal.words].compactMap { $0 }.joined(separator: "\n\n")
             }
             if let why = RoleProposal.refusal(item) { return .failed(why) }
         }
@@ -121,6 +142,7 @@ extension RegistroCommand {
         }
         let echo = item.kind == .blocked && kind != .blocked ? "\(item.id) (to the director)" : item.id
         var events = [RegistroEvent(at: now, .created(item))]
+        if let revised { events.append(RegistroEvent(at: now, .resolved(item: revised, by: ItemActor.agentPrefix + item.author, result: "Proposed again, changed, as \(item.id)"))) }
         if let cause = need("cause") {
             guard state[cause]?.isOpen == true else { return .failed("--cause \(cause) is not an open item") }
             events.append(RegistroEvent(at: now, .joined(item: item.id, into: cause, by: ItemActor.agentPrefix + item.author)))

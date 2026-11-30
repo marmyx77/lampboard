@@ -7,14 +7,21 @@ extension AnswerCourier {
     /// Each answer and the conversation it goes to, when this machine knows one:
     /// the route its page shows.
     public func answerTrips(_ state: RegistroState, now: Date, only: Set<String>? = nil) -> [(item: String, session: String, message: String)] {
-        let due = Self.due(state, now: now, only: only)
+        answers(state, now: now, only: only, open: nil).map { ($0.word.item, $0.session, $0.message) }
+    }
+
+    typealias Open = (DeliveryDesk.Word, RegistroState.AnswerDelivery) -> Bool
+    typealias Trip = (word: DeliveryDesk.Word, session: String, message: String)
+
+    func answers(_ state: RegistroState, now: Date, only: Set<String>?, open: Open?) -> [Trip] {
+        let due = Self.due(state, now: now, only: only, open: open)
         guard !due.isEmpty else { return [] }
         let reach = ItemReach(paths: paths, state: state)
         return due.compactMap { entry in
             let route = reach.route(entry)
-            guard let session = route.session,
+            guard let session = route.session, let word = DeliveryDesk.answer(entry),
                   let message = Self.message(entry, now: now, pictures: pictures(entry)) else { return nil }
-            return (entry.item.id, session, message)
+            return (word, session, message)
         }
     }
 
@@ -27,14 +34,14 @@ extension AnswerCourier {
     }
 
     /// Each message and the conversation it goes to.
-    func messageTrips(_ state: RegistroState, now: Date, only: Set<String>?) -> [(item: String, id: String, session: String, message: String)] {
-        let due = Self.messages(state, now: now, only: only)
+    func messageTrips(_ state: RegistroState, now: Date, only: Set<String>?, open: Open?) -> [Trip] {
+        let due = Self.messages(state, now: now, only: only, open: open)
         guard !due.isEmpty else { return [] }
         let reach = ItemReach(paths: paths, state: state)
         return due.compactMap { entry, word in
             let route = reach.route(entry)
             guard let session = route.session else { return nil }
-            return (entry.item.id, word.message.id, session, Self.note(word.message, in: entry, paths: paths))
+            return (DeliveryDesk.message(word.message, word.way, entry), session, Self.note(word.message, in: entry, paths: paths))
         }
     }
 
@@ -57,13 +64,13 @@ extension AnswerCourier {
     }
 
     /// Each gift and the conversation it goes to, when this machine knows one.
-    func giftTrips(_ state: RegistroState, now: Date, only: Set<String>?) -> [(item: String, session: String, message: String)] {
-        let gifts = Self.gifts(state, now: now, only: only)
+    func giftTrips(_ state: RegistroState, now: Date, only: Set<String>?, open: Open?) -> [Trip] {
+        let gifts = Self.gifts(state, now: now, only: only, open: open)
         guard !gifts.isEmpty else { return [] }
         let reach = ItemReach(paths: paths, state: state)
         return gifts.compactMap { entry in
             guard let to = entry.givenTo, let session = reach.conversation(of: to, project: entry.item.owner.project) else { return nil }
-            return (entry.item.id, session, Self.gift(entry))
+            return (DeliveryDesk.gift(entry), session, Self.gift(entry))
         }
     }
 }

@@ -7,39 +7,18 @@ import LampBoardCore
 extension TaskExecutor {
 
     /// The task held, and why; nil when the failure holds nothing.
-    func hold(_ failure: TaskFailure, record: TaskRecord, now: Date) -> String? {
+    func hold(_ failure: TaskFailure, record: TaskRecord, now: Date) -> (why: String, item: RegistroItem)? {
         let why = failure.detail
         switch failure.code ?? Self.code(failure) {
-        case .loginRequired:
-            write(signIn(failure, record: record, now: now), now: now)
-        case .accountAction, .quotaAction, .modelQuota:
-            write(account(failure, record: record, now: now), now: now)
+        case .loginRequired: return (why, Self.edited(signIn(failure, record: record, now: now)))
+        case .accountAction, .quotaAction, .modelQuota: return (why, Self.edited(account(failure, record: record, now: now)))
         case .quota:
-            _ = try? writePark(.init(kind: .quotaExhausted, reason: "the provider said the quota is spent", resumesAt: failure.resetsAt),
-                               record: record, now: now)
+            return (why, parkItem(.init(kind: .quotaExhausted, reason: "the provider said the quota is spent", resumesAt: failure.resetsAt), record: record, now: now))
         case .modelNotFound, .configuration, .couldNotStart, .networkAction:
-            write(configuration(failure, record: record, now: now), now: now)
-        default:
-            return nil
+            return (why, Self.edited(configuration(failure, record: record, now: now)))
+        default: return nil
         }
-        return why
     }
-
-    /// What the next try would fail on the same way (E-F13): one item of its role,
-    /// or of its task, with what is to be done; nothing is tried again.
-    private func configuration(_ failure: TaskFailure, record: TaskRecord, now: Date) -> RegistroItem {
-        let who = record.team.map { "\($0.role)" } ?? "Task \(record.id)"
-        let remedy = RunWords.remedy(failure, spec: record.spec)
-        var item = RegistroItem(
-            id: "setup-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .onlyYou, title: "\(who) cannot run: \(remedy.title)",
-            detail: "\(failure.detail). \(remedy.say) Nothing tries it again by itself: lampd task resume --id \(record.id) to go on.",
-            owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
-            source: ItemSource(text: failure.detail, via: "executor"), createdAt: now, identityKey: Self.setupKey(record), gesture: true)
-        item.step = remedy.step
-        return item
-    }
-
-    static func setupKey(_ record: TaskRecord) -> String { "executor:setup:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id) }
 
     /// Another adapter says a category: a quota with no reset is the person's (E-F8).
     static func code(_ failure: TaskFailure) -> RunErrorClass? {
@@ -53,19 +32,17 @@ extension TaskExecutor {
     /// A failed run that holds nothing is never silent: a failure nobody can
     /// name is a problem of its account, any other of its role, or of its task.
     /// A run that passes says they are back.
-    func noteFailure(_ result: TaskResult, record: TaskRecord, failed: Bool, now: Date) {
+    func failureEvents(_ result: TaskResult, record: TaskRecord, failed: Bool, state: RegistroState, now: Date) -> [RegistroEvent] {
         let account = "executor:unclassified:\(Self.accountKey(record.spec))"
         let own = "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)
-        let store = RegistroStore(paths: paths)
         if result.outcome == .pass {
-            let open = store.state().all.filter(\.isOpen)
+            let open = state.all.filter(\.isOpen)
             let keys = Set(open.compactMap(\.item.identityKey))
-            var back = [account, own].filter { keys.contains($0) }.map { RegistroEvent(at: now, .probe(identityKey: $0, ok: true)) }
-            back += open.filter { $0.item.identityKey == Self.setupKey(record) }.map { RegistroEvent(at: now, .resolved(item: $0.item.id, by: "lampd", result: "It ran")) }
-            if !back.isEmpty { try? store.append(back) }
-            return
+            let back = [account, own].filter { keys.contains($0) }.map { RegistroEvent(at: now, .probe(identityKey: $0, ok: true)) }
+            // What could not run, and now did, is no longer the person's to do.
+            return back + open.filter { $0.item.identityKey == Self.setupKey(record) }.map { RegistroEvent(at: now, .resolved(item: $0.item.id, by: "lampd", result: "It ran")) }
         }
-        guard failed, let failure = result.failure else { return }
+        guard failed, let failure = result.failure else { return [] }
         let unnamed = failure.code == .unclassified
         let name = TaskRunner.account(record.spec)
         let title: String
@@ -74,30 +51,47 @@ extension TaskExecutor {
             title = "\(who) failed: \(failure.code.map { RunWords.sentence($0, exitCode: 0, signal: nil) } ?? "its adapter said so")"
         }
         let cause = failure.cause.map { "; cause \($0)" } ?? ""
-        write(RegistroItem(
+        return [RegistroEvent(at: now, .created(Self.edited(RegistroItem(
             id: "failed-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: title,
             detail: "\(failure.detail). Task \(record.id)\(cause). Nothing starts it again by itself: lampd task resume --id \(record.id).",
             owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: name, author: "lampd",
-            source: ItemSource(text: failure.detail, via: "executor"), createdAt: now, identityKey: unnamed ? account : own), now: now)
+            source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now, identityKey: unnamed ? account : own))))]
     }
+
+    /// What the next try would fail on the same way (E-F13): one item of its role,
+    /// or of its task, with what is to be done; nothing is tried again.
+    private func configuration(_ failure: TaskFailure, record: TaskRecord, now: Date) -> RegistroItem {
+        let who = record.team.map { "\($0.role)" } ?? "Task \(record.id)"
+        let remedy = RunWords.remedy(failure, spec: record.spec)
+        var item = RegistroItem(
+            id: "setup-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .onlyYou, title: "\(who) cannot run: \(remedy.title)",
+            detail: "\(failure.detail). \(remedy.say) Nothing tries it again by itself: lampd task resume --id \(record.id) to go on.",
+            owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
+            source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now, identityKey: Self.setupKey(record), gesture: true)
+        item.step = remedy.step
+        return item
+    }
+
+    static func setupKey(_ record: TaskRecord) -> String { "executor:setup:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id) }
 
     /// A run whose process is gone and wrote nothing: not silent either.
-    func noteLost(_ record: TaskRecord, _ run: TaskRunRecord, now: Date) {
+    func lostEvent(_ record: TaskRecord, _ run: Engine.Run, why: String, now: Date) -> RegistroEvent {
         let who = record.team.map { "\($0.role)'s run" } ?? "Task \(record.id)"
-        let spent = run.tokens.map { " It had spent \($0.total) tokens." } ?? ""
-        write(RegistroItem(
+        let tokens = run.tokens ?? RunCheckpoints(paths: paths).load(run.execution, run.n)?.tokens
+        let spent = tokens.map { " It had spent \($0.total) tokens." } ?? ""
+        return RegistroEvent(at: now, .created(Self.edited(RegistroItem(
             id: "failed-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: "\(who) ended and said nothing",
-            detail: "\(run.detail ?? "It never said it ended").\(spent) It may have done its work, or part of it. Nothing starts it again by itself: lampd task resume --id \(record.id).",
+            detail: "\(why).\(spent) It may have done its work, or part of it. Nothing starts it again by itself: lampd task resume --id \(record.id).",
             owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
-            source: ItemSource(text: run.detail ?? "lost", via: "executor"), createdAt: now,
-            identityKey: "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)), now: now)
+            source: ItemSource(text: why, via: ItemSource.executor), createdAt: now,
+            identityKey: "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)))))
     }
 
-    private func write(_ item: RegistroItem, now: Date) {
-        // Its latest words are the ones shown: the class may be another one by now.
+    /// Its latest words are the ones shown: the class may be another one by now.
+    private static func edited(_ item: RegistroItem) -> RegistroItem {
         var item = item
         item.edition = 1
-        try? RegistroStore(paths: paths).append([RegistroEvent(at: now, .created(item))])
+        return item
     }
 
     /// The person's alone, and the account's: straight to them, one per account,
@@ -108,7 +102,7 @@ extension TaskExecutor {
             id: "signin-\(Self.slug(Self.accountKey(record.spec)))-\(Int(now.timeIntervalSince1970))", kind: .onlyYou,
             title: "Sign in to \(account) again: its tasks are held", detail: "\(failure.detail). lampd task resume --id \(record.id) to go on.",
             owner: ItemOwner(project: Self.project(record)), account: account, author: "lampd",
-            source: ItemSource(text: failure.detail, via: "executor"), createdAt: now,
+            source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now,
             identityKey: "executor:signin:\(Self.accountKey(record.spec))", gesture: true)
         item.link = failure.link.flatMap { ItemLink($0, title: "sign in to Claude") }
         if record.spec.adapter == .claude { item.step = Self.signInStep(record.spec.configDir) }
@@ -135,7 +129,7 @@ extension TaskExecutor {
             id: "account-\(Self.slug(Self.accountKey(record.spec)))-\(Int(now.timeIntervalSince1970))", kind: .onlyYou,
             title: what, detail: "\(failure.detail). Its tasks are held and nothing tries them again: lampd task resume --id \(record.id) to go on.",
             owner: ItemOwner(project: Self.project(record)), account: account, author: "lampd",
-            source: ItemSource(text: failure.detail, via: "executor"), createdAt: now,
+            source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now,
             identityKey: "executor:account:\(Self.accountKey(record.spec))", gesture: true)
         if record.spec.adapter == .claude, code != .accountAction {
             item.link = ItemLink("https://claude.ai/settings/usage", title: "the account's usage")

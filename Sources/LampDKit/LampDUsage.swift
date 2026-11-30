@@ -9,29 +9,34 @@ public enum LampDUsage {
 
     public struct Reading: Sendable {
         public let reports: [AllowanceReport]
+        /// The sign-in that was asked for; nil when it could not be read, whatever else was.
+        public let own: AllowanceReport?
         public let problem: String?
         public let throttled: Bool
         public let at: Date
     }
 
-    public static func read(paths: LampDPaths, name: String, at now: Date = Date()) -> Reading {
+    /// - Parameter configDir: another account's folder: its own sign-in and nothing else is read.
+    public static func read(paths: LampDPaths, name: String, at now: Date = Date(), configDir: String? = nil) -> Reading {
         do {
             let result = try Command.run(
                 "/usr/bin/env", ["python3", "-B", "-c", RemoteAllowanceScript.script(skipping: [])],
-                deadline: 45, capturingStandardError: false, environment: ["HOME": paths.home]
+                deadline: 45, capturingStandardError: false,
+                environment: ["HOME": paths.home].merging(configDir.map { [RemoteAllowanceScript.folderVariable: $0] } ?? [:]) { _, new in new }
             )
             guard let object = (try? JSONSerialization.jsonObject(with: Data(result.output.utf8))) as? [String: Any] else {
-                return Reading(reports: [], problem: "the allowance script's answer could not be read (exit \(result.status))",
+                return Reading(reports: [], own: nil, problem: "the allowance script's answer could not be read (exit \(result.status))",
                                throttled: false, at: now)
             }
             let reports = RemoteAllowanceScript.reports(in: object, host: name, readAt: now)
             let problem = object["error"] as? String
-            return Reading(reports: reports, problem: reports.isEmpty ? (problem ?? "no figures") : nil,
+            let own = object["limits"] == nil ? nil : reports.first
+            return Reading(reports: reports, own: own, problem: reports.isEmpty ? (problem ?? "no figures") : nil,
                            throttled: object["throttled"] as? Bool == true, at: now)
         } catch let failure as Command.Failure {
-            return Reading(reports: [], problem: failure.explanation, throttled: false, at: now)
+            return Reading(reports: [], own: nil, problem: failure.explanation, throttled: false, at: now)
         } catch {
-            return Reading(reports: [], problem: "\(error)", throttled: false, at: now)
+            return Reading(reports: [], own: nil, problem: "\(error)", throttled: false, at: now)
         }
     }
 

@@ -686,6 +686,100 @@ s = open(p).read()
 open(p, "w").write(s.replace("facts?.session?.live == true || facts?.givenTo != nil", "facts != nil", 1))
 PY
 
+chapter "A role tested, a role held"
+
+protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
+attack_swift "a role's own PATH picking the program a test runs" "ignores the caller PATH" 1 <<'PY'
+p = "Sources/LampBoardCore/Probe/ProbeEnvironment.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        var out = trusted\n", "        var out = trusted.merging(role) { $1 }\n", 1))
+PY
+
+protect Sources/LampBoardCore/Probe/ClaudeEnvironmentTest.swift
+attack_swift "a passed hello taken from an answer that is an error" "an error is no hello" 1 <<'PY'
+p = "Sources/LampBoardCore/Probe/ClaudeEnvironmentTest.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("default: return output.exitCode == 0 && !(stream.result?[\"is_error\"] as? Bool == true) ? .none : .other", "default: return output.exitCode == 0 ? .none : .other", 1))
+PY
+
+protect Sources/LampBoardCore/Lifecycle/RoleStanding.swift
+attack_swift "a role started while STOP is on" "STOP weakens nothing while it is a hold" 1 <<'PY'
+p = "Sources/LampBoardCore/Lifecycle/RoleStanding.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("state == .ready && holds(with: switches).isEmpty", "state == .ready && holds.isEmpty", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/RoleChain.swift
+attack_swift "a chain that does not see a manager who is over" "a healthy chain has nothing to mend" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/RoleChain.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if over.contains(slug) { broke(.terminated, slug) }\n", "", 1))
+
+chapter "What was spent, and the caps"
+
+protect Sources/LampBoardCore/Costs/RateCard.swift
+attack_swift "a price for a receipt that is not whole" "incomplete, incompatible or priced receipts" 1 <<'PY'
+p = "Sources/LampBoardCore/Costs/RateCard.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("r.complete && r.tokens != nil", "r.tokens != nil", 1))
+PY
+
+protect Sources/LampBoardCore/Costs/RunAccount.swift
+attack_swift "a correction that changes who is billed" "another billing, another biller" 1 <<'PY'
+p = "Sources/LampBoardCore/Costs/RunAccount.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("&& a.billing == b.billing", "", 1))
+PY
+
+protect Sources/LampBoardCore/Costs/CostRange.swift
+attack_swift "a week that begins on Sunday" "the person's week, over the change of the clock" 1 <<'PY'
+p = "Sources/LampBoardCore/Costs/CostRange.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("Calendar(identifier: .iso8601)", "Calendar(identifier: .gregorian)", 1))
+PY
+
+protect Sources/LampBoardCore/Costs/BudgetPolicy.swift
+attack_swift "a cap reached only past it" "the cap is reached at it" 1 <<'PY'
+p = "Sources/LampBoardCore/Costs/BudgetPolicy.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return o.total >= amount || unpricedBlocks(o)", "return o.total > amount || unpricedBlocks(o)", 1))
+PY
+
+protect Sources/LampBoardCore/Costs/BudgetClaim.swift
+attack_swift "a raise that lifts a person's pause" "going on: once, not what a person stopped" 1 <<'PY'
+p = "Sources/LampBoardCore/Costs/BudgetClaim.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let hold = f.holds.first(where: { $0 != .budget })", "if let hold = f.holds.first(where: { $0 == .stop })", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/RoleProposal+Payload.swift
+attack_swift "other words for a role taken for the words the person read" "other words for the same role" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/RoleProposal+Payload.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return entry.item.proposal == self ? .same(entry.item.id)\n", "return true ? .same(entry.item.id)\n", 1))
+PY
+
+protect Sources/LampDKit/RoleHireDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent answering its own proposal" "an agent answers no proposal" <<'PY'
+p = "Sources/LampDKit/RoleHireDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard case .agent(let why) = caller, let item = option", "guard case .agent(let why) = caller, answers.isEmpty, let item = option", 1))
+PY
+
+protect Sources/LampBoardCore/Work/Checkout.swift
+attack_platform Scripts/test-lampd.sh "an item taken out of a living run's hands" "the answers of a checkout" <<'PY'
+p = "Sources/LampBoardCore/Work/Checkout.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        case .live: break\n", "        case .live: return .take(from: nil)\n", 1))
+PY
+
+protect Sources/LampDKit/CheckoutDesk+Caller.swift
+attack_platform Scripts/test-lampd.sh "a number that was another's process taken for the run" "never by a variable" <<'PY'
+p = "Sources/LampDKit/CheckoutDesk+Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return identity.verdict(seen) == .alive", "return true", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract
@@ -1896,7 +1990,7 @@ protect Sources/LampDKit/TaskExecutor+Resume.swift
 attack_platform Scripts/test-lampd.sh "a stopped project's task started again" "a project's own STOP holds the resume" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Resume.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("|| entries.contains(where: { projectStopped($0.item.owner.project) }) { continue }", "{ continue }", 1))
+open(p, "w").write(s.replace("        facts.stopped = isStopped(record)\n", "", 1))
 PY
 
 # One team stopped and the others going on: a STOP that only the global file
@@ -1925,7 +2019,7 @@ protect Sources/LampDKit/AnswerCourier+Trips.swift
 attack_platform Scripts/test-lampd.sh "an answer carried only to the item's own conversation" "the words arrived in the conversation the page named" <<'PY'
 p = "Sources/LampDKit/AnswerCourier+Trips.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("            guard let session = route.session,\n", "            guard let session = entry.item.owner.liveSession, route.session != nil,\n", 1))
+open(p, "w").write(s.replace("            guard let session = route.session, let word = DeliveryDesk.answer(entry),\n", "            guard let session = entry.item.owner.liveSession, route.session != nil, let word = DeliveryDesk.answer(entry),\n", 1))
 PY
 
 # An answer that did not arrive is told once, whatever conversation it was for.
@@ -1990,11 +2084,11 @@ PY
 
 # A problem given to an agent stays until its check passes, and the gift goes
 # once (28 November 2026): without the delivered mark every round gives it again.
-protect Sources/LampDKit/AnswerCourier+Due.swift
+protect Sources/LampDKit/DeliveryDesk.swift
 attack_platform Scripts/test-lampd.sh "a problem given again at every round" "given to its agent once" <<'PY'
-p = "Sources/LampDKit/AnswerCourier+Due.swift"
+p = "Sources/LampDKit/DeliveryDesk.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("&& !entry.gift.delivered && !entry.gift.unknown", "&& !entry.gift.unknown", 1))
+open(p, "w").write(s.replace("subject: stamp(entry.givenAt)", "subject: UUID().uuidString", 1).replace("return !way.delivered && !way.unknown }", "return true }", 1))
 PY
 
 # An item given to an agent leaves the list when its conversation has it: one
@@ -2239,11 +2333,124 @@ PY
 
 # A deferred task resumed by the round carries the answers it waited on: the
 # courier must not carry them a second time into the same session.
-protect Sources/LampDKit/TaskExecutor+Resume.swift
+protect Sources/LampDKit/WakeDesk+Read.swift
 attack_platform Scripts/test-lampd.sh "a resume that leaves its answers to the courier as well" "the courier has nothing left to send" <<'PY'
-p = "Sources/LampDKit/TaskExecutor+Resume.swift"
+p = "Sources/LampDKit/WakeDesk+Read.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("outcome: .delivered, detail: nil)) })", "outcome: .failed, detail: nil)) })", 1))
+open(p, "w").write(s.replace("case .personAnswered where hears(scope, entry, reach):", "case .personAnswered where false:", 1))
+PY
+
+# What was read by a run that failed is given back (D241): delivered at the end whatever
+# the end is how an answer met a 529 and was gone.
+protect Sources/LampDKit/TaskExecutor+End.swift
+attack_platform Scripts/test-lampd.sh "a failed run that delivers what it read" "not delivered, kept, and in the next run" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+End.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('out.delivered = well ? before.claimed : []', 'out.delivered = before.claimed', 1))
+PY
+
+# What comes while a director works waits for the run behind it (D240).
+protect Sources/LampBoardCore/Work/WakeAdmission.swift
+attack_platform Scripts/test-lampd.sh "a wake folded into the turn that is going" "read by the run behind it" <<'PY'
+p = "Sources/LampBoardCore/Work/WakeAdmission.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return .behind(live.id) }\n        return .coalesce', 'return .coalesce(live.id) }\n        return .coalesce', 1))
+PY
+
+# Nothing is tried again by itself (D242): the word in the store is not enough.
+protect Sources/LampBoardCore/Work/RetryPlan.swift
+attack_platform Scripts/test-lampd.sh "retries turned on by their word alone" "off as it comes" <<'PY'
+p = "Sources/LampBoardCore/Work/RetryPlan.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('word == on && Set(Brake.allCases).isSubset(of: built)', 'word == on', 1))
+PY
+
+# Each brake of the retries, taken away (E-T1): the hour of a piece of work (D319).
+protect Sources/LampBoardCore/Work/RetryAllowance.swift
+attack_platform Scripts/test-lampd.sh "no cap over automatic starts" "starts by itself six times in an hour" <<'PY'
+p = "Sources/LampBoardCore/Work/RetryAllowance.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard hour.count >= cap else", "guard hour.count >= 600 else", 1))
+PY
+
+# The machine's own (D320).
+protect Sources/LampDKit/RetryDesk.swift
+attack_platform Scripts/test-lampd.sh "a brake that never turns" "what cannot start is started twelve times" <<'PY'
+p = "Sources/LampDKit/RetryDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if next != kept { try save(tx, next) }\n    }", "}", 1))
+PY
+
+# How many at once (D321).
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "a start that asks nobody how many go" "two at once by the person's word" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let why = Concurrency.full(try RetryDesk.counts(tx, run, record)) { return why }", "", 1))
+PY
+
+# A limit met by one role holds the others (D315).
+protect Sources/LampDKit/LimitDesk.swift
+attack_platform Scripts/test-lampd.sh "each role finds the spent window by itself" "met by one role" <<'PY'
+p = "Sources/LampDKit/LimitDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return held.until", "return nil", 1))
+PY
+
+# One run seen is one answer (D322).
+protect Sources/LampDKit/RetryDesk+Ask.swift
+attack_platform Scripts/test-lampd.sh "two phones, two runs" "the same key is the same answer" <<'PY'
+p = "Sources/LampDKit/RetryDesk+Ask.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("facts.answered = try receipts", "_ = try receipts", 1))
+PY
+
+# A run is ended by proof, never by silence (D243).
+protect Sources/LampDKit/TaskExecutor+Reap.swift
+attack_platform Scripts/test-lampd.sh "no answer from systemd taken as a death" "ended only with proof" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Reap.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('[.dead, nil].contains(spawned(run)) else { return .none }', '[.dead, nil].contains(spawned(run)) else { return .dead("?") }', 1))
+PY
+
+# A Stop is done when nothing is alive, not when it was asked.
+protect Sources/LampDKit/TaskExecutor+Stop.swift
+attack_platform Scripts/test-lampd.sh "a Stop said done on a guess" "a Stop that fails keeps" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Stop.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard case .dead = proof(row) else { return false }', '', 1))
+PY
+
+# STOP between systemd-run and the spawn: no agent.
+protect Sources/LampDKit/TaskExecutor+Claim.swift
+attack_platform Scripts/test-lampd.sh "STOP not read again before the spawn" "STOP between systemd-run and the spawn" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Claim.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if isStopped(record) { return .stopped }', '', 1))
+PY
+
+# A dead session is not taken up again (E-S5).
+protect Sources/LampDKit/TaskExecutor+Session.swift
+attack_platform Scripts/test-lampd.sh "a dead session kept" "a dead session is not taken up again" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Session.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('.init(clear: gone,', '.init(clear: false,', 1))
+PY
+
+# One answer is never written twice into a conversation that may have it (D246).
+protect Sources/LampDKit/DeliveryDesk.swift
+attack_platform Scripts/test-lampd.sh "a claim given back while its conversation lives" "killed at any point between the claim and the result" <<'PY'
+p = "Sources/LampDKit/DeliveryDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard row.mode == nil, !box.busy, now', 'guard now', 1))
+PY
+
+# A line of before never takes a run out of its end (D247).
+protect Sources/LampDKit/Store/Store+Tasks.swift
+attack_platform Scripts/test-lampd.sh "an older lampd's line read over an end" "stays ended" <<'PY'
+p = "Sources/LampDKit/Store/Store+Tasks.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('known.state.isEnded, known.state != next {', 'known.state.isEnded, known.state != next, false {', 1))
 PY
 
 # The engine's store (D210). A state moved without looking at what it is now
@@ -2326,7 +2533,7 @@ protect Sources/LampDKit/TaskExecutor+Failure.swift
 attack_platform Scripts/test-lampd.sh "a failure nobody can name, shown to nobody" "no failed task is silent" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Failure.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('guard failed, let failure = result.failure else { return }', 'guard failed, let failure = result.failure, failure.code == .refusal else { return }', 1))
+open(p, "w").write(s.replace('guard failed, let failure = result.failure else { return [] }', 'guard failed, let failure = result.failure, failure.code == .refusal else { return [] }', 1))
 PY
 
 # D216: a run killed outright still counts.
@@ -2334,7 +2541,7 @@ protect Sources/LampDKit/TaskExecutor+Reap.swift
 attack_platform Scripts/test-lampd.sh "what a killed run had spent, lost" "everything killed outright at half" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Reap.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('run = RunCheckpoints(paths: paths).lost(run)', '_ = RunCheckpoints(paths: paths)', 1))
+open(p, "w").write(s.replace('row.tokens = seen.tokens\n', '\n', 1))
 PY
 
 # D219: secrets out first, then cut.
@@ -2636,6 +2843,93 @@ attack_platform Scripts/test-lampd.sh "LAMPD_HOOK_PORT taken in a real home" "LA
 p = "Sources/LampDKit/HookRoutes.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("guard checkHome || fixture else {", "guard checkHome || fixture || port > 0 else {", 1))
+PY
+
+# A team's files, work given, and a yes (D270-D274).
+protect Sources/LampDKit/Roles/TeamDesk.swift
+attack_platform Scripts/test-lampd.sh "a team's files written over what another editor wrote" "two editors of one team" <<'PY'
+p = "Sources/LampDKit/Roles/TeamDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let expect = edit.expect, try expect != token(before) {", "if let expect = edit.expect, try expect.isEmpty, try expect != token(before) {", 1))
+PY
+
+protect Sources/LampDKit/RoleGate.swift
+attack_platform Scripts/test-lampd.sh "an agent changing the files of a team that is there" "an agent changes no file of a team that is there" <<'PY'
+p = "Sources/LampDKit/RoleGate.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if files.contains(where: { there[$0.key] != $0.value }) { return no }", "if files.isEmpty { return no }", 1))
+PY
+
+protect Sources/LampDKit/Roles/TeamEdits.swift
+attack_platform Scripts/test-lampd.sh "a run's change of its team's files put back over what came since" "changed again since, by whomever" <<'PY'
+p = "Sources/LampDKit/Roles/TeamEdits.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let text = file.afterText { edit.base?[file.path] = text }", "edit.base = nil", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/RoleAssignment.swift
+attack_platform Scripts/test-lampd.sh "an agent giving work to a role that is paused" "an item is given to a role that stands or is paused" <<'PY'
+p = "Sources/LampBoardCore/Teams/RoleAssignment.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("?.status == .paused {", "?.status == .pendingApproval {", 1))
+PY
+
+protect Sources/LampDKit/Roles/RolePurge.swift
+attack_platform Scripts/test-lampd.sh "a role taken off the books with what it spent" "one that spent stays, ended" <<'PY'
+p = "Sources/LampDKit/Roles/RolePurge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard kept.allSatisfy(\\.isEmpty) else {", "guard kept.count == 3 else {", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/RoleProposal.swift
+attack_platform Scripts/test-lampd.sh "a yes to a role's own proposal that makes nothing" "makes the role: once, whatever the director does" <<'PY'
+p = "Sources/LampBoardCore/Teams/RoleProposal.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("item.kind == .blocked && item.proposal != nil }", "item.kind == .roleProposal && item.proposal == nil }", 1))
+PY
+
+# The ledger and the brakes (D255-D260).
+protect Sources/LampDKit/Costs/TranscriptCosts.swift
+attack_platform Scripts/test-lampd.sh "a run's own messages counted beside its receipt" "a run's own messages are in its receipt" <<'PY'
+p = "Sources/LampDKit/Costs/TranscriptCosts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if try isARuns(message, source: source, tx: tx) {", "if try message.at < .distantPast && isARuns(message, source: source, tx: tx) {", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetBook+Stops.swift
+attack_platform Scripts/test-lampd.sh "a run a person stopped going on after a raise" "not a run a person stopped" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetBook+Stops.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("run.stopRequestedAt != nil && run.stopBy != Self.stopBy", "run.stopRequestedAt == .distantFuture && run.stopBy != Self.stopBy", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetedProcess.swift
+attack_platform Scripts/test-lampd.sh "a run that goes on past its cap" "a run is stopped at its cap and its task put back" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if stopping { return true }", "if stopping { return false }", 1))
+PY
+
+# A cap's card is lampd's alone (D258): the fence, from its three sides.
+protect Sources/LampDKit/Budgets/BudgetItems.swift
+attack_platform Scripts/test-lampd.sh "an amount nobody offered taken from a card" "the raise of a card may be any amount" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetItems.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("entry.item.options.contains(where: { $0.id == said }) else", "!entry.item.options.isEmpty else", 1))
+PY
+
+protect Sources/LampDKit/ItemDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent answering a cap's card" "every word of an agent's on a cap's card is refused" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let why = PersonOnly.refusal(caller(), to: \"answer for a cap\")", "let why = PersonOnly.refusal(caller(), to: \"answer for a cap\"), why.isEmpty", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetBook.swift
+attack_platform Scripts/test-lampd.sh "«keep stopped» that leaves a raise to go" "keep" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetBook.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("try stay(policy, incident)", "", 1))
 PY
 
 fi

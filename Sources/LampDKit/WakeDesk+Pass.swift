@@ -1,0 +1,200 @@
+import Foundation
+import LampBoardCore
+
+/// One look at a role's wakes: what stands is written, each gate is asked, and
+/// those that may go are given to a run that is queued in the same transaction.
+extension WakeDesk {
+
+    struct Pass: Equatable {
+        /// `run item_blocked`, `hold gathering until …`, as `lampd team wake` says it.
+        var line: String
+        /// The run they are on, when it waits for its dispatch.
+        var run: String?
+        var made = false
+    }
+
+    /// What the caller knows of the role.
+    struct Role {
+        var scope: Scope
+        var entries: [RegistroDigest.Entry] = []
+        var facts = WakeAdmission.Facts()
+        var newInput = false
+        /// Its next execution, made when a run of its own is due.
+        var record: (StoreTransaction) throws -> TaskRecord
+        /// A task takes its wakes up at once.
+        var gathers = true
+    }
+
+    /// - Parameter asked: wakes asked for now, written first.
+    func pass(_ role: Role, asked: [Engine.Wake] = [], now: Date) throws -> Pass {
+        try TaskLedger(paths: paths).transact(now: now) { tx in
+            for wake in asked { try Self.request(tx, wake) }
+            WorkFault.reach(.receipt)
+            return try Self.pass(tx, role)
+        }
+    }
+
+    static func pass(_ tx: StoreTransaction, _ role: Role) throws -> Pass {
+        try release(tx, role.scope)
+        if !role.entries.isEmpty { try derive(tx, role.scope, role.entries, since: try lastRead(tx, role.scope)) }
+        try letGo(tx, role)
+        var role = role
+        role.facts.noWork = try !hasNews(tx, role)
+        try gate(tx, role)
+        let runs = try tx.openRuns(of: role.scope)
+        try join(tx, role, runs)
+        // One run of a role at a time: what is left waits for the one there is.
+        if let open = try tx.openRuns(of: role.scope).first {
+            return Pass(line: open.state.isLive ? "hold running" : "run already queued (\(open.id))", run: open.state == .queued ? open.id : nil)
+        }
+        return try start(tx, role)
+    }
+
+    /// When the last run that read the wakes and ended well started.
+    static func lastRead(_ tx: StoreTransaction, _ scope: Scope) throws -> Date? {
+        let started = try tx.query("SELECT max(startedAt) AS at FROM runs WHERE project = ? AND role = ? AND state = 'succeeded'",
+                                   [.text(scope.project), .text(scope.role)]).first?["at"]?.text.flatMap(EngineRowCodec.date)
+        let floor = tx.at.addingTimeInterval(-RegistroState.answerWindow)
+        return max(started ?? floor, floor)
+    }
+
+    /// Something of class that no run has read: without it, a look at the clock is no wake.
+    private static func hasNews(_ tx: StoreTransaction, _ role: Role) throws -> Bool {
+        try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { ![.digest, .timer, .roleAsked].contains(reason($0)) && hold($0)?.waitsForAnother != true }
+    }
+
+    /// A wake whose cause is settled asks for nothing any more.
+    private static func letGo(_ tx: StoreTransaction, _ role: Role) throws {
+        guard role.scope.task == nil else { return }
+        let standing = Set(role.entries.map(\.key))
+        for wake in try wakes(tx, role.scope, waiting) where reason(wake).isDerived {
+            guard let key = wake.idempotencyKey, !standing.contains(key) else { continue }
+            try cancel(tx, wake, "its cause is gone")
+        }
+    }
+
+    /// The gates, for each wake that waits (E-W4).
+    private static func gate(_ tx: StoreTransaction, _ role: Role) throws {
+        for wake in try wakes(tx, role.scope, waiting) {
+            switch WakeAdmission.decide(reason: reason(wake), hasItem: wake.item != nil, role.facts) {
+            case .keep, .admit: break
+            case .skip(let why): if wake.state == .returned { try hold(tx, wake, .retryOff) } else { try skip(tx, wake, why) }
+            case .hold(let why, let until): if hold(wake)?.waitsForAnother != true { try hold(tx, wake, why, until: until) }
+            }
+        }
+    }
+
+    /// Those that a run already there takes (E-W6, E-W7, E-W13).
+    private static func join(_ tx: StoreTransaction, _ role: Role, _ runs: [Engine.Run]) throws {
+        guard !runs.isEmpty, role.facts.held == nil else { return }
+        // The person's word of now lifts their Stop; nothing else does.
+        let lifted = try runs.contains { run in try Self.wakes(tx, of: run.id, [.queued]).contains { isPersons($0) } }
+        let targets = runs.map { WakeJoin.Target(id: $0.id, state: $0.state) }
+        let about = try runs.map { try tx.get(Engine.Execution.self, $0.execution)?.item }
+        for wake in try wakes(tx, role.scope, waiting) {
+            if hold(wake) == .stoppedByPerson, !lifted { continue }
+            // A run is about one piece of work, or about none: another's waits for its own.
+            let key = try taskKey(tx, wake)
+            guard about.allSatisfy({ $0 == key }) else {
+                if hold(wake)?.waitsForAnother != true { try hold(tx, wake, .behind) }
+                continue
+            }
+            let manual = reason(wake).isPerson && words(wake) != nil
+            switch WakeJoin.target(targets, reason: reason(wake), manual: manual, comment: words(wake) != nil,
+                                   interactionAnswered: reason(wake) == .personAnswered) {
+            case .join(let run):
+                try attach(tx, wake, to: run)
+                // The person does not wait for a retry's time.
+                if reason(wake).isPerson, try tx.get(Engine.Run.self, run)?.state == .scheduled {
+                    _ = try tx.move(Engine.Run.self, run, seen: .scheduled, event: .due, by: "person") { $0.queuedAt = tx.at }
+                }
+            case .behind: if hold(wake)?.waitsForAnother != true { try hold(tx, wake, manual ? .behind : .running) }
+            case .coalesce(let run): try coalesce(tx, wake, into: run)
+            case .alone: break
+            }
+        }
+    }
+
+    /// With no run there: whether one is due, and the wakes it takes.
+    private static func start(_ tx: StoreTransaction, _ role: Role) throws -> Pass {
+        let all = try wakes(tx, role.scope, waiting)
+        let lifted = all.contains { isPersons($0) && hold($0) != .stoppedByPerson }
+        let open = all.filter { lifted || hold($0) != .stoppedByPerson }
+        guard !open.isEmpty else { return Pass(line: "skip no_work") }
+        if let held = role.facts.held { return Pass(line: "hold \(held.rawValue)") }
+        let verdict = WakeBrake.decide(open.map(pending), try situation(tx, role))
+        guard case .run(let reason, let chosen) = verdict else {
+            if case .hold(let why, let until) = verdict {
+                for wake in open where hold(wake)?.waitsForAnother != true { try hold(tx, wake, why, until: until) }
+            }
+            return Pass(line: verdict.line)
+        }
+        if try lostStarts(tx, role.scope) >= startsLostMax {
+            for wake in open { try hold(tx, wake, .startLost, until: tx.at.addingTimeInterval(3600)) }
+            return Pass(line: "hold start_lost")
+        }
+        // The person's own words have a run each: the first of them, and nobody else's of the kind.
+        let ordered = open.filter { chosen.contains($0.id) }
+        let manual = ordered.filter { Self.reason($0).isPerson && words($0) != nil }
+        let mine = ordered.filter { wake in !manual.contains { $0.id == wake.id } || wake.id == manual.first?.id }
+        // And of one piece of work: the first of them says which (E-S1).
+        let item = try (manual.first ?? mine.first).flatMap { try taskKey(tx, $0) }
+        let taken = try mine.filter { try taskKey(tx, $0) == item }
+        var record = try role.record(tx)
+        record.item = item
+        try tx.put(record)
+        let run = try TaskExecutor.queue(tx, record, by: "admission")
+        for wake in taken { try attach(tx, wake, to: run.id) }
+        for wake in ordered where !taken.contains(where: { $0.id == wake.id }) { try hold(tx, wake, .behind) }
+        WorkFault.reach(.admitted)
+        return Pass(line: "run \(reason.rawValue)" + (taken.count > 1 ? " (\(taken.count) wakes in one)" : ""), run: run.id, made: true)
+    }
+
+    private static func situation(_ tx: StoreTransaction, _ role: Role) throws -> WakeBrake.Situation {
+        guard role.gathers else { return .init(now: tx.at, gathers: false) }
+        let runs = try tx.all(Engine.Run.self, where: "project = ? AND role = ?", [.text(role.scope.project), .text(role.scope.role)], order: "createdAt DESC, n DESC")
+            .prefix(40)
+        let ended = runs.filter { $0.state.isEnded && $0.endedAt != nil && $0.startedAt != nil }.sorted { $0.endedAt! > $1.endedAt! }.prefix(RewakeThrottle.sample)
+        let samples = try ended.map { run in
+            RewakeThrottle.Sample(id: run.id, succeeded: run.state == .succeeded, finishedAt: run.endedAt, progress: try tx.moved(run))
+        }
+        return .init(now: tx.at, lastStart: runs.compactMap { $0.launchedAt ?? $0.startedAt }.max(), runs: samples, newInput: role.newInput)
+    }
+
+    /// Starts of the last hour that never came to a run.
+    static let startsLostMax = 6
+    private static func lostStarts(_ tx: StoreTransaction, _ scope: Scope) throws -> Int {
+        try tx.openOrEnded(scope, since: tx.at.addingTimeInterval(-3600)).filter { $0.state == .failed && $0.startedAt == nil }.count
+    }
+}
+
+extension WakeAdmission.Facts {
+    /// What holds every wake of the role.
+    var held: WakeAdmission.Hold? {
+        if budget != nil { return .budget }
+        if paused != nil { return .paused }
+        return stopped ? .stopped : dailyCapUntil != nil ? .dailyCap : limitUntil != nil ? .quota : nil
+    }
+}
+
+extension StoreTransaction {
+
+    func openRuns(of scope: WakeDesk.Scope) throws -> [Engine.Run] {
+        if let task = scope.task { return try openRuns(of: task) }
+        return try openRuns(project: scope.project, role: scope.role)
+    }
+
+    func openOrEnded(_ scope: WakeDesk.Scope, since: Date) throws -> [Engine.Run] {
+        let when: SQLValue = .text(EngineRowCodec.stamp(since))
+        if let task = scope.task { return try all(Engine.Run.self, where: "execution = ? AND createdAt > ?", [.text(task), when]) }
+        return try all(Engine.Run.self, where: "project = ? AND role = ? AND createdAt > ?", [.text(scope.project), .text(scope.role), when])
+    }
+
+    static var progressKind: String { "work.progress" }
+
+    /// The run left something anybody can see.
+    func moved(_ run: Engine.Run) throws -> Bool {
+        if !run.items.isEmpty { return true }
+        return try !query("SELECT 1 FROM runEvents WHERE run = ? AND kind = ?", [.text(run.id), .text(Self.progressKind)]).isEmpty
+    }
+}

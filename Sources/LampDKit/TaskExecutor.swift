@@ -11,6 +11,8 @@ import LampBoardCore
 public struct TaskExecutor {
 
     public static let unitPrefix = "lampboard-task-"
+    /// The unit of a run that something else runs: `lampd team wake` said so, and `team done` ends it.
+    static let externalUnit = "external"
     /// How long past its deadline a run that never said it ended is given up.
     public static let lostAfter: TimeInterval = 600
 
@@ -33,6 +35,30 @@ public struct TaskExecutor {
     public var skills: (TaskRecord) -> [RunBundle.Skill] = { _ in [] }
     /// The grace, the inactivity limit and the rest of a run's process.
     public var limits = RunLimits()
+    /// Looks at a run's unit and stops it.
+    public var control: UnitControl = NoUnitControl()
+    /// This boot of the machine.
+    public var bootId: String? = BootId.current()
+    /// What systemd calls the unit this process is, when it is one.
+    public var invocation: String?
+    /// What can be told of the process a run spawned, when something recorded it: one that
+    /// is alive, or that nobody can tell, is never called gone, whatever systemd says. Gone
+    /// is no proof that the run is over: its own exec outlives it to write the end.
+    public var spawned: (Engine.Run) -> RunIdentity.Verdict? = { _ in nil }
+    /// lampd is closing: what is queued stays queued (E-Q12).
+    public var draining: () -> Bool = { EngineDrain.isOn }
+    /// Why a role may not run now, as its life says (lane 3: `RoleGate`); nil when it may.
+    /// What its row in the store says is asked whatever this answers.
+    public var roleGate: (_ project: String, _ role: String) -> String? = { _, _ in nil }
+    /// What a role reads before anything else, its own files (lane 3: `RoleFiles.preamble`),
+    /// and the project's goal, said at every wake: a figure of it that moves begins no new
+    /// session. Read outside every transaction.
+    public var preamble: (TaskRecord) -> String? = { _ in nil }
+    public var goal: (String) -> String? = { _ in nil }
+    /// The brakes there are, for retries (`RetrySwitch`); another set only in a check.
+    package var brakes = RetrySwitch.built
+    /// The dice of a retry's delay.
+    package var dice: () -> Double = { Double.random(in: 0...1) }
 
     public init(paths: LampDPaths, launcher: UnitLauncher, selfPath: String, settings: ExecutorCaps.Settings = .init(),
                 windows: @escaping (TaskSpec) -> ExecutorCaps.Windows, environment: [String: String] = [:],
@@ -51,6 +77,8 @@ public struct TaskExecutor {
     public enum Outcome: Equatable, Sendable {
         case launched(run: Int, unit: String)
         case refused(String)
+        /// Admitted and waiting: STOP, its role, another run before it.
+        case queued(run: Int, reason: String)
         /// Held by a cap or a quota: the item that says so.
         case parked(item: String, reason: String)
         case launchFailed(String)
@@ -60,6 +88,7 @@ public struct TaskExecutor {
             switch self {
             case .launched(let run, let unit): return "launched run \(run) as \(unit)"
             case .refused(let why): return why
+            case .queued(let run, let why): return "run \(run) is queued: \(why)"
             case .parked(let item, let reason): return "suspended: \(reason) (item \(item))"
             case .launchFailed(let why): return "the launch failed: \(why)"
             case .launchTimedOut: return "systemd-run did not answer: the run may exist, and is never started again by itself"
@@ -70,7 +99,7 @@ public struct TaskExecutor {
         public var exitCode: Int32 {
             switch self {
             case .launched: return 0
-            case .parked: return 3
+            case .parked, .queued: return 3
             default: return 1
             }
         }
@@ -87,7 +116,7 @@ public struct TaskExecutor {
     /// Whose spending a task's runs are: the adapter and its account.
     public static func accountKey(_ spec: TaskSpec) -> String {
         switch spec.adapter {
-        case .claude: return "claude:" + TaskRunner.account(spec)
+        case .claude: return CostAccounts.claude(spec.configDir)
         case .command:
             // The folder and the name: adapters are often each a `run` in a folder of their own.
             let parts = (spec.command ?? "").split(separator: "/").suffix(2)

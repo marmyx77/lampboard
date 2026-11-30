@@ -82,6 +82,14 @@ public struct ClaudeStreamReader {
         text.utf8.split(separator: 0x0A).map { String(decoding: $0.last == 0x0D ? $0.dropLast() : $0, as: UTF8.self) }
     }
 
+    /// The records of a short output, whoever printed them.
+    static func records(_ text: String) -> [[String: Any]] {
+        lines(of: text).compactMap { line in
+            let line = line.trimmingCharacters(in: .whitespaces)
+            return line.hasPrefix("{") ? (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] : nil
+        }
+    }
+
     public mutating func feed(_ raw: String) {
         let line = raw.trimmingCharacters(in: CharacterSet(charactersIn: " \t\r\n"))
         guard !line.isEmpty else { return }

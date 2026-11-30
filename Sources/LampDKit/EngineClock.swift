@@ -1,0 +1,79 @@
+import Foundation
+import LampBoardCore
+
+/// When the engine next has something to do (E-W25): the earliest of what waits for
+/// a moment, read again from the store, so that a restart loses none of it; and
+/// whether anybody wrote since. The round stays as the backstop.
+public struct EngineClock {
+
+    /// Two looks are never closer than this, however much is written.
+    public static let apart: TimeInterval = 5
+
+    public let paths: LampDPaths
+    var signature = ""
+    var lookedAt = Date.distantPast
+
+    public init(paths: LampDPaths) { self.paths = paths }
+
+    /// The next moment after one already looked at; nil for nothing. What has no
+    /// moment is found by the write that made it.
+    public func next(after: Date) -> Date? {
+        guard Store.exists(paths), let store = try? Store.open(paths) else { return nil }
+        return (try? store.read { tx in try Self.next(tx, after: after) }) ?? nil
+    }
+
+    static func next(_ tx: StoreTransaction, after: Date, built: Set<RetrySwitch.Brake> = RetrySwitch.built) throws -> Date? {
+        var out: [Date] = []
+        func earliest(_ sql: String) throws {
+            if let at = try tx.query(sql, [.text(EngineRowCodec.stamp(after))]).first?["at"]?.text.flatMap(EngineRowCodec.date) { out.append(at) }
+        }
+        try earliest("SELECT min(holdUntil) AS at FROM wakes WHERE state = 'held' AND holdUntil > ?")
+        // Retries off, a scheduled run is nobody's deadline.
+        if RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: built) { try earliest("SELECT min(notBefore) AS at FROM runs WHERE state = 'scheduled' AND notBefore > ?") }
+        out += try TaskExecutor.recoveryMoments(tx, after: after)
+        if let at = try RetryDesk.next(tx, after: after) { out.append(at) }
+        if let at = try WakeDesk.nextTimer(tx, after: after) { out.append(at) }
+        return out.min()
+    }
+
+    /// Whether to look now: something is due, or somebody wrote.
+    public mutating func isDue(now: Date) -> Bool {
+        guard now.timeIntervalSince(lookedAt) >= Self.apart else { return false }
+        let seen = Self.signature(paths)
+        let due = seen != signature || next(after: lookedAt).map { $0 <= now } == true
+        if due {
+            signature = seen
+            lookedAt = now
+        }
+        return due
+    }
+
+    /// What a write leaves: the sizes and the moments of what is written to.
+    static func signature(_ paths: LampDPaths) -> String {
+        [RegistroStore(paths: paths).path, Store.file(paths), Store.file(paths) + "-wal", paths.stopFile, paths.stateDirectory + "/stop-projects"].map { path in
+            let a = try? FileManager.default.attributesOfItem(atPath: path)
+            return "\((a?[.size] as? NSNumber)?.intValue ?? -1):\((a?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+        }.joined(separator: "|")
+    }
+
+    /// The engine's part of a round, between two rounds. Nothing with the executor off.
+    public static func tick(_ paths: LampDPaths, now: Date, waker: TeamWaker? = nil) {
+        let config = LampDConfig.load(paths.configFile).config
+        guard config.executor, let waker = waker ?? TeamWaker.live(paths: paths, config: config) else { return }
+        let switches = RegistroSwitches(paths: paths)
+        waker.start(now: now, enabled: config.teams, teams: TeamsConfig.load(paths.teamsFile), stopped: switches.stopped,
+                    projectStopped: { switches.projectStopped($0) })
+    }
+}
+
+extension LampDService {
+    /// Waits for the next round, looking at the engine when it has something due.
+    func engineWait(_ clock: inout EngineClock) {
+        var waited: TimeInterval = 0
+        while waited < RegistroRound.every && !state.synchronized({ stopping }) {
+            Thread.sleep(forTimeInterval: 1)
+            waited += 1
+            if config.registro, clock.isDue(now: Date()) { EngineClock.tick(paths, now: Date()) }
+        }
+    }
+}

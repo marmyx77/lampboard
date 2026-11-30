@@ -58,115 +58,6 @@ public enum TeamCommand {
         lines.append("\(problems.count) problem\(problems.count == 1 ? "" : "s") in \(trimmed)")
         return Output(text: lines.joined(separator: "\n"), code: 1)
     }
-
-    // MARK: the brake
-
-    /// The ledgers of the wakes, one per `project/role`, in `team-wakes.json`.
-    public struct Ledgers {
-        public let path: String
-        public let lockPath: String
-        public init(paths: LampDPaths) {
-            path = paths.stateDirectory + "/team-wakes.json"
-            lockPath = paths.stateDirectory + "/team-wakes.lock"
-        }
-
-        public func load() -> [String: WakeBrake.Ledger] {
-            guard let data = FileManager.default.contents(atPath: path) else { return [:] }
-            return (try? JSONDecoder().decode([String: WakeBrake.Ledger].self, from: data)) ?? [:]
-        }
-
-        /// Reads, changes and writes one ledger under the lock.
-        public func update<T>(_ key: String, _ body: (inout WakeBrake.Ledger) -> T) throws -> T {
-            try LampDPaths.makeDirectory(URL(fileURLWithPath: path).deletingLastPathComponent().path)
-            return try FileLock.with(lockPath) {
-                var all = load()
-                var ledger = all[key] ?? WakeBrake.Ledger()
-                let out = body(&ledger)
-                all[key] = ledger
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = [.sortedKeys]
-                try AtomicFile.write(try encoder.encode(all), to: path)
-                return out
-            }
-        }
-    }
-
-    /// Who is woken: `--role`, or the project's director.
-    enum Wakee { case role(String), refused(String) }
-
-    static func wakee(project: String, role: String?, teams: TeamsConfig) -> Wakee {
-        if let role { return .role(role) }
-        guard let team = teams.projects[project] else { return .refused("\(project) has no team in teams.json: say --role") }
-        guard team.mode == .org, let director = team.director else {
-            return .refused("\(project) is a flat team: it has no director to wake (say --role)")
-        }
-        return .role(director)
-    }
-
-    /// The digest the next run would read: since the last run started.
-    static func digest(_ state: RegistroState, project: String, ledger: WakeBrake.Ledger, now: Date, role: String? = nil) -> RegistroDigest.Digest {
-        let since = ledger.running?.startedAt ?? ledger.runs.first?.startedAt
-        return RegistroDigest.make(state, project: project, since: since, now: now, director: role)
-    }
-
-    public static func wake(paths: LampDPaths, project: String, role: String?, trigger: WakeBrake.Trigger?, now: Date) -> Output {
-        let who: String
-        switch wakee(project: project, role: role, teams: TeamsConfig.load(paths.teamsFile)) {
-        case .role(let w): who = w
-        case .refused(let why): return Output(text: why, code: 2)
-        }
-        let state = RegistroStore(paths: paths).state()
-        // The global STOP, or this project's own: nothing new starts.
-        let stopped = RegistroSwitches(paths: paths).stopped(project: project)
-        do {
-            let (verdict, d) = try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> (WakeBrake.Verdict, RegistroDigest.Digest) in
-                let d = digest(state, project: project, ledger: ledger, now: now, role: who)
-                let fresh = WakeBrake.newInput(state, project: project, since: ledger.runs.first?.finishedAt, wakee: who)
-                let (after, verdict) = WakeBrake.request(ledger, trigger, .init(now: now, digest: d, newInput: fresh, stopped: stopped))
-                ledger = after
-                return (verdict, d)
-            }
-            guard verdict.runs else { return Output(text: verdict.line, code: 3) }
-            return Output(text: ([verdict.line, "fingerprint \(d.fingerprint)"] + d.lines).joined(separator: "\n"), code: 0)
-        } catch {
-            return Output(text: "\(error)", code: 1)
-        }
-    }
-
-    public static func done(paths: LampDPaths, project: String, role: String?, failed: Bool, progress: Bool?, now: Date) -> Output {
-        let who: String
-        switch wakee(project: project, role: role, teams: TeamsConfig.load(paths.teamsFile)) {
-        case .role(let w): who = w
-        case .refused(let why): return Output(text: why, code: 2)
-        }
-        let state = RegistroStore(paths: paths).state()
-        do {
-            let line = try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> String? in
-                guard ledger.running != nil else { return nil }
-                let left = digest(state, project: project, ledger: ledger, now: now, role: who)
-                ledger = WakeBrake.finished(ledger, at: now, succeeded: !failed, progress: progress, fingerprint: left.fingerprint)
-                return ledger.runs.first?.progress == true ? "ended, it moved something" : "ended, it moved nothing"
-            }
-            guard let line else { return Output(text: "no run of \(who) in \(project) is going", code: 1) }
-            return Output(text: line, code: 0)
-        } catch {
-            return Output(text: "\(error)", code: 1)
-        }
-    }
-
-    public static func log(paths: LampDPaths, project: String, role: String?) -> Output {
-        let who: String
-        switch wakee(project: project, role: role, teams: TeamsConfig.load(paths.teamsFile)) {
-        case .role(let w): who = w
-        case .refused(let why): return Output(text: why, code: 2)
-        }
-        let ledger = Ledgers(paths: paths).load()["\(project)/\(who)"] ?? WakeBrake.Ledger()
-        let iso = ISO8601DateFormatter()
-        var lines = ledger.skips.map { "\(iso.string(from: $0.at))  \($0.reason)  (\($0.wakes) wake\($0.wakes == 1 ? "" : "s"))" }
-        if let run = ledger.running { lines.insert("running since \(iso.string(from: run.startedAt))", at: 0) }
-        if lines.isEmpty { lines = ["nothing skipped"] }
-        return Output(text: lines.joined(separator: "\n"), code: 0)
-    }
 }
 
 extension TeamCommand {
@@ -178,44 +69,86 @@ extension TeamCommand {
         public var remove: [String]
         /// A conversation of the person's made the manager (I21): no second one is born.
         public var directorSession: String?
-        public init(files: [String: String], remove: [String] = [], directorSession: String? = nil) {
+        /// The files as they were read, for those that are changed: one that is another by
+        /// now is not written over. One that is not in it was not there.
+        public var base: [String: String]?
+        /// The whole team as it was read (`lampd team files --token`).
+        public var expect: String?
+        public init(files: [String: String], remove: [String] = [], directorSession: String? = nil, base: [String: String]? = nil, expect: String? = nil) {
             self.files = files
             self.remove = remove
             self.directorSession = directorSession
+            self.base = base
+            self.expect = expect
         }
 
-        enum CodingKeys: String, CodingKey { case files, remove, directorSession }
+        enum CodingKeys: String, CodingKey, CaseIterable { case files, remove, directorSession, base, expect }
+        private struct AnyKey: CodingKey {
+            let stringValue: String
+            var intValue: Int? { nil }
+            init?(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
 
+        /// A field it does not know may narrow what is asked: without knowing it, nothing is done.
         public init(from decoder: Decoder) throws {
+            let known = Set(CodingKeys.allCases.map(\.rawValue))
+            if let odd = try decoder.container(keyedBy: AnyKey.self).allKeys.first(where: { !known.contains($0.stringValue) }) {
+                throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "a team's change does not know \(odd.stringValue)"))
+            }
             let c = try decoder.container(keyedBy: CodingKeys.self)
             files = try c.decode([String: String].self, forKey: .files)
             remove = try c.decodeIfPresent([String].self, forKey: .remove) ?? []
             directorSession = try c.decodeIfPresent(String.self, forKey: .directorSession)
+            base = try c.decodeIfPresent([String: String].self, forKey: .base)
+            expect = try c.decodeIfPresent(String.self, forKey: .expect)
+        }
+    }
+
+    /// Where a change came from, as it is kept.
+    public struct Author: Equatable, Sendable {
+        public var by: String
+        public var source: String
+        public var restoredFrom: Int?
+        public init(_ by: String = "person", source: String = "apply", restoredFrom: Int? = nil) {
+            self.by = by
+            self.source = source
+            self.restoredFrom = restoredFrom
         }
     }
 
     /// `lampd team apply`: a team made or changed from the Hub (§4.7). The new
-    /// files are checked before anything is written; written, the folder is
-    /// checked from the disk; then teams.json says the team as the Registro
-    /// routes it, and each role that left passes its open items on — to the
-    /// director in an org chart, to the person otherwise (`TeamDiff.heir`, P14).
-    public static func apply(paths: LampDPaths, folder raw: String, change: Change?, now: Date) -> Output {
+    /// files are checked before anything is written; written by the one door
+    /// (`TeamDesk`), the folder is checked from the disk; then teams.json says the
+    /// team as the Registro routes it, and each role that left passes its open items
+    /// on — to the director in an org chart, to the person otherwise (`TeamDiff.heir`, P14).
+    public static func apply(paths: LampDPaths, folder raw: String, change: Change?, author: Author = Author(), now: Date) -> Output {
         let folder = raw.count > 1 && raw.hasSuffix("/") ? String(raw.dropLast()) : raw
         guard folder.hasPrefix("/"), !folder.split(separator: "/").contains("..") else {
             return Output(text: "\(raw) is not an absolute folder", code: 2)
         }
-        let name = (folder as NSString).lastPathComponent
-        let applied = TeamFolder.apply(folder: folder, files: change?.files, removing: change?.remove ?? [],
-                                       keep: paths.stateDirectory + "/removed-roles", now: now)
-        guard let team = applied.team else {
-            let tail = change != nil && !applied.wrote ? "nothing written in \(folder)" : "\(applied.problems.count) problems in \(folder)"
-            return Output(text: (applied.problems.map { "✗ \($0)" } + [tail]).joined(separator: "\n"), code: 1)
+        let project = (folder as NSString).lastPathComponent
+        // Before anything is written: what the caps are told of is what changed.
+        let was = TeamFolder.check(folder: folder).team
+        if let change {
+            do {
+                try TeamDesk(paths: paths, folder: folder, now: { now }).commit(
+                    .init(write: change.files, retire: change.remove.filter { TeamFormat.isSlug($0) }, expect: change.expect, base: change.base),
+                    by: author.by, source: author.source, restoredFrom: author.restoredFrom)
+            } catch let refusal as TeamDesk.Refusal {
+                let why = refusal.problems.isEmpty ? [refusal.description] : refusal.problems
+                return Output(text: (why.map { "✗ \($0)" } + ["nothing written in \(folder)"]).joined(separator: "\n"), code: refusal.stale ? 3 : 1)
+            } catch { return Output(text: "✗ \(error)\nnothing written in \(folder)", code: 1) }
         }
-        let project = name
+        let checked = TeamFolder.check(folder: folder)
+        guard let team = checked.team else {
+            return Output(text: (checked.problems.map { "✗ \($0)" } + ["\(checked.problems.count) problems in \(folder)"]).joined(separator: "\n"), code: 1)
+        }
         do {
             let previous = try updateTeams(paths) { config -> TeamsConfig.Team? in
                 let old = config.projects[project]
                 var entry = TeamsConfig.entry(team, folder: folder, previous: old)
+                entry.configDir = TeamAccount.folder(team.account, previous: old, paths: paths)
                 if let session = change?.directorSession, team.mode == .org { entry.directorSession = session }
                 config.projects[project] = entry
                 return old
@@ -231,16 +164,41 @@ extension TeamCommand {
                 }
             }
             if !events.isEmpty { try RegistroStore(paths: paths).append(events) }
-            lines += applied.notes.map { "· \($0)" }
+            lines += Self.ended(leaving, project: project, paths: paths, now: now)
+            if change != nil, let was { lines += RoleCaps.follow(from: was, to: team, project: project, by: author.by, paths: paths) }
+            lines += checked.notes.map { "· \($0.description)" }
+            if let note = teams.projects[project].flatMap({ TeamAccount.note($0, paths: paths) }) { lines.append("· " + note) }
             return Output(text: lines.joined(separator: "\n"), code: 0)
         } catch {
             return Output(text: "✗ teams.json not written: \(error)", code: 1)
         }
     }
 
+    /// The roles that left are ended: their runs stopped, and said while one is not.
+    static func ended(_ roles: [String], project: String, paths: LampDPaths, now: Date) -> [String] {
+        guard !roles.isEmpty, let runs = SystemdRoleRuns(paths: paths, environment: ProcessInfo.processInfo.environment) else { return [] }
+        let keeper = RoleKeeper(paths: paths, runs: runs, now: { now })
+        return roles.compactMap { role in
+            do {
+                guard let left = try keeper.end(project: project, role: role) else { return nil }
+                return left.state == .terminated ? "\(role) ended" : "\(role) is ending: \(left.operation?.pendingReason ?? left.state.rawValue)"
+            } catch { return "\(role) could not be ended: \(error)" }
+        }
+    }
+
     /// `lampd team files --folder f`: the team's files, as JSON, for the Mac's
     /// «Change team…» to start from the team as it is.
-    public static func files(folder: String) -> Output {
+    /// - Parameter token: with what they are, for `apply` to find them the same.
+    public static func files(paths: LampDPaths? = nil, folder: String, token: Bool = false) -> Output {
+        if token, let paths {
+            do {
+                let (found, token) = try TeamDesk(paths: paths, folder: folder).read()
+                struct Wire: Encodable { let token: String, files: [String: String] }
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+                return Output(text: String(decoding: try encoder.encode(Wire(token: token, files: found.compactMapValues(\.text))), as: UTF8.self), code: 0)
+            } catch { return Output(text: "\(error)", code: 1) }
+        }
         let (files, problems) = TeamFolder.read(folder: folder)
         guard problems.isEmpty || !files.isEmpty else { return Output(text: problems.map(\.description).joined(separator: "\n"), code: 1) }
         let encoder = JSONEncoder()
@@ -264,7 +222,7 @@ extension TeamCommand {
     public static func live(paths: LampDPaths, now: Date, spend: TeamSpend = .shared) -> [TeamLive] {
         let teams = TeamsConfig.load(paths.teamsFile)
         let state = RegistroStore(paths: paths).state()
-        let ledgers = Ledgers(paths: paths).load()
+        let ledgers = WakeDesk(paths: paths).ledgers()
         let switches = RegistroSwitches(paths: paths)
         let tasks = TaskLedger(paths: paths).snapshot()
         return teams.projects.keys.sorted().compactMap { project in
@@ -272,6 +230,7 @@ extension TeamCommand {
             var live = TeamLive.make(folder: folder, check: TeamFolder.check(folder: folder), state: state, ledgers: ledgers,
                                      stopped: switches.stopped(project: project), now: now)
             live.directorSession = teams.projects[project]?.directorSession
+            live.roles = lives(live.roles, project: project, paths: paths)
             live.projectStopped = switches.projectStopped(project)
             // What each role spent, where this machine can count it, and where it ran.
             if let team = teams.projects[project] {
@@ -291,6 +250,24 @@ extension TeamCommand {
         }
     }
 
+    /// The roles with their lives: what each is doing of it, and what may be done with it.
+    static func lives(_ roles: [TeamLive.Role], project: String, paths: LampDPaths) -> [TeamLive.Role] {
+        let members = RoleMembers.live(project, paths: paths)
+        let gate = RoleGate(paths: paths)
+        let switches = gate.switches(project)
+        let kept = Store.exists(paths) ? (try? EngineRoleStore(Store.open(paths)).all())?.filter { $0.project == project } ?? [] : []
+        return roles.map { role in
+            var out = role
+            let standing = kept.first { $0.role == role.slug } ?? .legacy("\(project)/\(role.slug)", at: Date())
+            let holds = standing.holds(with: switches), answer = gate.ask(project, role.slug)
+            out.life = standing.state.rawValue
+            out.badge = RoleBadge.of(standing.state, holds: holds, error: standing.error, waiting: standing.operation?.pendingReason)
+            out.actions = RoleRoster.actions(state: standing.state, holds: holds, error: standing.error, gate: answer.goes ? nil : answer.words)
+            out.warning = RoleEligibility.of(role.slug, among: members).health.warning
+            return out
+        }
+    }
+
     /// A team action from the Mac (the project page): as `lampd stop|resume
     /// --project p` and `lampd team wake --project p --role r` do.
     public static func act(paths: LampDPaths, _ action: TeamAction, now: Date) -> Output {
@@ -299,27 +276,11 @@ extension TeamCommand {
         case .stop: return stop(paths: paths, project: action.project, now: now)
         case .resume: return resume(paths: paths, project: action.project, now: now)
         case .wake: return queueWake(paths: paths, project: action.project, role: action.role, now: now)
-        }
-    }
-
-    /// «Run now» from the Mac: a wake left waiting in the role's ledger, as a
-    /// message from the person; the round's waker takes it through the brake and
-    /// the executor runs it, within the caps. Never a run marked here with no
-    /// process behind it. Refused while STOP holds the project.
-    public static func queueWake(paths: LampDPaths, project: String, role: String?, now: Date) -> Output {
-        let who: String
-        switch wakee(project: project, role: role, teams: TeamsConfig.load(paths.teamsFile)) {
-        case .role(let w): who = w
-        case .refused(let why): return Output(text: why, code: 2)
-        }
-        if RegistroSwitches(paths: paths).stopped(project: project) { return Output(text: "\(project) is stopped: nothing is woken", code: 3) }
-        do {
-            try Ledgers(paths: paths).update("\(project)/\(who)") { ledger -> Void in
-                ledger.pending.append(WakeBrake.Wake(.message, at: now))
-            }
-            return Output(text: "a wake of \(who) waits for the next round", code: 0)
-        } catch {
-            return Output(text: "\(error)", code: 1)
+        case .rolePause, .roleResume, .roleRetry, .roleEnd:
+            // The Mac's gesture is the person's: its road is the Mac's alone (D232).
+            let verbs: [TeamAction.Verb: String] = [.rolePause: "pause", .roleResume: "resume", .roleRetry: "retry", .roleEnd: "terminate"]
+            return RoleCommand.life(verbs[action.verb]!, paths: paths, project: action.project, role: action.role, json: false,
+                                    environment: ProcessInfo.processInfo.environment, caller: .person) ?? Output(text: "a role's action names its role", code: 2)
         }
     }
 
