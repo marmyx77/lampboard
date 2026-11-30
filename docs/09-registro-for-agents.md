@@ -53,7 +53,10 @@ whose answer changes nothing you would do next, or one whose answer is in the fo
 
 `lampd item new --request -` takes a request as JSON on standard input, with `--project` as
 ever. Its title, its words and its plain choices become the item's; the person's answer comes
-back in the same shape.
+back in the same shape. Beside it only whose it is and where it belongs are taken (`--project`,
+`--id`, `--role`, `--session`, `--identity`, `--cause`, `--with`, `--prior`): no title, detail,
+option, link, why, step, deadline or author of yours, or the card would show your words as its own.
+A project's files are its registered folder's (`lampd projects attach`), and a run's its task's.
 
 | `kind` | when | not for |
 |---|---|---|

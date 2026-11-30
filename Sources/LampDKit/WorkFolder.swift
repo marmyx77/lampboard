@@ -29,7 +29,11 @@ public struct WorkFolder: Sendable {
             guard let root = TargetReader.real(own), real == root || real.hasPrefix(root + "/") else { return "\(folder) is not in this run's folder" }
             return nil
         }
-        return Self.isIn(real, project: project, home: TargetReader.real(paths.home)) ? nil : "\(folder) is not a folder of \(project)"
+        // The project's own folder, as this machine registered it (verifier four on A-W12): a part of a
+        // path that happens to be named as the project is no folder of it.
+        let roots = Self.registered(project, paths: paths)
+        guard !roots.isEmpty else { return "\(project) has no folder registered here: lampd projects attach -- <its folder>" }
+        return roots.contains { real == $0 || real.hasPrefix($0 + "/") } ? nil : "\(folder) is not in \(project)'s folder"
     }
 
     /// The folder of the task a run is of.
@@ -48,15 +52,10 @@ public struct WorkFolder: Sendable {
         return false
     }
 
-    /// The project's folder, or one under it. What is hidden is a program's own, not a
-    /// project's: a worktree apart.
-    static func isIn(_ real: String, project: String, home: String?) -> Bool {
-        let parts = real.components(separatedBy: "/")
-        for at in parts.indices.dropFirst() where parts[at] == project {
-            if parts[..<at].joined(separator: "/") + "/" + parts[at] == home { continue }
-            let visible = real.replacingOccurrences(of: "/.claude/worktrees/", with: "/worktrees/")
-            return !visible.components(separatedBy: "/").contains { $0.hasPrefix(".") }
-        }
-        return false
+    /// A project's folders on this machine: the ones attached in its list, and its team's.
+    static func registered(_ project: String, paths: LampDPaths) -> [String] {
+        var out = ProjectsStore(paths: paths).list().map(\.path).filter { ProjectName.of($0) == project }
+        if let folder = TeamsConfig.load(paths.teamsFile).projects[project]?.folder { out.append(folder) }
+        return out.compactMap(TargetReader.real)
     }
 }

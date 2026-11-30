@@ -31,9 +31,19 @@ public enum RequestCommand {
         let options = o.values("option")
         if !options.isEmpty, options != own.map({ "\($0.id)=\($0.label)" }) { return "--option is the request's own choices: leave it out, they are in its JSON" }
         for given in o.values("option-detail") where !own.contains(where: { "\($0.id)=\($0.detail ?? "")" == given }) { return "--option-detail is the request's own: leave it out" }
-        if case .confirmation(let ask) = request.payload { return differs("link", o.value("link"), ask.href) ?? differs("link-title", o.value("link-title"), ask.hrefLabel) }
+        if case .confirmation(let ask) = request.payload, let why = differs("link", o.value("link"), ask.href) ?? differs("link-title", o.value("link-title"), ask.hrefLabel) { return why }
+        if let kind = o.value("kind"), kind != ItemKind.question.rawValue { return "--kind is question beside a request" }
+        if request.kind != .requestConfirmation, let name = ["link", "link-title"].first(where: { o.value($0) != nil }) { return "--\(name) is a yes or no's own address: this request has none" }
+        // Nothing else its agent writes is shown beside it: not as the request's, nor as the person's (verifier four on A-D01).
+        if let name = o.names.subtracting(besideRequest).sorted().first {
+            return "--\(name) is not taken beside a request: its card shows the request's own words, and whose it is"
+        }
         return nil
     }
+
+    /// What is taken beside a request: whose it is and where it belongs, and the request's own words said again.
+    static let besideRequest: Set<String> = ["project", "id", "session", "role", "identity", "idempotency", "cause", "with", "prior", "account", "request", "bundle",
+                                             "kind", "title", "detail", "option", "option-detail", "link", "link-title"]
 
     /// What the item of a request says: its title, its detail and its options, from the request alone.
     static func shown(_ request: ItemRequest, item id: String) -> (title: String, detail: String?, options: [ItemOption]) {
@@ -57,6 +67,8 @@ public enum RequestCommand {
         }
         add("kind", ItemKind.question.rawValue)
         add("title", heading(request.heading))
+        // Said by lampd, not by its agent: a request waits for the person, and nothing is done by itself.
+        add("if-nothing", "It waits for your answer: nothing of it is done without it.")
         // How it is answered, where no app draws it and no button answers: on the item itself (D279).
         if let terminal = RequestTerminal.words(request, item: o.value("id") ?? "") {
             let id = o.value("id") ?? RegistroCommand.makeId(project: o.value("project") ?? "", now: Date())

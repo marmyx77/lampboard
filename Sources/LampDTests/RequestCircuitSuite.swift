@@ -202,13 +202,14 @@ enum RequestCircuitSuite {
             t.expectEqual(state(lampd)["c1"]?.count, 1, "and nothing is written")
         },
 
-        TestCase("a proposal goes with its deadline: the option is the item's default only then") { t in
+        TestCase("a proposal is said beside its option and is never the item's default: no deadline is taken beside a request") { t in
             guard let lampd = RealLampD(t) else { return }
             let text = question("q", "Which?").replacingOccurrences(of: #"{"id":"b","label":"B"}"#, with: #"{"id":"b","label":"B","recommended":true}"#)
-            t.expectEqual(file(lampd, "with", text, more: ["--deadline", "+60m"]).code, 0)
+            t.expectEqual(file(lampd, "with", text, more: ["--deadline", "+60m"]).code, 1, "an answer by itself would be its agent's")
             t.expectEqual(file(lampd, "without", text.replacingOccurrences(of: "Which?", with: "Which one?"), role: "qa").code, 0)
-            t.expectEqual(state(lampd)["with"]?.item.recommended?.id, "b")
+            t.expectNil(state(lampd)["with"])
             t.expectNil(state(lampd)["without"]?.item.recommended)
+            t.expectNil(state(lampd)["without"]?.item.deadline)
         },
 
         TestCase("a long answer travels cut, and says where the rest is; the whole is kept") { t in
@@ -315,8 +316,7 @@ enum RequestCircuitSuite {
 
         TestCase("sent back, changed and sent again: a new version, by its own agent, bound to what it is now; then approved, and done once") { t in
             guard let lampd = RealLampD(t) else { return }
-            let folder = lampd.home + "/shop"
-            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            let folder = RequestTargetSuite.folder(lampd)
             func plan(_ text: String) { try? Data(text.utf8).write(to: URL(fileURLWithPath: folder + "/PLAN.md")) }
             func ask(_ prompt: String) -> String { #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"\#(prompt)","target":{"type":"file","folder":"\#(folder)","path":"PLAN.md"}}}"# }
             plan("v1")
@@ -335,7 +335,7 @@ enum RequestCircuitSuite {
             t.expectEqual(again(ask("Approve the shorter plan?")).out.trimmed, "p-v2")
             t.expect(state(lampd)["p-v2"]?.isWithAgent == false, "the person's turn, on the new version")
             t.expect(state(lampd)["p"]?.isOpen == false, "the old one is over")
-            t.expect((RequestDesk.request(row(lampd, "p-v2")!)?.heading) == "Approve the shorter plan?", "its new words")
+            t.expect(row(lampd, "p-v2").flatMap(RequestDesk.request)?.heading == "Approve the shorter plan?", "its new words")
             t.expectEqual(RequestBound(row(lampd, "p-v2")?.bound)?.whole?.target.revision, TargetReader.sha256(Data("v2".utf8)), "bound to what it is now")
             t.expect(again(ask("x")).err.contains("was not sent back"), "once")
             t.expectEqual(respond(lampd, "p-v2", #"{"decision":"accept"}"#).code, 0)
@@ -415,8 +415,10 @@ enum RequestCircuitSuite {
 
         TestCase("an item that expired by itself is not skipped by the person; a form is told of no options of its own") { t in
             guard let lampd = RealLampD(t) else { return }
-            let out = file(lampd, "q", question("q", "Which?"), more: ["--if-nothing", "Nothing changes."])
+            t.expect(file(lampd, "x", question("q", "Which?"), more: ["--if-nothing", "Nothing changes."]).code != 0, "its agent's words are not taken")
+            let out = file(lampd, "q", question("q", "Which?"))
             t.expectEqual(out.err, "", "nothing is lacking")
+            t.expectEqual(state(lampd)["q"]?.item.ifNothing, "It waits for your answer: nothing of it is done without it.")
             t.expectEqual(file(lampd, "v", verdicts).err.contains("No options"), false)
             for (id, reason, by) in [("q", CloseReason.notNow, "lampd"), ("v", .expiredHeld, "lampd")] {
                 try? RegistroStore(paths: desk(lampd).paths).append([RegistroEvent(at: Date(), .closed(item: id, reason: reason, by: by))])
