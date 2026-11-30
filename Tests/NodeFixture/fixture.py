@@ -559,14 +559,19 @@ def pocket():
     print("pocket: %s" % ", ".join(pocket_names()))
 
 
-def queue_runs(*modes, project=None):
-    """What the next runs do, in this order: of one project's folder, or of any."""
-    path = os.path.join(HOME, ".lampd-fixture", "claude-runs")
-    if project:
-        os.makedirs(os.path.join(HOME, ".lampd-fixture", "claude-runs.d"), exist_ok=True)
-        path = os.path.join(HOME, ".lampd-fixture", "claude-runs.d", project)
-    with open(path, "a") as handle:
+def queue_runs(*modes):
+    """What the next runs of any project do, in this order."""
+    with open(os.path.join(HOME, ".lampd-fixture", "claude-runs"), "a") as handle:
         handle.write("".join(mode + "\n" for mode in modes))
+
+
+def next_run(project, mode):
+    """What the next run in a project's folder does: this one, whatever was said before.
+    One role runs at a time and the work is given one piece at a time, so the next run
+    is the one for the work given now (a queue went out of order once a run timed out)."""
+    os.makedirs(os.path.join(HOME, ".lampd-fixture", "claude-runs.d"), exist_ok=True)
+    with open(os.path.join(HOME, ".lampd-fixture", "claude-runs.d", project), "w") as handle:
+        handle.write(mode + "\n")
 
 
 def tasks(project):
@@ -612,7 +617,7 @@ def pocket_runs():
                   "--amount", str(POCKET_CAP), "--hard", "on")
     running = [name for name in names if name.split("-")[0] in POCKET_LIVE]
     for name in running:
-        queue_runs("quiet" if name.startswith("quiet-") else "live", project=name)
+        next_run(name, "quiet" if name.startswith("quiet-") else "live")
         give(name, "Work going on in " + name)
     for name in names:
         if name in running:
@@ -624,7 +629,7 @@ def pocket_runs():
     # What the person's Resume starts, once: a run that finishes.
     waiting = [name for name in running if name.startswith("run-")]
     for name in waiting:
-        queue_runs("finish", project=name)
+        next_run(name, "finish")
         give(name, "Work waiting in " + name)
     print("pocket runs: %s" % ", ".join(names))
 
@@ -651,29 +656,33 @@ def pocket_keep():
 
 
 def keep_one(name, kind):
-    """One project of pocket_keep: its run given again, or its waiting work."""
-    found = tasks(name)
-    if any(" started " in line for _, _, line in found):
-        if kind == "run" and not any("Work waiting" in r.get("title", "") for r in waiting_line(name)):
-            queue_runs("finish", project=name)
+    """One project of pocket_keep. Its run going on is read from its role page, by the
+    work it is about: a run of other work (the waiting one, after a timeout) is waited
+    for, not taken for the run going on."""
+    page = role_page(name)
+    going = (page.get("role") or {}).get("run")
+    if going:
+        if kind == "run" and going.get("title", "").startswith("Work going on") \
+                and not any("Work waiting" in r.get("title", "") for r in page.get("line", []) or []):
+            next_run(name, "finish")
             give(name, "Work waiting in " + name)
         return
+    found = tasks(name)
     last = found[-1][2] if found else ""
-    held = [r for r in json.loads(lampd_run("role", "list", "--project", name, "--json")) if r.get("role") == "lead" and r.get("holds")]
+    held = (page.get("role") or {}).get("holds") or []
     if any(word in last for word in PERSONS) or held:
         return
-    queue_runs("quiet" if kind == "quiet" else "live", project=name)
+    next_run(name, "quiet" if kind == "quiet" else "live")
     give(name, "Work going on in " + name)
 
 
-def waiting_line(name):
-    """What waits for a project's director, as its role page says it."""
+def role_page(name):
+    """Its director's page, as `lampd ask` answers the phone's read."""
     ask = json.dumps({"crew": {"id": "keep", "verb": "role", "project": name, "role": "lead"}}).encode()
     try:
-        page = json.loads(lampd_run("ask", data=ask))
-        return page.get("crew", {}).get("role", {}).get("line", []) or []
+        return json.loads(lampd_run("ask", data=ask)).get("crew", {}).get("role", {}) or {}
     except ValueError:
-        return []
+        return {}
 
 
 if __name__ == "__main__":

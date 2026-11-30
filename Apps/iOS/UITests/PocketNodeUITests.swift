@@ -122,8 +122,11 @@ final class PocketNodeUITests: LampDNodeCase {
         let head = waitFor("pocket.days.head", timeout: 10).label
         XCTAssertNotNil(head.range(of: #": [0-9.]+ ?[kM]$"#, options: .regularExpression), "the day's total: «\(head)»")
         element("pocket.by.Role").tap()
+        // Each run of the fixture's director takes 46k: one at up, one more if the raise case
+        // let it run again (it ran before this one) — the machine's own count, «…, 92k».
         let mine = waitFor("pocket.spent.cap-\(device)/lead", timeout: 20)
-        XCTAssertTrue(mine.label.contains("46k"), "the run's 46k, counted on the machine: «\(mine.label)»")
+        let thousands = mine.label.range(of: #"[0-9]+(?=k)"#, options: .regularExpression).flatMap { Int(mine.label[$0]) } ?? 0
+        XCTAssertTrue(thousands >= 46 && thousands % 46 == 0, "whole runs of 46k, counted on the machine: «\(mine.label)»")
         element("pocket.by.Model").tap()
         XCTAssertTrue(waitFor("pocket.spent.claude-opus-4-5", timeout: 20).exists)
         // T-K09: by task, as the machine counts its tasks (its directors' runs name none).
