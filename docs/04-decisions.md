@@ -8293,6 +8293,8 @@ times carried three prompts, each inside the next.
 
 **Signal to revisit.** A person who needs the prompt of a run that is over: it belongs in its log.
 
+**A fresh session, 30 Nov (E-E12, lane work's yes).** A director's wake with no session to resume is told, after who it is, that it is a new conversation, and given what is left of the one before quoted as data (whole, or a pointer when longer than a preamble may be); a resumed one gets neither, and a role that is not the director still has no NOTE lines.
+
 ## D246 · An answer's trip is a row, made from the answer that is already there
 
 **Decided.** Each of the person's words on its way — an answer, an undo, a message, a gift — is

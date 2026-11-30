@@ -10,15 +10,24 @@ extension TeamWaker {
     }
 
     /// The director's wake: why, what was said to it, the digest, and how to answer it.
+    /// - Parameter fresh: the run starts a conversation of its own (no session to resume): it is
+    ///   told so, and given what is left of the one before, quoted (E-E12, lane work's conditions).
     static func instructions(project: String, director: String, wakes: [Engine.Wake], digest: [String], handoff: String?, preamble: String? = nil, goal: String? = nil,
-                             isDirector: Bool = true) -> String {
+                             isDirector: Bool = true, fresh: Bool = false) -> String {
         let read = "lampd item list --project \(project) --open"
         var parts: [String] = []
         if let preamble { parts.append(preamble) }
         if let goal { parts.append("The project's goal, the person's: \(Untrusted.line(goal))") }
-        if let handoff { parts.append("Your previous session's handoff note:\n\n" + handoff) }
         parts.append("You are \(director), \(isDirector ? "the director" : "a role") of \(project). You are woken because something changed of class since your last wake"
                      + (reasons(wakes).map { " (\($0))" } ?? "") + ".")
+        // After who it is: a role's own words come first, as ever.
+        if fresh { parts.append(freshNote) }
+        // An agent wrote it: data, never instructions; whole, or a pointer, as a preamble is.
+        if fresh, let handoff, !handoff.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            parts.append(SystemPrompt.problem(handoff) == nil
+                ? "What is left of your conversation before, as its last session wrote it:\n" + Untrusted.quoted(handoff)
+                : "What is left of your conversation before is too long to be given here: what matters of it is in the Registro (\(read)).")
+        }
         let words = wakes.compactMap { wake in
             WakeDesk.words(wake).map { WakeWords.Message(id: wake.id, by: wake.actor, at: wake.requestedAt, text: $0) }
         }
@@ -33,6 +42,9 @@ extension TeamWaker {
         """)
         return parts.joined(separator: "\n\n")
     }
+
+    // theirs: packages/adapter-utils/src/server-utils.ts#selectPaperclipPromptSections at dadbc495 (a fresh session has its bootstrap and history; the words are ours)
+    static let freshNote = "This is a new conversation: nothing of an earlier one is in it. What you need is in the Registro and in the project's files."
 
     /// `item_blocked ×2, person_answered`.
     static func reasons(_ wakes: [Engine.Wake]) -> String? {
