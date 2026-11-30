@@ -410,7 +410,7 @@ enum InboxDeskSuite {
             t.expectEqual(outcomes[.withdrawn], [.superseded, .withdrawn])
         },
 
-        // theirs: server/src/__tests__/attention-provider-limits.test.ts › attention provider limits › pages the run history by a stable cursor
+        // Ours (A-A30): no case of Paperclip's at dadbc495 pages the run history; its page is RunHistory's.
         TestCase("Done › Runs: the runs that went wrong, why, what came of it, by the page, a project's alone") { t in
             func run(_ id: String, _ task: String, _ state: RunState, _ minutes: Double, family: String? = nil) -> RunHistory.Run {
                 RunHistory.Run(id: id, task: task, state: state, errorFamily: family, at: now.addingTimeInterval(minutes * 60))

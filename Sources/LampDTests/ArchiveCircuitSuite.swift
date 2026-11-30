@@ -191,7 +191,7 @@ enum ArchiveCircuitSuite {
             t.expect(desk.item("restore", "--item", "shop-q1", "--device", "mac").code == 0, "and back")
         },
 
-        // theirs: server/src/__tests__/issue-blocker-attention.test.ts › issue blocker attention › orders terminal blockers by the work they hold
+        // Ours (A-A17): no case of Paperclip's at dadbc495 orders blockers by the work they hold.
         TestCase("Holds N tasks: the deferred tasks that wait on an item, said on its row, the heaviest first; none when they go on") { t in
             guard let desk = Desk(t) else { return }
             desk.ask(t, "shop-keys", "Payment keys are missing")
