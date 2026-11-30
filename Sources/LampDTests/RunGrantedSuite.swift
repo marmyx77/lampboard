@@ -253,6 +253,20 @@ enum RunGrantedSuite {
             let asked = ((try? String(contentsOfFile: p.home + "/bwrap-args", encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
             t.expectEqual(Array(asked.prefix(6)), ["--dev-bind", "/", "/", "--unshare-pid", "--proc", "/proc"], "its own processes: no other's root through /proc")
             t.expect(asked.contains(p.stateDirectory + "/secrets"), "the secrets under a folder of nothing: \(asked)")
+            // Verifier seven, real bubblewrap: the user's runtime folder from the uid, whatever the run's
+            // environment lacks; and every key of lampd's, wherever another lane keeps it.
+            t.expect(asked.contains("/run/user/\(getuid())") || !FileManager.default.fileExists(atPath: "/run/user/\(getuid())"), "its runtime folder: \(asked)")
+            let hidden = RunMask.hidden(p, environment: [:])
+            t.expect(hidden.folders.contains("/run/user/\(getuid())"), "from the uid, not the environment")
+            for name in ["role-proof.key", "push-key"] { _ = FileManager.default.createFile(atPath: p.stateDirectory + "/" + name, contents: Data("k".utf8)) }
+            let keys = RunMask.hidden(p, environment: [:]).files
+            t.expect(keys.contains(p.stateDirectory + "/role-proof.key") && keys.contains(p.stateDirectory + "/push-key"), "\(keys)")
+            t.expect(!keys.contains(p.stateDirectory + "/engine.db"), "the store is not a key")
+            let words = RunMask.arguments(hiding: .init(folders: [], files: [p.stateDirectory + "/push-key"]), tool: "x")
+            t.expect(words.joined(separator: " ").contains("--ro-bind /dev/null \(p.stateDirectory)/push-key"), "a file under an empty one: --tmpfs is for folders alone")
+            _ = role(p, ex, id: "k1c", body: body)
+            let again = ((try? String(contentsOfFile: p.home + "/bwrap-args", encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+            t.expect(again.contains(p.stateDirectory + "/role-proof.key") && again.contains(p.stateDirectory + "/push-key"), "the keys are covered at the start: \(again)")
             t.expect(argv(p).contains("--dangerously-skip-permissions"), "hidden: its grant is given")
             // For real where there is bubblewrap (not in the build container): the key is not there to read.
             if let real = GrantedProcessLook.bwrap {
@@ -260,6 +274,10 @@ enum RunGrantedSuite {
                 ex.mask = RunMask(bwrap: { real })
                 _ = role(p, ex, id: "k1b", body: body)
                 t.expect(!((try? String(contentsOfFile: p.home + "/seen", encoding: .utf8)) ?? "run-seal.key").contains("run-seal.key"), "the key is out of its sight")
+                // And the state folder listed from inside: no key with anything in it.
+                let look = "for f in '\(p.stateDirectory)'/*key* '\(p.stateDirectory)'/secrets/*; do [ -s \"$f\" ] && echo \"$f\"; done > '\(p.home)/keys' 2>&1\n" + FakeClaude.say(FakeClaude.result("Done."))
+                _ = role(p, ex, id: "k1d", body: look)
+                t.expectEqual(((try? String(contentsOfFile: p.home + "/keys", encoding: .utf8)) ?? "?").trimmingCharacters(in: .whitespacesAndNewlines), "", "no key is read whole")
             }
             // Where nothing can hide them: no grant, and not to be spoken to, said.
             ex.mask = RunMask(bwrap: { nil })
