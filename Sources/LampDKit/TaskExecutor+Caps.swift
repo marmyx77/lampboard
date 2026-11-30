@@ -36,7 +36,7 @@ extension TaskExecutor {
                 title: "Tasks on \(account) are held: \(park.reason)", detail: "\(back). \(resume).",
                 owner: ItemOwner(project: project, role: record.team?.role), account: account, author: "lampd",
                 source: ItemSource(text: park.reason, via: ItemSource.executor), createdAt: now,
-                identityKey: LimitCard.resolve(Self.accountKey(record.spec), resetsAt: park.resumesAt, open: Self.openQuotaCards(paths)))
+                identityKey: Self.quotaCardKey(paths, account: Self.accountKey(record.spec), resetsAt: park.resumesAt, now: now))
         case .blocked:
             // To the director in an Org chart team; a director's own task, or a
             // task in no team, reaches the person.

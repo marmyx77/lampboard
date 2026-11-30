@@ -9176,3 +9176,6 @@ mode. A proposal to archive pins each card's version, and nothing is archived wh
 
 **Decided.** A window read at its end (lane 4's park) and the provider's own words write the same
 card: the account and its reset, to five minutes (D317). A park with no reset keeps the account's.
+The key is claimed in engine.db (step 85, `quotaCards`): what is open is read and the new one
+written in one transaction, so two that meet the limit at the same moment write one card. A card
+that closes frees its key.

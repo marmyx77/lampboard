@@ -140,5 +140,21 @@ enum BlockerAttentionSuite {
             nodes.append(N(id: "deep", status: "todo", role: "w")); edges[last] = ["deep"]
             t.expectEqual(state(facts(nodes, edges, active: ["deep"])), .needsAttention, "beyond the depth, no cover is assumed")
         },
+
+        TestCase("A-A17: a cycle shorter than eight is cut where it closes, not at the depth: seven that all wait on each other are answered at once") { t in
+            let ids = (0..<7).map { "c\($0)" }
+            var nodes = [blocked] + ids.map { N(id: $0, status: "blocked", role: "r") }
+            nodes.append(N(id: "leaf", status: "cancelled"))
+            var edges = Dictionary(uniqueKeysWithValues: ids.map { id in (id, ids.filter { $0 != id }) })
+            edges["A"] = ids
+            edges["c6"]?.append("leaf")
+            let f = facts(nodes, edges)
+            let started = Date()
+            let v = BlockerAttention.verdict(f, root: "A")
+            let took = Date().timeIntervalSince(started)
+            t.expectEqual(v.terminal, "leaf")
+            // Without the cut, 7^8 paths: minutes in a debug build. With it, the paths of distinct items only.
+            t.expect(took < 5, "\(took) s")
+        },
     ])
 }

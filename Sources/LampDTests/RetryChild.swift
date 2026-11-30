@@ -48,6 +48,18 @@ enum RetryChild {
         case "retry":
             let done = executor(p).retry(.init(execution: "t1", observed: "t1#1", key: args.count > 5 ? args[5] : nil), now: now)
             return done.exitCode
+        case "park":
+            // park <home> <now> <fault> <nth> <n>: a window at its end, read a second either side of a boundary.
+            var ex = executor(p)
+            let n = Int(args[5]) ?? 0
+            // All begin together, and each holds its key while the others choose theirs.
+            let until = Date().addingTimeInterval(30)
+            while !FileManager.default.fileExists(atPath: p.home + "/go"), Date() < until { usleep(10_000) }
+            TaskExecutor.afterQuotaKey = { usleep(1_000_000) }
+            let reset = now.addingTimeInterval(n % 2 == 0 ? 140 : 160)
+            ex.windows = { _ in .read(session: .init(percent: 91, resetsAt: reset), week: nil) }
+            _ = ex.start(TaskSpec(id: "p\(n)", adapter: .command, folder: p.home, instructions: "x", command: "/bin/true"), origin: .person, now: now)
+            return 0
         case "look":
             executor(p).dispatchDue(now: now, enabled: [])
             return 0

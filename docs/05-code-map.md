@@ -7,7 +7,7 @@ it exists, and **what you would break** by touching it.
 Sources/
   LampBoardCore/  62,588 lines · 423 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,833 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  38,345 lines · 214 files   2528 cases, instantaneous
+  LampBoardTests/  38,361 lines · 214 files   2529 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         25,539 lines · 219 files   lampd: the Linux machine's service
+  LampDKit/         25,584 lines · 220 files   lampd: the Linux machine's service
   LampD/              893 lines · 3 files   lampd's command line
-  LampDTests/         23,112 lines · 89 files   lampd's suite, on Linux
+  LampDTests/         23,146 lines · 89 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3706,7 +3706,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2528 cases
+## `LampBoardTests/` — 2529 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4103,7 +4103,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RetryDesk+Ask.swift` · `RetryCommand.swift` | `lampd task retry` and `task cap`: a run tried again at somebody's word, once (D322); how many go at once (D321) |
 | `InboxCountsCommand.swift` · `TaskHistoryCommand.swift` | `lampd inbox --counts` and `lampd task history`: the badge without words, the runs that went wrong a page at a time (D367). **Caller missing**: their line in `main.swift` is the integrator's |
 | `AttentionDesk.swift` | the cards a run's life leaves, at each look: a failure's goes with a newer run, a role in error has one (D360–D362) |
-| `LimitDesk.swift` · `+Cards` · `Store/StoreMigrations+Retry.swift` · `Store/StoreMigrations+Attention.swift` | what an account's limit holds, its one card, what ends it early (D315–D317); the steps of lane A |
+| `LimitDesk.swift` · `+Cards` · `+Keys` · `Store/StoreMigrations+Retry.swift` · `Store/StoreMigrations+Attention.swift` | what an account's limit holds, its one card, what ends it early (D315–D317); the steps of lane A |
 | `EngineClock.swift` | when the engine next has something to do, between two rounds |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |

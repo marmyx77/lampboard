@@ -225,5 +225,27 @@ enum LimitSuite {
                 t.expectEqual(cards().count, 1, "twenty seconds apart, either side of a boundary")
             }
         },
+
+        TestCase("D369: fifty processes meet one limit at the same moment, either side of a boundary, each holding its key while the others choose: one card; when it closes, its key is free again") { t in
+            WorkF.with(t) { p in
+                try FileManager.default.createDirectory(atPath: p.home, withIntermediateDirectories: true)
+                _ = try Store.open(p)
+                let all = (0..<50).map { RetryChild.spawn(["park", p.home, "\(t0.timeIntervalSince1970)", "-", "1", "\($0)"]) }
+                usleep(2_000_000)
+                _ = FileManager.default.createFile(atPath: p.home + "/go", contents: nil)
+                all.forEach { $0.waitUntilExit() }
+                let written = RegistroStore(paths: p).load().events.compactMap { event -> String? in
+                    if case .created(let item) = event.change, item.kind == .quotaExhausted { return item.identityKey }; return nil
+                }
+                t.expectEqual(written.count, 50, "each of the fifty wrote its card")
+                let open = RegistroStore(paths: p).state().all.filter { $0.isOpen && $0.item.kind == .quotaExhausted }
+                t.expectEqual(Set(written).count, 1, "one key: \(Set(written))")
+                t.expectEqual(open.count, 1, "\(Set(open.compactMap(\.item.identityKey)))")
+                t.expectEqual(try Store.open(p).read { try $0.query("SELECT count(*) AS n FROM quotaCards WHERE closedAt IS NULL") }.first?["n"]?.int, 1)
+                try Store.open(p).write { try TaskExecutor.releaseQuotaCard($0, key: open.first?.item.identityKey ?? "") }
+                let again: String = try Store.open(p).write { try TaskExecutor.claimQuotaCard($0, account: "a", resetsAt: t0) }
+                t.expectEqual(again, LimitCard.key("a", resetsAt: t0))
+            }
+        },
     ])
 }

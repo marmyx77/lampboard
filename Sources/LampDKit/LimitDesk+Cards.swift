@@ -62,7 +62,7 @@ extension TaskExecutor {
                                 // Other words when nothing goes on by itself: what is shown is told anew by its title.
                                 title: "\(item.account) is at its limit: its work \(scheduled ? "goes on at the reset" : "is held")",
                                 detail: LimitResume.nextAction(resetsAt: at, estimated: estimated, automatic: scheduled) + ". " + failure.detail,
-                                owner: item.owner, account: item.account, author: "lampd", source: item.source, createdAt: item.createdAt, identityKey: limit.grouping == .accountWindow ? LimitCard.resolve(run.account, resetsAt: at, open: Self.openQuotaCards(paths)) : limit.episode)
+                                owner: item.owner, account: item.account, author: "lampd", source: item.source, createdAt: item.createdAt, identityKey: limit.grouping == .accountWindow ? Self.quotaCardKey(paths, account: run.account, resetsAt: at, now: now) : limit.episode)
         card.edition = 1
         return card
     }
@@ -87,6 +87,7 @@ extension TaskExecutor {
         }
         guard !back.isEmpty else { return }
         try? RegistroStore(paths: paths).append(back.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .recovered, by: "lampd")) })
+        _ = try? Store.open(paths, now: { now }).write { tx in for entry in back { if let key = entry.item.identityKey { try Self.releaseQuotaCard(tx, key: key) } } }
     }
 
     /// An account that is at its limit, and whose windows, read since, are not: its work is
