@@ -156,10 +156,10 @@ enum FolderSuite {
                 t.expectEqual(F.place(p, first, one).path, same)
                 t.expect(F.row(p, first)?.given?.inode != nil, "its inode is written down")
                 let executor = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
-                t.expectNil(executor.folderGate(first, one))
+                t.expectNil(executor.lastLooks(first, one))
                 try FileManager.default.moveItem(atPath: same, toPath: same + "-was")
                 try FileManager.default.createDirectory(atPath: same, withIntermediateDirectories: true)
-                t.expect(executor.folderGate(first, one)?.contains("another folder") == true, executor.folderGate(first, one) ?? "-")
+                t.expect(executor.lastLooks(first, one)?.contains("another folder") == true, executor.lastLooks(first, one) ?? "-")
                 try F.end(p, first)
                 // A component that is a link now: opened through none.
                 if let given = F.row(p, first)?.given {
@@ -246,9 +246,9 @@ enum FolderSuite {
                 let run = try F.run(p, F.record("a", repo)), got = F.place(p, run, F.record("a", repo))
                 t.expectEqual(got.path, path, got.reason)
                 let executor = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
-                t.expectNil(executor.folderGate(run, F.record("a", repo)))
+                t.expectNil(executor.lastLooks(run, F.record("a", repo)))
                 F.git(path, ["checkout", "-q", "elsewhere"])
-                t.expect(executor.folderGate(run, F.record("a", repo))?.contains("«elsewhere»") == true, executor.folderGate(run, F.record("a", repo)) ?? "-")
+                t.expect(executor.lastLooks(run, F.record("a", repo))?.contains("«elsewhere»") == true, executor.lastLooks(run, F.record("a", repo)) ?? "-")
             }
         },
 
@@ -260,23 +260,23 @@ enum FolderSuite {
                 try point(one)
                 let record = F.record("l", link), run = try F.run(p, record)
                 t.expectEqual(F.place(p, run, record).path, link)
-                t.expectNil(executor.folderGate(run, record))
+                t.expectNil(executor.lastLooks(run, record))
                 try point(two)
-                t.expect(executor.folderGate(run, record)?.contains("is now") == true)
+                t.expect(executor.lastLooks(run, record)?.contains("is now") == true)
                 try F.end(p, run)
                 t.expectEqual(try F.whole(p, record).reason, "persisted_cwd_mismatch", "nor at the next try of the same task")
                 try? FileManager.default.removeItem(atPath: link)
                 let gone = F.record("g", one), third = try F.run(p, gone)
                 t.expectEqual(F.place(p, third, gone).path, one)
                 try FileManager.default.moveItem(atPath: one, toPath: one + "-moved")
-                t.expect(executor.folderGate(third, gone)?.contains("not there any more") == true)
+                t.expect(executor.lastLooks(third, gone)?.contains("not there any more") == true)
                 F.repository(one)
-                t.expect(executor.folderGate(third, gone)?.contains("another folder") == true, "the same name, another folder: not the one it was given")
+                t.expect(executor.lastLooks(third, gone)?.contains("another folder") == true, "the same name, another folder: not the one it was given")
                 try FileManager.default.removeItem(atPath: one)
                 try FileManager.default.moveItem(atPath: one + "-moved", toPath: one)
-                t.expectNil(executor.folderGate(third, gone), "the same folder back")
+                t.expectNil(executor.lastLooks(third, gone), "the same folder back")
                 try FileManager.default.moveItem(atPath: one + "/.git", toPath: one + "/.gone")
-                t.expect(executor.folderGate(third, gone)?.contains("has none now") == true)
+                t.expect(executor.lastLooks(third, gone)?.contains("has none now") == true)
             }
             with(t) { p, repo in
                 let a = try F.whole(p, F.record("a", repo)), path = a.path ?? ""
@@ -508,4 +508,18 @@ enum FolderSuite {
             }
         },
     ])
+}
+
+extension TaskExecutor {
+    /// The two looks a launch takes now, as one answer: part D's of the folder's repository and
+    /// branch (folderGate), then the folder opened once and its identity asked (openFolder, the
+    /// folder-race seam). The descriptor is closed: nothing is spawned here.
+    func lastLooks(_ run: Engine.Run, _ record: TaskRecord) -> String? {
+        if let why = folderGate(run, record) { return why }
+        switch openFolder(run, record, record.spec.folder) {
+        case .refused(let why): return why
+        case .opened(let fd, _): close(fd); return nil
+        case .nothing: return nil
+        }
+    }
 }
