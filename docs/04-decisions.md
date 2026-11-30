@@ -8301,6 +8301,9 @@ the price» closed the proposal as a no; a cap agreed to was read by nobody.
 - `role purge`: one that ended or was refused, is in no team, and spent nothing. Its spending
   is never taken away, so one that spent stays, ended. Its folder stays where it was moved.
 - `terminate`, `purge`, `remove` and `team restore` want `--yes`.
+- `role resume --project p --all`, and `roles_resume` on the Mac's link: every role the person
+  paused goes on at once — a team added paused among them; a hold of a cap, STOP and the
+  project's stop stay, and are said. The person's alone.
 - What a screen shows of a role — its badge, what may be done and why not — is made by `lampd`
   and travels with the team. The screens wait for their mock; so does a chart in two dimensions
   (the approved mock is a tree).
