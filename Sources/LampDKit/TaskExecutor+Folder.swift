@@ -13,7 +13,7 @@ extension TaskExecutor {
         let plan = try FolderPlan.of(record, teams: TeamsConfig.load(paths.teamsFile), tx: tx)
         let holders = try tx.folderHolders(but: run.id).filter { $0.0.spot.meets(plan.spot) }.map { row, live in
             FolderTurn.Holder(run: live.id, task: row.task, lastActivity: live.lastOutputAt ?? live.startedAt ?? live.launchedAt ?? live.queuedAt ?? live.createdAt,
-                              alive: spawnedAlive(live), shares: row.shares)
+                              alive: spawned(live) == .alive, shares: row.shares)
         }
         let since = run.queuedAt ?? run.createdAt
         let beside: [String]
