@@ -28,11 +28,13 @@ final class RootHostingController<Content: View>: UIHostingController<Content> {
     }
 
     /// Nothing holds the keyboard: the root takes it, so the keys of a keyboard of keys
-    /// arrive. Only with one: held without one, the root brought up the on-screen keyboard
-    /// with the column's More menu, which then took no tap on an iPhone (node-run,
-    /// 30 November: «before More: RootHostingController», no field focused, nothing let go).
+    /// arrive. Only on an iPad, and only with one: held otherwise, the root brought up the
+    /// on-screen keyboard with the column's More menu, which then took no tap on an iPhone
+    /// (node-run, 30 November: «before More: RootHostingController», no field focused,
+    /// nothing let go). An iPhone never: its keys never apply (`queueKeysApply`), and its
+    /// simulator says a keyboard of keys is there (more-fix3, af7889cb).
     private func takeKeys() {
-        guard GCKeyboard.coalesced != nil, UIResponder.current == nil else { return }
+        guard UIDevice.current.userInterfaceIdiom == .pad, GCKeyboard.coalesced != nil, UIResponder.current == nil else { return }
         becomeFirstResponder()
     }
 
