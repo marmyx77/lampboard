@@ -74,6 +74,7 @@ let suites: [TestSuite] = [
     AttentionDeskSuite.suite,
     InboxCountsSuite.suite,
     LimitSuite.suite,
+    LimitSuite.verified,
     SessionSuite.suite,
     WorkCrashSuite.suite,
     RunLogWriterSuite.suite,

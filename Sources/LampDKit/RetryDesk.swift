@@ -37,6 +37,8 @@ enum RetryDesk {
         let since: SQLValue = .text(EngineRowCodec.stamp(now.addingTimeInterval(-RetryAllowance.window)))
         let rows: [Engine.Run]
         if let project = run.project, let role = run.role {
+            // A role's run of no item of its own (a director's, recovery's: what it is about is on its
+            // wakes, which move on to its successor) counts with every such run of the role.
             let item = try tx.get(Engine.Execution.self, run.execution)?.item
             rows = try tx.all(Engine.Run.self, where: "project = ? AND role = ? AND createdAt > ? AND id <> ?", [.text(project), .text(role), since, .text(run.id)])
                 .filter { try tx.get(Engine.Execution.self, $0.execution)?.item == item }

@@ -61,6 +61,8 @@ public struct RegistroInbox: Sendable {
         public var targets: @Sendable (String) -> [GiveTarget]
         /// The form an item asks with, as this machine keeps it.
         public var request: @Sendable (RegistroState.Entry) -> RequestFacts?
+        /// Items not shown: an older confirmation a newer one of the same asker replaces (A-A23).
+        public var hidden: Set<String> = []
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
@@ -95,7 +97,7 @@ public struct RegistroInbox: Sendable {
     public init(state: RegistroState, context: Context) {
         self.context = context
         var out: [Row] = []
-        for entry in state.all {
+        for entry in state.all where !context.hidden.contains(entry.item.id) {
             let route = context.route(entry)
             if var row = Self.row(entry, context, route: route) {
                 Self.dress(&row, entry, context, route: route)

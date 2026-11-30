@@ -9140,12 +9140,18 @@ is the lead's. The screens fold; the engine keeps every card.
 
 What holds blocked work up is walked to its leaves, eight deep at most and never round a cycle:
 one row per terminal blocker, with the work it holds through others too, the heaviest first; no row
-while any branch has work going; a blocked item is never named as its own blocker.
+while any branch has work going; a blocked item is never named as its own blocker. lampd reads it from
+the store at each look: `work` for where each stands, part C's `workLinks` and lane requests'
+`workWaits` for what each waits on, a run's row for work going, the Registro for what the person
+has in hand. One card per terminal blocker, «holds N»; a table that is not there is said, never
+taken for «nothing waits».
 
 ## D364 · Only the newest ordinary confirmation of an item is asked
 
 **Decided.** For one item and one addressee. A settled newer one hides the older; a cancelled or
-failed one does not. A gate of one action and a quality review are independent both ways.
+failed one does not. A gate of one action and a quality review are independent both ways. A request
+here has no work item of its own: the asker is the role that wrote it, in its project. lampd leaves
+the older out of the Inbox it builds.
 
 ## D365 · A card's excerpt is its words, not its markdown
 
@@ -9176,6 +9182,8 @@ mode. A proposal to archive pins each card's version, and nothing is archived wh
 
 **Decided.** A window read at its end (lane 4's park) and the provider's own words write the same
 card: the account and its reset, to five minutes (D317). A park with no reset keeps the account's.
+With nothing held for it and nothing run since, a card goes at its reset: what it said is no longer
+true. While a limit met after a run that went well holds, it stays.
 The key is claimed in engine.db (step 85, `quotaCards`): what is open is read and the new one
 written in one transaction, so two that meet the limit at the same moment write one card. A card
 that closes frees its key.

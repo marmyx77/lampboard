@@ -153,16 +153,18 @@ enum LimitSuite {
                 }
                 t.expectEqual(cards().count, 1); t.expectEqual(cards().first?.count, 3)
                 t.expect(cards().first?.item.detail?.contains("It resets at") == true, cards().first?.item.detail ?? "")
-                m.executor.dueRetries(try Store.open(p), now: t0 + 1900)
-                t.expectEqual(cards().count, 1, "its reset gone by is not work that goes well")
-                _ = m.executor.start(RunSuite.spec(p, "t4"), origin: .person, now: t0 + 1910)
-                _ = m.run(t0 + 1911, failure: quota(t0 + 9000))
+                m.executor.dueRetries(try Store.open(p), now: t0 + 1000)
+                t.expectEqual(cards().count, 1, "before its reset, nothing gone well: it stays")
+                _ = m.executor.start(RunSuite.spec(p, "t4"), origin: .person, now: t0 + 1010)
+                _ = m.run(t0 + 1011, failure: quota(t0 + 9000))
                 t.expectEqual(cards().count, 2, "another reset")
+                m.executor.dueRetries(try Store.open(p), now: t0 + 1900)
+                t.expectEqual(cards().count, 1, "the first's reset gone by and nothing waiting: gone (the third verifier); the other's stays")
                 _ = m.executor.start(RunSuite.spec(p, "t5"), origin: .person, now: t0 + 9010)
                 _ = m.run(t0 + 9011)
                 m.executor.dueRetries(try Store.open(p), now: t0 + 9012)
                 t.expectEqual(cards().count, 0)
-                t.expectEqual(m.registro().all.filter { $0.item.kind == .quotaExhausted }.compactMap { $0.closed?.reason }, [.recovered, .recovered])
+                t.expectEqual(m.registro().all.filter { $0.item.kind == .quotaExhausted }.compactMap { $0.closed?.reason }, [.recovered, .recovered], "each closed: by its reset, by a run that went well")
             }
         },
 
