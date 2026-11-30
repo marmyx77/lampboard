@@ -387,6 +387,21 @@ enum WorkSuite {
             }
         },
 
+        TestCase("T-H09: who proposed a role is told the person's answer by one wake of its own, kept while nothing starts by itself") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = Machine(p)
+                let proposal = RoleProposal(role: "growth", name: "Growth", why: "w", instructions: "Grow.", tokens: 1000, reportsTo: "ceo", title: nil, skills: [])
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0, .created(proposal.item(id: "rp1", project: "shop", by: "qa", account: "default", now: t0)))])
+                WorkF.answer(p, "rp1", RoleProposal.notNow, at: t0 + 10)
+                for s in [20.0, 200, 4000] { m.look(t0 + s) }
+                let told = m.wakes().filter { $0.role == "qa" }
+                t.expectEqual(told.map { "\($0.reason) \($0.state.rawValue) \($0.holdReason ?? "-")" }, ["decision_resolved held automatic_off"], "once, and kept")
+                t.expectEqual(told.first?.idempotencyKey, WakeKey.decision("rp1", outcome: "no"))
+                t.expectEqual(m.runs().filter { $0.role == "qa" }.count, 0, "nothing of the proposer's starts")
+            }
+        },
+
         TestCase("a wake skipped may be asked again under its key; one stopped by the person joins no run that was not theirs") { t in
             WorkF.with(t) { p in
                 WorkF.shop(p)
