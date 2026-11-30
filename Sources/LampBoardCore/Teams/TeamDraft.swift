@@ -227,8 +227,10 @@ public struct TeamChange: Sendable, Equatable {
 
     public static func shape(_ mode: RegistroRouting.Mode) -> String { mode == .org ? "Org chart" : "Flat" }
 
-    public static func wake(_ s: RoleSettings) -> String {
-        guard s.wake == .timer, let every = s.every else { return "wakes by task" }
+    public static func wake(_ s: RoleSettings) -> String { wake(s.wake, every: s.every) }
+
+    public static func wake(_ wake: RoleSettings.Wake, every: Int?) -> String {
+        guard wake == .timer, let every else { return "wakes by task" }
         if every % 1440 == 0 { return every == 1440 ? "every day" : "every \(every / 1440) days" }
         if every % 60 == 0 { return every == 60 ? "every hour" : "every \(every / 60) hours" }
         return "every \(every) min"

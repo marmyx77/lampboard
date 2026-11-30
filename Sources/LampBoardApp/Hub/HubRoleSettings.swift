@@ -10,14 +10,12 @@ struct HubRoleSettings: View {
     let context: HubRoleContext
     @State private var read: (team: TeamPackage, files: [String: String])?
     @State private var draft: TeamDraft.Role?
-    @State private var cap = ""
     @State private var problem: String?
     @State private var stale = false
     @State private var saving = false
     @State private var unread = false
     @State private var pending: [String: Bool] = [:]
 
-    private var original: TeamRole? { read?.team.role(context.slug) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -44,7 +42,6 @@ struct HubRoleSettings: View {
         unread = false
         read = (found.team, found.files)
         draft = TeamDraft(found.team, files: found.files).roles.first { $0.slug == role.slug }
-        cap = role.settings.tokens.map { TeamChange.tokens($0) } ?? ""
     }
 
     /// Theirs is under it now; mine is on the page, and nothing is written yet.
@@ -54,8 +51,9 @@ struct HubRoleSettings: View {
         draft = mine
         stale = false
         if let theirs = found.team.role(context.slug) {
-            let changed = TeamRevision.fields(from: theirs, to: TeamRole(slug: mine.slug, name: mine.name, title: mine.title, reportsTo: mine.reportsTo, skills: mine.skills,
-                                                                          instructions: mine.instructions, settings: mine.settings)).map(\.rawValue)
+            // What this page can change; a role's settings are carried as they are (D222).
+            let changed = [("name", theirs.name != mine.name), ("title", theirs.title != mine.title), ("reports to", theirs.reportsTo != mine.reportsTo),
+                           ("skills", theirs.skills != mine.skills), ("instructions", theirs.instructions != mine.instructions)].filter(\.1).map(\.0)
             problem = changed.isEmpty ? "Yours and theirs say the same." : "Yours and theirs differ in: \(changed.joined(separator: ", ")). Save writes yours."
         }
     }
@@ -69,14 +67,10 @@ struct HubRoleSettings: View {
     private func form(_ role: TeamDraft.Role) -> some View {
         let bosses = (read?.team.roles ?? []).filter { $0.slug != role.slug }
         let attended = role.settings.runs == .terminal
-        let installed = HubAgents.installed(host: context.host)
         return VStack(alignment: .leading, spacing: 0) {
             Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 12) {
                 GridRow {
-                    CrewLabelled(label: "Agent") {
-                        CrewPick(label: "Agent", value: Binding(get: { AgentChoice(role.settings.agent) }, set: { draft?.settings.agent = $0.agent }),
-                                 choices: AgentChoice.offered(installed: installed, current: AgentChoice(role.settings.agent)).map { ($0, $0.label) })
-                    }
+                    CrewLabelled(label: "Agent") { fixed(AgentChoice(role.settings.agent).label) }
                     CrewLabelled(label: "Account") { fixed("\(read?.team.account ?? "default"), from the project") }
                 }
                 GridRow {
@@ -87,24 +81,20 @@ struct HubRoleSettings: View {
                     }
                 }
                 GridRow {
-                    CrewLabelled(label: "Wakes") {
-                        CrewPick(label: "Wakes", value: Binding(get: { HubTeamEditor.when(role.settings) }, set: { if var r = draft { HubTeamEditor.setWhen($0, &r.settings); draft = r } }),
-                                 choices: whens(role.settings))
-                    }
-                    CrewLabelled(label: "Runs") { CrewPick(label: "Runs", value: binding(\.settings.runs, .task), choices: TeamPickers.runs.map { ($0.value, $0.label) }) }
+                    CrewLabelled(label: "Wakes") { fixed(TeamChange.wake(role.settings).capitalizedFirst) }
+                    CrewLabelled(label: "Runs") { fixed(TeamPickers.runs.first { $0.value == role.settings.runs }?.label ?? role.settings.runs.rawValue) }
                 }
                 GridRow {
                     CrewLabelled(label: "What it may do by itself") {
-                        CrewPick(label: "What it may do by itself", value: binding(\.settings.permissions, .deny), choices: TeamPickers.permissions(attended: attended).map { ($0.value, $0.label) })
+                        fixed(TeamPickers.permissions(attended: attended).first { $0.value == role.settings.permissions }?.label ?? role.settings.permissions.rawValue)
                     }
-                    CrewLabelled(label: "Cap a week") { CrewField(label: "none, or 300k", text: $cap, wrong: !cap.trimmed.isEmpty && HubTeamEditor.tokens(cap) == nil) }
+                    CrewLabelled(label: "Cap a week") { fixed(role.settings.tokens.map { "\(TeamChange.tokens($0)) tokens" } ?? "none") }
                 }
             }
             .frame(maxWidth: 640)
             .padding(.top, 14)
-            if let original, original.settings.agent != role.settings.agent {
-                Text("With another agent it starts a new conversation and is tested again. Its history stays.").crewWords(13).foregroundStyle(HubPalette.muted).padding(.top, 10)
-            }
+            // Kept in the team's file, set by nothing here: what lampd does with them is said (D220, D222).
+            Text(TeamStanding.roles(teams.place(context.ref))).crewWords(12).foregroundStyle(HubPalette.muted).frame(maxWidth: 640, alignment: .leading).padding(.top, 8)
             switches
             if let problem { Text(problem).crewWords(12.5).foregroundStyle(CrewInk.redInk).padding(.top, 10).accessibilityIdentifier("hub.role.settings.problem") }
             if look.testing { hint("Testing these settings, nothing is saved…") }
@@ -114,7 +104,7 @@ struct HubRoleSettings: View {
             }
             HStack(spacing: 6) {
                 Button("Test") { test(role) }.crew(.plain, .acts).disabled(!context.canAct || look.testing)
-                Button("Save") { save(role) }.crew(.primary, .acts).disabled(saving || (context.host != nil && !context.canAct) || !cap.trimmed.isEmpty && HubTeamEditor.tokens(cap) == nil)
+                Button("Save") { save(role) }.crew(.primary, .acts).disabled(saving || (context.host != nil && !context.canAct))
                     .accessibilityIdentifier("hub.role.save")
             }
             .padding(.top, 14)
@@ -122,12 +112,6 @@ struct HubRoleSettings: View {
                 CrewRow(title: "Skills", small: role.skills.isEmpty ? "none" : role.skills.joined(separator: ", "))
             }
         }
-    }
-
-    private func whens(_ settings: RoleSettings) -> [(value: Int, label: String)] {
-        let known = TeamPickers.whens.map { (value: $0.value, label: $0.label) }
-        let now = HubTeamEditor.when(settings)
-        return known.contains { $0.value == now } ? known : known + [(now, TeamChange.wake(settings).capitalizedFirst)]
     }
 
     private func fixed(_ text: String) -> some View {
@@ -183,9 +167,7 @@ struct HubRoleSettings: View {
         guard let read else { return }
         var whole = TeamDraft(read.team, files: read.files)
         guard let at = whole.roles.firstIndex(where: { $0.slug == role.slug }) else { return }
-        var mine = role
-        mine.settings.tokens = HubTeamEditor.tokens(cap)
-        whole.roles[at] = mine
+        whole.roles[at] = role
         let problems = whole.problems
         guard problems.isEmpty else { problem = problems.joined(separator: " "); return }
         let files = whole.files(slug: TeamDraft.slug(folder: context.ref.name))
