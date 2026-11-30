@@ -12,6 +12,8 @@ extension TaskExecutor {
                       rotatedFrom: String? = nil, instructionsAtStart: String? = nil, startedBy: String? = nil, now: Date) -> Outcome {
         if let problem = agents.problem(spec) { return .refused(problem) }
         guard Self.validId(spec.id) else { return .refused("a task id is letters, digits, «.», «_» and «-», 80 at most") }
+        // Whoever starts a run to be spoken to may speak as the person to it: the person alone (E-X5).
+        if spec.steer == true, origin != .person { return .refused("only the person starts a run to be spoken to while it goes: \(spec.id) was not started") }
         let record = TaskRecord(id: spec.id, spec: spec, origin: origin, team: team, status: .ready,
                                 rotatedFrom: rotatedFrom, instructionsAtStart: instructionsAtStart, at: now)
         return launch(record, now: now, attaching: { tx, _ in

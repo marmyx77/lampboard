@@ -538,8 +538,9 @@ enum RoleKeeperSuite {
         },
         TestCase("who asks: an agent's variables, the unit of a run, a program above; else the person") { t in
             func of(_ env: [String: String] = [:], _ cgroup: String = "", _ above: [String] = []) -> Bool { Caller.of(environment: env, cgroup: cgroup, ancestors: above) == .person }
-            // A pane of a terminal server is nobody's (p-codex a4b85672, E-X3: who typed in it cannot be told).
-            t.expect(!of(["PATH": "/bin"], "0::/user.slice/app.slice/zellij.service", ["bash", "zellij", "systemd"]), "a zellij pane")
+            // A pane of zellij is anybody's who can type in it, a run included (D267, verify6): not the person.
+            t.expect(!of(["PATH": "/bin"], "0::/user.slice/app.slice/zellij.service", ["bash", "zellij", "systemd"]))
+            t.expect(of(["PATH": "/bin"], "0::/user.slice/user-1000.slice/session-3.scope", ["bash"]), "a shell with nothing above it to say otherwise")
             for name in ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "LAMPBOARD_RUN_MARK", "CODEX_SANDBOX", "OPENCODE"] {
                 t.expect(!of([name: "1"]), name)
                 t.expect(of([name: ""]), "\(name) empty is not set")

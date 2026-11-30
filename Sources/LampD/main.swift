@@ -100,8 +100,7 @@ setvbuf(stdout, nil, _IOLBF, 0)
 
 let version = LampDVersion.current
 let arguments = Array(CommandLine.arguments.dropFirst())
-// A run's stop may come before its first line: kept from here.
-if arguments.first == "task", arguments.dropFirst().first == "exec" { RunSignals.shared.listen() }
+if arguments.first == "task", arguments.dropFirst().first == "exec" { RunSignals.shared.listen() } // a run's stop may come before its first line
 let environment = ProcessInfo.processInfo.environment
 let paths = LampDPaths.current(environment: environment)
 /// Where this binary is, on Linux; the words it was started with elsewhere.
@@ -127,7 +126,7 @@ func option(_ name: String, in list: [String] = arguments) -> String? {
 func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
-           status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
+           status | doctor | usage | look | replay <flow.jsonl> | projects | places | answers | move | name [<name>] |
            mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | catalog | routine | guard | stop | resume | away |
            agents | version
     """)
@@ -147,14 +146,11 @@ if let why = InterviewDesk.refusal(arguments, task: RoutineAsker.currentTask(), 
 // `task exec` is the unit's own command, not the run's.
 if arguments.prefix(2) == ["task", "exec"], let why = RunScope.execRefusal(task: option("id")) { fail(why, code: 1) }
 let bound = arguments.prefix(2) == ["task", "exec"] ? nil : RunScope.current(arguments, environment: environment, paths: paths)
-if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) })
+if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }, answerable: { RequestDesk(paths: paths).mayAnswer($0, by: bound.scope) })
     ?? bound.refusal { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
-// A cap's card is the person's alone: its answer raises the cap. The particular refusal speaks
-// before the general fence (as on p-base).
-if ["item", "voce"].contains(arguments.first ?? ""), let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
-   let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
-if let why = PersonVerbs.refusal(arguments, caller: { Caller.current(environment: environment) }) { fail(why, code: 1) }
+proveRuns()
+if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) { said(rules) }
 
 switch arguments.first {
 case "serve":
@@ -169,14 +165,10 @@ case "serve":
     exit(service.run())
 
 case "mac-link":
-    // The Mac's own road, over ssh: an agent's hands on it are not the Mac's.
-    if let why = PersonOnly.refusal(.current(environment: environment), to: "speak for their Mac") { fail(why, code: 1) }
-    let client = MacLinkClient(paths: paths, readingsFolder: NodeToday.folder(paths: paths, config: config)) { line in
-        UnixSocket.sendAll(1, Array((line + "\n").utf8))
-    }
-    exit(client.run(lines: MacLinkClient.standardInputLines()))
+    macLinkVerb()
 
 case "item", "voce":
+    refuseWhatACheckerMayNot()
     if arguments.dropFirst().first == "digest" {
         // For whatever wakes a director: what changed of class since the last
         // digest, and its fingerprint. Exit 3 when there is nothing new — the
@@ -190,6 +182,8 @@ case "item", "voce":
         print(digest.lines.joined(separator: "\n"))
         exit(0)
     }
+    if arguments.dropFirst().first == "monitor" { let r = MonitorCommand.run(paths: paths, option: { option($0) }, clear: arguments.contains("--clear"), person: Caller.current(environment: environment) == .person, role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
+    if let replied = RequestReplyCommand.output(arguments, paths: paths, scope: bound?.scope, input: { FileHandle.standardInput.readDataToEndOfFile() }) { said(replied) }
     if arguments.dropFirst().first == "list" {
         // For the director and the agents: the items of a project, a kind, open only.
         let kind = option("kind").flatMap(ItemKind.init(rawValue:))
@@ -248,7 +242,12 @@ case "item", "voce":
         }
         exit(0)
     }
-    // A cap's card: said at the top, before PersonVerbs, as the most particular refusal.
+    // A cap's card is the person's alone: its answer raises the cap. Said first, as the most
+    // particular of the refusals that follow.
+    if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
+       let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
+    // What answers, settles or does in the person's name is not an agent's, inside a run or out (A-D07).
+    if let why = PersonVerbs.refusal(arguments, caller: { Caller.current(environment: environment) }) { fail(why, code: 1) }
     // Whose a run is, read once: what its token is bound to (D267), else what it was told (D239).
     let asker = RequestAsker.current(environment: environment, scope: bound?.scope)
     // What it signs as is its own: said before whose items it may touch, as the more particular.
@@ -431,6 +430,8 @@ case "rotation":
     if reason != nil && noteBytes == 0 { exit(4) }
 
 case "inbox":
+    // The badge's figures, and no item's words (A-A34).
+    if arguments.contains("--counts") { let out = InboxCountsCommand.run(paths: paths, json: arguments.contains("--json")); print(out.text); exit(out.code) }
     let store = RegistroStore(paths: paths)
     let state = store.state()
     let beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date
@@ -455,12 +456,8 @@ case "today":
     print(NodeToday.text(page.today, skipped: page.skipped))
 
 case "grant":
-    let output = GrantCommand(paths: paths, environment: environment).run(
-        Array(arguments.dropFirst().prefix { !$0.hasPrefix("-") }),
-        options: ["project", "role", "permissions", "tools", "folders", "mcp", "confine"].reduce(into: [:]) { $0[$1] = option($1) },
-        home: environment["HOME"] ?? paths.home, now: Date())
-    if output.code != 0 { fail(output.text, code: output.code) }
-    print(output.text)
+    let output = GrantCommand(paths: paths, caller: Caller.current(environment: environment)).run(arguments, option: { option($0) }, home: environment["HOME"] ?? paths.home)
+    if output.code != 0 { fail(output.text, code: output.code) }; print(output.text)
 case "task":
     taskVerb()
 
@@ -470,7 +467,9 @@ case "pattern":
     print(failed)
 
 case "work": exit(WorkCommand.main(arguments, paths: paths))
-case "folder": exit(FolderCommand.main(arguments, paths: paths, environment: environment))
+case "folder":
+    if let why = PersonVerbs.refusal(arguments, caller: { Caller.current(environment: environment) }) { fail(why, code: 1) }
+    exit(FolderCommand.main(arguments, paths: paths, environment: environment))
 
 case "costs", "budget":
     let said = CostsVerb.run(arguments, paths: paths, environment: environment)

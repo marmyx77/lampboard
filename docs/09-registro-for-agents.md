@@ -48,12 +48,16 @@ whose answer changes nothing you would do next, or one whose answer is in the fo
 - Only the person answers an item. No agent answers one for them, not the one that asked,
   not the director, not a check on somebody else's behalf; `lampd guard` refuses it. An
   agent settles an item (`lampd item resolve`) only when the person's word is the last on it.
+  The one exception is a request that says agents may answer it (*Another agent's request*).
 
 ## A request: the answer in a shape
 
 `lampd item new --request -` takes a request as JSON on standard input, with `--project` as
 ever. Its title, its words and its plain choices become the item's; the person's answer comes
-back in the same shape.
+back in the same shape. Beside it only whose it is and where it belongs are taken (`--project`,
+`--id`, `--role`, `--session`, `--identity`, `--cause`, `--with`, `--prior`): no title, detail,
+option, link, why, step, deadline or author of yours, or the card would show your words as its own.
+A project's files are its registered folder's (`lampd projects attach`), and a run's its task's.
 
 | `kind` | when | not for |
 |---|---|---|
@@ -115,7 +119,7 @@ JSON
   changed, the answer is refused, the request expires (`stale_target`), you are told, and you ask
   anew. `lampd item revision --item <id>` prints a file as it was asked of.
 - Their plain yes, choice or no, written on the item, is their words: read them. Only the person
-  answers a request, on its card; no command of yours writes their answer.
+  answers a request, on its card, unless it lets agents (below); no command of yours writes their answer.
 - `"supersedeOnUserComment": true` in the payload: a word of theirs on the item ends it
   (`superseded_by_comment`), and you read the word. Without it a word leaves it as it is.
 - Taken back: `lampd item withdraw --item <id> --reason "…"`, yours or given to you, until it is
@@ -133,7 +137,33 @@ JSON
   `answered_in_words` (neither a yes nor a no: read the words).
 - Verdicts come as they are given: act on those, and leave the rest.
 - A yes is a yes to that request: it gives you no access, no spending and no publishing that
-  you did not have. Only the person answers one.
+  you did not have. Only the person answers one, unless it lets agents.
+
+### Another agent's request
+
+Agents of this machine ask one another across projects, as in one company. A request says who
+may answer it with `"resolverPolicy"`: `anyone`, `not_creator` (not the role that asked, nor its
+run), or `human_only`. Said nothing, it is the person's. `"addressee": "<project>/<role>"` makes it
+that role's: only it, or the person, answers; it is `anyone` unless it says otherwise. It is refused
+when it is addressed to yourself, to a role this machine does not have, or to one that is paused.
+
+- What is never an agent's, whatever the request says: a `decision`, a review the project requires,
+  a bundle. It is the person's. So is anything about money, permissions, the person's own files, or a
+  step only they can take: ask the person for those, never another agent.
+- The person may cap a project (`lampd answers cap`): a cap narrows what a request asks, never widens
+  it. What a request was given when it was asked does not change after.
+- `lampd item list --answerable` prints the requests of every project your run may answer, one JSON
+  line each; `lampd item show --item <id>` reads one of them.
+- `lampd item reply --item <id> --response -` answers it, from a run lampd started: the answer's JSON
+  is the same as the person's. Who answers is your run's role, written beside the answer; never your
+  words. A refusal says why and ends with its code: `interaction_human_only`,
+  `interaction_creator_excluded`, `interaction_addressee_mismatch`, `interaction_governed_action_denied`,
+  `interaction_run_attribution_required`, `cross_task_answer_cap_exceeded`.
+- A run answers at most 20 requests of other tasks. Its own task's requests do not count. Past the cap
+  nothing is written: end the run, and answer in the next one.
+- The one that asked reads the answer as it reads the person's, by the role that answered.
+- An addressed request whose role is removed is cancelled (`addressee_deleted`); while its role is
+  paused, it is the person's.
 
 ## After a write
 
@@ -148,8 +178,8 @@ Verify writes — never infer them.
 - Read it back when the next step depends on it: `lampd item show --item <id>`.
 - In a run `lampd` started, only your project's items are yours, and what was given to your
   role: say `--project`, and take a refusal as one. What a run may call is this and no more:
-  `lampd skill`, and `lampd item` `deliver`, `list`, `new`, `note`, `prior`, `probe`, `product`,
-  `require`, `resolve`, `resubmit`, `revision`, `say`, `show`, `stats`, `withdraw`.
+  `lampd skill`, and `lampd item` `deliver`, `list`, `monitor`, `new`, `note`, `prior`, `probe`, `product`,
+  `reply`, `require`, `resolve`, `resubmit`, `revision`, `say`, `show`, `stats`, `withdraw`.
 - A key is never in an item, a file, a commit or a message: ask for the step that saves it,
   `--do '{"text":"Save it","command":"gh secret set NAME"}'`.
 
@@ -172,8 +202,9 @@ look, and `merged`, `closed` or `failed` says how it ended; the verdict is the p
 
 A file you made goes with `lampd item deliver --item <id> --file report.md`, from the folder it
 is in: summed, kept up to 2 MB, and once for its bytes, so that the same command again is the
-same product. Exit 0 and a receipt: it is there. The folder is your task's, or your project's:
-another's, the home folder and a hard link are refused, here and in a `target`. A CSV's first
+same product. Exit 0 and a receipt: it is there. The folder is your task's, your project's, or a
+place the person allows (`lampd places list`); a hidden file, or one named as a key or a password, is
+not yours to hand over. Another's, the home folder and a hard link are refused, here and in a `target`. A CSV's first
 rows are `lampd item product preview --product <id>`. A commit given with `--external <id>` and
 `--folder` says how much it changed. `lampd item product list --item <id> --live` says what each
 pull request and each preview of this machine is at now, and changes nothing.

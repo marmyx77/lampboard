@@ -38,6 +38,23 @@ public struct RunBinding {
         return RunScope(project: record.project, role: record.role, run: record.run)
     }
 
+    /// Which run asks, proved (verify7, forge.py): the live run whose own process, the unit's
+    /// `task exec` that made its token, is this process or above it. A cgroup's name is never enough:
+    /// one named after another run, or after a run that ended, proves nothing, and neither does a
+    /// unit's name that is not the proved run's, nor a token that is another run's. Nil: no run's.
+    func proved(_ seen: Seen, now: Date) -> RunScope? {
+        // What it reads of itself is in a namespace of its own, or a /proc that is not the kernel's: nothing is proved.
+        if seen.isApart { return nil }
+        let tokens = RunTokens(paths: paths)
+        guard let run = tokens.run(above: seen.above), run.state.isLive else { return nil }
+        if let unit = seen.unit, unit != run.execution { return nil }
+        if let token = seen.environment[RunToken.variable], !token.isEmpty {
+            guard case .success(let record) = tokens.verify(token, now: now), record.run == run.id else { return nil }
+        }
+        guard let scope = RunScope.of(task: run.execution, paths: paths) else { return nil }
+        return RunScope(project: scope.project, role: scope.role, run: run.id)
+    }
+
     /// The verbs of an item that only read.
     static let reads: Set<String> = ["digest", "list", "show", "file", "done", "prior", "stats", "revision"]
 
@@ -68,20 +85,21 @@ public struct RunBinding {
     // MARK: this process
 
     static func seen(environment: [String: String]) -> Seen {
-        let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""
+        let cgroup = ProcFile.text("/proc/self/cgroup") ?? ""
         let own = ProcessInfo.processInfo.processIdentifier
         return Seen(environment: environment, unit: RunScope.unit(in: cgroup), above: ([own] + parents(of: own)).map(RunIdentity.of),
-                    isApart: isApart(map: RunProcessTable.read("/proc/self/uid_map"), own: link("/proc/self/ns/user"), first: link("/proc/1/ns/user")))
+                    isApart: isApart(map: ProcFile.text("/proc/self/uid_map"), own: link("/proc/self/ns/user"), first: link("/proc/1/ns/user"))
+                        || parents(of: own).first.map { $0 != getppid() } ?? (getppid() > 1))
     }
 
     private static func link(_ path: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: path) }
 
     static func isApart(map: String?, own: String?, first: String?) -> Bool { Caller.isApart(map: map, own: own, first: first) }
 
-    static func parents(of pid: Int32, read: (String) -> String? = RunProcessTable.read) -> [Int32] {
+    static func parents(of pid: Int32, read: (String) -> String? = ProcFile.text) -> [Int32] {
         var out: [Int32] = [], current = pid
         for _ in 0..<64 {
-            guard let stat = read("/proc/\(current)/stat"), let close = stat.lastIndex(of: ")"),
+            guard let stat = read("/proc/\(current)/stat"), stat.split(separator: " ", maxSplits: 1).first.flatMap({ Int32($0) }) == current, let close = stat.lastIndex(of: ")"),
                   let parent = stat[stat.index(after: close)...].split(separator: " ").dropFirst().first.flatMap({ Int32($0) }), parent > 1 else { return out }
             out.append(parent)
             current = parent
@@ -91,6 +109,12 @@ public struct RunBinding {
 }
 
 extension RunScope {
+    /// Which run, and so which role, this process is, proved by its parents and not by any name it
+    /// can choose; nil when it cannot be proved (lane roles: RoleAssignDesk.actor's `.stranger`).
+    public static func proved(environment: [String: String], paths: LampDPaths, now: Date = Date()) -> RunScope? {
+        RunBinding(paths: paths).proved(RunBinding.seen(environment: environment), now: now)
+    }
+
     /// This process's, by the unit, by the run above it and by what it was told; and why what
     /// it writes is not taken, when it is not.
     public static func current(_ arguments: [String], environment: [String: String], paths: LampDPaths, now: Date = Date()) -> (scope: RunScope?, refusal: String?) {

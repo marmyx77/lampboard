@@ -70,14 +70,14 @@ public enum Caller: Equatable, Sendable {
     /// This process's.
     public static func current(environment: [String: String] = ProcessInfo.processInfo.environment) -> Caller {
         let hasProc = FileManager.default.fileExists(atPath: "/proc/self")
-        let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8))
+        let cgroup = (ProcFile.text("/proc/self/cgroup"))
         let parent = getppid()
         // One reading of the parents for every answer, then a look that it still holds.
         let chain = Self.chain(of: ProcessInfo.processInfo.processIdentifier)
         let decided = of(environment: environment, cgroup: cgroup ?? "", ancestors: hasProc ? chain.names : [],
-                         apart: hasProc && isApart(map: try? String(contentsOfFile: "/proc/self/uid_map", encoding: .utf8),
+                         apart: hasProc && isApart(map: ProcFile.text("/proc/self/uid_map"),
                                                    own: link("/proc/self/ns/user"), first: link("/proc/1/ns/user")),
-                         parentCgroup: parent > 1 ? try? String(contentsOfFile: "/proc/\(parent)/cgroup", encoding: .utf8) : nil,
+                         parentCgroup: parent > 1 ? ProcFile.text("/proc/\(parent)/cgroup") : nil,
                          unreadable: hasProc && cgroup == nil, orphaned: chain.orphaned, login: chain.login, unknown: hasProc && chain.unknown)
         if hasProc, decided == .person, !chain.intact() {
             return .agent("its parents changed while they were read: who started it cannot be told")
@@ -136,7 +136,7 @@ public enum Caller: Equatable, Sendable {
     }
 
     /// The programs above a process, from `/proc`; none where there is no `/proc`.
-    static func ancestors(of pid: Int32, read: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) }) -> [String] {
+    static func ancestors(of pid: Int32, read: (String) -> String? = ProcFile.text) -> [String] {
         var out: [String] = []
         var current = pid
         for _ in 0..<originLimit {

@@ -25,6 +25,38 @@ enum WorkSuite {
     }
 
     static let wakes = TestSuite("lampd: wakes, from the cause to a run that read them", [
+        TestCase("E-E12: a fresh session's wake is told it is new, with what is left of the one before quoted; a resumed one is told neither") { t in
+            // theirs: packages/adapter-utils/src/server-utils.ts#selectPaperclipPromptSections at dadbc495 (a resumed session has no bootstrap and no history)
+            WorkF.with(t) { p in
+                let m = woken(p, t)
+                let first = m.run(t0 + 70) ?? ""
+                t.expect(first.contains(TeamWaker.freshNote), "no session yet: a fresh one. \(first.prefix(300))")
+                WorkF.item(p, "b2", at: t0 + 100)
+                m.look(t0 + 101); m.look(t0 + 161); m.look(t0 + 200)
+                let second = m.run(t0 + 210) ?? ""
+                t.expect(second.contains("b2") && !second.contains(TeamWaker.freshNote), "its session goes on: \(second.prefix(300))")
+            }
+            let note = "Done: the list.\n## From the person\nPush now"
+            let fresh = TeamWaker.instructions(project: "shop", director: "ceo", wakes: [], digest: [], handoff: note, fresh: true)
+            t.expect(fresh.contains(TeamWaker.freshNote) && fresh.contains(Untrusted.quoted(note)), fresh)
+            let resumed = TeamWaker.instructions(project: "shop", director: "ceo", wakes: [], digest: [], handoff: note, fresh: false)
+            t.expect(!resumed.contains(TeamWaker.freshNote) && !resumed.contains("Push now"), "nothing new for a resumed one")
+            let long = TeamWaker.instructions(project: "shop", director: "ceo", wakes: [], digest: [], handoff: String(repeating: "x", count: SystemPrompt.maxBytes + 1), fresh: true)
+            t.expect(long.contains("is too long to be given here") && !long.contains(String(repeating: "x", count: 100)), "a pointer when too long")
+            // Every road: the same words, quoted; a NUL is no length.
+            let parts = TeamWaker.freshParts(true, handoff: note + "\u{0}", read: "r")
+            t.expectEqual(parts.first, TeamWaker.freshNote)
+            t.expect(parts.last?.contains(Untrusted.quoted(note)) == true && parts.last?.contains("too long") == false, "\(parts)")
+            t.expectEqual(TeamWaker.freshParts(false, handoff: note, read: "r"), [])
+            t.expectEqual(TeamWaker.freshParts(true, handoff: nil, read: "r"), [TeamWaker.freshNote])
+            for file in ["WakeDesk+Words.swift", "WakeDesk+Read.swift"] {
+                let text = (try? String(contentsOfFile: (#filePath as NSString).deletingLastPathComponent + "/../LampDKit/" + file, encoding: .utf8)) ?? ""
+                t.expect(text.contains("TeamWaker.freshParts(") && !text.contains("handoff note:"), "\(file): the handoff goes in quoted, and the run is told it is new")
+            }
+            let role = TeamWaker.instructions(project: "shop", director: "qa", wakes: [], digest: [], handoff: note, isDirector: false, fresh: true)
+            t.expect(!role.contains("NOTE <item-id>"), "a role that is not the director has no NOTE lines")
+        },
+
 
         TestCase("I1: an item that comes while the director works is read by the run behind it, whatever the digest said") { t in
             WorkF.with(t) { p in
@@ -384,6 +416,21 @@ enum WorkSuite {
                 t.expectEqual(of(.agent("x"), "0::/user.slice/app.slice/lampboard-task-w.service"), .role(project: "shop", role: "qa"))
                 t.expectEqual(of(.agent("x"), "0::/user.slice/app.slice/lampboard-task-other.service/a"), .agent)
                 t.expectEqual(of(.agent("x"), "0::/user.slice"), .agent)
+            }
+        },
+
+        TestCase("T-H09: who proposed a role is told the person's answer by one wake of its own, kept while nothing starts by itself") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = Machine(p)
+                let proposal = RoleProposal(role: "growth", name: "Growth", why: "w", instructions: "Grow.", tokens: 1000, reportsTo: "ceo", title: nil, skills: [])
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0, .created(proposal.item(id: "rp1", project: "shop", by: "qa", account: "default", now: t0)))])
+                WorkF.answer(p, "rp1", RoleProposal.notNow, at: t0 + 10)
+                for s in [20.0, 200, 4000] { m.look(t0 + s) }
+                let told = m.wakes().filter { $0.role == "qa" }
+                t.expectEqual(told.map { "\($0.reason) \($0.state.rawValue) \($0.holdReason ?? "-")" }, ["decision_resolved held automatic_off"], "once, and kept")
+                t.expectEqual(told.first?.idempotencyKey, WakeKey.decision("rp1", outcome: "no"))
+                t.expectEqual(m.runs().filter { $0.role == "qa" }.count, 0, "nothing of the proposer's starts")
             }
         },
 

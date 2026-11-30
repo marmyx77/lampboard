@@ -139,6 +139,26 @@ enum VerifierThreeSuite {
 
     static let requests: [TestCase] = [
 
+        TestCase("every verb that closes, hides, hands away or answers the person's card is refused to an agent's session, each one, and the card is as it was") { t in
+            guard let lampd = RealLampD(t) else { return }
+            lampd.run(["item", "new", "--project", "shop", "--kind", "problem", "--title", "The build fails", "--id", "p"])
+            let words: [String: String] = ["answer": "--option x --device iphone", "respond": "--response {} --device iphone", "snooze": "--until +60m", "give": "--to shop/qa", "close": "--reason done",
+                                           "change": "--device iphone", "seen": "--device iphone", "tick": "--step 0", "settle": "", "did": "", "join": "--to q"]
+            for verb in ["answer", "change", "close", "did", "dismiss", "give", "join", "reopen", "respond", "retry", "run", "seen", "settle", "skip", "snooze", "split", "tick", "undo", "wake"] {
+                let out = agent(lampd, "CLAUDECODE=1", "item \(verb) --item p \(words[verb] ?? "")")
+                t.expect(out.code == 1 && out.err.contains("is the person's"), "\(verb): \(out.code) \(out.err)")
+            }
+            for words in ["item say --item p --text done --device iphone", "item spoke --item p --device iphone"] {
+                t.expectEqual(agent(lampd, "CLAUDECODE=1", words).code, 1, words)
+            }
+            let entry = Q.state(lampd)["p"]
+            t.expect(entry?.isOpen == true && entry?.snoozedUntil == nil && entry?.givenTo == nil && entry?.thread.isEmpty == true, "\(String(describing: entry?.closed))")
+            for (verb, ok) in [("show", true), ("note --text n", true), ("say --text x", true)] {
+                t.expectEqual(agent(lampd, "CLAUDECODE=1", "item \(verb) --item p").code == 0, ok, "an agent's own: \(verb)")
+            }
+        },
+
+
         TestCase("D14: sent again, it is a new version whole on its own page; the one sent back is over and a yes to it is none; a run without a role sends its own again") { t in
             guard let lampd = RealLampD(t) else { return }
             let ask = #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"Deploy the preview?"}}"#

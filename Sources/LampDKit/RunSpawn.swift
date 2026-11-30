@@ -34,7 +34,12 @@ struct RunSpawn {
         return (ends[0], ends[1])
     }
 
-    static func start(_ tool: String, _ arguments: [String], directory: String, environment: [String: String], keep: [Int32] = []) throws -> RunSpawn {
+    /// Where a run's folder, opened once, is in its process: the first after the three.
+    static let folderDescriptor: Int32 = 3
+
+    /// - Parameter folder: its folder, opened once (`RunFolder.open`): it starts there by the
+    ///   descriptor, never by a path that can be changed between a look and the start.
+    static func start(_ tool: String, _ arguments: [String], directory: String, folder: Int32? = nil, environment: [String: String], keep: [Int32] = []) throws -> RunSpawn {
         let input = try pipe(), output = try pipe(), errors = try pipe()
         var actions = fileActions()
         posix_spawn_file_actions_init(&actions)
@@ -43,8 +48,9 @@ struct RunSpawn {
         posix_spawn_file_actions_adddup2(&actions, output.write, 1)
         posix_spawn_file_actions_adddup2(&actions, errors.write, 2)
         // Every other descriptor is closed at its start.
-        for (i, fd) in keep.enumerated() { posix_spawn_file_actions_adddup2(&actions, fd, 3 + Int32(i)) }
-        posix_spawn_file_actions_addchdir_np(&actions, directory)
+        let kept = (folder.map { [$0] } ?? []) + keep
+        for (i, fd) in kept.enumerated() { posix_spawn_file_actions_adddup2(&actions, fd, 3 + Int32(i)) }
+        if folder != nil { posix_spawn_file_actions_addfchdir_np(&actions, folderDescriptor) } else { posix_spawn_file_actions_addchdir_np(&actions, directory) }
         var attributes = spawnAttributes()
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }

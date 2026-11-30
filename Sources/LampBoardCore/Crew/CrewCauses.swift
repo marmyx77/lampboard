@@ -63,6 +63,11 @@ public enum CrewCauses {
         case .stoppedByPerson?: return "You stopped it: it goes when you ask"
         case .startLost?: return "Waits: it could not start, too many times"
         case .behind?: return "After what you asked before it"
+        case .itemHeld?: return "Waits: its work is in another run's hands"
+        case .automaticOff?: return "Waits: lampd starts nothing by itself yet"
+        case .interrupted?: return "Told with your next message"
+        case .dependency?: return "Waits: its work waits for others"
+        case .rolesOff?: return "Waits: lampd runs only the director yet"
         }
     }
 
@@ -76,6 +81,7 @@ public enum CrewCauses {
         case .onDemandDisabled: return "It is not woken by hand"
         case .noWork: return "Nothing to do, so not woken"
         case .dependencyUnchanged: return "What it waits for had not changed"
+        case .anotherTeam: return "Asked by a run of another team"
         }
     }
 

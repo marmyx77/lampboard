@@ -89,6 +89,10 @@ public enum RoleAssignment {
         let eligibility = RoleEligibility.of(ask.role, among: ask.members)
         if let why = eligibility.assignmentRefusal(ask.kind) { return why }
         guard ask.actor.isAgent else { return nil }
+        // It looks and says; what it looks at is the person's to hand it (D380).
+        if ask.members.first(where: { $0.slug == ask.role })?.check == true {
+            return "\(eligibility.name) only checks: an agent gives it no work. The person may ask it to look at something."
+        }
         // theirs: server/src/routes/issues.ts#normalizeIssueAssigneeAgentReference at dadbc495
         // The person may leave work with a role that is paused: they see that it is.
         if ask.members.first(where: { $0.slug == ask.role })?.status == .paused {

@@ -22,7 +22,7 @@ enum RetryDesk {
 
     /// The actor of the wakes lampd's own cards cause (part B's `WakeDesk.cardActor`, D329): their runs
     /// are repairs. The same word; at the merge, the one constant.
-    static let cardActor = "lampd-card"
+    static let cardActor = WakeDesk.cardActor
     static let repairKind = "work.repair"
     static let automaticKind = "work.automatic"
 
@@ -35,6 +35,22 @@ enum RetryDesk {
         return try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed, .delivered, .returned]).contains {
             WakeDesk.reason($0).isRecovery || WakeDesk.reason($0) == .retryFailedRun || $0.actor == cardActor
         }
+    }
+
+    static let cardKind = "work.card"
+
+    /// The person's own word waits behind this run, for its role: the run is no longer only lampd's.
+    static func personWaits(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
+        guard let project = run.project, let role = run.role else { return false }
+        return try WakeDesk.wakes(tx, .init(project: project, role: role), [.held]).contains { WakeDesk.isPersons($0) && [.behind, .running].contains(WakeDesk.hold($0)) }
+    }
+
+    /// Started for a card a role wrote: counted under the hour's cap like a repair, so a role that
+    /// keeps writing cards cannot keep another one running (D329). Said at its launch.
+    static func isCardStart(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
+        if try !tx.query("SELECT 1 FROM runEvents WHERE run = ? AND kind = ? LIMIT 1", [.text(run.id), .text(cardKind)]).isEmpty { return true }
+        guard run.lane == nil else { return false }
+        return try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed]).contains { $0.actor == WakeDesk.roleCardActor || $0.actor == WakeDesk.cardActor }
     }
 
     /// The automatic starts of the same piece of work: the role's for the same item, or the task's (E-T9).
@@ -51,7 +67,7 @@ enum RetryDesk {
             rows = try tx.all(Engine.Run.self, where: "execution = ? AND createdAt > ? AND id <> ?", [.text(run.execution), since, .text(run.id)])
         }
         // One taken back before it started started nothing.
-        return try rows.filter { !($0.state == .cancelled && $0.startedAt == nil) }.filter { try isRepair(tx, $0) }.map(\.createdAt)
+        return try rows.filter { !($0.state == .cancelled && $0.startedAt == nil) }.filter { try isRepair(tx, $0) || isCardStart(tx, $0) }.map(\.createdAt)
     }
 
     // MARK: the machine's brake

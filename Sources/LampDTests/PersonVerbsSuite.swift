@@ -85,5 +85,18 @@ enum PersonVerbsSuite {
                 if name == "pause" { t.expectEqual(D.lampd(b, words).code, 0, "the person pauses") }
             }
         },
+        TestCase("folder set and folder remove are the person's (E-K4, A-D07): an agent is refused before FolderCommand, and folder list stays anybody's") { t in
+            let b = Bench()
+            defer { b.remove() }
+            guard ProcessInfo.processInfo.environment["LAMPD_BIN"] != nil else { return t.fail("no LAMPD_BIN") }
+            t.expectEqual(PersonVerbs.name(["folder", "set", "--project", "shop"]), "folder set")
+            t.expectEqual(PersonVerbs.name(["folder", "remove", "--id", "x"]), "folder remove")
+            t.expectNil(PersonVerbs.name(["folder", "list"]))
+            for words in [["folder", "set", "--project", b.project, "--work", "worktree"], ["folder", "remove", "--id", "x"]] {
+                let said = D.lampd(b, words, agent: true)
+                t.expect(said.code == 1 && said.err.contains("is the person's"), "\(words): \(said.code) \(said.err)")
+            }
+            t.expect(!D.lampd(b, ["folder", "list"], agent: true).err.contains("is the person's"), "a list is read by anybody")
+        },
     ])
 }

@@ -341,7 +341,6 @@ Its events: `retry.scheduled`, `retry.off`, `retry.exhausted`, `retry.never`, `r
 what its folder was when it was given (`given`), and what it left (`report`, `leftHead`, `leftChanges`, `leftBy`), read
 before its end is written. `folderWaits` (`run`, `askedAt`): who waits for a folder; a line counts while its run is
 `queued`. Event: `folder.changed`. Part D writes them, with `FolderFault` for the checks; no other table.
-
 Lane 8's (steps 85–89): `quotaCards` (the key of an account's limit card: `key`, `account`,
 `resetsAt`, `openedAt`, `closedAt`), claimed in the write that makes it (D369).
 
@@ -612,6 +611,28 @@ line.
 - **D, folders** — E-K1…K8, E-T13, T17. Core: new `Folders/`. Kit: `TaskExecutor+Folder.swift`,
   `Worktree*.swift`. Suite: `FolderSuite`. Hooks: `place(_:)` (the launch), `folderHeld` (the
   launch's own transaction: what waits for a folder is queued, not refused).
+
+**Part B's own (steps 24–26).** `recoveryActions` (24: one open record per project, item, cause
+and fingerprint), `recoveryClaims` (25: every time lampd takes an item up by itself, pending then
+queued or not_started) and `recoveryRuns` (26: each ended run looked at once); nobody else writes
+them. `recover` runs at the end of every look (dropPointless, questions, ends, sweep, drive). With
+`RetrySwitch` off it writes `recoveryRuns`, asks the question of an `unknown` run (E-R25), and
+starts nothing. A run's own kind is `recovery.process_lost`; recovery's wakes have `actorKind`
+lampd and `actor` recovery. An item's automatic starts count the runs whose task names it and
+those a wake about it started, as the launch said it in the run's own events (`work.about`,
+written in the launch's transaction): a hold takes a wake's run away, that event stays (E-R4). D329: a digest entry from a card lampd wrote itself, by the road it came in
+(`RegistroDigest.lampdsRoads`, whatever author it names; not an answer, not a gift) makes its wake with
+actor `lampd-card` (`WakeDesk.cardActor`), born held `automatic_off` (`WakeRound.ask(automatic:
+false)`) and let go only when the retries are on; a run it starts is a repair under T9. The card is
+read in the digest all the same. A role's own card wakes its director, never itself, and is kept
+while the role's newest run of that item failed; the starts it causes count under the same cap
+(`RetryDesk.isCardStart`, `work.card`). A block that says nothing (no reason of its own) waits for an
+Org chart director that lampd starts (one that has not run yet is started with it) and whose last
+run neither failed nor was cut short, or
+that wrote its note on it (D207, `AssignedWork.Facts.directed`, read by `RecoveryDesk.directed`);
+otherwise it is an absence. A reason of its own is judged as E-R2 says. A project's absences are
+one signal (`AssignedWork.key`, D207): the first three named, «and N more»; a card of one item from
+before passes; with none left the signal passes and closes.
 
 ### Lane 3 · roles
 

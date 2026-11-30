@@ -94,10 +94,18 @@ enum RequestSuite {
         },
 
         // theirs: packages/shared/src/issue-thread-interactions.test.ts › issue thread interaction schemas › defines canonical resolver policies and normalizes compatibility aliases
-        TestCase("sh :74 and the aliases: only the person answers a request; any other resolver is refused") { t in
+        // Changed on 30 November (D400): who else may answer is `resolverPolicy`, the three of theirs;
+        // `resolver` of before is still only `person`, and their deprecated aliases are not taken.
+        TestCase("sh :74 and the aliases: resolverPolicy is one of the three; resolver is person; any other is refused") { t in
             t.expect(read(confirm(#","prompt":"Proceed?""#, #","resolver":"person""#)).request != nil, "person")
+            for policy in ResolverPolicy.allCases {
+                t.expectEqual(read(confirm(#","prompt":"Proceed?""#, #","resolverPolicy":"\#(policy.rawValue)""#)).request?.resolverPolicy, policy)
+            }
             for who in ["anyone", "not_creator", "board_or_agents", "ceo"] {
-                refuses(t, confirm(#","prompt":"Proceed?""#, #","resolver":"\#(who)""#), "only the person answers a request")
+                refuses(t, confirm(#","prompt":"Proceed?""#, #","resolver":"\#(who)""#), "who else may answer is resolverPolicy")
+            }
+            for alias in ["board_or_agents", "board_only", "ceo"] {
+                refuses(t, confirm(#","prompt":"Proceed?""#, #","resolverPolicy":"\#(alias)""#), "is one of anyone, not_creator, human_only")
             }
         },
 

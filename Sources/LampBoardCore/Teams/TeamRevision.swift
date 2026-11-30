@@ -12,7 +12,7 @@ public enum TeamRevision {
 
     /// The field of a role a revision tells apart.
     public enum Field: String, Codable, Sendable, CaseIterable {
-        case name, title, reportsTo, skills, instructions, agent, wake, every, runs, permissions, tokens, host
+        case name, title, reportsTo, skills, instructions, agent, wake, every, runs, permissions, tokens, host, check
 
         var words: String {
             switch self {
@@ -22,13 +22,14 @@ public enum TeamRevision {
             case .runs: return "how it runs"
             case .tokens: return "cap"
             case .host: return "machine"
+            case .check: return "whether it only checks"
             default: return rawValue
             }
         }
 
         /// A change of it changes what a run of the role is: one being prepared or tried is
         /// prepared again (T-L21).
-        public var changesExecution: Bool { [.agent, .runs, .permissions, .host].contains(self) }
+        public var changesExecution: Bool { [.agent, .runs, .permissions, .host, .check].contains(self) }
     }
 
     // theirs: server/src/lib/agent-records.ts#diffConfigSnapshot at dadbc495
@@ -47,6 +48,7 @@ public enum TeamRevision {
             case .permissions: return old.settings.permissions != new.settings.permissions
             case .tokens: return old.settings.tokens != new.settings.tokens
             case .host: return old.settings.host != new.settings.host
+            case .check: return old.settings.check != new.settings.check
             }
         }
     }

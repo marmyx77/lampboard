@@ -70,6 +70,17 @@ public struct SkillStore {
         }
     }
 
+    /// What a role's run is given (E-E10): each skill the shelf gives the role, on its version, as
+    /// the folder of that version's files. One whose files are not here, or are not what they
+    /// were, is left out and the run goes on without it; a task of no role has none.
+    public func runSkills(_ record: TaskRecord) -> [RunBundle.Skill] {
+        guard let team = record.team, let shelf = try? load() else { return [] }
+        return shelf.given("\(team.project)/\(team.role)").compactMap { given in
+            guard files(given.hash) != nil else { return nil }
+            return RunBundle.Skill(name: given.slug, folder: folder(given.hash))
+        }
+    }
+
     /// The skills there are: carried and kept.
     public func known() -> Set<String> { CarriedSkills.slugs.union((try? load())?.skills.map(\.slug) ?? []) }
 }

@@ -89,8 +89,14 @@ public struct LiveTaskProcess: TappedTaskProcess {
         let mark = UUID().uuidString
         let environment = RunEnvironment.child(of: ProcessInfo.processInfo.environment, over: invocation.environment, mark: mark)
         let child: RunSpawn
+        // Opened once, a link at no step: what a look said is what it starts in (verifier three's race).
+        let folder = RunFolder.take(invocation.directory) ?? RunFolder.open(invocation.directory)
+        defer { if let folder { close(folder) } }
+        guard folder != nil || invocation.directory == "/" else {
+            throw RunStartFailure(tool: invocation.tool, code: ENOTDIR, directory: invocation.directory, path: environment["PATH"])
+        }
         do {
-            child = try RunSpawn.start(invocation.tool, invocation.arguments, directory: invocation.directory, environment: environment)
+            child = try RunSpawn.start(invocation.tool, invocation.arguments, directory: invocation.directory, folder: folder, environment: environment)
         } catch let failure as RunSpawn.Failure {
             throw RunStartFailure(tool: invocation.tool, code: failure.code, directory: invocation.directory, path: environment["PATH"])
         }
@@ -138,6 +144,8 @@ public struct LiveTaskProcess: TappedTaskProcess {
         let group = DispatchGroup()
         let limits = invocation.limits
         thread(group) {
+            // Whose lines these are: a budget that must stop it freezes it at once (D258).
+            Thread.current.threadDictionary[RunPause.key] = child.pid
             var splitter = LineSplitter(limit: limits.lineLimit)
             func take(_ text: String) {
                 if limits.endsWithResult {

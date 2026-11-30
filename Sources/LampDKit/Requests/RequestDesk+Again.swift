@@ -27,8 +27,11 @@ extension RequestDesk {
         next.title = next.title ?? before.title
         (next.idempotencyKey, next.parallel, next.sourceRun) = (nil, true, row.sourceRun)
         let id = Self.version(after: item, registro), shown = RequestCommand.shown(next, item: id)
-        var made = entry.item
-        (made.id, made.title, made.detail, made.options, made.createdAt, made.idempotencyKey, made.identityKey) = (id, shown.title, shown.detail, shown.options, now, nil, nil)
+        // A new item of the request's own words: nothing of what the old one said beside them comes along.
+        var made = RegistroItem(id: id, kind: entry.item.kind, title: shown.title, detail: shown.detail, owner: entry.item.owner, account: entry.item.account,
+                                author: entry.item.owner.role ?? "agent", source: ItemSource(session: entry.item.source.session, text: shown.title, via: "item resubmit"),
+                                createdAt: now, options: shown.options)
+        made.edition = entry.item.edition
         let filing = Filing(request: next, item: made, events: [RegistroEvent(at: now, .created(made))])
         guard case .row(let fresh) = try prepare(filing, store, registro, by: asker, now: now) else {
             if case .refused(let why) = try prepare(filing, store, registro, by: asker, now: now) { return .refused(why) }

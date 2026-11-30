@@ -152,7 +152,7 @@ public struct MacToNode: Codable, Equatable, Sendable {
     /// What a team page asks (D290), and what a caps or usage page does (D293).
     public var crew: CrewAsk?
     public var spend: SpendAsk?
-    /// A run that goes, stopped by the person from the Mac (D334).
+    /// A run that goes, stopped by the person from the Mac (D398).
     public var stop: MacRunStop?
     /// What the person asks of the machine's recurring work.
     public var routine: RoutineAction?

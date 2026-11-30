@@ -35,8 +35,13 @@ enum RequestRoadsSuite {
         return nil
     }
 
-    static func facts(_ source: NodeSource, _ item: String) -> RequestFacts? {
-        let payload = source.inbox(at: Date())
+    /// As the phone reads the row, at a moment fixed by what is there: the last line of the Registro or
+    /// the rows' file, whichever is later, so that no clock of a loaded machine moves it.
+    static func facts(_ source: NodeSource, _ item: String, now: Date? = nil) -> RequestFacts? {
+        let rows = (try? FileManager.default.attributesOfItem(atPath: source.paths.rowsFile)[.modificationDate]) as? Date
+        let last = RegistroStore(paths: source.paths).load().events.last?.at
+        let at = now ?? [rows, last].compactMap { $0 }.max() ?? t0
+        let payload = source.inbox(at: at)
         return ((payload?.rows ?? []) + (payload?.more ?? [])).first { $0.id == item }?.facts?.request
     }
 
@@ -210,14 +215,32 @@ enum RequestRoadsSuite {
             t.expectEqual(Q.file(lampd, "c", Q.confirm).code, 0)
             let done = DispatchGroup(), said = Q.Said()
             done.enter()
+            let over = Q.Said()
             Thread.detachNewThread {
                 said.add(Q.respond(lampd, "slow", #"{"answers":[{"questionId":"value","otherText":"\#(String(repeating: "x", count: 40))"}]}"#).err)
+                over.add("over")
                 done.leave()
             }
-            Thread.sleep(forTimeInterval: 0.4)
-            let began = Date()
+            // The desk's lock, looked at while the pattern runs: never held for as long as a pattern
+            // may take. Not a time of a loaded machine's: the lock itself.
+            let lock = RegistroStore(paths: Q.desk(lampd).paths).path + ".desk.lock"
+            var heldSince: Date?, longest: TimeInterval = 0
+            while over.all.isEmpty {
+                let fd = open(lock, O_RDWR | O_CREAT, 0o600)
+                let free = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0
+                if fd >= 0 {
+                    flock(fd, LOCK_UN)
+                    #if canImport(Glibc)
+                    Glibc.close(fd)
+                    #else
+                    Darwin.close(fd)
+                    #endif
+                }
+                if free { heldSince = nil } else { heldSince = heldSince ?? Date(); longest = max(longest, Date().timeIntervalSince(heldSince!)) }
+                usleep(20_000)
+            }
+            t.expect(longest < 0.5, "the desk was held \(longest) s while a pattern ran")
             t.expectNil((try? ItemDesk(paths: Q.desk(lampd).paths).take(RegistroAction(item: "c", verb: .respond, response: Q.json(#"{"decision":"accept"}"#)), device: "mac", now: Date())) ?? nil)
-            t.expect(Date().timeIntervalSince(began) < 0.6, "\(Date().timeIntervalSince(began)) s: it waited")
             done.wait()
             t.expect(said.all.first?.contains("time limit") == true, "\(said.all)")
         },

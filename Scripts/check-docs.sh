@@ -722,6 +722,21 @@ verdict "$PORTED" \
     "code ported from Paperclip is not credited, or carries its names" \
     "the ported files could not be read - nothing was examined"
 
+head_ "What was taken from Paperclip is in the register"
+
+# D280: every behaviour of theirs that was taken, refused or left for later is a line
+# of Ported/paperclip/register.jsonl, with the declarations it comes from and what
+# became of each of their cases. Red when a ported file or a case naming theirs is in
+# no line, a line names a symbol or a case of ours that is gone, a line is gone, or a
+# disposition is empty. It reads this tree and nothing else. The hashes are looked at
+# only where PAPERCLIP_MIRROR names a mirror, and it says so when they were not.
+REGISTER=0
+python3 Scripts/paperclip-register.py check || REGISTER=$?
+verdict "$REGISTER" \
+    "the register names what was taken, and all it names of ours is here" \
+    "the register of what was taken from Paperclip does not hold" \
+    "the register could not be read - nothing was examined"
+
 head_ "The contract knows which events we register"
 
 # The one that got away. Everything was committed, 416 tests and 11 checks were
@@ -1072,6 +1087,11 @@ READERS = {"CatalogCommand.swift", "CatalogFolder.swift", "TeamCommand.swift", "
            "TeamSpec.swift",
            # A note that Codex reads AGENTS.md by itself: nothing is taken from it.
            "CodexAgent.swift",
+           # Whether a role only checks (D380): it takes away what a role may do, and gives nothing.
+           "RoleAssignDesk.swift",
+           # A role's skills (E-E7): words its team ships, read only from a team that checks whole,
+           # and SkillAudit refuses a header that grants itself anything; what a run may do is RunGrants'.
+           "TaskExecutor+Live.swift",
            # The team pages' reads over the Mac's link (D290): a role's files and their changes shown,
            # each act an engine verb that exists; what a run may do stays RunGrants' (GRANT below still holds).
            "CrewDesk.swift", "CrewRead.swift"}

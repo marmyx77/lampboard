@@ -97,6 +97,8 @@ struct RunSupervision {
         stopped = Array(Set(table.alive().map(\.name).filter { !$0.isEmpty })).sorted()
         signalledAt = now
         table.signal(SIGTERM)
+        // One frozen by its budget hears the stop as soon as it can.
+        table.signal(SIGCONT)
     }
 
     private mutating func escalate(now: Date) {

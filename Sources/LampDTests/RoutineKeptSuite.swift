@@ -401,7 +401,7 @@ enum RoutineKeptSuite {
             clock.now = at(40)
             t.expectEqual(claim(), [])
             _ = try? Store.open(p).write { try $0.query("UPDATE roles SET state = 'ready'") }
-            _ = try? Store.open(p).write { try $0.query("UPDATE roleTimers SET policy = '{\"enabled\":\"yes\"}'") }
+            _ = try? Store.open(p).write { try $0.query("UPDATE routineTimers SET policy = '{\"enabled\":\"yes\"}'") }
             t.expectEqual(claim(), [], "one that cannot be read never wakes")
             t.expect(R.run(p, ["routine", "timers"]).text.contains("cannot be read"), "said")
         },

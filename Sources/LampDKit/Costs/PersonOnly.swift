@@ -23,15 +23,16 @@ public enum PersonOnly {
         case ("item", "step"): what = "run a card's step"
         case ("item", "drop"): what = "drop a card's task"
         case ("away", _): what = "say where they are"
+        case ("places", let verb?) where verb != "list": what = "change where an agent's files may come from"
+        case ("answers", let verb?) where verb != "list": what = "change who may answer a project's requests"
         default: return nil
         }
         return refusal(caller(), to: what)
     }
 
     /// The item verbs by which somebody acts for the person: an agent does none of them, by any
-    /// road. `item respond --from-word` is an agent's own answer (A-I22) and is asked where it is
-    /// carried out.
-    static let itemVerbs: Set<String> = ["answer", "respond", "skip", "dismiss", "did", "undo", "change", "settle", "run", "split", "retry", "tick", "reopen", "join", "spoke"]
+    /// road, `item respond --from-word` among them (A-I22 is out: no agent writes the person's answer).
+    static let itemVerbs: Set<String> = ["answer", "respond", "skip", "dismiss", "did", "undo", "change", "settle", "close", "run", "split", "retry", "tick", "reopen", "join", "spoke"]
 
     /// Whether a device's word needs its door. Off until two things are there (D267): the
     /// person's word on what a terminal of theirs with no door may do (a tmux pane), and a door
@@ -51,7 +52,7 @@ public enum PersonOnly {
             }
             return nil
         }
-        guard itemVerbs.contains(verb), !(verb == "respond" && arguments.contains("--from-word")) else { return nil }
+        guard itemVerbs.contains(verb) else { return nil }
         guard case .agent(let why) = caller() else { return nil }
         return "item \(verb) is the person's, from their app or their own terminal (\(why)); nothing was done"
     }

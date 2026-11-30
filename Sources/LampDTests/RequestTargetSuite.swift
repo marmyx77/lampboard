@@ -13,6 +13,8 @@ enum RequestTargetSuite {
     static func folder(_ lampd: RealLampD) -> String {
         let folder = lampd.home + "/shop"
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        // The project's folder, registered as the person's devices register it.
+        _ = try? ProjectsStore(paths: Q.desk(lampd).paths).attach(folder)
         return folder
     }
     static func write(_ text: String, _ path: String) { try? Data(text.utf8).write(to: URL(fileURLWithPath: path)) }

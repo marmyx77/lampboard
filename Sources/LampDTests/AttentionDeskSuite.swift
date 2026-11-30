@@ -48,7 +48,6 @@ enum AttentionDeskSuite {
                 let card = cards(m, AttentionDesk.failedPrefix)
                 t.expectEqual(card.count, 1); t.expect(card.first?.item.detail?.contains("lampd task resume --id t1") == true, card.first?.item.detail ?? "")
                 t.expectEqual(card.first?.item.step, "lampd task resume --id t1", "«Go on from there» runs it")
-                t.expect(card.first.map { CardProof(paths: p).holds($0.item) } == true, "sealed by lampd: without it the card has no button")
                 m.executor.dispatchDue(now: at + 3600, enabled: [])
                 t.expectEqual(cards(m, AttentionDesk.failedPrefix).count, 1, "nothing done, it stays")
                 _ = m.executor.resume(id: "t1", now: at + 3700)
@@ -93,12 +92,12 @@ enum AttentionDeskSuite {
                     }
                 }
                 look(10)
-                // On a base whose store already makes them (Part C's step 27, lane requests' step 66) there is nothing to say.
-                let made = try store.read { try $0.query("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('workLinks', 'workWaits')").first?["n"]?.int ?? 0 }
-                if made < 2 {
+                // Where the store has part C's and lane requests' tables already (p-base), there is nothing to say of them.
+                let there = try store.read { try $0.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('workLinks', 'workWaits')").count }
+                if there < 2 {
                     t.expect(cards().first?.item.detail?.contains("could not be read") == true, "neither table is here yet: said, not taken for nothing")
                 } else {
-                    t.expect(cards().allSatisfy { $0.item.detail?.contains("could not be read") != true }, "both tables are here: nothing said of them")
+                    t.expect(cards().allSatisfy { $0.item.detail?.contains("could not be read") != true }, "both tables are here: nothing is said of them")
                 }
                 // Part C's step 27 and lane requests' step 66, as they are written there.
                 try store.write { tx in

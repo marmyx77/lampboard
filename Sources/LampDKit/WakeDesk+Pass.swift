@@ -60,7 +60,11 @@ extension WakeDesk {
 
     /// Something of class that no run has read: without it, a look at the clock is no wake.
     private static func hasNews(_ tx: StoreTransaction, _ role: Role) throws -> Bool {
-        try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { ![.digest, .timer, .roleAsked].contains(reason($0)) && hold($0)?.waitsForAnother != true }
+        try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { wake in
+            guard hold(wake)?.waitsForAnother != true else { return false }
+            // A look at one's own piece of work has something to look at.
+            return try ![.digest, .timer, .roleAsked].contains(reason(wake)) || taskKey(tx, wake) != nil
+        }
     }
 
     /// A wake whose cause is settled asks for nothing any more.
@@ -76,7 +80,14 @@ extension WakeDesk {
     /// The gates, for each wake that waits (E-W4).
     private static func gate(_ tx: StoreTransaction, _ role: Role) throws {
         for wake in try wakes(tx, role.scope, waiting) {
-            switch WakeAdmission.decide(reason: reason(wake), hasItem: wake.item != nil, role.facts) {
+            var facts = role.facts
+            if try taskKey(tx, wake) != nil { facts.noWork = false }
+            if wake.state != .returned, let wait = try CheckoutDesk.waits(tx, wake) {
+                if hold(wake)?.waitsForAnother != true { try hold(tx, wake, wait) }
+                continue
+            }
+            if [.dependency, .itemHeld].contains(hold(wake)) { try hold(tx, wake, .gathering) }
+            switch WakeAdmission.decide(reason: reason(wake), hasItem: wake.item != nil, facts) {
             case .keep, .admit: break
             case .skip(let why): if wake.state == .returned { try hold(tx, wake, .retryOff) } else { try skip(tx, wake, why) }
             case .hold(let why, let until): if hold(wake)?.waitsForAnother != true { try hold(tx, wake, why, until: until) }
@@ -96,7 +107,7 @@ extension WakeDesk {
             // A run is about one piece of work, or about none: another's waits for its own.
             let key = try taskKey(tx, wake)
             guard about.allSatisfy({ $0 == key }) else {
-                if hold(wake)?.waitsForAnother != true { try hold(tx, wake, .behind) }
+                if hold(wake)?.waitsForAnother != true, ![.dependency, .itemHeld].contains(hold(wake)) { try hold(tx, wake, .behind) }
                 continue
             }
             let manual = reason(wake).isPerson && words(wake) != nil
@@ -119,7 +130,7 @@ extension WakeDesk {
     private static func start(_ tx: StoreTransaction, _ role: Role) throws -> Pass {
         let all = try wakes(tx, role.scope, waiting)
         let lifted = all.contains { isPersons($0) && hold($0) != .stoppedByPerson }
-        let open = all.filter { lifted || hold($0) != .stoppedByPerson }
+        let open = all.filter { (lifted || hold($0) != .stoppedByPerson) && ![.dependency, .itemHeld].contains(hold($0)) }
         guard !open.isEmpty else { return Pass(line: "skip no_work") }
         if let held = role.facts.held { return Pass(line: "hold \(held.rawValue)") }
         let verdict = WakeBrake.decide(open.map(pending), try situation(tx, role))
@@ -135,7 +146,7 @@ extension WakeDesk {
         }
         // The person's own words have a run each: the first of them, and nobody else's of the kind.
         let ordered = open.filter { chosen.contains($0.id) }
-        let manual = ordered.filter { Self.reason($0).isPerson && words($0) != nil }
+        let manual = try inOrder(tx, ordered.filter { Self.reason($0).isPerson && words($0) != nil && hold($0) != .interrupted })
         let mine = ordered.filter { wake in !manual.contains { $0.id == wake.id } || wake.id == manual.first?.id }
         // And of one piece of work: the first of them says which (E-S1).
         let item = try (manual.first ?? mine.first).flatMap { try taskKey(tx, $0) }

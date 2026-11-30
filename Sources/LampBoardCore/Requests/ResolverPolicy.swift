@@ -12,7 +12,7 @@ public enum ResolverPolicy: String, Codable, Sendable, CaseIterable {
     case notCreator = "not_creator"
     case humanOnly = "human_only"
 
-    var rank: Int { ResolverPolicy.allCases.firstIndex(of: self) ?? 2 }
+    public var rank: Int { ResolverPolicy.allCases.firstIndex(of: self) ?? 2 }
 
     // MARK: asked, and held
 

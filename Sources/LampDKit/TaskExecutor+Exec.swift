@@ -36,11 +36,28 @@ extension TaskExecutor {
                                        in: paths.stateDirectory + "/run-bundles")
         let (heard, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
         var spec = placed(heard, run)
-        // Where the last look found it, not where a link points by now (E-C1).
-        if isAgents(record), case .success(let folder) = SpecGate.folder(spec.folder, paths: paths) { spec.folder = folder }
+        // The folder, opened once (E-C1, E-K1): asked of as it is open, started in by its descriptor.
+        switch openFolder(run, record, spec.folder) {
+        case .refused(let why):
+            endUnread(run, record, .folder(why), now: now())
+            lock?.release(paths, id, n)
+            return nil
+        case .opened(let fd, let name):
+            spec.folder = name
+            RunFolder.hold(fd, at: name)
+        case .nothing: break
+        }
+        let openedAt = spec.folder
+        defer { RunFolder.drop(openedAt) }
         // A Codex retry after a passing failure goes down its ladder (E-T10).
         let fallback = CodexFallback.of(adapter: spec.adapter, lane: run.lane, attempt: run.attempt)
         spec = fallback?.applied(spec) ?? spec
+        // Not to be spoken to where its words could be forged: lampd's secrets in its sight (E-X5).
+        let steered = spec.steer == true
+        if steered, mask.bwrap() == nil { spec.steer = nil }
+        // What the person said to its last run and nobody took: the next of the same owner has it.
+        let carried = RunMailbox.takeLeft(paths, owner: Self.mailOwner(record))
+        if !carried.isEmpty { spec.instructions += "\n\n" + RunMailbox.section(carried) }
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: agents.find(spec.adapter)?.descriptor.streams != true)
         recorder.start()
@@ -73,9 +90,18 @@ extension TaskExecutor {
         if !bundle.skills.isEmpty { (evidence.skills, evidence.bundle) = (bundle.skills, bundle.key) }
         evidence.granted = grant(record)?.line
         fallback.map { evidence.note($0.note) }
+        if mask.bwrap() == nil {
+            if record.team.flatMap({ RunGrants(paths: paths).of(project: $0.project, role: $0.role) }) != nil { evidence.note("lampd's secrets cannot be hidden from its run here: its grant was not given") }
+            if steered { evidence.note("lampd's secrets cannot be hidden from its run here: it could not be spoken to") }
+        }
         if let left {
             evidence.replacedSession = left
             evidence.note("«\(left)» was given another system prompt, or other skills: a fresh session")
+        }
+        if !carried.isEmpty {
+            // Kept until a run did work with them: one that failed before a word of its own (a 529, a start that never was) gives them back.
+            if result.outcome != .pass && result.tokens.output == 0 { carried.forEach { RunMailbox.keep(paths, owner: Self.mailOwner(record), $0) } }
+            else { evidence.note(carried.count == 1 ? "it was given one message its last run had not taken" : "it was given \(carried.count) messages its last run had not taken") }
         }
         let unheard = RunMailbox(paths: paths, task: id, run: n).settle(paths, owner: Self.mailOwner(record))
         if !unheard.isEmpty {
@@ -107,6 +133,14 @@ extension TaskExecutor {
     func isAgents(_ record: TaskRecord) -> Bool {
         guard let store = try? Store.open(paths) else { return record.origin == .auto }
         return ((try? store.read { try $0.setting(Self.agentKey(record.id)) }) ?? nil) != nil
+    }
+
+    /// Why a task, anybody's, is not run in its folder now: it leads into a protected place (E-C1,
+    /// verify3 c5.py, c5b.py: a person's task and a director's folder swapped for a link to ~/.ssh).
+    /// A folder that is not there is left to the run to say. Lane D's FolderGuard is to ask the same.
+    func protectedFolder(_ record: TaskRecord) -> String? {
+        guard SpecGate.real(record.spec.folder) != nil, let why = SpecGate.protectedRefusal(record.spec.folder, paths: paths) else { return nil }
+        return "\(why) (asked again where it starts)"
     }
 
     /// Why an agent's task is not run in its folder now (E-C1, D370), at every launch: start,

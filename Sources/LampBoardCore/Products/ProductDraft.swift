@@ -190,6 +190,22 @@ public enum RunProducts {
         return unique(written + pulls(text))
     }
 
+    /// What a run left in its folder (E-K8), as its item's products: each commit, with how much it
+    /// changed, and each file it left changed and not committed, as a draft.
+    public static func left(commits: [(id: String, title: String, diff: DiffTotals?)], changed: [String], folder: String) -> [ProductDraft] {
+        let made = commits.map { commit in
+            ProductDraft(type: .commit, provider: "git", externalId: commit.id, title: String((commit.title.isEmpty ? commit.id : commit.title).prefix(240)), url: nil, summary: nil,
+                         state: .active, health: "unknown", isPrimary: false, file: nil, metadata: commit.diff?.enriched(nil))
+        }
+        let files = changed.compactMap { path -> ProductDraft? in
+            guard FileRef.problem(path) == nil else { return nil }
+            let ref = FileRef(workspace: .execution, folder: folder, path: path)
+            return ProductDraft(type: .artifact, provider: "git", externalId: "file:" + path, title: String(path.suffix(240)), url: nil, summary: nil,
+                                state: .draft, health: "unknown", isPrimary: false, file: ref, metadata: .object(["resourceRef": ref.json]))
+        }
+        return made + files
+    }
+
     private static func pulls(_ text: String) -> [ProductDraft] {
         guard let pattern = try? NSRegularExpression(pattern: #"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(\d{1,9})"#) else { return [] }
         return pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in

@@ -30,6 +30,8 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var host: String
         /// The cap, tokens a week.
         public var tokens: Int?
+        /// It only checks (D380): no work is given to it, and it gives none.
+        public var check: Bool?
         /// Spent in the last seven days, the four counters together, when the
         /// machine counted it (`measure`); nil when it has nothing to count.
         public var weekTokens: Int?
@@ -37,6 +39,8 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var measure: Measure?
         /// The role's own conversation, when the machine ran it: its node opens it.
         public var session: String?
+        /// What went wrong in its last runs, until one ends well (E-R23). Nil from a lampd that does not say it.
+        public var trouble: RoleTrouble?
         public var state: State
         /// What it holds now: the title of its open item.
         public var doing: String?
@@ -181,8 +185,9 @@ public struct TeamLive: Codable, Sendable, Equatable {
     /// - Parameters:
     ///   - check: the folder checked (`TeamFolder.check`).
     ///   - ledgers: the brake's ledgers, keyed `project/role`.
+    ///   - work: what the round judges by (`RecoveryDesk.facts`); without it nothing is said absent.
     public static func make(folder: String, check: TeamCheck, state: RegistroState, ledgers: [String: WakeBrake.Ledger],
-                            stopped: Bool = false, now: Date) -> TeamLive {
+                            work: AssignedWork.Facts? = nil, now: Date) -> TeamLive {
         let project = (folder as NSString).lastPathComponent
         guard let team = check.team else {
             return TeamLive(project: project, folder: folder, name: project, mode: .flat, account: "", roles: [],
@@ -190,13 +195,8 @@ public struct TeamLive: Codable, Sendable, Equatable {
         }
         let open = state.all.filter { $0.isOpen && $0.item.owner.project == project }
         var roles: [Role] = []
-        var running: [String: String] = [:]
-        var intents: [String: AssignedWork.Intent] = [:]
         for role in chartOrder(team) {
             let ledger = ledgers["\(project)/\(role.slug)"]
-            if let run = ledger?.running { running[role.slug] = "since \(clock(run.startedAt))" }
-            if ledger?.pending.isEmpty == false { intents[role.slug] = .queuedWake }
-            // A timer in its file is no intent: no timer starts a role yet (D220).
             let held = open.filter { AssignedWork.assignee($0) == role.slug && $0.item.kind != .roleProposal }
             let state: State
             let doing: String?
@@ -216,6 +216,7 @@ public struct TeamLive: Codable, Sendable, Equatable {
             roles.append(Role(slug: role.slug, name: role.name, title: role.title, reportsTo: role.reportsTo,
                               agent: role.settings.agent.rawValue, how: how(role.settings), host: role.settings.host.rawValue,
                               tokens: role.settings.tokens, state: state, doing: doing))
+            if role.settings.check { roles[roles.count - 1].check = true }
         }
         let proposals = open.compactMap { entry -> Proposal? in
             guard entry.item.kind == .roleProposal, let p = entry.item.proposal else { return nil }
@@ -232,14 +233,10 @@ public struct TeamLive: Codable, Sendable, Equatable {
             let who = String(key.dropFirst(project.count + 1))
             brake += ledger.skips.map { ($0.at, "\(clock($0.at)) · \(who) · \($0.reason)") }
         }
-        // A director that has been woken here, and whose last run did not fail, has what is blocked (D207).
-        let director = team.mode == .org ? team.director.flatMap { ledgers["\(project)/\($0)"] } : nil
-        let directed = director.map { $0.running != nil || $0.runs.first?.succeeded == true } ?? false
-        let facts = AssignedWork.Facts(now: now, liveRuns: running, intents: intents, stopped: stopped, directed: directed)
         return TeamLive(project: project, folder: folder, name: team.name, mode: team.mode, director: team.director,
                         account: team.account, budget: team.budget, roles: roles, proposals: proposals,
                         brake: brake.sorted { $0.0 > $1.0 }.prefix(brakeKept).map(\.1),
-                        absences: AssignedWork.violations(state, project: project, facts: facts).map(\.detail),
+                        absences: work.map { AssignedWork.violations(state, project: project, facts: $0).map(\.detail) } ?? [],
                         problems: [], at: now)
     }
 

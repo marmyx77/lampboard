@@ -1,0 +1,12 @@
+# Once a week, at an hour nobody is at. Not enabled by anything.
+
+[Unit]
+Description=LampBoard: upstream, weekly
+
+[Timer]
+OnCalendar=Mon 05:40
+Persistent=true
+RandomizedDelaySec=20min
+
+[Install]
+WantedBy=timers.target

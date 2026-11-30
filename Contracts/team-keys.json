@@ -319,6 +319,19 @@
       "effect": "none",
       "inactive": "host"
     },
+    "RoleSettings.check": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/Roles/RoleAssignDesk.swift",
+          "TeamFolder.check(folder: folder).team?.role(parts[1])?.settings.check == true"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "qa checks: true"
+      ]
+    },
     "Team.mode": {
       "effect": "engine",
       "reads": [

@@ -26,6 +26,15 @@ extension WakeDesk {
     /// Digest and answers are read as they are now; every wake whose cause is among
     /// them is this run's, and one whose cause is gone is nobody's.
     func read(_ tx: StoreTransaction, _ run: Engine.Run, _ record: inout TaskRecord, footing: Footing, state: RegistroState) throws {
+        var footing = footing
+        // A fresh session that follows another is told why, and where the work stands, where
+        // there is no transcript to say it from (E-S8).
+        if footing.session == nil, footing.note == nil, let (why, left) = try tx.sessionWhy(run.id), let left {
+            let last = try tx.all(Engine.Run.self, where: "session = ?", [.text(left)], order: "createdAt DESC, n DESC LIMIT 1").first
+            let said = last.flatMap { FileManager.default.contents(atPath: TaskExecutor.resultFile(paths, $0.execution, $0.n)) }.flatMap { try? TaskContract.decoder.decode(TaskResult.self, from: $0) }?.text
+            footing.note = SessionRules.note(previous: left, item: record.item, why: why, lastRun: said.map { Untrusted.line(String($0.prefix(1_200))) }, summary: try record.item.flatMap { try tx.summary($0) })
+            footing.leaving = left
+        }
         if record.team != nil {
             try readRole(tx, run, &record, footing: footing, state: state)
         } else {
@@ -66,13 +75,21 @@ extension WakeDesk {
                 claimed.append(won)
             }
         }
+        // What woke it, as data, is what this run took up and nothing else (E-E3, part C: after the
+        // loop above, which leaves out what was settled or handed to its conversation).
+        if var wake = record.spec.wake {
+            let mine = Set(claimed.compactMap(\.item))
+            wake.items = wake.items.filter { mine.contains($0.id) }
+            record.spec.wake = wake
+        }
         record.spec.session = footing.session
         record.rotatedFrom = footing.leaving
         record.instructionsAtStart = footing.instructionsAtStart ?? record.instructionsAtStart
         let preamble = record.spec.adapter == .claude ? nil : footing.preamble
         if isDirector, record.item == nil {
             record.spec.instructions = TeamWaker.instructions(project: team.project, director: team.role, wakes: claimed,
-                                                              digest: RegistroDigest.lines(entries), handoff: footing.note, preamble: preamble, goal: footing.goal)
+                                                              digest: RegistroDigest.lines(entries), handoff: footing.note, preamble: preamble, goal: footing.goal,
+                                                              fresh: footing.session == nil)
         } else {
             record.spec.instructions = try Self.words(tx, scope, run: run, item: record.item.flatMap { state[$0] }, wakes: claimed,
                                                       lines: entries.map(\.line), footing: footing, preamble: preamble)
@@ -105,8 +122,8 @@ extension WakeDesk {
         }
         guard run.n > 1 || !claimed.isEmpty else { return }
         record.spec.session = footing.session
-        record.spec.instructions = [footing.note.map { "Your previous session's handoff note:\n\n" + $0 },
-                                    TaskExecutor.resumedInstructions(record, items: claimed.compactMap(\.item), state: state)].compactMap { $0 }.joined(separator: "\n\n")
+        record.spec.instructions = (TeamWaker.freshParts(footing.session == nil, handoff: footing.note, read: "lampd item list --open")
+                                    + [TaskExecutor.resumedInstructions(record, items: claimed.compactMap(\.item), state: state)]).joined(separator: "\n\n")
         record.rotatedFrom = footing.leaving
     }
 
@@ -131,7 +148,7 @@ extension WakeDesk {
             // What is of class in the project is its director's to read; a role has what is its own.
             let reach = ItemReach(paths: paths, state: state)
             all = all.filter { one in
-                one.reason == .itemGiven || (one.reason == .personAnswered && state[one.item].map { reach.answers(scope.role, for: $0) } == true)
+                one.reason == .personAnswered && state[one.item].map { reach.answers(scope.role, for: $0) } == true
             }
         }
         guard all.contains(where: { $0.reason == .personAnswered }) else { return all }
@@ -162,7 +179,7 @@ extension WakeDesk {
             switch Self.reason(wake) {
             case .personAnswered where hears(scope, entry, reach):
                 return RegistroEvent(at: now, .delivery(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
-            case .itemGiven where !entry.gift.delivered:
+            case .itemGiven where !entry.gift.delivered, .assigned where !entry.gift.delivered && [scope.role, "\(scope.project)/\(scope.role)"].contains(entry.givenTo):
                 return RegistroEvent(at: now, .handed(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             default: return nil
             }

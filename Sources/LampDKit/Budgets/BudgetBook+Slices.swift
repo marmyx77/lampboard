@@ -25,24 +25,46 @@ extension BudgetBook {
         var out: [String: Int] = [:]
         for policy in try sliced(Self.work(run)) {
             let kept = try kept(run.id, policy.id), seen = try seen(run.id, policy)
-            let mine = max(kept, seen, used[policy.id] ?? 0)
-            let observed = try observe(policy)
-            // What the others hold, and what was charged: this run's own is counted as it is now.
-            let free = policy.amount - observed.ledger - observed.held + max(kept, seen)
             let using = max(seen, used[policy.id] ?? 0)
+            var free = try free(policy, own: max(kept, seen))
+            // What the others hold and do not use is taken back: they ask again at their next line.
+            if free - using <= 0, try reclaim(policy, from: run.id) { free = try self.free(policy, own: max(kept, seen)) }
+            // A cap lowered is obeyed: nothing kept before passes it (X1).
             guard free - using > 0 else {
-                // What is kept for it and not used yet is still its own.
-                if using < mine { out[policy.id] = mine; continue }
+                try keep(run.id, policy.id, using)
                 try evaluate([policy])
                 return .refused("\(policy.scope.words) has no room left under its cap of \(policy.said(policy.amount))")
             }
             // What it used and its share of what is left: a run that asks often holds no more for it.
-            let slice = max(1, (free - using) / (try going(policy) + 1))
-            let given = max(mine, using + slice)
+            let given = using + max(1, (free - using) / (try going(policy) + 1))
             try keep(run.id, policy.id, given)
             out[policy.id] = given
         }
         return .granted(out)
+    }
+
+    /// What the cap has left for this run: what it holds is counted as its own.
+    private func free(_ policy: BudgetPolicy, own: Int) throws -> Int {
+        let observed = try observe(policy)
+        return policy.amount - observed.ledger - observed.held + own
+    }
+
+    /// The others' slices cut to what they were seen to use; whether anything was given back.
+    /// Each looks at its next line (the signal) and asks again with what it used.
+    private func reclaim(_ policy: BudgetPolicy, from run: String) throws -> Bool {
+        let column = policy.metric == .tokens ? "tokens" : policy.metric == .owed ? "owed" : "worth"
+        // Only of a run gone quiet: it has written all it used, so nothing it may yet spend is cut.
+        let quiet = EngineRowCodec.stamp(tx.at.addingTimeInterval(-BudgetedProcess.quiet))
+        let cut = try tx.query("""
+        UPDATE budgetReservations SET amount = max(0, coalesce((SELECT \(column) FROM budgetLive l WHERE l.run = budgetReservations.run), 0))
+        WHERE policy = ? AND run != ? AND amount > coalesce((SELECT \(column) FROM budgetLive l WHERE l.run = budgetReservations.run), 0)
+            AND coalesce((SELECT at FROM budgetLive l WHERE l.run = budgetReservations.run), '') <= ?
+        RETURNING run
+        """, [.text(policy.id), .text(run), .text(quiet)])
+        guard !cut.isEmpty else { return false }
+        let paths = tx.paths
+        tx.afterCommit { BudgetSignal.touch(paths) }
+        return true
     }
 
     /// The first slice of work admitted with nothing of its own to hold: its share of what
@@ -60,7 +82,13 @@ extension BudgetBook {
     func stopped(_ run: Engine.Run, why: String) throws {
         let work = Self.work(run)
         try evaluate(over: work)
-        if try owed(run.id) == nil, let block = try recheck(work, admitted: false) ?? hold(work).map({ Block(policy: $0.policy, reason: $0.reason, incident: try openIncident($0.policy)) }) {
+        if try owed(run.id) == nil, var block = try recheck(work, admitted: false) ?? hold(work).map({ Block(policy: $0.policy, reason: $0.reason, incident: try openIncident($0.policy)) }) {
+            // Its room held by runs still at work: the held-room card, so that its task waits for
+            // the room or a raise, and goes on when either comes (D258).
+            if block.incident == nil {
+                try open(.hard, block.policy, try observe(block.policy))
+                block.incident = try openIncident(block.policy)
+            }
             try refuse(run, block)
         }
         if try owed(run.id) != nil { try told(run.id) }
@@ -87,7 +115,7 @@ extension BudgetBook {
     private func keep(_ run: String, _ policy: String, _ amount: Int) throws {
         try tx.query("""
         INSERT INTO budgetReservations (run, policy, amount, at) VALUES (?, ?, ?, ?)
-        ON CONFLICT (run, policy) DO UPDATE SET amount = max(amount, excluded.amount), at = excluded.at
+        ON CONFLICT (run, policy) DO UPDATE SET amount = excluded.amount, at = excluded.at
         """, [.text(run), .text(policy), .int(Int64(amount)), .text(at)])
     }
 }

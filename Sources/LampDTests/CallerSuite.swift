@@ -156,6 +156,17 @@ enum CallerSuite {
             p.waitUntilExit()
             t.expect(m.state[q]?.isOpen == true, "two hundred tries, the person's question still theirs: \(FakeCodex.read(m.home, "race").split(separator: "\n").prefix(3))")
         },
+        TestCase("a /proc that is not the kernel's proves nothing: a tmpfs mounted over it, a file bound over another's (verify7, prove)") { t in
+            t.expect(ProcFile.read("/proc/self/stat") != nil, "the kernel's own, read")
+            t.expect(ProcFile.read("/etc/hostname") == nil && ProcFile.text("/tmp") == nil, "a file of another filesystem is nothing")
+            t.expectNil(ProcFile.stat(100, read: { _ in Data("200 (sh) S 1 1 1".utf8) }), "another process's stat bound over this one's")
+            let kernel = ProcFile.filesystem
+            ProcFile.filesystem = { _ in 0x0102_1994 }  // TMPFS_MAGIC: unshare -Urm and a tmpfs over /proc
+            defer { ProcFile.filesystem = kernel }
+            t.expect(Caller.current(environment: [:]) != .person, "\(Caller.current(environment: [:]))")
+            t.expectNil(RunScope.proved(environment: [:], paths: ExecutorSuite.home()), "no run proved by what a tmpfs says")
+            t.expect(RunBinding.seen(environment: [:]).isApart, "and it is apart")
+        },
         TestCase("the real lampd: seventy waiting shells under an agent do not make it the person") { t in
             guard let m = RunCircuitSuite.machine(t) else { return }
             defer { try? FileManager.default.removeItem(atPath: m.home) }
@@ -216,7 +227,8 @@ enum CallerSuite {
             t.expect(PersonOnly.item(["item", "did", "--item", "q"], caller: agent, door: open) != nil)
             t.expect(PersonOnly.item(["voce", "did", "--item", "q"], caller: agent, door: open) != nil, "by its other name")
             t.expectNil(PersonOnly.item(["item", "did", "--item", "q"], caller: person, door: shut), "the person at their terminal, with no device")
-            t.expectNil(PersonOnly.item(["item", "respond", "--item", "q", "--from-word", "w"], caller: agent, door: shut), "an agent's own answer")
+            t.expect(PersonOnly.item(["item", "respond", "--item", "q", "--from-word", "w"], caller: agent, door: shut) != nil, "an agent's answer from the person's word is no answer (A-I22 out)")
+            t.expect(PersonOnly.item(["item", "close", "--item", "q", "--reason", "done"], caller: agent, door: shut) != nil, "closing is the person's (A-D07)")
             t.expectNil(PersonOnly.item(["item", "say", "--item", "q", "--text", "x"], caller: agent, door: shut), "an agent's word on its item")
         },
         TestCase("the real lampd: a device's answer from an agent, and from a run gone out of itself by setsid and env -i is refused (verify2, V/tok3.sh, tok4.sh)") { t in

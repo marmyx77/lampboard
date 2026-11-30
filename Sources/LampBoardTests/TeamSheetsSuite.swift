@@ -231,7 +231,7 @@ enum TeamSheetsSuite {
             ceo.running = WakeBrake.Run(startedAt: at(5), fingerprint: "f")
             ceo.skips = [WakeBrake.Skip(at: at(3), reason: "skip same_digest", wakes: 2), WakeBrake.Skip(at: at(1), reason: "hold gathering", wakes: 1)]
             let live = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: events),
-                                     ledgers: ["shop/ceo": ceo, "other/ceo": ceo], now: at(10))
+                                     ledgers: ["shop/ceo": ceo, "other/ceo": ceo], work: .init(now: at(10), director: "ceo", directed: true), now: at(10))
             t.expectEqual(live.project, "shop")
             t.expectEqual(live.roles.map(\.slug), ["ceo", "cto", "qa"])
             t.expectEqual(live.roles.map(\.state), [.working, .needsYou, .waiting])
@@ -245,7 +245,8 @@ enum TeamSheetsSuite {
             t.expectEqual(live.brake.count, 2, "only this project's ledgers")
             t.expect(live.brake.first?.hasSuffix("· ceo · skip same_digest") == true, "\(live.brake)")
             t.expectEqual(live.absences.count, 1, "a problem nothing picks up; the block with no reason is its running director's: \(live.absences)")
-            let alone = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: events), ledgers: [:], now: at(10))
+            // What the lanes read of the director (RecoveryDesk.directed, D207) is in the facts.
+            let alone = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: events), ledgers: [:], work: .init(now: at(10), director: "ceo"), now: at(10))
             t.expectEqual(alone.absences.count, 2, "with no director woken here, the block too: \(alone.absences)")
             let wire = try? JSONEncoder().encode(TeamsWire([live]))
             let back = wire.flatMap { try? JSONDecoder().decode(TeamsWire.self, from: $0) }
@@ -258,7 +259,7 @@ enum TeamSheetsSuite {
             t.expectEqual(check.team?.role("qa")?.settings.wake, .timer)
             let problem = item("w1", .problem, role: "qa", minutes: 1)
             let live = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: [RegistroEvent(at: problem.createdAt, .created(problem))]),
-                                     ledgers: [:], now: at(60))
+                                     ledgers: [:], work: .init(now: at(60)), now: at(60))
             t.expectEqual(live.absences.count, 1, "nobody will pick it up, and it is said: \(live.absences)")
             t.expectEqual(live.roles.first { $0.slug == "qa" }?.how, "every 2 hours · per task, then ends", "what its file keeps stays on the wire")
         },

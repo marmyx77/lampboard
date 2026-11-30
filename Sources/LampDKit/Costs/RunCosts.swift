@@ -163,6 +163,15 @@ public struct RunCosts {
     /// is worth at the list (never owed).
     static func valued(_ receipt: CostReceipt) -> CostReceipt {
         var out = RateCard.priced(receipt)
+        // A run cut short: what was seen of it, at the card's price, is a lower bound in dollars
+        // as its tokens are one in tokens; a cap in dollars counts it as the slices did.
+        if !out.complete, out.knownMicroUsd == nil, out.basis == .perRun, let tokens = out.tokens, tokens.total > 0,
+           let seen = RateCard.listValue(model: out.model, tokens: tokens) {
+            out.microUsd = seen.microUsd
+            out.estimated = true
+            out.price = .init(source: .rateCard, version: seen.version, evidence: "what was seen of a run cut short, at the list price: a lower bound")
+            return out
+        }
         guard out.billing == .subscriptionIncluded, out.knownMicroUsd == nil, out.basis == .perRun else { return out }
         func value(_ model: String, _ tokens: TaskTokens) -> Int? { RateCard.listValue(model: model, tokens: tokens)?.microUsd }
         out.split = out.split.map { .init(model: $0.model, tokens: $0.tokens, microUsd: $0.microUsd ?? value($0.model, $0.tokens)) }

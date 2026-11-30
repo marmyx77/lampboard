@@ -65,14 +65,30 @@ enum WorkChild {
             let items = spec.instructions.components(separatedBy: "\n").filter { $0.hasPrefix("- ") && !$0.hasPrefix("- for") && !$0.hasPrefix("- only") }
                 .compactMap { $0.dropFirst(2).split(separator: " ").first.map(String.init) }
             try? Store.append(Data("\(run) \(items.joined(separator: ","))\n".utf8), to: home + "/read.log")
-            return TaskProcessOutput(status: 0, stdout: ExecutorSuite.answer(spec.id, text: items.map { "NOTE \($0): seen" }.joined(separator: "\n")) + "\n", stderr: "")
+            // A race of its own: while it works, nobody else of its role, nor of its items, may (`WorkCrashSuite`).
+            if FileManager.default.fileExists(atPath: home + "/slow") { WorkChild.hold(home: home, run: run, keys: ["role"] + items.map { "item-" + $0 }) }
+            return TaskProcessOutput(status: 0, stdout: ExecutorSuite.answer(spec.id, text: items.isEmpty ? "Seen." : items.map { "NOTE \($0): seen" }.joined(separator: "\n")) + "\n", stderr: "")
         }
+    }
+
+    /// Each key held for the time a real run takes; one already held is two at once, and is written down.
+    static func hold(home: String, run: String, keys: [String]) {
+        var mine: [String] = []
+        for key in keys {
+            let path = home + "/busy-" + key
+            let fd = open(path, O_CREAT | O_EXCL | O_WRONLY, 0o600)
+            if fd < 0 { try? Store.append(Data("\(run) \(key)\n".utf8), to: home + "/overlap.log") } else { close(fd); mine.append(path) }
+        }
+        // Long enough that the next round's looks come while it works.
+        usleep(1_500_000)
+        for path in mine { unlink(path) }
     }
 
     static func arm(_ point: String, nth: Int = 1) {
         var left = nth
         func reached() { left -= 1; if left <= 0 { kill(getpid(), SIGKILL) } }
         if let fault = WorkFault(rawValue: point) { WorkFault.at = { if $0 == fault { reached() } } }
+        if let fault = RecoveryFault(rawValue: point) { RecoveryFault.at = { if $0 == fault { reached() } } }
         if let fault = StoreFault(rawValue: point) { StoreFault.at = { if $0 == fault { reached() } } }
     }
 
@@ -81,7 +97,7 @@ enum WorkChild {
         ex.control = Control(home: p.home)
         ex.bootId = "boot-1"
         // The brakes a check says are there (`WorkCrashSuite`, with the switch on).
-        if FileManager.default.fileExists(atPath: p.home + "/brakes") { ex.brakes = Set(RetrySwitch.Brake.allCases) }
+        if FileManager.default.fileExists(atPath: p.home + "/brakes") { ex.brakes = Set(RetrySwitch.Brake.allCases); RecoveryDesk.allowance = RecoverySuite.hourly }
         return ex
     }
 
@@ -109,6 +125,24 @@ enum WorkChild {
             _ = ex.exec(id: args[2], run: Int(args[3]) ?? 0, process: Agent(home: p.home, run: "\(args[2])#\(args[3])"), claude: nil, home: p.home,
                         now: { Date(timeIntervalSince1970: Double(args[4]) ?? 0) })
             return 0
+        case "op":
+            // op <home> <now> <what> <fault> <nth> [args…]: one write of a person's or a run's, killed where it says; held at the gate when there is one.
+            while FileManager.default.fileExists(atPath: p.home + "/gate") { usleep(500) }
+            let now = Date(timeIntervalSince1970: Double(args[2]) ?? 0)
+            arm(args[4], nth: Int(args[5]) ?? 1)
+            let rest = Array(args.dropFirst(6))
+            var code: Int32 = 0
+            switch args[3] {
+            case "person": code = WorkCommand.run(rest, paths: p, caller: .person, now: now).code
+            case "run": code = WorkCommand.run(Array(rest.dropFirst()), paths: p, caller: .run(id: rest[0], project: "shop", role: "qa"), now: now).code
+            case "timers": _ = try? Store.open(p, now: { now }).write { try WakeRound.timers($0, teams: TeamsConfig.load(p.teamsFile), enabled: ["shop"]) }
+            case "causes":
+                let state = RegistroStore(paths: p).state()
+                _ = try? TaskLedger(paths: p).transact(now: now) { try WakeRound.causes($0, state, teams: TeamsConfig.load(p.teamsFile), enabled: ["shop"], automatic: true) }
+            default: return 64
+            }
+            try? Store.append(Data("\(code)\n".utf8), to: p.home + "/op.log")
+            return code
         case "take":
             // take <home> <now> <item> <run>: one of many that ask at once.
             while !FileManager.default.fileExists(atPath: p.home + "/go") { usleep(500) }

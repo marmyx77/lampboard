@@ -18,8 +18,8 @@ extension WakeDesk {
         var parts: [String] = []
         if let preamble { parts.append(preamble) }
         if let goal = footing.goal { parts.append("The project's goal, the person's: \(Untrusted.line(goal))") }
-        if let note = footing.note { parts.append("Your previous session's handoff note:\n\n" + note) }
         parts.append("You are \(scope.role) of \(scope.project). You are woken" + (TeamWaker.reasons(wakes).map { " (\($0))" } ?? "") + ".")
+        parts += TeamWaker.freshParts(footing.session == nil, handoff: footing.note, read: read)
         if let entry = item {
             let id = entry.item.id
             let row = try tx.get(Engine.Work.self, id)
@@ -29,6 +29,12 @@ extension WakeDesk {
             let detail = entry.item.detail.map { "\n" + $0 } ?? ""
             parts.append(Untrusted.quoted(WakeWords.cut(entry.item.title + detail, WakeWords.descriptionChars, more: "lampd item show --item \(id)")))
         }
+        if let id = item?.item.id, let summary = try tx.summary(id) { parts.append("Where it stands, after its last run:\n\n" + Untrusted.quoted(summary)) }
+        let why = wakes.compactMap { wake -> String? in
+            guard case .object(let fields)? = wake.payload, case .string(let text)? = fields["why"] else { return nil }
+            return "- " + text
+        }
+        if !why.isEmpty { parts.append(why.joined(separator: "\n")) }
         let words = wakes.compactMap { wake in Self.words(wake).map { WakeWords.Message(id: wake.id, by: wake.actor, at: wake.requestedAt, text: $0) } }
         if !words.isEmpty { parts.append("Said to you:\n" + WakeWords.render(words, more: read).joined(separator: "\n")) }
         if !lines.isEmpty { parts.append(Untrusted.quoted(WakeWords.cut(lines.joined(separator: "\n"), WakeWords.descriptionChars, more: read))) }

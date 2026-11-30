@@ -2,24 +2,6 @@ import Foundation
 import LampBoardCore
 @testable import LampDKit
 import TestKit
-#if canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#elseif canImport(Darwin)
-import Darwin
-#endif
-
-/// A descriptor closed by the C library of the machine: the suite has a `close` of its own.
-private func closeDescriptor(_ fd: Int32) {
-    #if canImport(Glibc)
-    _ = Glibc.close(fd)
-    #elseif canImport(Musl)
-    _ = Musl.close(fd)
-    #else
-    _ = Darwin.close(fd)
-    #endif
-}
 
 /// A case for each fault of verifier three's that lived on the real `lampd` (A-D02, D04, D05, D07,
 /// D08, D11, A-W07, A-I15): named by its switch, so that the fault is red here.
@@ -75,7 +57,7 @@ enum SurvivorCircuitSuite {
         TestCase("D07_lock: a choice is gone on with by one process at a time: another waits until the first is over") { t in
             guard let lampd = C.home(t) else { return }
             running(lampd, "d", pair)
-            let first = StoreChild.spawn(["decide", lampd.home, "d", "pause", StoreFault.outboxBeforeAppend.rawValue, "1"])
+            let first = StoreChild.spawn(["decide", lampd.home, "d", "pause", StoreFault.committed.rawValue, "1"])
             guard waitFor(lampd.home + "/paused") else { first.terminate(); return t.fail("the first did not reach its pause") }
             t.expectEqual(status(lampd, "d"), ["executed"])
             let second = StoreChild.spawn(["decide", lampd.home, "d"])
@@ -309,12 +291,12 @@ enum SurvivorCircuitSuite {
 
         TestCase("L_500: a service that answers 500 is not healthy") { t in
             guard let fd = LoopbackTCP.listen(port: 0), let port = LoopbackTCP.boundAddress(fd)?.port else { return t.fail("no port") }
-            defer { closeDescriptor(fd) }
+            defer { shut(fd) }
             Thread.detachNewThread {
                 while let connection = UnixSocket.accept(fd) {
                     _ = UnixSocket.readSome(connection)
                     _ = UnixSocket.sendAll(connection, Array("HTTP/1.0 500 Oops\r\n\r\n".utf8))
-                    closeDescriptor(connection)
+                    shut(connection)
                 }
             }
             t.expectEqual(LiveProductReader.service("http://127.0.0.1:\(port)/"), .some(LiveProduct.Service(isRunning: true, isHealthy: false)))
@@ -334,6 +316,30 @@ enum SurvivorCircuitSuite {
             t.expectEqual(Q.result(lampd, "c")["outcome"] as? String, "withdrawn")
         },
 
+        TestCase("I19_kind: past a word it has not read, a question is refused; a problem is not a question and is written") { t in
+            guard let lampd = RealLampD(t) else { return }
+            typealias Rr = RequestRightsSuite
+            t.expectEqual(Rr.new(lampd, "a", Q.question("q", "First?")).code, 0)
+            _ = Rr.say(lampd, "a", "Use the blue one")
+            let problem = lampd.run(["item", "new", "--project", "shop", "--kind", "problem", "--title", "The build fails", "--id", "p1", "--session", Q.agent], session: Q.agent)
+            t.expectEqual(problem.code, 0, problem.err)
+            t.expect(Q.state(lampd)["p1"] != nil, "written")
+        },
+
+        TestCase("Pl_open, Pl_sup2: a plan's card whose item is closed is no card; the one of this version takes the place of the older open ones") { t in
+            typealias P = PlanReviewSuite.Plan
+            guard let p = P(t), let first = p.created(p.run(1, "v1")) else { return t.fail("none") }
+            close(p.lampd, first)
+            let next = p.run(2, nil)
+            t.expect(p.created(next).map { $0 != first } == true, "a new card: \(String(describing: next))")
+            guard let q = P(t), let card = q.created(q.run(1, "v1")) else { return t.fail("none") }
+            q.own("mine", key: "mine-v1")
+            t.expectEqual(q.cards(.pending).count, 2, "the case needs two open")
+            _ = q.run(2, nil)
+            t.expectEqual(q.cards(.pending).map(\.item), [q.cards(.pending).last?.item].compactMap { $0 }, "one is left")
+            t.expect(q.cards(.pending).count == 1 && [card, "mine"].contains(q.cards(.pending)[0].item), "\(q.cards(.pending).map(\.item))")
+        },
+
         TestCase("I15_open: what is closed is not taken back") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(Q.file(lampd, "c", Q.confirm).code, 0)
@@ -344,4 +350,13 @@ enum SurvivorCircuitSuite {
             t.expect(Q.result(lampd, "c")["outcome"] as? String != "withdrawn", "not taken back")
         },
     ]
+
+    /// A descriptor closed on Linux and on a Mac alike.
+    static func shut(_ fd: Int32) {
+        #if canImport(Glibc)
+        _ = Glibc.close(fd)
+        #else
+        _ = Darwin.close(fd)
+        #endif
+    }
 }

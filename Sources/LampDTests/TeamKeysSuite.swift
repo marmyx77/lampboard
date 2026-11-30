@@ -82,6 +82,8 @@ enum TeamKeysSuite {
         "RoleSettings.permissions": { w in all(&w) { $0.permissions = .skip } },
         "RoleSettings.tokens": { w in all(&w) { $0.tokens = 1 } },
         "RoleSettings.host": { w in all(&w) { $0.host = .mac } },
+        // A role that only checks (E-M6, D380): qa, which nobody reports to.
+        "RoleSettings.check": { $0.draft.roles[1].settings.check = true },
         "Team.mode": { $0.draft.mode = .flat },
         "Team.director": { $0.draft.director = "qa" },
         "Team.directorSession": { $0.session = "11111111-2222-4333-8444-555555555555" },
@@ -174,6 +176,8 @@ enum TeamKeysSuite {
                        + "timeout \(s.timeoutSeconds.map { "\($0)" } ?? "-") still \(s.inactivitySeconds.map { "\($0)" } ?? "-") model \(s.model ?? "-") effort \(s.effort ?? "-") command \(s.command ?? "-") session \(s.session ?? "-") settings \(s.settings.map { $0.keys.sorted().joined(separator: ",") } ?? "-")\n\(s.instructions)")
         }
         out.append("units \(fake.units.map { $0.command.joined(separator: " ") }.count)")
+        // Whether a role only checks, as lampd reads it before its item verbs and its wakes (D381, D382).
+        if RoleAssignDesk(paths: p).checks("shop/qa") { out.append("qa checks: true") }
         for entry in store.state().all where entry.item.author == "lampd" || entry.item.kind == .problem {
             out.append("told: \(entry.item.kind.rawValue) \(entry.item.title) · \(entry.item.detail ?? "")")
         }

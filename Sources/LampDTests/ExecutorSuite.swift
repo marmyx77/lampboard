@@ -428,6 +428,9 @@ enum ExecutorSuite {
             _ = ex.start(TaskSpec(id: "qa-1", adapter: .command, folder: folder(p), instructions: "Fix it.", command: adapter(p)),
                          origin: .auto, team: .init(project: "shop", role: "qa"), now: t0 + 60)
             _ = try? round.run(now: t0 + 120)
+            // theirs: server/src/services/recovery/assigned-work-invariant.ts#AssignedWorkFacts at dadbc495 (activeRuns: «for this task»): another item's run is no path of this one.
+            t.expectEqual(absent()?.isOpen, true, "its run is of something else (E-R1)")
+            _ = try? Store.open(p).write { try $0.query("UPDATE executions SET item = 'p1' WHERE id = 'qa-1'") }
             // Its exec claimed it: one only launched would be given up by now.
             if var began = runs(p, "qa-1").last {
                 (began.phase, began.at) = (.started, t0 + 121)
@@ -468,7 +471,7 @@ enum ExecutorSuite {
             let said = process.invocations.last.map { String(decoding: $0.input, as: UTF8.self) } ?? ""
             t.expect(process.invocations.last?.arguments.contains("--resume") == false, "a fresh session: the context was past 150k")
             t.expectEqual(task(p, id)?.rotatedFrom, old)
-            t.expect(said.contains("handoff note") && said.contains("Reviewed: two blocked"), said)
+            t.expect(said.contains("What is left of your conversation before") && said.contains("Reviewed: two blocked"), said)
             let relinked = RegistroStore(paths: p).state()["b1"]
             t.expect(relinked != nil, "the item is there")
             let file = (try? String(contentsOfFile: p.registroFile, encoding: .utf8)) ?? ""
@@ -502,7 +505,7 @@ enum ExecutorSuite {
                 guard let id = TaskLedger(paths: p).snapshot().all.last?.id, id != "shop-ceo-0", let woken = executor(p, FakeLauncher(paths: p)).claim(id: id, run: 1, now: t0 + 121)?.1 else { t.fail("not woken"); continue }
                 t.expectEqual(woken.spec.session, fresh ? nil : old, code.rawValue)
                 t.expectEqual(woken.rotatedFrom, fresh ? old : nil, code.rawValue)
-                t.expectEqual(woken.spec.instructions.contains("handoff note") && woken.spec.instructions.contains("Reviewed: two blocked"), fresh, code.rawValue)
+                t.expectEqual(woken.spec.instructions.contains("What is left of your conversation before") && woken.spec.instructions.contains("Reviewed: two blocked"), fresh, code.rawValue)
             }
         },
     ])

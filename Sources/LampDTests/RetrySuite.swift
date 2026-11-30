@@ -43,6 +43,74 @@ enum RetrySuite {
             }
         },
 
+        TestCase("recovery takes nothing up by itself with the switch off, nor with the word alone; on, six an hour, spaced (D328, E-T9, E-R6)") { t in
+            WorkF.with(t) { p in
+                let store = try Store.open(p)
+                let all = Set(RetrySwitch.Brake.allCases)
+                func asked(_ brakes: Set<RetrySwitch.Brake>, at: Date) throws -> Date? { try Store.open(p, now: { at }).write { try TaskExecutor.recoveryAllowance(brakes: brakes)($0, "shop", "i1") } }
+                t.expect(try asked(all, at: t0) != nil, "off: refused")
+                WorkF.switchOn(p)
+                t.expect(try asked([], at: t0) != nil, "the word with no brakes: refused")
+                t.expectNil(try asked(all, at: t0), "on: the first goes")
+                // Starts of that item: spaced 2, 4, 8 minutes, and six an hour.
+                try store.write { tx in
+                    var x = Engine.Execution(id: "e", origin: "auto", status: "done", spec: StoreChild.spec("e"), createdAt: t0, updatedAt: t0)
+                    x.project = "shop"; x.item = "i1"
+                    try tx.insert(x)
+                    for n in 1...6 { try tx.insert(Engine.Run(execution: "e", n: n, project: "shop", role: "ceo", state: .failed, unit: "u", account: "a", at: t0 + Double(n) * 60)) }
+                }
+                t.expect(try asked(all, at: t0 + 400) != nil, "six in the hour")
+                t.expectNil(try asked(all, at: t0 + 3700), "an hour after the first")
+                // A role's run that a wake about the item started is a start of it, though its task names no item.
+                try store.write { tx in
+                    let x = Engine.Execution(id: "r", origin: "auto", status: "done", spec: StoreChild.spec("r"), createdAt: t0 + 3700, updatedAt: t0 + 3700)
+                    try tx.insert(x)
+                    let run = Engine.Run(execution: "r", n: 1, project: "shop", role: "qa", state: .failed, unit: "u", account: "a", at: t0 + 3700)
+                    try tx.insert(run)
+                    var wake = WakeDesk.make(.init(project: "shop", role: "qa"), .continuationNeeded, source: .automation, item: "i1", by: .lampd, RecoveryDesk.actor, at: t0 + 3700)
+                    wake.run = run.id
+                    try tx.insert(wake)
+                }
+                t.expect(try asked(all, at: t0 + 3710) != nil, "a start of i1 ten seconds ago: spaced")
+                t.expectNil(try asked(all, at: t0 + 3710 + 7200), "and free two hours on")
+            }
+        },
+
+        // Verifier two, E-R4 at 1358327e: a hold takes a wake's run away; the hour must not forget the start.
+        TestCase("E-R4: the hour of an item keeps a role's starts after their wakes are held again; another project's starts are not its own") { t in
+            WorkF.with(t) { p in
+                let store = try Store.open(p)
+                let all = Set(RetrySwitch.Brake.allCases)
+                func asked(at: Date) throws -> Date? { try Store.open(p, now: { at }).write { try TaskExecutor.recoveryAllowance(brakes: all)($0, "shop", "i1") } }
+                WorkF.switchOn(p)
+                // Six starts of a role, each by a wake about i1, as the launch says them.
+                func six(_ project: String, _ execution: String) throws {
+                    try store.write { tx in
+                        try tx.insert(Engine.Execution(id: execution, origin: "auto", status: "done", spec: StoreChild.spec(execution), createdAt: t0, updatedAt: t0))
+                        for n in 1...6 {
+                            let at = t0 + Double(n) * 600
+                            let run = Engine.Run(execution: execution, n: n, project: project, role: "qa", state: .queued, unit: "u", account: "a", at: at)
+                            try tx.insert(run)
+                            var wake = WakeDesk.make(.init(project: project, role: "qa"), .continuationNeeded, source: .automation, item: "i1", by: .lampd, RecoveryDesk.actor, at: at)
+                            wake.run = run.id
+                            wake.state = .queued
+                            try tx.insert(wake)
+                            try TaskExecutor.noteAbout(tx, run)
+                            try tx.query("UPDATE runs SET state = 'failed' WHERE id = ?", [.text(run.id)])
+                        }
+                    }
+                }
+                try six("other", "o")
+                t.expectNil(try asked(at: t0 + 3700), "another project's starts of an item of the same name are not shop's")
+                try six("shop", "r")
+                t.expectEqual(try asked(at: t0 + 3700), t0 + 600 + 3600, "six in the hour: free an hour after the first")
+                try store.write { try WakeDesk.release($0, .init(project: "shop", role: "qa")) }
+                t.expectEqual(try store.read { try $0.query("SELECT count(*) AS n FROM wakes WHERE project = 'shop' AND run IS NOT NULL") }.first?["n"]?.int, 0, "the hold took their runs away")
+                t.expectEqual(try asked(at: t0 + 3700), t0 + 600 + 3600, "and the six are still counted")
+                t.expectNil(try asked(at: t0 + 3600 + 3600 + 10), "free when the hour has moved past them")
+            }
+        },
+
         TestCase("no verb, no configuration and no round writes the word") { t in
             WorkF.with(t) { p in
                 ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop"],"automaticRetries":"on","retries":true,"caps":{"automaticRetries":1}}"#)
@@ -68,6 +136,9 @@ enum RetrySuite {
                 t.expectEqual(first?.notBefore, t0 + 100); t.expectEqual(first?.lane, .transient); t.expectEqual(first?.attempt, 1); t.expectEqual(first?.predecessor, m.runs()[0].id)
                 t.expectEqual(m.said(), ["item_blocked:b1 queued"], "on its successor, whole")
                 t.expectEqual(kinds(p, m.runs()[0].id), ["retry.scheduled"])
+                // E-R4: its launch said what it was about, in its own events, where no hold reaches.
+                let about = try Store.open(p).read { try $0.query("SELECT payload FROM runEvents WHERE run = ? AND kind = ?", [.text(m.runs()[0].id), .text(TaskExecutor.aboutKind)]) }
+                t.expectEqual(about.map { $0["payload"]?.text }, [#"{"items":["b1"]}"#], "the launch names b1")
                 t.expectEqual(m.waker.executor.ledger.snapshot().all.last?.status, .ready)
                 m.look(t0 + 99.9)
                 t.expectEqual(m.launcher.units.count, 1, "not before")
