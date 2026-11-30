@@ -121,6 +121,22 @@ enum HubCraftE2ESuite {
                 a.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: home + "/Development")) ?? [], [])
                 a.expect(!FileManager.default.fileExists(atPath: home + "/.lampboard/catalog"), "nothing was written")
             },
+            TestCase("a first conversation: questions answered, a proposal changed into version 2, a yes with one row unticked") { a in
+                guard ready() else { return a.fail("no instance") }
+                func iv() -> [String: Any] { hub()["interview"] as? [String: Any] ?? [:] }
+                _ = wish(["interview": ["start": ["project": "bakery", "way": "ask"]]])
+                a.expect(wait(4) { page() == "interview:first-bakery-0001" && iv()["stage"] as? String == "questions" }, "\(iv())")
+                _ = wish(["interview": ["answers": ["q1": 0, "q2": 2, "q3": 0], "press": "answer"]])
+                a.expect(wait(4) { iv()["stage"] as? String == "proposal" && iv()["version"] as? Int == 1 }, "\(iv())")
+                _ = wish(["interview": ["change": "Somebody for the bakeries", "press": "change"]])
+                a.expect(wait(4) { iv()["version"] as? Int == 2 }, "\(iv())")
+                a.expectEqual(iv()["said"] as? [String], ["Somebody for the bakeries"])
+                _ = wish(["interview": ["untick": "k1", "press": "choose"]])
+                a.expect(wait(4) { iv()["stage"] as? String == "making" }, "\(iv())")
+                a.expectEqual((iv()["asked"] as? [String])?.filter { $0 != "state" }, ["start", "answer", "change", "choose"])
+                _ = wish(["interview": ["refuse": "the proposal is version 3 now: answer that one", "press": "no"]])
+                a.expect(wait(4) { (iv()["why"] as? String)?.hasPrefix("the proposal is version 3") == true }, "\(iv())")
+            },
             TestCase("the instance ends") { a in
                 app.stop()
                 a.expect(!app.isRunning, "it stopped")

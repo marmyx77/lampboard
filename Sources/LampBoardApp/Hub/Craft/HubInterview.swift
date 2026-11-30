@@ -145,21 +145,27 @@ final class HubInterviewTestMachine {
                                              .init(id: "q3", text: "How much do you want to see?", options: ["Only decisions", "A note a day"])],
                                  answers: [:], skipped: false, version: a.way == .task ? 1 : nil, title: "Proposal", text: "An order page for three bakeries, safe on allergens.",
                                  rows: a.way == .task ? Self.proposal(1) : [], chosen: [])
-        case .answer, .skip: (wire?.answers, wire?.skipped, wire?.stage, wire?.version, wire?.rows) = (a.answers ?? [:], a.verb == .skip, .proposal, 1, Self.proposal(1))
+        case .answer, .skip:
+            guard var w = wire else { return }
+            (w.answers, w.skipped, w.stage, w.version, w.rows) = (a.answers ?? [:], a.verb == .skip, .proposal, 1, Self.proposal(1))
+            wire = w
         case .say: if wire?.stage == .proposal || wire?.stage == .aside { next() }
         case .change: next()
         case .later: wire?.stage = .aside
         case .no: wire?.stage = .refused
         case .choose:
             guard a.version == wire?.version else { out.why = "the proposal is version \(wire?.version ?? 0) now: answer that one"; return }
-            (wire?.stage, wire?.chosen) = (.making, a.rows ?? [])
+            wire?.stage = .making
+            wire?.chosen = a.rows ?? []
         }
         out.wire = wire
     }
 
     private func next() {
         let n = (wire?.version ?? 0) + 1
-        (wire?.version, wire?.rows, wire?.stage) = (n, Self.proposal(n), .proposal)
+        wire?.version = n
+        wire?.rows = Self.proposal(n)
+        wire?.stage = .proposal
     }
 }
 
