@@ -65,7 +65,9 @@ public struct ItemReach: Sendable {
     /// The Registro's Inbox as this machine answers it, with what each item's
     /// page needs.
     public static func inbox(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInbox {
-        RegistroInbox(state: state, context: context(paths: paths, state: state, now: now, heartbeat: heartbeat))
+        var context = context(paths: paths, state: state, now: now, heartbeat: heartbeat)
+        context.hidden = AttentionRequests.older(paths, state: state)
+        return RegistroInbox(state: state, context: context)
     }
 
     static func context(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInbox.Context {

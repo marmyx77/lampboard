@@ -205,7 +205,7 @@ extension TaskExecutor {
         // Nothing to wait for: the same start fails the same way (E-T7).
         if failure.code == .couldNotStart, let no = noUse.first(where: { failure.detail.contains($0) || failure.cause == $0 }) { return .needsAction("\(failure.detail) (\(no))") }
         // A window that nobody said the reset of comes back all the same (E-L3).
-        if case .resets(let at, _) = AccountLimit.read(failure, observedAt: now) { return .quota(resetsAt: at) }
+        if case .resets(let at, _) = AccountLimit.read(failure, observedAt: now) { return .quota(resetsAt: at.addingTimeInterval(AccountLimit.afterReset)) }
         switch failure.code {
         // Nothing was asked of the provider: it spends no failure.
         case .connection where workNeverStarted: return .neverStarted

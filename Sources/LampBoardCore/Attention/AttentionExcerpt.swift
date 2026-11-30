@@ -13,7 +13,8 @@ public enum AttentionExcerpt {
     private static let rules: [(NSRegularExpression?, String)] = [
         (#"```[\s\S]*?```"#, " "), (#"`([^`]+)`"#, "$1"), (#"!\[[^\]]*\]\([^)]*\)"#, " "), (#"\[([^\]]+)\]\([^)]*\)"#, "$1"),
         (#"^#{1,6}\s+"#, ""), (#"^\s*(?:[-*_]\s*){3,}$"#, " "), (#"^\s*>+\s?"#, ""), (#"^\s*[-*+]\s+"#, ""),
-        (#"(\*\*|__|~~)(?=\S)([\s\S]*?\S)\1"#, "$2"), (#"(^|[^\w*])[*_](?=\S)([^*_\n]*?\S)[*_](?=[^\w*]|$)"#, "$1$2"),
+        // JavaScript's `\w` with no `u` flag: ASCII alone.
+        (#"(\*\*|__|~~)(?=\S)([\s\S]*?\S)\1"#, "$2"), (#"(^|[^A-Za-z0-9_*])[*_](?=\S)([^*_\n]*?\S)[*_](?=[^A-Za-z0-9_*]|$)"#, "$1$2"),
         (#"\s+"#, " "),
     ].map { (try? NSRegularExpression(pattern: $0.0, options: [.anchorsMatchLines]), $0.1) }
 
@@ -32,7 +33,10 @@ public enum AttentionExcerpt {
         guard let text else { return nil }
         let cleaned = strip(text)
         guard !cleaned.isEmpty else { return nil }
-        guard cleaned.count > length else { return cleaned }
-        return String(cleaned.prefix(max(0, length - 1))).trimmingCharacters(in: .whitespaces) + "..."
+        // Counted as JavaScript counts a string: in UTF-16 units, not in what a person sees.
+        let units = Array(cleaned.utf16)
+        guard units.count > length else { return cleaned }
+        let cut = String(decoding: units.prefix(max(0, length - 1)), as: UTF16.self)
+        return cut.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) + "..."
     }
 }

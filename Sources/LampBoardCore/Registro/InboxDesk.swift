@@ -146,9 +146,13 @@ public struct InboxGroups: Sendable {
     public let now: Date
     public let calendar: Calendar
 
-    public init(now: Date, calendar: Calendar) {
+    /// The work each row holds up, from lampd's cards of it.
+    public let held: [String: Int]
+
+    public init(now: Date, calendar: Calendar, held: [String: Int] = [:]) {
         self.now = now
         self.calendar = calendar
+        self.held = held
     }
 
     static func born(_ row: Row) -> Date { row.facts?.cameBackAt ?? row.facts?.openedAt ?? row.time }
@@ -164,7 +168,7 @@ public struct InboxGroups: Sendable {
                 let dx = x.due(calendar: calendar) ?? .distantFuture, dy = y.due(calendar: calendar) ?? .distantFuture
                 if dx != dy { return dx < dy }
                 // What holds the most work first (A-A17).
-                let hx = x.facts?.holds ?? 0, hy = y.facts?.holds ?? 0
+                let hx = held[x.id] ?? x.facts?.holds ?? 0, hy = held[y.id] ?? y.facts?.holds ?? 0
                 if hx != hy { return hx > hy }
                 let lx = x.level(now: now, calendar: calendar), ly = y.level(now: now, calendar: calendar)
                 if lx != ly { return lx > ly }

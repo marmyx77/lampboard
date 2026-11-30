@@ -177,6 +177,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var holder: String?
     /// The tasks that wait on it, while it is open.
     public var holds: Int?
+    /// Of lampd's card of what holds blocked work: the work it is about, by its Registro id.
+    public var blocks: String?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep
@@ -204,6 +206,18 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public static let standsNoMore = "It stands no more, and had not arrived."
     /// How much of its source's words travels.
     public static let filedKept = 400
+
+    static let blockerPrefix = "attention:blocker:"
+
+    static func blockerLeaf(_ identity: String) -> String? {
+        identity.hasPrefix(blockerPrefix) ? String(identity.dropFirst(blockerPrefix.count)) : nil
+    }
+
+    /// «… holds 4 pieces of work»: the count lampd's own title says.
+    static func blockerWeight(_ title: String) -> Int? {
+        guard let range = title.range(of: #"holds (\d+) piece"#, options: .regularExpression) else { return nil }
+        return Int(title[range].split(separator: " ")[1])
+    }
 
     /// Why a request is not withdrawn, and what to do instead.
     public static let requestWithdraw = "A request is taken back with Skip, and its reason: it goes for everyone."
@@ -258,6 +272,11 @@ extension ItemFacts {
                 facts.noWithdraw = ItemFacts.requestWithdraw
             }
             facts.holds = context.holds(entry) > 0 ? context.holds(entry) : nil
+            // lampd's card of what holds blocked work (lane 8): which work, and how much it holds.
+            if let leaf = item.identityKey.flatMap(Self.blockerLeaf) {
+                facts.blocks = leaf
+                facts.holds = Self.blockerWeight(item.title)
+            }
         }
         facts.askedAt = entry.askedAt
         facts.estimate = item.estimate

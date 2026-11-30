@@ -9138,10 +9138,20 @@ error closes it. lampd writes it from the role's own row, at each look.
 failed run, the blocked work), one placement for its members, evidence after its lead, a hide that
 is the lead's. The screens fold; the engine keeps every card.
 
+What holds blocked work up is walked to its leaves, eight deep at most and never round a cycle:
+one row per terminal blocker, with the work it holds through others too, the heaviest first; no row
+while any branch has work going; a blocked item is never named as its own blocker. lampd reads it from
+the store at each look: `work` for where each stands, part C's `workLinks` and lane requests'
+`workWaits` for what each waits on, a run's row for work going, the Registro for what the person
+has in hand. One card per terminal blocker, «holds N»; a table that is not there is said, never
+taken for «nothing waits».
+
 ## D364 · Only the newest ordinary confirmation of an item is asked
 
 **Decided.** For one item and one addressee. A settled newer one hides the older; a cancelled or
-failed one does not. A gate of one action and a quality review are independent both ways.
+failed one does not. A gate of one action and a quality review are independent both ways. A request
+here has no work item of its own: the asker is the role that wrote it, in its project. lampd leaves
+the older out of the Inbox it builds.
 
 ## D365 · A card's excerpt is its words, not its markdown
 
@@ -9155,7 +9165,11 @@ project's director, else to everyone. Thirty days with no change: stale. Its gat
 ## D367 · The runs that went wrong, a hundred a page
 
 **Decided.** Failed, timed out or held by a limit, the newest first, each with why and what came
-of it; the cursor is the moment and the id.
+of it; the cursor is the moment and the id. `lampd task history` says it.
+
+A badge reads `lampd inbox --counts`: how many need you, are broken, are to know and are
+not seen, and none of their words. What could not be read is named, and the counts are then «at
+least». A list read at once is bounded: a hundred tasks, two hundred runs, and it says there is more.
 
 ## D368 · An agent never puts away the person's cards
 
@@ -9250,3 +9264,8 @@ fifty more. The order is held while the person works on it (`OrderPin`). Letters
 **Why.** Sixty items in one order are one long row to read.
 
 **Signal to revisit.** A filter left on and forgotten.
+With nothing held for it and nothing run since, a card goes at its reset: what it said is no longer
+true. While a limit met after a run that went well holds, it stays.
+The key is claimed in engine.db (step 85, `quotaCards`): what is open is read and the new one
+written in one transaction, so two that meet the limit at the same moment write one card. A card
+that closes frees its key.

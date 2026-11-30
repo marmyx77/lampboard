@@ -294,6 +294,17 @@ enum InboxHideSuite {
             t.expect(shown("lampd item")?.facts?.filed?.contains(key) == false, "as filed, whoever wrote it")
         },
 
+        TestCase("lampd's card of what holds work says which work and how much, from its own identity and words") { t in
+            var card = R.item("blocker-keys-1", .question, identity: "attention:blocker:keys")
+            card.title = "Payment keys holds 4 pieces of work"
+            let facts = M.row([ev(0, .created(card))], 1, "blocker-keys-1")?.facts
+            t.expectEqual(facts?.blocks, "keys")
+            t.expectEqual(facts?.holds, 4)
+            var one = card
+            one.title = "Payment keys holds 1 piece of work"
+            t.expectEqual(M.row([ev(0, .created(one))], 1, "blocker-keys-1")?.facts?.holds, 1)
+        },
+
         TestCase("Somebody's work that is stopped: in no list of the person's, asked by the page, yours first") { t in
             func blocked(_ id: String, _ waiting: WaitingReason, _ at: Double) -> RegistroEvent {
                 var item = R.item(id, .blocked)

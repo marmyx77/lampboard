@@ -213,6 +213,9 @@ enum InboxDeskSuite {
             t.expectEqual(of(.question), .question)
             t.expectEqual(of(.question, "exit:executor:nightly"), .failedRun)
             t.expectEqual(of(.problem, "director-down:exit"), .roleError)
+            t.expectEqual(of(.problem, "attention:blocker:shop-keys"), .blocker, "lampd's own card of what holds work")
+            t.expectEqual(of(.problem, "attention:role-error:shop/support"), .roleError)
+            t.expectEqual(of(.question, "executor:failed:t1"), .failedRun)
             t.expectEqual(of(.problem), .machine)
             t.expectEqual(of(.quotaExhausted), .limit)
             t.expectEqual(of(.question, nil, "decision"), .decision)
@@ -437,6 +440,23 @@ enum InboxDeskSuite {
             t.expectEqual(ids(list), ["keys", "mugs", "plain"])
             t.expect(list.line(keys).under.hasSuffix("· holds 4 tasks"), list.line(keys).under)
             t.expect(list.line(mugs).under.hasSuffix("· holds 1 task"), list.line(mugs).under)
+        },
+
+        TestCase("lampd's card of what holds work is drawn on its work's own row, once; with no row of its own the card is the row") { t in
+            let leaf = row("keys", kind: .onlyYou, born: 26)
+            var card = row("blocker-keys-1", kind: .problem, born: 1, mark: "red")
+            card.title = "Payment keys holds 4 pieces of work"
+            card.facts?.blocks = "keys"
+            card.facts?.holds = 4
+            var lone = row("blocker-old-1", kind: .problem, born: 2, mark: "red")
+            lone.facts?.blocks = "a-task-with-no-row"
+            lone.facts?.holds = 2
+            let list = list([row("plain", kind: .onlyYou, born: 1), leaf, card, lone])
+            t.expectEqual(Set(ids(list)), ["plain", "keys", "blocker-old-1"], "the card goes into its row")
+            t.expectEqual(list.held["lab/keys"], 4)
+            t.expect(!list.line(leaf).under.contains("holds"), "said once: by its box, not by the row")
+            t.expectEqual(ids(list).first, "keys", "and it weighs as the card says")
+            t.expectEqual(list.todoCount, 3)
         },
 
         TestCase("A limit goes on by itself: in Waiting, and not counted") { t in

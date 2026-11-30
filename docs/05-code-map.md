@@ -1,13 +1,13 @@
 # Code map
 
-~214,100 lines of Swift across fourteen targets. For each file: what it contains, why
+~215,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  63,802 lines · 428 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  64,078 lines · 430 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    43,936 lines · 229 files   shell: AppKit, network, windows
-  LampBoardTests/  39,009 lines · 215 files   2546 cases, instantaneous
+  LampBoardTests/  39,240 lines · 216 files   2570 cases, instantaneous
   LampBoardE2E/    8,915 lines · 35 files   288 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         25,555 lines · 216 files   lampd: the Linux machine's service
+  LampDKit/         25,793 lines · 222 files   lampd: the Linux machine's service
   LampD/              894 lines · 3 files   lampd's command line
-  LampDTests/         23,297 lines · 89 files   lampd's suite, on Linux
+  LampDTests/         23,868 lines · 92 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2939,6 +2939,8 @@ lanes ui-cards and ui-lists.
 | `AttentionExcerpt.swift` | a card's excerpt: its words, not its markdown (D365) |
 | `AttentionAge.swift` | stale, and where an old card goes; never withdrawn (D366) |
 | `RunHistory.swift` | the runs that went wrong, a hundred a page, why and what came of it (D367) |
+| `BlockerAttention.swift` | what holds blocked work up, walked to its leaves: cycle-safe, eight deep, a row per terminal blocker with its weight (D363) |
+| `InboxCounts.swift` | what a badge needs and nothing more; what could not be read is said; lists bounded (D367) |
 | `InboxTidy.swift` | an agent never puts away the person's cards: disabled, and nothing writes another mode (D368) |
 
 ## `Limits/`
@@ -3726,7 +3728,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2546 cases
+## `LampBoardTests/` — 2570 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4121,8 +4123,11 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskExecutor+Dispatch.swift` · `+Claim` · `+End` · `+Session` · `+Stop` | a queued run given to systemd, with every gate asked again; the unit's claim and what it reads; everything a run leaves, as one, and whether it is tried again; the session for the next; Stop |
 | `TaskExecutor+Retry.swift` · `RetryDesk.swift` | what was decided of a run's retry, in its end's own write; what is due; why a start waits: the caps, the limits, the brake (D315–D321). **Touching it** can start runs nobody asked for |
 | `RetryDesk+Ask.swift` · `RetryCommand.swift` | `lampd task retry` and `task cap`: a run tried again at somebody's word, once (D322); how many go at once (D321) |
+| `AttentionRequests.swift` | the older ordinary confirmations of one asker and addressee, left out of the Inbox lampd builds (D364) |
+| `BlockerFacts.swift` | what the blocker walk reads from the store, and one card per terminal blocker, «holds N» (D363) |
+| `InboxCountsCommand.swift` · `TaskHistoryCommand.swift` | `lampd inbox --counts` and `lampd task history`: the badge without words, the runs that went wrong a page at a time (D367). **Caller missing**: their line in `main.swift` is the integrator's |
 | `AttentionDesk.swift` | the cards a run's life leaves, at each look: a failure's goes with a newer run, a role in error has one (D360–D362) |
-| `LimitDesk.swift` · `+Cards` · `Store/StoreMigrations+Retry.swift` | what an account's limit holds, its one card, what ends it early (D315–D317); the steps of lane A |
+| `LimitDesk.swift` · `+Cards` · `+Keys` · `Store/StoreMigrations+Retry.swift` · `Store/StoreMigrations+Attention.swift` | what an account's limit holds, its one card, what ends it early (D315–D317); the steps of lane A |
 | `EngineClock.swift` | when the engine next has something to do, between two rounds |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |
