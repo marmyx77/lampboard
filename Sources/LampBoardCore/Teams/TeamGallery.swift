@@ -149,11 +149,11 @@ public struct TeamGallery: Sendable, Equatable {
         }
     }
 
-    /// The team as it will be written: what was unticked is not in it.
-    public static func draft(_ card: Card, out: Set<String>, account: String) -> TeamDraft? {
+    /// The team as it will be written: what was unticked is not in it. Its account is the
+    /// draft's own: nothing reads a team's account (D220), so it is not set here.
+    public static func draft(_ card: Card, out: Set<String>) -> TeamDraft? {
         guard let team = TeamFormat.check(files: card.files, folder: card.id).team else { return nil }
         var draft = TeamDraft(team, files: card.files)
-        draft.account = account
         draft.roles = draft.roles.map { r in
             var r = r
             r.on = !out.contains(r.slug)
