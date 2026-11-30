@@ -763,12 +763,14 @@ s = open(p).read()
 open(p, "w").write(s + "\nfunc granted(_ role: TeamRole) -> Bool { role.settings.permissions == .skip }\n")
 PY
 
-protect Sources/LampDKit/*.swift Sources/LampD/*.swift Sources/LampBoardCore/Registro/*.swift
+# Every reader, in subfolders too: check-docs looks through them all (Roles/, Routines/…).
+protect $(find Sources/LampDKit Sources/LampD Sources/LampBoardCore/Registro -name '*.swift')
 attack "the readers renamed so the search matches nothing" "this check went blind" <<'PY'
 import glob
-for p in glob.glob("Sources/LampDKit/*.swift") + glob.glob("Sources/LampD/*.swift") + glob.glob("Sources/LampBoardCore/Registro/*.swift"):
+for p in glob.glob("Sources/LampDKit/**/*.swift", recursive=True) + glob.glob("Sources/LampD/**/*.swift", recursive=True) \
+        + glob.glob("Sources/LampBoardCore/Registro/**/*.swift", recursive=True):
     s = before = open(p).read()
-    for name in ("TeamFolder", "TeamFormat", "TeamPackage", "TeamRole", "RoleSettings", "Frontmatter", "TEAM.md", "AGENTS.md", "lampboard.yaml"):
+    for name in ("TeamFolder", "TeamFormat", "TeamPackage", "TeamRole", "RoleSettings", "Frontmatter", "YamlReader", "TEAM.md", "AGENTS.md", "lampboard.yaml"):
         s = s.replace(name, "Renamed")
     if s != before: open(p, "w").write(s)
 PY
