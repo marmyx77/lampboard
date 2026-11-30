@@ -57,9 +57,11 @@ extension BudgetBook {
 
     /// The others' slices cut to what they were seen to use; whether anything was given back.
     /// Each looks at its next line (the signal) and asks again with what it used.
-    /// The runs that go on look again at their next line, and keep only their share.
+    /// The runs that go on look again at their next line, and keep only their share: once a
+    /// second at most, or every run would write at every line of the others.
     private func poke() {
         let paths = tx.paths
+        guard BudgetSignal.age(paths) >= 1 else { return }
         tx.afterCommit { BudgetSignal.touch(paths) }
     }
 
@@ -122,6 +124,13 @@ enum BudgetSignal {
 
     static func touch(_ paths: LampDPaths) {
         try? Data(UUID().uuidString.utf8).write(to: URL(fileURLWithPath: path(paths)), options: .atomic)
+    }
+
+    /// Seconds since it was last touched; a long time when it never was.
+    static func age(_ paths: LampDPaths) -> TimeInterval {
+        var info = stat()
+        guard stat(path(paths), &info) == 0 else { return .infinity }
+        return Date().timeIntervalSince1970 - (Double(info.st_mtim.tv_sec) + Double(info.st_mtim.tv_nsec) / 1e9)
     }
 
     /// The file as it stands: another when a cap was written since.
