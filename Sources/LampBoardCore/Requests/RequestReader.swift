@@ -55,9 +55,9 @@ extension ItemRequest {
         if !shape.has("questionSet") { shape.fail("questionSet", "is needed") }
         return shape.object("questionSet") { set in
             if set.text("schema", max: 80, needed: true) != QuestionSet.schema, set.has("schema") { set.fail("schema", "is \(QuestionSet.schema)") }
-            let title = set.text("title", max: 1000, verbatim: true)
-            let description = set.text("description", max: 100_000, verbatim: true)
-            let submit = set.text("submitLabel", max: 200, verbatim: true)
+            let title = set.text("title", max: 1000, verbatim: true, units: true)
+            let description = set.text("description", max: 100_000, verbatim: true, units: true)
+            let submit = set.text("submitLabel", max: 200, verbatim: true, units: true)
             let questions = set.objects("questions", 1...64) { q, _ in question(q) }
             set.unique("questions", questions.map(\.id), "question ids must be unique")
             return QuestionSet(title: title, description: description, submitLabel: submit, questions: questions)
@@ -65,26 +65,26 @@ extension ItemRequest {
     }
 
     private static func question(_ q: RequestShape) -> QuestionSet.Question {
-        let id = q.text("id", max: 160, min: 1, needed: true, verbatim: true) ?? ""
-        let header = q.text("header", max: 1000, verbatim: true)
-        let prompt = q.text("prompt", max: 4000, min: 1, needed: true, verbatim: true) ?? ""
-        let help = q.text("helpText", max: 4000, verbatim: true)
+        let id = q.text("id", max: 160, min: 1, needed: true, verbatim: true, units: true) ?? ""
+        let header = q.text("header", max: 1000, verbatim: true, units: true)
+        let prompt = q.text("prompt", max: 4000, min: 1, needed: true, verbatim: true, units: true) ?? ""
+        let help = q.text("helpText", max: 4000, verbatim: true, units: true)
         let required = q.flag("required")
         if !q.has("required") { q.fail("required", "is needed: true or false") }
         let mode = q.choice("answerMode", QuestionSet.Mode.self, needed: true)
         let initial = q.text("initialText", max: 100_000, verbatim: true)
         if initial != nil, let mode, mode != .text { q.fail("initialText", "only text questions can define initial text") }
         let options = q.objects("options", 0...128, needed: false) { o, _ in
-            QuestionSet.Option(id: o.text("id", max: 160, min: 1, needed: true, verbatim: true) ?? "",
-                               label: o.text("label", max: 1000, min: 1, needed: true, verbatim: true) ?? "",
-                               description: o.text("description", max: 4000, verbatim: true), recommended: o.flag("recommended") ?? false)
+            QuestionSet.Option(id: o.text("id", max: 160, min: 1, needed: true, verbatim: true, units: true) ?? "",
+                               label: o.text("label", max: 1000, min: 1, needed: true, verbatim: true, units: true) ?? "",
+                               description: o.text("description", max: 4000, verbatim: true, units: true), recommended: o.flag("recommended") ?? false)
         }
         q.unique("options", options.map(\.id), "option ids must be unique")
         if mode == .text, !options.isEmpty { q.fail("options", "text questions cannot define options") }
         if let mode, mode != .text, options.isEmpty, (q.raw("options") ?? .array([])) == .array([]) { q.fail("options", "select questions require options") }
         let custom = q.object("customAnswer") { c -> QuestionSet.Custom in
             if c.flag("enabled") != true { c.fail("enabled", "is true, or there is no customAnswer") }
-            return QuestionSet.Custom(label: c.text("label", max: 1000, verbatim: true), placeholder: c.text("placeholder", max: 1000, verbatim: true))
+            return QuestionSet.Custom(label: c.text("label", max: 1000, verbatim: true, units: true), placeholder: c.text("placeholder", max: 1000, verbatim: true, units: true))
         }
         if mode == .text, custom != nil { q.fail("customAnswer", "text questions cannot define customAnswer") }
         return QuestionSet.Question(id: id, header: header, prompt: prompt, help: help, required: required ?? true, mode: mode ?? .text,
@@ -93,7 +93,7 @@ extension ItemRequest {
 
     private static func validation(_ v: RequestShape) -> QuestionSet.Validation {
         let out = QuestionSet.Validation(minLength: v.whole("minLength", 0...100_000), maxLength: v.whole("maxLength", 0...100_000),
-                                         pattern: v.text("pattern", max: 1000, verbatim: true), input: v.choice("inputType", QuestionSet.Input.self),
+                                         pattern: v.text("pattern", max: 1000, verbatim: true, units: true), input: v.choice("inputType", QuestionSet.Input.self),
                                          minimum: v.number("minimum"), maximum: v.number("maximum"))
         if let min = out.minLength, let max = out.maxLength, min > max { v.fail("minLength", "minLength cannot exceed maxLength") }
         if let min = out.minimum, let max = out.maximum, min > max { v.fail("minimum", "minimum cannot exceed maximum") }
@@ -117,6 +117,10 @@ extension ItemRequest {
         shape.object("target") { ItemTarget.read($0) }
     }
 
+    private static func review(_ shape: RequestShape) -> ReviewBinding? {
+        shape.object(ReviewBinding.field) { ReviewBinding.read($0) }
+    }
+
     private static func confirmation(_ shape: RequestShape) -> Confirmation? {
         Confirmation(prompt: shape.text("prompt", max: 1000, min: 1, needed: true) ?? "",
                      acceptLabel: shape.text("acceptLabel", max: 80, min: 1), rejectLabel: shape.text("rejectLabel", max: 80, min: 1),
@@ -125,12 +129,13 @@ extension ItemRequest {
                      allowDeclineReason: shape.flag("allowDeclineReason") ?? true,
                      declineReasonPlaceholder: shape.text("declineReasonPlaceholder", max: 240, min: 1),
                      details: shape.text("detailsMarkdown", max: 20_000, verbatim: true), href: href(shape),
-                     hrefLabel: shape.text("hrefLabel", max: 80, min: 1), target: target(shape))
+                     hrefLabel: shape.text("hrefLabel", max: 80, min: 1), target: target(shape), review: review(shape))
     }
 
     // theirs: packages/shared/src/validators/issue.ts#requestCheckboxConfirmationPayloadSchema at dadbc495
     private static func checkbox(_ shape: RequestShape) -> CheckboxConfirmation? {
         guard let ask = confirmation(shape) else { return nil }
+        if ask.review != nil { shape.fail(ReviewBinding.field, "a review is a yes or no, or a verdict each") }
         let options = shape.objects("options", 1...200) { o, _ in
             CheckboxConfirmation.Option(id: o.text("id", max: 120, min: 1, needed: true) ?? "", label: o.text("label", max: 120, min: 1, needed: true) ?? "",
                                         description: o.text("description", max: 500))
@@ -161,7 +166,7 @@ extension ItemRequest {
     private static func verdicts(_ shape: RequestShape) -> ItemVerdicts? {
         let things = shape.objects("items", 1...200) { o, _ in
             ItemVerdicts.Thing(id: o.text("id", max: 120, min: 1, needed: true) ?? "", label: o.text("label", max: 120, min: 1, needed: true) ?? "",
-                               description: o.text("description", max: 500), preview: o.text("previewMarkdown", max: 20_000, verbatim: true), href: href(o), target: target(o))
+                               description: o.text("description", max: 500), preview: o.text("previewMarkdown", max: 20_000, verbatim: true), href: href(o), target: target(o), review: review(o))
         }
         shape.unique("items", things.map(\.id), "Item ids must be unique within one item verdict request")
         let verdicts = list(shape, "verdicts", 2...3) ?? [.approve, .reject]

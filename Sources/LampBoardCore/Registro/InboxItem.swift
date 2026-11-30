@@ -91,6 +91,8 @@ public struct InboxItem: Sendable {
 
     /// The chip that names it, and its tone: the kind's, `done`, or `check`.
     public var kind: (text: String, tone: String) {
+        if let ending { return (ending.word, "closed") }
+        if view == .waiting, facts?.request?.dismissed == true { return ("Set aside", "closed") }
         if view == .done { return ("Done", "done") }
         switch row.ask {
         case .decide: return ("Decide", "decide")
@@ -100,9 +102,12 @@ public struct InboxItem: Sendable {
         }
     }
 
+    /// How a request ended without its answer.
+    public var ending: RequestEnding? { view == .done || view == .expired ? RequestEnding(facts?.request, name: facts?.ownerName ?? row.project) : nil }
+
     /// The quiet words beside the kind.
     public var chips: [String] {
-        guard view != .done else { return [] }
+        guard view != .done, view != .expired else { return [] }
         var out: [String] = []
         if let minutes = facts?.estimate { out.append("about \(minutes) min") }
         if let window = facts?.notBetween { out.append("Not \(window.from)–\(window.to)") }
@@ -116,6 +121,7 @@ public struct InboxItem: Sendable {
             if facts?.intermittent == true, row.count >= 2 { out.append("intermittent, \(row.count)× this week") }
         }
         if facts?.outcome == DeadlineOutcome.toCheck.rawValue { out.append("to check") }
+        if let age { out.append(age.chip) }
         let age = words.age(facts?.openedAt ?? row.time)
         out.append(age == "now" ? "just now" : age + " ago")
         return out
@@ -148,7 +154,7 @@ public struct InboxItem: Sendable {
     public var proposal: ItemFacts.Proposal? { view == .done ? nil : facts?.proposal }
 
     /// Asked again, its owner gone, its manager's word.
-    public var notes: [String] { view == .done ? [] : page.notes }
+    public var notes: [String] { view == .done ? [] : page.notes + (age?.why.map { [$0] } ?? []) }
 
     // MARK: - What is asked
 
@@ -159,6 +165,14 @@ public struct InboxItem: Sendable {
         public var proposed: Bool
         public var onlyYou: Bool
         public var id: String { button.id }
+
+        public init(button: ItemButton, key: String?, detail: String?, proposed: Bool, onlyYou: Bool) {
+            self.button = button
+            self.key = key
+            self.detail = detail
+            self.proposed = proposed
+            self.onlyYou = onlyYou
+        }
     }
 
     /// A decision already taken: its words, and the button that lets it stand.
@@ -173,6 +187,8 @@ public struct InboxItem: Sendable {
 
     /// The proposal first, what only the person can do last (I1).
     public var options: [Option] {
+        // A card of lampd's own: its step, the one choice, as the mock draws a choice.
+        if let step = cardStep { return [Option(button: ItemButton(.step, step.label, small: step.small, style: .primary), key: "1", detail: step.small, proposed: false, onlyYou: false)] }
         guard isOpen, InboxSay.verb(.option, on: row, can: here.can) != nil else { return [] }
         return ItemPage.optionActions(row.options ?? [], device: here.device).compactMap { action in
             guard case .option(let id) = action.kind, let option = row.options?.first(where: { $0.id == id }) else { return nil }
@@ -194,8 +210,11 @@ public struct InboxItem: Sendable {
         public var id: Int { index }
     }
 
+    /// A card of `lampd`'s own whose step this machine runs: a button, not a command to copy.
+    public var cardStep: CardStep? { isOpen && new(.step, CardStep.can) ? CardStep.of(facts?.step) : nil }
+
     public var steps: [Step] {
-        guard isOpen else { return [] }
+        guard isOpen, cardStep == nil else { return [] }
         if let steps = facts?.steps, !steps.isEmpty {
             return steps.enumerated().map { index, step in
                 let mine = step.done != nil && step.done != "agent" && step.done?.hasPrefix(ItemActor.agentPrefix) != true

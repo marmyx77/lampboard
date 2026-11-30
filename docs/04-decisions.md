@@ -1850,7 +1850,6 @@ panel is gone whenever you look away, and getting to a row is two gestures rathe
 than none. That is the trade somebody makes by choosing it, and the footer button
 makes it one click to change their mind.
 
-
 ## D41 · A home you cannot be brought back from is not a home
 
 **Decided.** The panel may live in the menu bar only while something can open it,
@@ -1895,7 +1894,6 @@ changes through the day. Falling back silently: see above. A command-line escape
 hatch (`lampboard panel floating`): a real door, and a poor primary one — somebody
 who thinks the app will not start does not open a terminal. Worth adding beside
 these, not instead of them.
-
 
 ## D42 · The published address does not carry a version
 
@@ -1967,7 +1965,6 @@ session around it, and one that wrote into a home directory it guessed would be
 writing into the wrong one on any Mac with two accounts. The application asks on
 first launch, which is where somebody is there to answer.
 
-
 ## D43 · The panel is dark on a Mac set to either
 
 **Decided.** The panel and its card are drawn in the dark appearance whatever the
@@ -2005,7 +2002,6 @@ since the first day, and the README's pictures have never shown anything else.
 Settings and the legend are ordinary windows full of ordinary controls, built from
 semantic colours and system materials, and a person's Mac should decide how those
 look. The menu on the lamp is a menu bar menu and follows the menu bar.
-
 
 ## D44 · A row stands for a conversation, not for a process
 
@@ -3498,7 +3494,6 @@ characters. A conversation whose transcript Claude Code cleaned up is pruned. Th
 index is excluded from backups — it is a second copy of every conversation — its
 folder is created `0700`, and `lampboard search --reset` takes it away.
 
-
 ## D89 · `who_knows` also remembers, without the words
 
 **Decided.** The `who_knows` lookup a session asks through the `lampmaster` MCP
@@ -4839,7 +4834,6 @@ proposed, applied to the interface and the README.
   decisions project rules** (*Add a project rule for “repo”…*, *Project rules*).
 - **LampMaster keeps its name**, with «the reviewer» beside it where it is
   introduced: its star's tooltip, Settings and the catalogue.
-
 
 ## D129 · A terminal of our own, vendored
 
@@ -7420,6 +7414,7 @@ good lost.
 
 **Signal to revisit:** an entry looked for where it is not, or a second name for an
 action in a table of `ActionNamesSuite`.
+
 ## D194 · LampBoard is an app, the Hub is its window, the lights are what it minimises into
 
 **Decided.** LampBoard is a regular Mac app. It is in the Dock and in ⌘Tab from its
@@ -7578,6 +7573,7 @@ landing under the accent line, the order the same after a relaunch.
 
 **Signal to revisit:** a conversation that is not silent with no line; a project with a
 living session under «No session»; a project that a drag does not move.
+
 ## D196 · The person's words go where the page says, and what did not arrive is said
 
 **Decided.** Where the words about an item go is one function, `ItemReach.route`, asked
@@ -8649,6 +8645,7 @@ and passes over a reply it does not know. A state, a kind or a level that a newe
 reads as one that says nothing.
 
 **Signal to revisit.** A reader that polls more than it should: there is no push of a log.
+
 ## D240 · A cause is a wake, and a digest is only what it reads
 
 **Decided.** Each thing of class in the Registro — a blocked item, a problem broken or back,
@@ -9095,6 +9092,7 @@ An account is its folder's name in the home, and its name with where it is outsi
 folders of one name are two accounts and two files.
 
 **Signal to revisit.** A provider with no such endpoint.
+
 ## D279 · What no app draws says on its own page how it is answered
 
 **Decided.** A request with no plain button — a list, verdicts, a form of several questions, proposed
@@ -9124,6 +9122,18 @@ it read as a yes.
 
 **Signal to revisit.** The person undoing answers written from their words.
 
+**Retracted, 29 November.** A verifier had an agent write the person's yes from their "No, absolutely not.": the
+word is provenance, not a credential, and no check of ours can read a yes in it. The road is out
+(`item respond --from-word` is no verb); no agent writes an answer. Whether one ever may is the owner's
+question, with A-I20's.
+
+**Amended, 30 November.** The person's yes is for exactly the words, options and effects they were shown:
+`item new --request` takes no words of its own beside the request's; a decision's page says what each
+option does before its author's words; a request sent again is a new version on its own item, and the one
+sent back is over. A choice is signed in the step that takes it, and a row without that proof is not
+done. Every verb that answers or acts for the person asks who calls (`PersonVerbs`), a fence until the
+person's commands are signed by their device. A role's rights are read at each effect and fail closed.
+
 ## D286 · A question is asked once, with what was said since read, and taken back by who asked
 
 **Decided.** The same key hands back its first request only to the agent that asked it; not when what
@@ -9149,6 +9159,76 @@ screen is there; a comment from inside a conversation is refused.
 
 **Signal to revisit.** Comments whose passage is always gone by the next revision.
 
+## D288 · A file an agent puts before the person comes from its own work's folder
+
+**Decided.** A file that is delivered, bound to a question or read for its review is read by `lampd`, with
+the person's rights. A run's comes from its task's folder; where the task is not known, and from a
+conversation, from a folder of its project, by name, nothing hidden but a worktree. The home folder and
+what holds it are nobody's; a hard link, a link out and a file exchanged while it is read are refused. The
+person's own hands are not bound.
+
+**Why.** A verifier had a run of one project deliver a private key from the home folder, and another bind
+one to a question: the bytes were kept, to be read back. An agent may have been given fewer rights than
+`lampd` has, and would have borrowed them.
+
+**Signal to revisit.** Work that has no folder of its project's name.
+
+## D345 · A request is answered on its card, and a card is the engine's form
+
+**Decided.** On the Mac an item that asks with a form is drawn as one: questions together, a yes or
+a no in its agent's words, a list, verdicts, work proposed, a choice with effects. What is marked is
+kept on this Mac as it is marked, by item, and nothing of it leaves by itself. What leaves is one
+`respond` in the form's own shape, held six seconds as every press is; verdicts of a part of a list
+go at once, for the rest of the card stays. Judged by `lampd` alone: the card says what is missing
+before it is sent, and a pattern it cannot run holds nothing back. One question with a short list
+and nothing to write stays a press on its option, with its key and its Touch ID: a form there would
+be two presses for one. A reader that does not know a form's shape or kind draws the item as ever.
+
+**Why.** A decision with a destructive option, or with words it needs, had no button anywhere.
+
+**Signal to revisit.** Forms sent back by `lampd` for something the card could have said.
+
+## D346 · A card says what its machine does, and no more
+
+**Decided.** A yes to work proposed says «Say yes to 5 tasks», and that its agent is told which
+ones, until `payload.can` says `tasks` and `lampd` makes them itself; then it says «Create 5 tasks».
+What moved under a question turns its yes off, and the button there asks its agent again, in words.
+Nothing of the mock whose verb no machine has is drawn.
+
+**Why.** A button named for an effect that does not happen is believed once.
+
+**Signal to revisit.** The engine's side of A-I08.
+
+- A card `lampd` wrote itself with one step (try a run once more, go on, test a role) has that
+  step as its button, in the mock's words: `item step` runs it as the person, by the command
+  line's own functions; the step's words are never a line of shell, and a step of anybody else's
+  stays a command to copy. The run that starts takes the card away, as a newer run always did.
+
+## D347 · What ended without its answer is not drawn as done
+
+**Decided.** Skipped, withdrawn, replaced, closed with its task, changed under it, expired, set
+aside, a choice done in part: each has its own word where the kind was, in a box that is not green,
+and the newer question to open where there is one. The answer of a request is not «changed»: its
+row takes no other. A question the person's newer words overtook, or that they set aside, is nobody
+being late: it has no «No word back».
+
+**Signal to revisit.** A person who looks for an answered question under Done and finds «Skipped».
+
+## D348 · A choice that stops work is opened, and its word typed
+
+**Decided.** A destructive option opens first; its words are needed where its author says so, and
+`stop` is typed before its button can be pressed. How many tasks it stops is not in the word: the
+row does not carry what is under an item.
+
+**Signal to revisit.** The number in the facts of a decision.
+
+## D349 · Choices that come together go together
+
+**Decided.** Open choices of one visit, each with nothing to write and nothing to stop, are one box
+on the page of any of them: each is marked there, and all leave only when all are marked, one answer
+each. With words to write or work to stop in one of them, the box is a list of doors.
+
+**Signal to revisit.** Visits of which half was wanted at once.
 
 ## D315 · An account's limit is read from how its runs ended, and holds its work
 
@@ -9223,6 +9303,77 @@ a task; its retry is never the person's. The brakes are built and `RetrySwitch.b
 none: the release that ships them says so, with the person.
 
 **Why.** Two phones that press Retry are one run.
+
+## D360 · A failed run's card waits for the retries, carries the one step, and goes with a newer run
+
+**Decided.** While a run's retry counts down, nobody is told (D318). Once the retries are spent,
+one card per piece of work (the role, or the task) says how often it was tried, with the step
+`lampd task retry --id`. A newer run of the same work takes it away, at the next look, as a rule's
+recovery: the newer run is the answer now. Another task's run does not.
+
+## D361 · A run nobody can prove ended has its card until it is resumed
+
+**Decided.** The card «ended and said nothing» stays while nothing is done, and goes when a newer
+run of that work starts. Nothing starts one by itself (D243).
+
+## D362 · A role in error is one card with its reason
+
+**Decided.** The card's key is the role. A new reason closes the old card and opens another; no
+error closes it. lampd writes it from the role's own row, at each look.
+
+## D363 · One obligation, one card
+
+**Decided.** Paperclip's rule, as they ported it: a lead by rank (a budget stop, an approval, a
+failed run, the blocked work), one placement for its members, evidence after its lead, a hide that
+is the lead's. The screens fold; the engine keeps every card.
+
+## D364 · Only the newest ordinary confirmation of an item is asked
+
+**Decided.** For one item and one addressee. A settled newer one hides the older; a cancelled or
+failed one does not. A gate of one action and a quality review are independent both ways.
+
+## D365 · A card's excerpt is its words, not its markdown
+
+**Decided.** 159 characters and three dots, as theirs; `#`, `-`, `_` inside a word stay.
+
+## D366 · Old cards move, never vanish
+
+**Decided.** Nobody's for seven days: to everyone. Required and a month unanswered: to the
+project's director, else to everyone. Thirty days with no change: stale. Its gate stays closed.
+
+## D367 · The runs that went wrong, a hundred a page
+
+**Decided.** Failed, timed out or held by a limit, the newest first, each with why and what came
+of it; the cursor is the moment and the id.
+
+## D368 · An agent never puts away the person's cards
+
+**Decided.** Paperclip's policy is open by default. Here it is disabled, and nothing writes another
+mode. A proposal to archive pins each card's version, and nothing is archived when one has moved.
+
+**Why.** An Inbox an agent can empty is one the person cannot trust.
+
+## D369 · One key for a quota card, whoever meets the limit
+
+**Decided.** A window read at its end (lane 4's park) and the provider's own words write the same
+card: the account and its reset, to five minutes (D317). A park with no reset keeps the account's.
+
+## D289 · A task that needs the person's review is not done without it
+
+**Decided.** A task may say which of its outputs the person reviews (`lampd item require`, one to ten,
+each with a key). A card of a review is a yes or no, or a verdict each, about a file or a commit at its
+version, never the plan; `lampd` writes in it what is required, keeps it beside its sisters and lets no
+word overtake it. One card waits for a key, ten for a task; the same card asked again under another key
+is the one that waits. Work is not moved to done, by a run, a choice or an agent's resolve, while any is
+wanting: missing, waiting, not approved, or stale because the file changed or the requirement did. An
+agent may ask for a review and say it again; only the person changes or takes one away, and a task that
+is done is opened again before it asks. Only the person's own verdict counts. A yes is never a
+permission to publish.
+
+**Why.** A task that needed the person's eye on its copy closed because the file was there.
+
+**Signal to revisit.** Reviews asked and never given, holding work that is otherwise finished.
+
 ## D270 · A team's files have one door, what was read is what is changed, and it is the person's
 
 **Decided.** `lampd` writes a team's files — `team apply`, a hire, `role write`, `role
@@ -9399,6 +9550,7 @@ the price» closed the proposal as a no; a cap agreed to was read by nobody.
 first wake.
 
 **Signal to revisit.** A draft nobody finishes or drops for a month.
+
 ## D331 · An item is in one run's hands, and the engine keeps one lock where Paperclip keeps two
 
 **Decided.** `work.run` is the one hold on an item: written in the transaction that asks, by a

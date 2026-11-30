@@ -41,6 +41,7 @@ extension TaskExecutor {
         finishStops(store, now: now)
         releaseLimits(store, now: now)
         closeLimitCards(store, now: now)
+        AttentionDesk(paths: paths).look(store, now: now)
         _ = try? Store.open(paths, now: { now }).write { try RetryDesk.turn($0, now: now) }
         if retriesOn(store) { promote(now: now) } else { unschedule(now: now) }
     }

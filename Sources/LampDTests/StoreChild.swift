@@ -122,6 +122,23 @@ enum StoreChild {
                     default: say("odd \(i) \(out)")
                     }
                 }
+            case "decide":
+                // decide <home> <item> [kill|pause] [fault] [nth]: a choice's effects, stopped at that point.
+                let home = LampDPaths.current(environment: ["HOME": args[1], "LAMPBOARD_HOME": args[1]])
+                if args.count > 4, let fault = StoreFault(rawValue: args[4]) {
+                    var left = n(5)
+                    let pause = args[3] == "pause"
+                    StoreFault.at = { point in
+                        guard point == fault else { return }
+                        left -= 1
+                        guard left == 0 else { return }
+                        if !pause { kill(getpid(), SIGKILL) }
+                        _ = FileManager.default.createFile(atPath: args[1] + "/paused", contents: nil)
+                        while !FileManager.default.fileExists(atPath: args[1] + "/release") { usleep(2000) }
+                    }
+                }
+                let done = try DecisionDesk(paths: home, environment: [:]).run(args[2], now: Date())
+                say("ran \(done.map { $0.state.rawValue } ?? "nothing")")
             case "full":
                 // full <home> <prefix> <bytes>: this process may not write past them.
                 var limit = rlimit(rlim_cur: rlim_t(n(3)), rlim_max: rlim_t(n(3)))

@@ -51,13 +51,16 @@ extension HubInboxFeed {
         case .resend:
             guard let local = drafts.local[id], local.stage == .kept else { return }
             change { $0.local[id] = nil }
-            say(row, local.say.kind, local.say.text, choice: local.say.choice, files: local.say.files)
+            say(row, local.say.kind, local.say.text, choice: local.say.choice, files: local.say.files, response: local.say.response)
         case .discard: forget(id)
         case .again(let words):
             change { $0.text[id] = words }
             writeHere()
         case .next: next()
         case .did: if act(id, .did) { checking = item(row).row.facts?.check?.command != nil ? id : nil }
+        case .step:
+            // Asked once: the card goes when its machine says a newer run started.
+            if act(id, .step) { tell("Asked of \(Self.split(id)?.host ?? "its machine"). The card goes when a newer run starts.") }
         case .tick(let step, let on): act(id, .tick, step: step, on: on)
         case .snooze(let until): snooze(until: until)
         case .wake: act(id, .wake)
@@ -171,6 +174,14 @@ extension HubInboxFeed {
             opened = nil
             picking = false
         default:
+            if let card, isCardDrawn(item, card) {
+                guard let act = card.act(key: key) else { return false }
+                if let option = card.quick.first(where: { $0.key == key }) {
+                    pressQuick(option)
+                    return true
+                }
+                return press(card: act)
+            }
             guard let option = item.options.first(where: { $0.key == key }) else { return false }
             press(option.button)
         }

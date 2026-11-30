@@ -46,6 +46,8 @@ final class HubInboxFeed: ObservableObject {
     let files: HubInboxFiles
     let done: HubInboxDone
     let store: HubInboxStore
+    /// The requests' cards: what is marked, refused, asked for whole.
+    let cards: HubCardDesk
     /// What a button does outside the Registro; set once the Hub is built.
     var hands = HubInboxHands()
 
@@ -66,6 +68,7 @@ final class HubInboxFeed: ObservableObject {
         drafts = store.load()
         files = HubInboxFiles(link: link, store: store)
         done = HubInboxDone(link: link)
+        cards = HubCardDesk(link: link)
         store.prune(drafts.kept)
         link.inboxes.receive(on: RunLoop.main).sink { [weak self] in self?.arrived($0) }.store(in: &watches)
         link.refusals.receive(on: RunLoop.main).sink { [weak self] host, refused in self?.refused(host: host, refused) }.store(in: &watches)
@@ -82,6 +85,7 @@ final class HubInboxFeed: ObservableObject {
         drafts = InboxDrafts()
         files = HubInboxFiles(link: link, store: store)
         done = HubInboxDone(link: link)
+        cards = HubCardDesk(link: link)
         inbox = fixed
     }
 
@@ -97,6 +101,7 @@ final class HubInboxFeed: ObservableObject {
         machines = inboxes
         inbox = RegistroInboxJSON.merge(inboxes)
         for row in rows { heardOf(row) }
+        settleCards()
         if drafts.seen.count > 300 {
             let here = Set(rows.map(\.id))
             drafts.seen = drafts.seen.filter { here.contains($0.key) }
@@ -113,7 +118,7 @@ final class HubInboxFeed: ObservableObject {
         case .held, .uploading:
             // What they were written for is not what it asks now: they do not leave (D200).
             guard local.say.changed(row) else { return }
-            takeBack(row.id, "The question changed after you read it: nothing was sent. Your words are back in the field.")
+            takeBack(row.id, "The question changed after you read it: nothing was sent. " + (local.say.kind.isCard ? "What you marked is kept." : "Your words are back in the field."))
         case .kept: break
         case .sent:
             guard atSend[row.id].map({ $0 != row }) ?? true else { return }
@@ -129,7 +134,12 @@ final class HubInboxFeed: ObservableObject {
     var rows: [RegistroInboxJSON.RowPayload] { InboxList.rows(inbox) }
 
     func refresh() {
-        list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), local: drafts.local, looking: looking, now: Date())
+        var list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), local: drafts.local, looking: looking, now: Date())
+        // From the cards' own cache: a form is read again only when it, or what is marked on it, changed.
+        var words: [String: String] = [:]
+        for row in rows where row.facts?.request?.state == RequestState.pending.rawValue { words[row.id] = summary(row) }
+        list.summary = { [words] in words[$0.id] }
+        self.list = list
         // The one number, on the Dock too (§4.1): all of To do.
         let badge = DockTile.badge(needsYou: list.todoCount)
         if let tile = NSApp?.dockTile, tile.badgeLabel != badge { tile.badgeLabel = badge }

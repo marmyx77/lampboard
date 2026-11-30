@@ -67,7 +67,9 @@ extension HubInboxFeed {
         out["hint"] = item.hint
         out["draft"] = text(item.row.id)
         out["attached"] = drafts.files[item.row.id]?.count ?? 0
-        out["details"] = item.details.map { "\($0.name): \($0.text)" }
+        if let card { out["card"] = cardReport(item, card) }
+        if HubMeasure.on { out["frames"] = HubMeasure.report }
+        out["details"] = (item.details + (card?.details ?? [])).map { "\($0.name): \($0.text)" }
         return out
     }
 
@@ -136,6 +138,26 @@ extension HubInboxFeed {
         if let id = wish["press"] as? String {
             guard let button = buttons.first(where: { $0.id == id }), button.enabled else { return false }
             press(button)
+        }
+        if let id = wish["card"] as? String {
+            guard let act = CardAct(id: id), press(card: act) else { return false }
+        }
+        if let pick = wish["bundlePick"] as? [String: String], let id = pick["item"], let option = pick["option"] { self.pick(option, of: id) }
+        if wish["bundleSend"] as? Bool == true, !sendBundle() { return false }
+        if let field = wish["cardField"] as? [String: String], let chosen, let at = field["id"].flatMap(CardField.init(id:)) {
+            write(field["text"] ?? "", in: at, of: chosen)
+        }
+        if let item = wish["refuseCard"] as? [String: Any], let refusal = HubInboxTestMachine.decode(ItemRefusal.self, item) {
+            machine.refusals.send((HubInboxTestMachine.host, refusal))
+        }
+        if let name = wish["picture"] as? String { return Self.picture(name) }
+        if let on = wish["measure"] as? Bool {
+            HubMeasure.on = on
+            HubMeasure.frames = []
+            // The page drawn again, so that each of its pieces says where it is.
+            let kept = looking.chosen
+            looking.chosen = nil
+            DispatchQueue.main.async { [weak self] in self?.looking.chosen = kept }
         }
         if let key = wish["key"] as? String { return self.key(key) }
         return true

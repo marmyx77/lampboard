@@ -17,9 +17,11 @@ public struct LiveProductReader {
     let details: (LiveProduct.PullRequest) -> LiveProduct.Details?
     let service: (Engine.Product) -> LiveProduct.Service??
 
-    public init(gh: String = "gh") {
+    /// - Parameter hosts: the hosts of pull requests the person named, beside github.com.
+    public init(gh: String = "gh", hosts: [String] = []) {
         self.gh = gh
-        details = { Self.details($0, gh: gh) }
+        let known = Set(["github.com"] + hosts.map { $0.lowercased() })
+        details = { known.contains($0.host) ? Self.details($0, gh: gh) : nil }
         service = { Self.service($0.url) }
     }
 
@@ -45,16 +47,28 @@ public struct LiveProductReader {
 
     private static func details(_ reference: LiveProduct.PullRequest, gh: String) -> LiveProduct.Details? {
         let words = [gh, "pr", "view", reference.url, "--json", "state,isDraft,baseRefName,headRefName,additions,deletions,changedFiles"]
-        guard let out = try? Command.run("/usr/bin/env", words, deadline: deadline, capturingStandardError: false), out.succeeded else { return nil }
+        // A host's token goes to that host's pull request alone.
+        let withheld: [String: String?] = reference.host == "github.com" ? ["GH_ENTERPRISE_TOKEN": nil, "GITHUB_ENTERPRISE_TOKEN": nil] : ["GH_TOKEN": nil, "GITHUB_TOKEN": nil]
+        guard let out = try? Command.run("/usr/bin/env", words, deadline: deadline, capturingStandardError: false, environment: withheld), out.succeeded else { return nil }
         return LiveProduct.Details(gh: Data(out.output.utf8))
     }
 
     /// Only this machine's own ports: what is elsewhere is not looked at, and stays as it is kept.
     static func service(_ url: String?) -> LiveProduct.Service?? {
-        guard let url, let parts = URLComponents(string: url), let host = parts.host, ["127.0.0.1", "localhost", "[::1]", "::1"].contains(host) else { return nil }
-        let port = parts.port ?? (parts.scheme == "https" ? 443 : 80)
-        guard let status = answer(port: UInt16(clamping: port), path: parts.path.isEmpty ? "/" : parts.path) else { return .some(nil) }
+        guard let target = target(url), let port = target.port else { return nil }
+        guard let status = answer(port: port, path: target.path) else { return .some(nil) }
         return LiveProduct.Service(isRunning: true, isHealthy: (200..<500).contains(status))
+    }
+
+    /// Where a HEAD goes: a port of this machine in clear, and the address's own path and query as
+    /// they were written; nil for one with a character no request line may carry, written or
+    /// percent-encoded, and for https, which is not asked in clear (verifier three on A-W07).
+    static func target(_ url: String?) -> (port: UInt16?, path: String)? {
+        guard let url, !url.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.value == 0x7F }), let parts = URLComponents(string: url),
+              parts.scheme?.lowercased() == "http", let host = parts.host, ["127.0.0.1", "localhost", "[::1]", "::1"].contains(host), parts.user == nil else { return nil }
+        let path = (parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath) + (parts.percentEncodedQuery.map { "?" + $0 } ?? "")
+        guard path.hasPrefix("/"), let plain = path.removingPercentEncoding, !plain.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.value == 0x7F }) else { return nil }
+        return (UInt16(exactly: parts.port ?? 80), path)
     }
 
     /// The status of a HEAD on a port of this machine; 0 when something is there and says no HTTP.

@@ -1,0 +1,68 @@
+import Foundation
+import LampBoardCore
+import TestKit
+
+/// A card of lampd's own on the page: its step a button, of the three verbs only (D346).
+enum CardStepPageSuite {
+
+    typealias R = RegistroSuite
+    static let can = Set(RegistroInboxJSON.can)
+
+    static func page(_ step: String?, author: String = "lampd", via: String = ItemSource.executor, can: Set<String> = can) -> InboxItem? {
+        var item = RegistroItem(id: "c", kind: .problem, title: "Search index failed 3 times", owner: ItemOwner(project: "docs-site", role: "docs"), account: "-",
+                                author: author, source: ItemSource(text: "out of memory", via: via), createdAt: R.at(0))
+        item.step = step
+        let inbox = RegistroInbox(state: RegistroState(events: [RegistroEvent(at: R.at(0), .created(item))]), context: .init(now: R.at(20), heartbeat: R.at(20)))
+        return InboxList.rows(RegistroInboxJSON.payload(inbox)).first.map { InboxItem($0, here: .init(now: R.at(20), calendar: ItemPageSuite.utc, can: can)) }
+    }
+
+    static let suite = TestSuite("A card's step on its page", [
+
+        TestCase("the three steps lampd writes, read back; anything else is no step") { t in
+            t.expectEqual(CardStep.of("lampd task retry --id t1"), .retry(task: "t1"))
+            t.expectEqual(CardStep.of("lampd task resume --id docs/search-1"), .resume(task: "docs/search-1"))
+            t.expectEqual(CardStep.of("lampd role test --project shop --role qa"), .roleTest(project: "shop", role: "qa"))
+            for bad in ["lampd task retry --id t1; rm -rf ~", "lampd task retry --id $(id)", "lampd task retry --id", "lampd task retry --id t1 --run 3",
+                        "lampd task stop --id t1", "sudo lampd task retry --id t1", "lampd role test --project shop", "lampd task retry --id -x", nil] {
+                t.expectNil(CardStep.of(bad), bad ?? "nil")
+            }
+        },
+
+        TestCase("A-A16, A-A19, A-A21: the step a choice where its machine runs it, with the mock's words and key; no command to copy beside it") { t in
+            let retry = page("lampd task retry --id t1")
+            t.expectEqual(retry?.options.map { [$0.key ?? "", $0.button.title, $0.detail ?? ""] }, [["1", "Try once more", "Starts one new run"]])
+            t.expectEqual(retry?.options.first?.button.act, .step)
+            t.expect(retry?.actions.contains { $0.act == .step } == false, "once")
+            t.expectEqual(retry?.steps.count, 0, "not a command to copy")
+            t.expectEqual(page("lampd task resume --id t1")?.options.first?.button.title, "Go on from there")
+            t.expectEqual(page("lampd role test --project shop --role qa")?.options.first?.button.title, "Try now")
+        },
+
+        TestCase("no button where its machine does not run steps, or lampd did not write the card: the step is there to copy, as ever") { t in
+            for item in [page("lampd task retry --id t1", can: can.subtracting(["step"])), page("lampd task retry --id t1", author: "an agent"),
+                         page("lampd task retry --id t1", via: "ask_person")] {
+                t.expect(item?.options.contains { $0.button.act == .step } == false, "\(item?.options.map(\.button.title) ?? [])")
+                t.expectEqual(item?.steps.first?.command, "lampd task retry --id t1")
+            }
+        },
+        TestCase("A-A06: nobody on it for a week says so, and why it came; a month with nothing says it too; the newer word of anybody counts") { t in
+            func item(_ days: Double, route: ItemRoute?, said: Double? = nil) -> InboxItem? {
+                let created = RegistroItem(id: "q", kind: .question, title: "Who reads the weekly report?", owner: ItemOwner(project: "infra", role: nil, chain: route == nil ? [] : ["s1"]),
+                                           account: "-", author: "agent", source: ItemSource(text: "x", via: "ask_person"), createdAt: R.at(0))
+                var events = [RegistroEvent(at: R.at(0), .created(created))]
+                if let said { events.append(RegistroEvent(at: R.at(said * 1440), .said(item: "q", message: ItemMessage(id: "m", by: "agent", text: "still?", at: R.at(said * 1440)), back: false))) }
+                let now = R.at(days * 1440)
+                let inbox = RegistroInbox(state: RegistroState(events: events), context: .init(now: now, heartbeat: now, route: { _ in route }))
+                return InboxList.rows(RegistroInboxJSON.payload(inbox)).first.map { InboxItem($0, here: .init(now: now, calendar: ItemPageSuite.utc, can: can)) }
+            }
+            let nobody = ItemRoute(.none, name: "infra", why: "infra has no conversation")
+            t.expectNil(item(6, route: nobody)?.age)
+            t.expectEqual(item(8, route: nobody)?.age?.chip, "Nobody on it for 8 days")
+            t.expect(item(8, route: nobody)?.chips.contains("Nobody on it for 8 days") == true, "on the page")
+            t.expect(item(8, route: nobody)?.notes.contains("Nobody took it in 7 days, so it came to you.") == true, "and why")
+            t.expectNil(item(8, route: InboxModelSuite.live)?.age, "somebody is on it")
+            t.expectEqual(item(31, route: InboxModelSuite.live)?.age?.stale, .aged)
+            t.expectNil(item(31, route: InboxModelSuite.live, said: 20)?.age, "a newer word is activity")
+        },
+    ])
+}

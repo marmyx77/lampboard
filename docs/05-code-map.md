@@ -2215,6 +2215,13 @@ The rows beside a decision's request: who proposed it, what it was about, what c
 ### `LiveProduct.swift`
 A pull request and a service as they are now, beside the product that is kept.
 
+### `ProductArt.swift` · `ProductWords.swift` · `CsvPreview.swift`
+What a product looks like on its card before anything is drawn (A-W13): its kind by its ending and then its type, the
+treatment, the label, the symbol, a print fitted to its box; when, how much, where it leads (the web's addresses alone,
+pictures only of bytes kept here); which of an item's files are said once and which are new; the first rows of a CSV,
+bounded in rows, columns and bytes. `lampd item product list` says it as `card`, and `item product preview` gives the rows.
+No app draws it yet.
+
 ### `MarkdownProduct.swift`
 Which delivered files are a text to read and comment.
 
@@ -2289,6 +2296,12 @@ The targets of a request at the version it was asked of, as the store keeps them
 
 ### `RequestFacts.swift`
 A request as an app reads it beside its row, cut to fit, and whole in pieces (docs/10).
+
+### `RuntimeQuestion.swift`
+A session's own question (AskUserQuestion, held by the gate) as the Inbox's card, its answer to the gate while it holds it or else as words, and a request as the runtime that asked reads it back: closed grants nothing, governed or self-approved fails closed (A-I40). No caller yet.
+
+### `RequiredReview.swift`
+The person's review a task needs (A-I41): its deliverables, what is required as one hash, who may change it, and what is still wanting of the newest card of each.
 
 ### `QuestionPattern.swift`
 A pattern of fixed width matched by hand: what an app may check while the person types.
@@ -2429,6 +2442,15 @@ is one its machine takes.
 ### `InboxSay.swift`
 What one press says and the verb it leaves as; what is said here and not heard back
 (`InboxLocal`); what is kept through a crash (`InboxDrafts`).
+
+### `RequestCard.swift` · `CardDraft.swift` · `CardPress.swift` · `CardEnding.swift`
+A request of an agent as its page draws it (D345): its body by its kind, what is marked on it
+and kept, what a press comes to in the engine's own shape, its few words for the list, how it
+ended without its answer, and what a refusal says.
+
+### `CardQuestions.swift` · `CardChoices.swift` · `CardDecision.swift` · `CardBundle.swift`
+A form and what it lacks; a list, verdicts, work proposed; a choice with what each option will
+do and what came of it; choices that come together.
 
 ### `SpokeWatch.swift` · `AgentLanguage.swift`
 Whether a line typed in the conversation opened from an item is the person's own (D199); and
@@ -3011,6 +3033,24 @@ The rules of work and wakes: pure, ported from Paperclip (MIT; `Ported/PAPERCLIP
 | `RetryAsk.swift` | somebody asks for a run to be tried again: the answer, or why not (D322) |
 | `Concurrency.swift` | how many runs go at once; never said is not «no limit» (D321) |
 
+## `Attention/`
+
+What the person is shown to look at, made from cards: pure (lane 8, D360–D369). Ported from
+Paperclip (MIT; `Ported/PAPERCLIP.md`). **No caller yet** but lampd's own cards: the screens are
+lanes ui-cards and ui-lists.
+
+| File | What it holds |
+|---|---|
+| `AttentionCard.swift` | a card, its order, and one obligation one card: the lead, one placement, evidence folded (D363) |
+| `AttentionHide.swift` | a hide of evidence is its lead's; a search finds a card through its evidence |
+| `RequestCollapse.swift` | only the newest ordinary confirmation of an item and addressee (D364) |
+| `AttentionExcerpt.swift` | a card's excerpt: its words, not its markdown (D365) |
+| `AttentionAge.swift` | stale, and where an old card goes; never withdrawn (D366) |
+| `RunHistory.swift` | the runs that went wrong, a hundred a page, why and what came of it (D367) |
+| `InboxTidy.swift` | an agent never puts away the person's cards: disabled, and nothing writes another mode (D368) |
+| `ItemAge.swift` | an old card on its page: «Nobody on it for 8 days», why it came, never withdrawn (D366) |
+| `CardStep.swift` | the one step `lampd` writes on a card of its own, read back into one of three verbs and never run as shell (D346) |
+
 ## `Limits/`
 
 What an account's limit is and holds: pure (D315–D317). Ported from Paperclip (MIT).
@@ -3350,6 +3390,15 @@ conversation opened from it, and what is told of a line typed there; the tests' 
 ### `HubInboxList.swift` · `HubInboxPage.swift` · `HubInboxAsk.swift` · `HubInboxTrip.swift`
 The page as the approved mock draws it: the views and rows; an item's header and words; what
 it asks, its buttons and their sheets; the boxes with their rail.
+
+### `HubCard.swift` · `HubCards.swift` · `HubCardParts.swift` · `HubCardTest.swift`
+The requests' cards as the approved mock draws them (D345): what is said over one, who may
+answer; what is marked, refused and asked for whole; its marks, boxes, fields and buttons; the
+tests' report and the Hub's picture.
+
+### `HubCardQuestions.swift` · `HubCardChoices.swift` · `HubDecision.swift` · `HubDecisionBundle.swift`
+Questions together; a yes or a no, a list, verdicts, a tree of tasks; a choice that says what
+it does and what came of it; choices marked one by one and sent together.
 
 ### `HubInboxThread.swift` · `HubInboxEditor.swift` · `HubInboxParts.swift` · `HubInboxStyle.swift`
 The conversation, the composer and the details; its field, which sends on Return, takes
@@ -4182,11 +4231,13 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `RegistroCommand+Stats.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `item stats`; `--name value` read |
-| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a form's patterns in a child of `lampd` that is killed at its second (D237) |
+| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `ItemDesk+Step.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a card's step run as the person, `item step` (D346); a form's patterns in a child of `lampd` that is killed at its second (D237) |
 | `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
 | `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
+| `WorkFolder.swift` | which folders an agent's files may come from: its task's, else its project's, never the one it names (D288) |
 | `Caller.swift` | who runs a command, the person or an agent (D232) |
+| `PersonVerbs.swift` | the verbs that answer or act for the person, refused when an agent runs them, `mac-link` included (D285) |
 | `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
@@ -4216,6 +4267,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskExecutor+Dispatch.swift` · `+Claim` · `+End` · `+Session` · `+Stop` | a queued run given to systemd, with every gate asked again; the unit's claim and what it reads; everything a run leaves, as one, and whether it is tried again; the session for the next; Stop |
 | `TaskExecutor+Retry.swift` · `RetryDesk.swift` | what was decided of a run's retry, in its end's own write; what is due; why a start waits: the caps, the limits, the brake (D315–D321). **Touching it** can start runs nobody asked for |
 | `RetryDesk+Ask.swift` · `RetryCommand.swift` | `lampd task retry` and `task cap`: a run tried again at somebody's word, once (D322); how many go at once (D321) |
+| `AttentionDesk.swift` | the cards a run's life leaves, at each look: a failure's goes with a newer run, a role in error has one (D360–D362) |
 | `LimitDesk.swift` · `+Cards` · `Store/StoreMigrations+Retry.swift` | what an account's limit holds, its one card, what ends it early (D315–D317); the steps of lane A |
 | `EngineClock.swift` | when the engine next has something to do, between two rounds |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |

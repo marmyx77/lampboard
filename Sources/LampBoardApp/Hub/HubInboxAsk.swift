@@ -10,12 +10,22 @@ struct HubInboxAsk: View {
 
     var body: some View {
         if let prior = item.prior { self.prior(prior) }
-        if !item.options.isEmpty { options }
+        if let card = feed.card(item.row) {
+            // A plain page's choices are the form's own: one of the two is drawn.
+            HubCard(feed: feed, desk: feed.cards, item: item)
+            // Opened again, its form settled: the item as ever.
+            if !feed.isCardDrawn(item, card), !card.isPending {
+                if !item.options.isEmpty { options }
+                if !item.actions.isEmpty { HubInboxButtons(feed: feed, buttons: item.actions) }
+            }
+            // Its form is on its way: what a plain page has can be pressed meanwhile.
+            if feed.isCardDrawn(item, card), card.body == .coming, !item.options.isEmpty { options }
+        } else if !item.options.isEmpty { options }
         if !item.links.isEmpty { HubInboxButtons(feed: feed, buttons: item.links) }
         if !item.steps.isEmpty { HubInboxSteps(feed: feed, item: item) }
         if !item.slots.isEmpty { HubInboxSlots(feed: feed, item: item) }
         if let note = item.slotsNote { Text(note).words(13).foregroundStyle(HubPalette.muted).padding(.top, 10) }
-        if !item.actions.isEmpty { HubInboxButtons(feed: feed, buttons: item.actions) }
+        if feed.card(item.row) == nil, !item.actions.isEmpty { HubInboxButtons(feed: feed, buttons: item.actions) }
         check
         HubInboxSheet(feed: feed, item: item)
         ForEach(item.visits, id: \.button.id) { says, other in
@@ -46,7 +56,10 @@ struct HubInboxAsk: View {
     private var options: some View {
         VStack(spacing: 8) {
             // The proposal is not the one to take where a decision was taken already.
-            ForEach(item.options) { option in HubInboxOption(option: option, marked: option.proposed && item.prior == nil) { feed.press(option.button) } }
+            ForEach(item.options) { option in
+                // A card's one step is marked as a proposal is, with no word for it.
+                HubInboxOption(option: option, marked: (option.proposed || item.cardStep != nil) && item.prior == nil) { feed.press(option.button) }.measured("option " + option.button.title)
+            }
         }
         .padding(.top, 16)
     }
@@ -272,7 +285,10 @@ struct HubInboxSheet: View {
                          lamp: feed.hands.status(target.id.split(separator: "#").last.map(String.init) ?? "") ?? (target.live ? .idle : nil), lamps: true)
                 }
             }
-        case .more?: sheet(nil) { ForEach(Array(item.more.enumerated()), id: \.offset) { _, button in line(button) } }
+        case .more?: sheet(nil) {
+            if let card = feed.card(item.row), feed.isCardDrawn(item, card) { HubCardMore(feed: feed, card: card, name: item.name) }
+            ForEach(Array(item.more.enumerated()), id: \.offset) { _, button in line(button) }
+        }
         case .join?: sheet("Same as") { ForEach(item.joinable, id: \.id) { other in line(ItemButton(.join(other.id), other.title)) } }
         case nil: EmptyView()
         }

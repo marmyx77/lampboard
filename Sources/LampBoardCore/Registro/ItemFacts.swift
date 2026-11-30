@@ -372,6 +372,7 @@ extension ItemFacts {
         -> [RegistroAction.Verb] {
         let item = entry.item
         var out = newVerbs(entry, row: row)
+        if entry.isOpen, CardStep.of(item) != nil { out.append(.step) }
         let undoable = item.kind == .decided && session != nil
         switch row.section {
         case .needsYou where !entry.isOpen:

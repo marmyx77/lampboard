@@ -109,20 +109,31 @@ extension RetrySuite {
 
         TestCase("E-R19: what cannot start is started twelve times and no more, but for one a minute; the person's is tried all the same; it heals by itself") { t in
             WorkF.with(t) { p in
-                LimitSuite.two(p)
+                LimitSuite.two(p, others: ["yard", "mill"])
                 let m = Machine(p)
                 m.launcher.outcome = .failed("no bus")
-                for (n, project) in ["shop", "yard", "shop", "yard"].enumerated() { LimitSuite.item(p, "i\(n)", project: project, at: t0) }
-                for s in stride(from: 1.0, to: 400, by: 10) { LimitSuite.look(m, t0 + s) }
+                for project in ["shop", "yard", "mill"] { LimitSuite.item(p, "i-\(project)", project: project, at: t0) }
+                for s in stride(from: 1.0, to: 250, by: 10) { LimitSuite.look(m, t0 + s) }
                 let tried = m.launcher.units.count
-                t.expect(tried >= 12, "\(tried)")
+                t.expect(tried >= 12 && tried <= 15, "\(tried): without it, eighteen")
                 let brake = try Store.open(p).read { try RetryDesk.brake($0) }
                 t.expectEqual(brake.state, .open)
                 t.expect(RetryBrake.line(brake)?.contains("failed before they started") == true)
                 // A person's own start is tried whatever the brake says.
-                _ = m.executor.start(RunSuite.spec(p, "mine"), origin: .person, now: t0 + 401)
-                t.expectEqual(m.launcher.units.last?.name, "lampboard-task-mine")
+                for (n, id) in ["mine", "mine2", "mine3"].enumerated() {
+                    let before = m.launcher.units.count
+                    _ = m.executor.start(RunSuite.spec(p, id), origin: .person, now: t0 + 401 + Double(n))
+                    t.expectEqual(m.launcher.units.count, before + 1, "\(id): the person's is never held")
+                }
                 t.expectEqual(m.runs().last { $0.execution == "mine" }?.state, .failed, "tried, and not held")
+                // What was broken is mended: nobody says so, and it lets go by itself.
+                m.launcher.outcome = .launched
+                for s in stride(from: 410.0, to: 5000, by: 20) {
+                    LimitSuite.look(m, t0 + s)
+                    if m.runs().contains(where: { $0.state == .launched }) { _ = m.run(t0 + s) }
+                }
+                t.expectEqual(try Store.open(p).read { try RetryDesk.brake($0) }.state, .closed)
+                t.expectEqual(Set(m.wakes().map(\.state)), [.delivered], "\(m.said())")
             }
         },
 

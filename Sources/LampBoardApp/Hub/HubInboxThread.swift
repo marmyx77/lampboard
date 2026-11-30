@@ -176,7 +176,7 @@ struct HubInboxDetails: View {
             .buttonStyle(.plain).accessibilityIdentifier("hub.inbox.details").accessibilityValue(feed.detailsOpen ? "expanded" : "collapsed")
             if feed.detailsOpen {
                 Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 4) {
-                    ForEach(Array(item.details.enumerated()), id: \.offset) { _, detail in
+                    ForEach(Array((item.details + (feed.card(item.row)?.details ?? [])).enumerated()), id: \.offset) { _, detail in
                         GridRow {
                             Text(detail.name).ink(12).foregroundStyle(InboxInk.faint).frame(width: 110, alignment: .leading)
                             Group {

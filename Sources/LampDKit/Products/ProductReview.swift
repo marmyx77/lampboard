@@ -46,6 +46,8 @@ public struct ProductReview {
         guard Store.exists(paths), let row = try Store.open(paths).read({ try $0.get(Engine.Product.self, product) }), item == nil || row.item == item else { throw Refusal.notFound("no such product: \(product)") }
         guard let file = MarkdownProduct.file(row) else { throw Refusal.notReviewable("\(product) is not a file an agent delivered") }
         guard MarkdownProduct.isReviewable(row) else { throw Refusal.notMarkdown("\(file.path) is not Markdown") }
+        let asker = RequestAsker(scope: RunScope(project: row.project, run: row.run))
+        if let why = WorkFolder(paths: paths, asker: asker, project: row.project).refusal(file.folder) { throw Refusal.notReviewable(why) }
         guard let data = TargetReader.file(file.folder, file.path) else { throw Refusal.notReviewable("\(file.path) is not a file of its folder any more") }
         guard data.count <= MarkdownProduct.maxBytes else { throw Refusal.tooLarge("\(file.path) is over \(MarkdownProduct.maxBytes / 1024) KB") }
         guard let text = String(data: data, encoding: .utf8) else { throw Refusal.notText("\(file.path) is not text") }

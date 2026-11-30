@@ -9,7 +9,7 @@ extension InboxItem {
 
     public var boxes: [InboxTripBox] {
         if let local = here.local, local.travels, local.stage != .sent || !machineMoved(local) { return [localBox(local)] }
-        if view == .done { return [doneBox] }
+        if view == .done || view == .expired { return [ending.map(endedBox) ?? doneBox] }
         var out: [InboxTripBox] = []
         if row.group == .later {
             let back = row.backAt.map { "Back \(words.later($0))" } ?? "Put off"
@@ -17,9 +17,13 @@ extension InboxItem {
         }
         if row.group == .check { out.append(checkBox) }
         if view == .waiting, row.group == .stuck { out.append(stuckBox) }
-        else if view == .waiting, row.group == .agent { out.append(row.stand.folded == true ? noWordBox : travelBox) }
+        else if view == .waiting, row.group == .agent, !isOvertaken { out.append(row.stand.folded == true ? noWordBox : travelBox) }
         return out
     }
+
+    /// A question the person's newer words overtook, or that they set aside: nobody has been told
+    /// anything on it, and nobody is late (A-I17, A-I18).
+    private var isOvertaken: Bool { row.stand.folded == true && facts?.trip == nil && facts?.request?.state == RequestState.pending.rawValue }
 
     /// The machine has said where the words are since they left.
     private func machineMoved(_ local: InboxLocal) -> Bool {
@@ -93,7 +97,8 @@ extension InboxItem {
             if resting, canResume { buttons.append(ItemButton(.resume, "Start \(to)", style: .primary)) }
         }
         let first = buttons.isEmpty
-        if new(.change) { buttons.append(ItemButton(.change, "Change my answer")) }
+        // A request's answer stands once it is written: taken back, its form would take no other.
+        if new(.change), facts?.request == nil { buttons.append(ItemButton(.change, "Change my answer")) }
         buttons.append(ItemButton(.next, "Next", style: first ? .primary : .plain))
         return InboxTripBox(title: title, buttons: buttons, rail: rail(trip))
     }
@@ -171,6 +176,21 @@ extension InboxItem {
         if has(.clear) { buttons.append(ItemButton(.clear, "Clear", style: .ghost)) }
         buttons.append(nextButton)
         return InboxTripBox(.good, icon: .check, title: title, aside: aside, buttons: buttons, text: text.trimmed.isEmpty ? nil : text.trimmed)
+    }
+
+    /// It closed without the answer it asked for: not drawn as done.
+    private func endedBox(_ ending: RequestEnding) -> InboxTripBox {
+        var buttons: [ItemButton] = []
+        if let other = ending.shows { buttons.append(ItemButton(.show(sibling(other)), "Open the new question")) }
+        if new(.reopen), ending.reopens { buttons.append(ItemButton(.reopen, "Reopen")) }
+        if has(.clear) { buttons.append(ItemButton(.clear, "Clear", style: .ghost)) }
+        buttons.append(nextButton)
+        return InboxTripBox(icon: .box, title: ending.word, buttons: buttons, text: ending.text)
+    }
+
+    /// Another item of the same machine, by its own id.
+    private func sibling(_ id: String) -> String {
+        row.id.firstIndex(of: "/").map { row.id[...$0] + id } ?? id
     }
 
     // MARK: - Details

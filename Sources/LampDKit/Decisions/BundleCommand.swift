@@ -29,6 +29,7 @@ public enum BundleCommand {
                 let why = read.request == nil ? read.problems.map(\.description).joined(separator: "\n  ") : "is not a decision"
                 return .failure(.invalid("decisions[\(n)] is not written:\n  \(why)"))
             }
+            if let why = RequestCommand.difference(request, rest) { return .failure(.invalid("decisions[\(n)]: \(why)")) }
             request.bundle = bundle
             // Its own place in one visit: none takes another's.
             request.parallel = true

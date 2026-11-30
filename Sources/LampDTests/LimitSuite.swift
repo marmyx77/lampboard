@@ -10,17 +10,17 @@ enum LimitSuite {
     typealias Machine = WorkF.Machine
 
     /// A second team of the same account, so that another role meets the same limit.
-    static func two(_ p: LampDPaths) {
-        ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop","yard"]}"#)
+    static func two(_ p: LampDPaths, others: [String] = ["yard"]) {
+        ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop","yard","mill"]}"#)
         let adapter = ExecutorSuite.adapter(p)
         ExecutorSuite.shop(p, adapter: adapter)
         var teams = TeamsConfig.load(p.teamsFile)
-        if let shop = teams.projects["shop"] { teams.projects["yard"] = shop }
+        if let shop = teams.projects["shop"] { for other in others { teams.projects[other] = shop } }
         try? teams.encoded().write(to: URL(fileURLWithPath: p.teamsFile))
     }
 
     static func look(_ m: Machine, _ now: Date) {
-        _ = m.waker.start(now: now, enabled: ["shop", "yard"], teams: TeamsConfig.load(m.p.teamsFile), stopped: RegistroSwitches(paths: m.p).stopped)
+        _ = m.waker.start(now: now, enabled: ["shop", "yard", "mill"], teams: TeamsConfig.load(m.p.teamsFile), stopped: RegistroSwitches(paths: m.p).stopped)
     }
 
     static func item(_ p: LampDPaths, _ id: String, project: String, at: Date) {
@@ -84,7 +84,7 @@ enum LimitSuite {
                 m.look(t0 + 301)
                 t.expectEqual(m.launcher.units.count, 2, "a repair can always be tried")
                 _ = m.run(t0 + 310, failure: quota(t0 + 1800))
-                for s in [400.0, 600, 1200] { m.look(t0 + s) }
+                for s: TimeInterval in [400, 600, 1200] { m.look(t0 + s) }
                 t.expectEqual(m.launcher.units.count, 2, "tried, and not again")
             }
         },
@@ -102,12 +102,17 @@ enum LimitSuite {
                     t.expectEqual(m.launcher.units.count, 1, name)
                     switch name {
                     case "another account":
-                        var teams = TeamsConfig.load(p.teamsFile)
                         let other = p.home + "/other/run"
                         try FileManager.default.createDirectory(atPath: p.home + "/other", withIntermediateDirectories: true)
                         try FileManager.default.copyItem(atPath: ExecutorSuite.adapter(p), toPath: other)
-                        teams.projects["yard"]?.command = other
-                        try teams.encoded().write(to: URL(fileURLWithPath: p.teamsFile))
+                        let data = try Data(contentsOf: URL(fileURLWithPath: p.teamsFile))
+                        var json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+                        var projects = json["projects"] as? [String: Any] ?? json
+                        var yard = projects["yard"] as? [String: Any] ?? [:]
+                        yard["command"] = other
+                        projects["yard"] = yard
+                        if json["projects"] != nil { json["projects"] = projects } else { json = projects }
+                        try JSONSerialization.data(withJSONObject: json).write(to: URL(fileURLWithPath: p.teamsFile))
                     case "a window with room": m.executor.windows = { _ in .read(session: .init(percent: 12, resetsAt: nil), week: .init(percent: 40, resetsAt: nil)) }
                     case "a window at its end": m.executor.windows = { _ in .read(session: .init(percent: 12, resetsAt: nil), week: .init(percent: 99, resetsAt: nil)) }
                     default: m.executor.windows = { _ in .unknown }
@@ -180,6 +185,44 @@ enum LimitSuite {
                 _ = m.run(t0 + 411, failure: quota(t0 + 1800))
                 look(m, t0 + 1802)
                 t.expectEqual(m.launcher.units.count, 3)
+            }
+        },
+
+        TestCase("E-L5: a window read at its end and the provider's words for the same reset: one card, whichever comes first") { t in
+            for windowFirst in [true, false] {
+                WorkF.with(t) { p in
+                    let m = Machine(p)
+                    let reset = t0 + 1800
+                    func cards() -> [RegistroState.Entry] { m.registro().all.filter { $0.isOpen && $0.item.kind == .quotaExhausted } }
+                    func byWords(_ id: String, _ s: Double) {
+                        m.executor.windows = { _ in .unknown }
+                        _ = m.executor.start(RunSuite.spec(p, id), origin: .person, now: t0 + s)
+                        _ = m.run(t0 + s + 1, failure: quota(reset))
+                    }
+                    func byWindow(_ id: String, _ s: Double) {
+                        m.executor.windows = { _ in .read(session: .init(percent: 91, resetsAt: reset + 20), week: nil) }
+                        _ = m.executor.start(RunSuite.spec(p, id), origin: .person, now: t0 + s)
+                    }
+                    if windowFirst { byWindow("w1", 0); byWords("t1", 10) } else { byWords("t1", 0); byWindow("w1", 10) }
+                    t.expectEqual(cards().count, 1, windowFirst ? "the window first" : "the words first")
+                    t.expectEqual(cards().first?.item.identityKey, LimitCard.key(m.runs().first?.account ?? "?", resetsAt: reset))
+                }
+            }
+        },
+
+        TestCase("D369: a window read with no reset, then the provider's words with one; and two readings either side of a boundary: one card each time") { t in
+            WorkF.with(t) { p in
+                let m = Machine(p)
+                func cards() -> [RegistroState.Entry] { m.registro().all.filter { $0.isOpen && $0.item.kind == .quotaExhausted } }
+                m.executor.windows = { _ in .read(session: .init(percent: 91, resetsAt: nil), week: nil) }
+                _ = m.executor.start(RunSuite.spec(p, "w1"), origin: .person, now: t0)
+                m.executor.windows = { _ in .unknown }
+                _ = m.executor.start(RunSuite.spec(p, "t1"), origin: .person, now: t0 + 10)
+                _ = m.run(t0 + 11, failure: quota(t0 + 140))
+                t.expectEqual(cards().count, 1, "the reset takes the bare card over")
+                m.executor.windows = { _ in .read(session: .init(percent: 95, resetsAt: t0 + 160), week: nil) }
+                _ = m.executor.start(RunSuite.spec(p, "w2"), origin: .person, now: t0 + 20)
+                t.expectEqual(cards().count, 1, "twenty seconds apart, either side of a boundary")
             }
         },
     ])

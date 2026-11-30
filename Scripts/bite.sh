@@ -1830,6 +1830,78 @@ s = open(p).read()
 open(p, "w").write(s.replace('        RegistroInboxJSON.changed(RegistroAction(item: row.id, verb: .answer, version: version), row)', '        false', 1))
 PY
 
+# A form says what is missing before it is sent (D345).
+protect Sources/LampBoardCore/Cards/CardQuestions.swift
+attack_platform Scripts/test-linux.sh "a number past its limits sent" "a number: a word, a fraction" <<'PY'
+p = "Sources/LampBoardCore/Cards/CardQuestions.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('n < min || n > max { return "Between', 'false, n > max { return "Between', 1))
+PY
+
+# What moved, and what still prepares, takes no yes (D346).
+protect Sources/LampBoardCore/Cards/CardPress.swift
+attack_platform Scripts/test-linux.sh "a yes to what moved" "while its run works" <<'PY'
+p = "Sources/LampBoardCore/Cards/CardPress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return yesOff || isStale ? nil : accepting', 'return accepting', 1))
+PY
+
+# A choice that stops work waits for its word (D348).
+protect Sources/LampBoardCore/Cards/CardPress.swift
+attack_platform Scripts/test-linux.sh "work stopped by one press" "one that stops work" <<'PY'
+p = "Sources/LampBoardCore/Cards/CardPress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard shown.goes else { return nil }', '', 1))
+PY
+
+# Choices that come together leave when all are marked (D349).
+protect Sources/LampBoardCore/Cards/CardBundle.swift
+attack_platform Scripts/test-linux.sh "half of a visit sent" "choices that come together" <<'PY'
+p = "Sources/LampBoardCore/Cards/CardBundle.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('isTogether && chosen == members.count', 'isTogether && chosen > 0', 1))
+PY
+
+# One short question is one press (D345).
+protect Sources/LampBoardCore/Cards/CardQuestions.swift
+attack_platform Scripts/test-linux.sh "a written alternative drawn as a button" "one question with a short list" <<'PY'
+p = "Sources/LampBoardCore/Cards/CardQuestions.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('q.custom == nil, q.options.count <= 9', 'q.options.count <= 9', 1))
+PY
+
+# What ended without its answer is not drawn as done (D347).
+protect Sources/LampBoardCore/Registro/InboxTrip.swift
+attack_platform Scripts/test-linux.sh "a withdrawn question drawn green" "the page of one that ended" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxTrip.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('ending.map(endedBox) ?? doneBox', 'doneBox', 1))
+PY
+
+# A card answered with no link is sent again with its answer (D345).
+protect Sources/LampBoardApp/Hub/HubInboxPress.swift
+attack_platform Scripts/test-inbox-e2e.sh "a kept answer sent again empty" "kept, sent again by one press" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubInboxPress.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('files: local.say.files, response: local.say.response)', 'files: local.say.files)', 1))
+PY
+
+# A card's step is one of three verbs, never words that might be shell (D346).
+protect Sources/LampBoardCore/Attention/CardStep.swift
+attack_platform Scripts/test-linux.sh "any name taken into a card's step" "anything else is no step" <<'PY'
+p = "Sources/LampBoardCore/Attention/CardStep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('!text.isEmpty && text.count <= 200 && !text.hasPrefix("-")', '!text.isEmpty', 1))
+PY
+
+# A card's step runs as the person, and only the person's word starts it (D346).
+protect Sources/LampDKit/ItemDesk+Step.swift
+attack_platform Scripts/test-lampd.sh "an agent pressing a card's step" "refused: an agent" <<'PY'
+p = "Sources/LampDKit/ItemDesk+Step.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if let why = PersonOnly.refusal(caller(), to: "run a card\'s step") { return no(.invalid, why) }\n', '', 1))
+PY
+
 # A crash in the six seconds sends nothing: a choice held is kept, never held again (D201).
 protect Sources/LampBoardCore/Registro/InboxSay.swift
 attack_platform Scripts/test-linux.sh "a held choice that leaves after a crash" "nothing leaves by itself" <<'PY'
@@ -3059,10 +3131,10 @@ PY
 
 # The machine's own (D320).
 protect Sources/LampDKit/RetryDesk.swift
-attack_platform Scripts/test-lampd.sh "a brake that never turns" "what cannot start is started twelve times" <<'PY'
+attack_platform Scripts/test-lampd.sh "a brake that holds nothing" "what cannot start is started twelve times" <<'PY'
 p = "Sources/LampDKit/RetryDesk.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if next != kept { try save(tx, next) }\n    }", "}", 1))
+open(p, "w").write(s.replace('case .held: return RetryBrake.line(now) ?? "automatic work is paused"', "case .held: return nil", 1))
 PY
 
 # How many at once (D321).

@@ -45,6 +45,8 @@ public struct InboxList: Sendable {
 
     public let rows: [Row]
     public let local: [String: InboxLocal]
+    /// A form's few words on its row, where the device knows them (A-I01): «1 of 4 answered».
+    public var summary: @Sendable (Row) -> String? = { _ in nil }
     public let looking: Looking
     public let now: Date
     public let calendar: Calendar
@@ -337,7 +339,9 @@ extension InboxList {
             else if row.section == "broken", row.phase == "back", let check = row.facts?.check {
                 under += " · watching: \(check.good) of \(check.needed) checks ok"
             } else if let name, name != row.project, row.facts?.route?.kind != ItemRoute.State.none { under += " · \(name)" }
-            if let minutes = row.facts?.estimate { under += " · \(minutes) min" }
+            // A form says what there is to do on it, in the minutes' place (A-I01).
+            if let words = summary(row) { under += " · \(words)" }
+            else if let minutes = row.facts?.estimate { under += " · \(minutes) min" }
             let signals = row.facts?.signals?.count ?? 0
             if signals > 0 { under += " · \(signals + 1) signals, one cause" }
             else if row.count > 1 { under += " · ×\(row.count)" }

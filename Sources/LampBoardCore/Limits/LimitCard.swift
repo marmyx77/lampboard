@@ -54,6 +54,27 @@ public enum LimitCard {
         return prefix + account + "@" + String(Int((resetsAt.timeIntervalSince1970 / 300).rounded()) * 300)
     }
 
+    /// The reset a card's key names; nil for a bare one.
+    public static func reset(of key: String) -> Date? {
+        guard key.hasPrefix(prefix), let at = key.split(separator: "@").last.flatMap({ Double($0) }), key.contains("@") else { return nil }
+        return Date(timeIntervalSince1970: at)
+    }
+
+    /// Two readings of one window are this far apart at most, rounding and all.
+    public static let tolerance: TimeInterval = 300
+
+    /// The key of the card for a limit, given the cards of the account that are open: the
+    /// one of the same reset, read a little apart; else a bare one, which the reset takes
+    /// over; else its own (D369).
+    public static func resolve(_ account: String, resetsAt: Date?, open: [String]) -> String {
+        let mine = open.filter { self.account(of: $0) == account }
+        let bare = prefix + account
+        guard let resetsAt else { return mine.first ?? bare }
+        if let near = mine.first(where: { reset(of: $0).map { abs($0.timeIntervalSince(resetsAt)) <= tolerance } ?? false }) { return near }
+        if mine.contains(bare) { return bare }
+        return key(account, resetsAt: resetsAt)
+    }
+
     /// The account a card is of; nil for another's.
     public static func account(of key: String) -> String? {
         guard key.hasPrefix(prefix), !key.hasPrefix(prefix + "run:") else { return nil }

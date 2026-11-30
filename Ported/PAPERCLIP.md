@@ -74,6 +74,13 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Work/RetryGate.swift` | `server/src/modules/run-dispatch/domain/policy.ts`, `decideScheduledRetryGate` | one list of facts; what passes is told from what does not |
 | `Sources/LampBoardCore/Work/RetryAsk.swift` | `server/src/services/task-retry.ts`, `agent-task-retry.ts` | a pure decision; the receipt and its run are one write |
 | `Sources/LampBoardCore/Work/Concurrency.swift` | `server/src/modules/execution-admission/domain/policy.ts` | scopes of one person's machine |
+| `Sources/LampBoardCore/Attention/AttentionCard.swift` | `server/src/services/attention.ts` (ranks, order, obligations); `ui/src/lib/attention-obligations.ts` | one person; a value in place of a mutated array |
+| `Sources/LampBoardCore/Attention/AttentionHide.swift` | `server/src/services/inbox-dismissals.ts`; `ui/src/lib/attention-obligations.ts` `inboxCardMatchesFilters` | a card's id for its key |
+| `Sources/LampBoardCore/Attention/RequestCollapse.swift` | `server/src/services/attention-source-eligibility.ts` `collapsePendingConfirmationsToNewest` | over LampBoard's requests |
+| `Sources/LampBoardCore/Attention/AttentionExcerpt.swift` | `server/src/services/attention.ts` `stripMarkdown`, `excerpt` | NSRegularExpression |
+| `Sources/LampBoardCore/Attention/AttentionAge.swift` | `server/src/services/attention.ts` `resolveAttentionStale`, `escalateStaleAudience` | the escalation owner passed in |
+| `Sources/LampBoardCore/Attention/RunHistory.swift` | `server/src/services/attention-provider-limits.ts` `attentionRunHistory` | over runs in memory |
+| `Sources/LampBoardCore/Attention/InboxTidy.swift` | `server/src/services/inbox-agent-policy.ts`, `decision-retention.ts` | disabled by default, no road to another mode |
 | `Sources/LampBoardCore/Limits/AccountLimit.swift` | `server/src/services/native-runtime/native-startup-retry.ts`, `provider-quota-reset.ts` | the runs of an account; a window with no reset comes back; a model's limit is its own |
 | `Sources/LampBoardCore/Limits/LimitResume.swift` | `server/src/services/native-runtime/provider-limit-resume.ts` | a pure decision over facts |
 | `Sources/LampBoardCore/Limits/LimitCard.swift` | `server/src/services/attention-provider-limits.ts` | the episode is the item's identity; one person |
@@ -101,6 +108,11 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Products/ProductDraft.swift` | `packages/shared/src/validators/work-product.ts` and `workspace-file-resource.ts` | a folder on its machine instead of workspace and task ids; the review read from the state; a path out of its folder refused at writing |
 | `Sources/LampDKit/Products/ProductDeliver.swift` | `skills/paperclip/scripts`, the upload helper of a deliverable | no upload: a file of the folder, summed and written in one transaction; one a bytes on an item, whatever the run |
 | `Sources/LampBoardCore/Products/MarkdownProduct.swift` | `packages/shared/src/markdown-work-products.ts` | a file of this machine, its type its name's |
+| `Sources/LampBoardCore/Products/ProductArt.swift` | `ui/src/components/artifacts/v1/kinds.ts`, `ArtifactPrint.tsx`, `geometry.ts` | a product instead of a company's artifact; the system's symbols; a picture is bytes kept here; more endings, as a file here has no type its sender said |
+| `Sources/LampBoardCore/Products/ProductWords.swift` | `ui/src/components/artifacts/v1/when.ts`, `ui/src/lib/artifact-card-data.ts`, `ui/src/lib/issue-artifacts.ts`, `ui/src/hooks/useTaskArtifactArrival.ts` | the web's addresses alone, since a product's file has none; a file is named by its sum |
+| `Sources/LampBoardCore/Products/CsvPreview.swift` | `ui/src/lib/artifact-card-data.ts`, `ui/src/lib/csv-preview.ts` | bytes kept here instead of a route |
+| `Sources/LampBoardCore/Requests/RequiredReview.swift` · `Sources/LampDKit/Requests/RequiredReviewDesk.swift` | `server/src/services/required-quality-review.ts`, `requiredQualityReviewSchema` and the cards' part of `issue-thread-interactions.ts` | a deliverable is a file or a commit at its version; the requirement is kept beside the task; one person, one machine |
+| `Sources/LampBoardCore/Requests/RuntimeQuestion.swift` | `server/src/services/native-runtime/native-interaction-bridge.ts` | the runtime's own question is AskUserQuestion held by the panel's gate; one person answers |
 | `Sources/LampDKit/Products/ProductReview.swift` | `server/src/services/artifact-review-documents.ts` | a revision is bytes kept by their sum; a comment is the person's word on the item |
 | `Sources/LampBoardCore/Products/LiveProduct.swift` | `server/src/services/work-products.ts`, the pull request and the runtime service | one machine; a service is what answers at its own port |
 | `Sources/LampBoardCore/Products/DiffTotals.swift` | `server/src/services/work-products.ts`, the diff summary | read from git's count, not from an event or a provider |
