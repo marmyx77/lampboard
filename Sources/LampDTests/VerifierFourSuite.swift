@@ -62,8 +62,9 @@ enum VerifierFourSuite {
             t.expect(TargetCopies(paths: Q.desk(lampd).paths).read(T.sha("password: x")) == nil, "not a byte")
             T.write("# mine", folder + "/r.md")
             t.expectEqual(WorkFolderSuite.inside(lampd, "item deliver --item d1 --file r.md", cwd: folder).code, 0, "the registered one")
-            let unregistered = WorkFolderSuite.inside(lampd, "item deliver --item d1 --file r.md", cwd: folder, project: "blog")
-            t.expectEqual(unregistered.code, 1, "a project with no folder here")
+            lampd.run(["item", "new", "--project", "blog", "--kind", "question", "--title", "Blog's", "--id", "b1"])
+            let elsewhere = WorkFolderSuite.inside(lampd, "item deliver --item b1 --file r.md", cwd: folder, project: "blog")
+            t.expect(elsewhere.code == 1 && elsewhere.err.contains("blog has no folder"), "another project's folder is not this one's: \(elsewhere.err)")
         },
     ])
 }
