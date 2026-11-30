@@ -17,7 +17,7 @@ Sources/
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
   LampDKit/         25,532 lines · 209 files   lampd: the Linux machine's service
   LampD/              791 lines · 1 files   lampd's command line
-  LampDTests/         22,261 lines · 78 files   lampd's suite, on Linux
+  LampDTests/         22,281 lines · 78 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -4103,5 +4103,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits three hundred and one violations and demands three hundred and one catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits three hundred and two violations and demands three hundred and two catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |
