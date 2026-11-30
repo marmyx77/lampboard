@@ -8113,3 +8113,25 @@ line ends lost its values; a mark on a sign hid a command.
 
 **Signal to revisit.** A role's settings can be changed by a verb of the person's: an install may
 then offer them one by one.
+
+## D307 · The person is shown, not assumed
+
+**Decided.** A verb of the person's (`routine clock on` and the other routine verbs of D300,
+`team install`, `skill add` and its kin, `interview open`, `grant set|revoke`, `task say`) asks who
+runs it from the processes above it, and what cannot be shown to be the person is an agent. An
+agent's variable or program anywhere above, a role's unit, a user namespace or a cgroup namespace
+of its own, a `/proc` that cannot be read: an agent. Above it there must be a door of the person's,
+a login or a terminal whose program is the system's (root's, written by nobody else); a login from
+this same machine is no door, nor is a tmux or zellij server. `routine tick` is nobody's in
+particular: with the clock off it receives nothing and moves no trigger, and on it does what the
+clock does. A team from outside brings a closed list of files: its two, each role's `AGENTS.md`,
+each project's `PROJECT.md` and its tasks' `TASK.md`, and skills as the audit has them; a folder
+on the way that is a link stops the write.
+
+**Why.** Verifier three became the person with `env -u CLAUDECODE`, `env -i`, `setsid` and
+`unshare`; a hand-run tick moved what was due with the clock off; `CLAUDE.local.md` and
+`AGENTS.override.md` came in a team's folder.
+
+**Signal to revisit.** Lane 2's `Caller` asks for the door too: `RoutineAsker` then is it. The person
+working in tmux or zellij on the machine itself is refused and told to use a terminal or the Inbox:
+if that is too much, a door the person names in lampd's own state.

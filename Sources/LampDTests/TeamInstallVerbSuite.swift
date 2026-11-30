@@ -128,6 +128,17 @@ enum TeamInstallVerbSuite {
             try? FileManager.default.createSymbolicLink(atPath: half + "/a.md", withDestinationPath: half + "/elsewhere.md")
             t.expectEqual(SkillVerbSuite.why { try TeamFolder.writeNew(["a.md": "x"], to: half) }, "a.md is there already or could not be made\nnothing written")
             t.expect(!there(half + "/elsewhere.md"), "through no link")
+            // A folder on its way that is a link (verifier three).
+            let away = p.home + "/away"
+            try? FileManager.default.createDirectory(atPath: away, withIntermediateDirectories: true)
+            try? FileManager.default.createSymbolicLink(atPath: half + "/agents", withDestinationPath: away)
+            t.expectEqual(SkillVerbSuite.why { try TeamFolder.writeNew(["agents/lead/AGENTS.md": "x"], to: half) }, "agents/lead/AGENTS.md is not a path inside the team folder")
+            t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: away)) ?? ["?"], [], "nothing went through it")
+            let linked = p.home + "/linked"
+            try? FileManager.default.createDirectory(atPath: linked, withIntermediateDirectories: true)
+            try? FileManager.default.createSymbolicLink(atPath: linked + "/agents", withDestinationPath: away)
+            t.expectEqual(run(p, ["team", "install", "front-desk", "--folder", linked]).code, 1)
+            t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: away)) ?? ["?"], [], "nor by the verb")
         },
         TestCase("verifier three (F30): a zip with hooks, servers, scripts or a command in a skill is refused whole, and a person's file is where it was") { t in
             let p = TeamSuite.home()

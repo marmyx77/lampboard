@@ -322,7 +322,8 @@ enum RoutineSuite {
             t.expectEqual(run(p, ["routine", "when", "--cron", "0 0 * * *", "--zone", "UTC", "--count", "0"]).code, 2)
             t.expectEqual(run(p, ["routine", "new", "--project", "shop", "--title", "x", "--catch-up", "always"]).code, 2)
             t.expectEqual(run(p, ["routine", "new", "--project", "../x", "--title", "x"]).code, 1)
-            t.expectEqual(run(p, ["routine", "tick"]).text, "nothing is due")
+            t.expectEqual(run(p, ["routine", "tick"]).text, "the clock is off: nothing is received and no trigger moves (lampd routine clock on, by the person)")
+            t.expectEqual(run(p, ["routine", "tick"]).code, 3)
             t.expectEqual(run(p, ["routine", "new", "--project", "shop", "--title", "{{n}}", "--role", "qa", "--variables", "-"], #"[{"name":"n","type":"number","defaultValue":3}]"#).code, 0)
             let id = (try? desk(t, p)?.list(project: "shop").first?.id) ?? ""
             t.expect(run(p, ["routine", "run", "--routine", id, "--var", "n=4"]).text.hasSuffix("received: 4\n· nothing carries runs out yet: they are received and wait"), "its words")

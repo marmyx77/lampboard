@@ -70,6 +70,8 @@ public enum RoutineCommand {
                 return Output(text: Self.line(row), code: 0)
             case "run": return try fire(desk, g)
             case "tick":
+                // By hand as by the clock: with the switch off nothing is received and no trigger moves (D300).
+                guard try desk.switchState().isOn else { return Output(text: "the clock is off: nothing is received and no trigger moves (lampd routine clock on, by the person)", code: 3) }
                 let out = try desk.tick()
                 let lines = out.received.map { "received \($0.id) of \($0.routine), due \(stamp($0.dueAt))" } + out.skipped.map { "skipped \($0.id): \($0.error ?? "stopped")" }
                     + out.broken.map { "✗ \($0)" } + out.lost.map { "taken by another \($0)" }
