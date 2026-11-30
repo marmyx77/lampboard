@@ -30,12 +30,19 @@ struct WorktreeKeeper {
     /// What a folder is now, to be kept with the run it is given to.
     static func given(_ path: String, worktree row: Worktree? = nil) throws -> FolderGuard.Given {
         guard let real = WorktreeGit.resolved(path), WorktreeGit.isFolder(real) else { throw FolderRefusal(.notAFolder, "\(path) is not a folder here") }
+        var out: FolderGuard.Given
         if let row {
-            return .init(path: path, real: real, repository: row.repository, worktree: true, branch: row.branch, top: WorktreeGit.real(row.path))
+            out = .init(path: path, real: real, repository: row.repository, worktree: true, branch: row.branch, top: WorktreeGit.real(row.path))
+        } else {
+            // A folder in a repository is still its, without git to ask.
+            let repository = WorktreeGit.spot(path).checkout ? try WorktreeGit(path).repository : nil
+            out = .init(path: path, real: real, repository: repository)
         }
-        // A folder in a repository is still its, without git to ask.
-        let repository = WorktreeGit.spot(path).checkout ? try WorktreeGit(path).repository : nil
-        return .init(path: path, real: real, repository: repository)
+        // Which folder it is, read through no link: what the spawn is to go into.
+        guard let fd = FolderGate.open(real) else { throw FolderRefusal(.moved, "\(path) changed while it was looked at") }
+        defer { close(fd) }
+        (out.device, out.inode) = FolderGate.identity(fd)
+        return out
     }
 
     static func given(of row: Worktree) -> FolderGuard.Given {
@@ -127,6 +134,7 @@ struct WorktreeKeeper {
             out += try Self.stashes(git, branch: row.branch)
             out += try Self.onlyInReflog(git, gitDirectory: gitDirectory)
             if out.isEmpty { out += try Self.unreachable(git, repository: row.repository, since: row.createdAt) }
+            out += Self.alternates(row.repository, admin: gitDirectory, worktree: row.path, since: row.createdAt)
             out += try Self.notPushed(git)
         } catch { out.append("\(error)") }
         return out
@@ -162,6 +170,44 @@ struct WorktreeKeeper {
         }
         guard let first = mine else { return [] }
         return ["commit \(first.prefix(10)) is reachable from no branch, tag or remote, and was written since it was: it would be lost with it"]
+    }
+
+    /// Where else the repository keeps objects (`objects/info/alternates`, and theirs, as git reads
+    /// them, five deep): fsck does not count what is there. Keeps it: an alternate inside the
+    /// worktree or its own folder of git's, an alternates file changed since it was made, one git
+    /// would read in quotes, and an object written in an alternate since. The change time, as above.
+    static func alternates(_ repository: String, admin: String, worktree: String, since made: Date) -> [String] {
+        let since = made.timeIntervalSince1970.rounded(.down)
+        var seen: Set<String> = [], out: [String] = []
+        func read(_ objects: String, depth: Int) {
+            let file = objects + "/info/alternates"
+            guard depth <= 5, seen.insert(WorktreeGit.real(objects)).inserted, WorktreeGit.exists(file) else { return }
+            if (WorktreeGit.changed(file) ?? .infinity) >= since { out.append("\(file) was changed since it was made"); return }
+            guard let text = try? String(contentsOfFile: file, encoding: .utf8) else { out.append("\(file) cannot be read"); return }
+            for raw in text.split(separator: "\n").map(String.init) where !raw.isEmpty && !raw.hasPrefix("#") {
+                if raw.hasPrefix("\"") { out.append("\(file) names a folder in quotes"); continue }
+                let path = WorktreeGit.real(raw.hasPrefix("/") ? raw : objects + "/" + raw)
+                if FolderPath.inside(path, WorktreeGit.real(worktree)) || FolderPath.inside(path, WorktreeGit.real(admin)) {
+                    out.append("the repository keeps objects in \(path), which goes with it"); continue
+                }
+                if let written = Self.newest(in: path, since: since) { out.append("\(written) was written in \(path) since it was made"); continue }
+                read(path, depth: depth + 1)
+            }
+        }
+        read(repository + "/objects", depth: 0)
+        return out
+    }
+
+    /// The first object or pack of an objects folder written since; nil when there is none.
+    private static func newest(in objects: String, since: Double) -> String? {
+        let fm = FileManager.default
+        for dir in ((try? fm.contentsOfDirectory(atPath: objects)) ?? []).sorted() where dir.count == 2 || dir == "pack" {
+            for name in (try? fm.contentsOfDirectory(atPath: objects + "/" + dir)) ?? [] {
+                let path = objects + "/" + dir + "/" + name
+                if (WorktreeGit.changed(path) ?? .infinity) >= since { return dir == "pack" ? name : dir + name }
+            }
+        }
+        return nil
     }
 
     static func onlyInReflog(_ git: WorktreeGit, gitDirectory: String) throws -> [String] {

@@ -149,7 +149,10 @@ extension TaskExecutor {
         guard let store = try? Store.open(paths), let row = (try? store.read { try $0.get(FolderRun.self, run.id) }) ?? nil else { return nil }
         guard let given = row.given else { return "no folder was made ready for it" }
         if let wrong = FolderGuard.check(given, WorktreeKeeper.see(given), home: WorktreeGit.real(paths.home)) { return wrong.words }
-        return nil
+        switch FolderGate.open(given) {
+        case .failure(let why): return why.words
+        case .success(let fd): close(fd); return nil
+        }
     }
 
     /// The spec as the agent is given it: its folder, and what it is told of it.

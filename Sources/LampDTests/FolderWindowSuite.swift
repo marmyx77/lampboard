@@ -76,6 +76,36 @@ enum FolderWindowSuite {
             }
         },
 
+        TestCase("a commit written where the repository's alternates say: in its own folder of git's, or in one added since: it stays; an old one elsewhere, untouched, is nobody's way") { t in
+            for variant in ["in its own git folder", "added elsewhere", "old"] {
+                FolderSuite.with(t) { p, repo in
+                    let remote = p.home + "/remote.git", common = WorktreeGit.real(repo) + "/.git/objects"
+                    try FileManager.default.createDirectory(atPath: remote, withIntermediateDirectories: true)
+                    F.git(remote, ["init", "-q", "--bare"]); F.git(repo, ["remote", "add", "origin", remote]); F.git(repo, ["push", "-q", "origin", "main"])
+                    let old = p.home + "/old-objects"
+                    if variant == "old" {
+                        try FileManager.default.createDirectory(atPath: old + "/info", withIntermediateDirectories: true)
+                        F.write(common + "/info/alternates", old + "\n")
+                        usleep(2_100_000)
+                    }
+                    try F.whole(p, F.record("a", repo))
+                    guard let row = F.worktrees(p).first else { return t.fail("no worktree") }
+                    let admin = F.git(row.path, ["rev-parse", "--absolute-git-dir"])
+                    if variant == "old" { t.expectEqual(try W.stays(p, row), "", "an old alternate, nothing in it since"); return }
+                    let place = variant == "added elsewhere" ? p.home + "/new-objects" : admin + "/objs"
+                    try FileManager.default.createDirectory(atPath: place, withIntermediateDirectories: true)
+                    F.write(common + "/info/alternates", place + "\n")
+                    F.git(row.path, ["checkout", "-q", "--detach"]); F.write(row.path + "/lost.txt", "only there"); F.git(row.path, ["add", "lost.txt"])
+                    _ = try Command.run(WorktreeGit.locate() ?? "/usr/bin/git", ["-C", row.path, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "lost"], deadline: 60,
+                                        environment: ["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_OBJECT_DIRECTORY": place, "GIT_ALTERNATE_OBJECT_DIRECTORIES": common])
+                    F.git(row.path, ["checkout", "-q", "a-a"]); F.git(repo, ["reflog", "expire", "--expire=now", "--all"])
+                    let why = try W.refused(p, row)
+                    t.expect(why.contains("which goes with it") || why.contains("was changed since it was made"), "\(variant): \(why)")
+                    t.expect(FileManager.default.fileExists(atPath: place), variant)
+                }
+            }
+        },
+
         TestCase("its HEAD at more commits than can be looked at one by one: it stays") { t in
             W.with(t) { p, repo, row in
                 let head = F.git(row.path, ["rev-parse", "HEAD"]), log = F.git(row.path, ["rev-parse", "--absolute-git-dir"]) + "/logs/HEAD"
