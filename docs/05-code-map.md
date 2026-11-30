@@ -5,7 +5,7 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  64,025 lines · 437 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  64,027 lines · 437 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,833 lines · 222 files   shell: AppKit, network, windows
   LampBoardTests/  39,465 lines · 217 files   2580 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         27,146 lines · 231 files   lampd: the Linux machine's service
+  LampDKit/         27,279 lines · 231 files   lampd: the Linux machine's service
   LampD/              930 lines · 4 files   lampd's command line
-  LampDTests/         24,440 lines · 93 files   lampd's suite, on Linux
+  LampDTests/         24,473 lines · 93 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4095,7 +4095,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
 | `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
-| `Caller.swift` | who runs a command, the person or an agent (D232), fail closed (D267): an agent's or a run's variable, a run's unit or a unit of the user's manager lampd did not make, an agent above, a namespace of its own |
+| `Caller.swift` | who runs a command, the person or an agent (D232), fail closed (D267): an agent's or a run's variable, a run's unit or a unit of the user's manager, an agent above, a namespace of its own |
 | `Caller+Door.swift` | where the person came in: a login of the system's ssh server from another machine, the door a device's word will need (D267, written, not yet required) |
 | `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |

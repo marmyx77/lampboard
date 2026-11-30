@@ -963,7 +963,7 @@ open(p, "w").write(s.replace('"LAMPBOARD_RUN_ID",\n                            "
 PY
 
 protect Sources/LampDKit/Caller.swift
-attack_platform Scripts/test-lampd.sh "a unit of the user's manager taken for the person" "a unit of the user's manager that lampd did not make" <<'PY'
+attack_platform Scripts/test-lampd.sh "a unit of the user's manager taken for the person" "a unit of the user's manager" <<'PY'
 p = "Sources/LampDKit/Caller.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('if leaf.hasSuffix(".service") || (leaf.hasPrefix("run-") && leaf.hasSuffix(".scope")) { return leaf }', 'if leaf.isEmpty { return leaf }', 1))

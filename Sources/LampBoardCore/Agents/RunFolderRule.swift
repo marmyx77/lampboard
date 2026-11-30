@@ -20,6 +20,8 @@ public enum RunFolderRule {
     ///     the home's own place and is left to the rules of the home.
     public static func refusal(folder: String, projects: [String], home: String, closed: [String]) -> String? {
         let folder = clean(folder), home = clean(home)
+        // Git runs what its hooks say: a repository's own folder is no place to work in.
+        if folder.split(separator: "/").contains(".git") { return "\(folder) is in a repository's .git, where its hooks live: a run of an agent's is in a project's folder" }
         if folder == "/" || isWithin(home, folder) { return "\(folder) is the home, or above it: a run of an agent's is in a project's folder" }
         for place in closed.map(clean) where !isWithin(home, place) && (isWithin(folder, place) || isWithin(place, folder)) {
             return "\(folder) is \(place == folder ? "" : "in or around ")\(place), which is no project's: a run of an agent's is in a project's folder"

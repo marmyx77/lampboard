@@ -1,5 +1,12 @@
 import Foundation
 import LampBoardCore
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(Darwin)
+import Darwin
+#endif
 
 /// Where the person came in (D267): a login over the network, by the system's own ssh server.
 /// Until the phone signs what it asks, a device's word on the command line (`--device`) is
@@ -17,9 +24,13 @@ extension Caller {
         /// `SSH_CONNECTION`'s client and server, for a shell a login started.
         public var client: String?
         public var server: String?
+        /// It runs as root, real and effective (`/proc/<pid>/status`): no unprivileged program can be.
+        public var root: Bool
+        /// The program it runs, by its path.
+        public var exe: String?
 
-        public init(name: String, systemProgram: Bool = false, client: String? = nil, server: String? = nil) {
-            (self.name, self.systemProgram, self.client, self.server) = (name, systemProgram, client, server)
+        public init(name: String, systemProgram: Bool = false, client: String? = nil, server: String? = nil, root: Bool = false, exe: String? = nil) {
+            (self.name, self.systemProgram, self.client, self.server, self.root, self.exe) = (name, systemProgram, client, server, root, exe)
         }
     }
 
@@ -35,16 +46,24 @@ extension Caller {
     /// The servers whose login is a door: OpenSSH's, and Tailscale SSH's (its daemon starts the
     /// person's shell, through `login` where there is one).
     static let logins: Set<String> = ["sshd", "sshd-session", "tailscaled", "login"]
+    /// Their programs, by path: a link named sshd to another program of root's is none of them.
+    static let loginPrograms: Set<String> = ["/usr/sbin/sshd", "/usr/sbin/sshd-session", "/usr/lib/openssh/sshd-session", "/usr/libexec/sshd-session",
+                                        "/usr/libexec/openssh/sshd-session", "/usr/bin/login", "/bin/login", "/usr/sbin/tailscaled", "/usr/bin/tailscaled"]
 
     /// - Parameters:
     ///   - me: this process; `above`: those above it, nearest first.
-    public static func door(me: Hop, above: [Hop]) -> Door {
-        guard let at = above.firstIndex(where: { logins.contains($0.name) && $0.systemProgram }) else {
+    ///   - own: this machine's own addresses, every interface's: a login from one of them is from here.
+    public static func door(me: Hop, above: [Hop], own: Set<String> = []) -> Door {
+        // A login server that runs as root, as the system's program: its privileged half (verify3:
+        // a link named sshd to root's python, run by the person's account, is none).
+        guard let at = above.firstIndex(where: { logins.contains($0.name) && $0.systemProgram && $0.root && $0.exe.map(loginPrograms.contains) == true }) else {
             return .none("no login of the system's ssh server is above it")
         }
-        let below = at > 0 ? above[at - 1] : me
-        guard let client = below.client, let server = below.server else { return .none("its login does not say where it came from") }
-        if client == server || isLoopback(client) { return .none("it logged in from this machine") }
+        // Where it came from is what the shell it started was told.
+        guard let said = ([me] + above.prefix(at)).first(where: { $0.client != nil && $0.server != nil }), let client = said.client, let server = said.server else {
+            return .none("its login does not say where it came from")
+        }
+        if client == server || isLoopback(client) || own.contains(client) { return .none("it logged in from this machine") }
         return .login(from: client)
     }
 
@@ -63,7 +82,28 @@ extension Caller {
             above.append(one)
             current = parent
         }
-        return door(me: me, above: above)
+        return door(me: me, above: above, own: localAddresses())
+    }
+
+    /// Every address of this machine's interfaces, docker's and tailscale's included.
+    public static func localAddresses() -> Set<String> {
+        var out: Set<String> = [], list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return out }
+        defer { freeifaddrs(list) }
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let one = cursor {
+            if let address = one.pointee.ifa_addr {
+                var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                let size = address.pointee.sa_family == UInt16(AF_INET6) ? socklen_t(MemoryLayout<sockaddr_in6>.size) : socklen_t(MemoryLayout<sockaddr_in>.size)
+                if [UInt16(AF_INET), UInt16(AF_INET6)].contains(address.pointee.sa_family),
+                   getnameinfo(address, size, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+                    let text = String(cString: host)
+                    out.insert(String(text.split(separator: "%").first ?? Substring(text)))
+                }
+            }
+            cursor = one.pointee.ifa_next
+        }
+        return out
     }
 
     static func hop(_ pid: Int32, read: (String) -> Data?, owner: (String) -> (uid: UInt32, mode: UInt16)?) -> Hop? {
@@ -74,8 +114,12 @@ extension Caller {
         let login = read("/proc/\(pid)/environ").flatMap { data in
             data.split(separator: 0).lazy.map { String(decoding: $0, as: UTF8.self) }.first { $0.hasPrefix("SSH_CONNECTION=") }
         }.map { $0.dropFirst("SSH_CONNECTION=".count).split(separator: " ").map(String.init) }
+        // Uid: real, effective, saved, filesystem.
+        let uids = read("/proc/\(pid)/status").map { String(decoding: $0, as: UTF8.self) }?
+            .split(separator: "\n").first { $0.hasPrefix("Uid:") }?.split(whereSeparator: \.isWhitespace).dropFirst().map(String.init) ?? []
         return Hop(name: String(stat[stat.index(after: from)..<to]), systemProgram: system,
-                   client: login?.count == 4 ? login?[0] : nil, server: login?.count == 4 ? login?[2] : nil)
+                   client: login?.count == 4 ? login?[0] : nil, server: login?.count == 4 ? login?[2] : nil,
+                   root: uids.count >= 2 && uids[0] == "0" && uids[1] == "0", exe: exe)
     }
 
     static func parent(of pid: Int32, read: (String) -> Data?) -> Int32? {

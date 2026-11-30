@@ -38,6 +38,26 @@ struct RunProcessTable {
         for entry in alive() { kill(entry.pid, number) }
     }
 
+    /// Every process below `root` now, by their parents: one in a session of its own with nothing in
+    /// its environment is below it all the same while its parent lives.
+    static func descendants(of roots: Set<pid_t>) -> Set<pid_t> {
+        guard let all = pids() else { return [] }
+        var parent: [pid_t: pid_t] = [:]
+        for pid in all {
+            guard let stat = read("/proc/\(pid)/stat"), let close = stat.lastIndex(of: ")") else { continue }
+            if let up = stat[stat.index(after: close)...].split(separator: " ").dropFirst().first.flatMap({ pid_t($0) }) { parent[pid] = up }
+        }
+        var out = Set<pid_t>(), grew = true
+        while grew {
+            grew = false
+            for (pid, up) in parent where !out.contains(pid) && (roots.contains(up) || out.contains(up)) {
+                out.insert(pid)
+                grew = true
+            }
+        }
+        return out
+    }
+
     static func pids() -> [pid_t]? {
         #if os(Linux)
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: "/proc") else { return nil }

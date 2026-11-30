@@ -442,6 +442,21 @@ enum AgentRunSuite {
             t.expectEqual(start("claude", h + "/work").code, 0, "a project's")
             t.expectEqual(FakeCodex.read(h, "ran").split(separator: "\n").map(String.init), [h + "/work/deep", h + "/work"].map { SpecGate.real($0) ?? $0 })
             t.expectEqual(start("codex", h + "/.config", agent: false).code, 0, "the person's own hands go where they say")
+            try? FileManager.default.createDirectory(atPath: h + "/work/.git/hooks", withIntermediateDirectories: true)
+            t.expect(start("codex", h + "/work/.git").code != 0 && start("codex", h + "/work/.git/hooks").code != 0, "a repository's .git, where its hooks live")
+            // Asked at every launch (verify3): a folder made a link to ~/.ssh after its run is no project's at the next.
+            try? FileManager.default.createDirectory(atPath: h + "/work/sub", withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: h + "/l.json", contents: Data(#"{"id":"later","adapter":"codex","folder":"\#(h)/work/sub","instructions":"x"}"#.utf8))
+            t.expectEqual(m.call(["task", "start", "--spec", h + "/l.json"], environment: ["CLAUDECODE": "1"]).code, 0)
+            _ = m.finished("later")
+            try? FileManager.default.removeItem(atPath: h + "/work/sub")
+            try? FileManager.default.createSymbolicLink(atPath: h + "/work/sub", withDestinationPath: h + "/.ssh")
+            _ = m.call(["task", "resume", "--id", "later"])
+            _ = m.finished("later")
+            usleep(300_000)
+            let ran = FakeCodex.read(h, "ran").split(separator: "\n").map(String.init)
+            t.expect(ran.contains { $0.hasSuffix("/work/sub") }, "it ran once where it was: \(ran)")
+            t.expect(!ran.contains { $0.hasSuffix("/.ssh") }, "and never in ~/.ssh: \(ran)")
         },
         TestCase("an agent gives itself an agent: its folder, its role's file, teams.json: its role is not run by it until the person says, and one item asks them (verify2, V/ld2.sh)") { t in
             let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0

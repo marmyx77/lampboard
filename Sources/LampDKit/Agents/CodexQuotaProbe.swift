@@ -96,8 +96,11 @@ struct CodexQuotaProbe {
         do {
             child = try RunSpawn.start(codex, Self.arguments, directory: "/", environment: environment.merging([RunEnvironment.mark: mark]) { $1 })
         } catch { throw Failure(description: "codex could not be started") }
+        // What it starts and leaves is told to this process: an orphan comes back here, not to init.
+        let lineage = Lineage(root: child.pid)
         defer {
-            end(child, RunProcessTable(group: child.pid, mark: mark))
+            end(child, RunProcessTable(group: child.pid, mark: mark), lineage)
+            lineage.done()
             over.set()
         }
         // Read off the main road, and no longer than this: whoever else holds a pipe is not waited for.
@@ -117,6 +120,7 @@ struct CodexQuotaProbe {
         }
         // One time for all of it: whoever asks waits as long as this and no more.
         let until = Date().addingTimeInterval(timeout)
+        lineage.look()
         send(["id": 1, "method": "initialize", "params": ["clientInfo": ["name": "lampd", "version": "0.0.0"]]])
         _ = try inbox.wait(1, until: until, method: "initialize")
         send(["method": "initialized", "params": [:] as [String: Any]])
@@ -128,21 +132,65 @@ struct CodexQuotaProbe {
         return CodexQuota(limits, account: account)
     }
 
-    /// Never left behind, nor what it started: asked, then killed.
-    private func end(_ child: RunSpawn, _ table: RunProcessTable) {
+    /// Never left behind, nor what it started: asked, then killed — its group, its mark, and
+    /// every process below it, in a session of its own or with no environment (verify3).
+    private func end(_ child: RunSpawn, _ table: RunProcessTable, _ lineage: Lineage) {
         close(child.input)
+        lineage.look()
         var reaped = child.reap() != nil
         for signal in [SIGTERM, SIGKILL] {
-            if reaped, table.alive().isEmpty { return }
+            lineage.look()
+            if reaped, table.alive().isEmpty, lineage.alive.isEmpty { return }
             table.signal(signal)
+            for pid in lineage.alive { kill(pid, signal) }
             let until = Date().addingTimeInterval(shutdown)
             repeat {
                 if !reaped { reaped = child.reap() != nil }
-                if reaped, table.alive().isEmpty { return }
+                lineage.reapOrphans()
+                if reaped, table.alive().isEmpty, lineage.alive.isEmpty { return }
                 usleep(10_000)
             } while Date() < until
         }
         if !reaped { _ = child.reap() }
+    }
+
+    /// The processes below the app-server, kept as they are seen. While it is asked, this process
+    /// is the subreaper of what it starts (Linux): a grandchild whose parent leaves comes back here.
+    private final class Lineage: @unchecked Sendable {
+        let root: pid_t
+        private let lock = NSLock()
+        private var seen: Set<pid_t> = []
+        /// This process's own children before it: anything else that comes to it is the probe's.
+        private let before: Set<pid_t>
+        init(root: pid_t) {
+            self.root = root
+            Self.subreaper(true)
+            before = RunProcessTable.descendants(of: [getpid()]).subtracting([root])
+        }
+        func look() {
+            let mine = RunProcessTable.descendants(of: [getpid()]).subtracting(before).subtracting([root])
+            let found = RunProcessTable.descendants(of: [root]).union(mine)
+            lock.lock(); seen.formUnion(found); lock.unlock()
+        }
+        func done() { Self.subreaper(false) }
+
+        /// prctl(PR_SET_CHILD_SUBREAPER): C's prctl takes any number of words, so Swift sees it by its address.
+        static func subreaper(_ on: Bool) {
+            #if os(Linux)
+            typealias Prctl = @convention(c) (Int32, UInt, UInt, UInt, UInt) -> Int32
+            guard let found = dlsym(nil, "prctl") else { return }
+            _ = unsafeBitCast(found, to: Prctl.self)(36, on ? 1 : 0, 0, 0, 0)
+            #endif
+        }
+        /// Seen once and still there; and what came back to this process after its parent left.
+        var alive: [pid_t] {
+            lock.lock(); defer { lock.unlock() }
+            return seen.filter { kill($0, 0) == 0 && RunProcessTable.read("/proc/\($0)/stat")?.contains(") Z ") != true }
+        }
+        func reapOrphans() {
+            lock.lock(); let known = seen; lock.unlock()
+            for pid in known { _ = waitpid(pid, nil, WNOHANG) }
+        }
     }
 
     private final class Flag: @unchecked Sendable {

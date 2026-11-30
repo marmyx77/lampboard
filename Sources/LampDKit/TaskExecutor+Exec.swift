@@ -34,6 +34,8 @@ extension TaskExecutor {
         let checkpoints = RunCheckpoints(paths: paths)
         let (heard, left) = Self.heard(record.spec, in: ledger.snapshot())
         var spec = placed(heard, run)
+        // Where the last look found it, not where a link points by now (E-C1).
+        if Self.isAgents(record), case .success(let folder) = SpecGate.folder(spec.folder, paths: paths) { spec.folder = folder }
         // A Codex retry after a passing failure goes down its ladder (E-T10).
         let fallback = CodexFallback.of(adapter: spec.adapter, lane: run.lane, attempt: run.attempt)
         spec = fallback?.applied(spec) ?? spec
@@ -83,6 +85,16 @@ extension TaskExecutor {
         // Its lock is let go: the first that waits for its folder goes.
         nextInFolder(run, now: now())
         return result
+    }
+
+    /// A task an agent handed in: started by no rule of a team's and by nobody's hand.
+    static func isAgents(_ record: TaskRecord) -> Bool { record.origin == .auto && record.team == nil }
+
+    /// Why an agent's task is not run in its folder now (E-C1, D370), at every launch: start,
+    /// resume, retry, recovery.
+    func agentFolder(_ record: TaskRecord) -> String? {
+        guard Self.isAgents(record), case .failure(let why) = SpecGate.folder(record.spec.folder, paths: paths) else { return nil }
+        return "\(why) (asked again where it starts)"
     }
 
     /// The cause of a run its grant did not let start.

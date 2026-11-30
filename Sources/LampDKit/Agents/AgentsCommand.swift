@@ -13,15 +13,25 @@ public enum SpecGate {
     public static func checked(_ spec: TaskSpec, caller: Caller, paths: LampDPaths) -> Result<TaskSpec, LampDError> {
         guard case .agent(let how) = caller else { return .success(spec) }
         if let why = refusal(spec, caller: caller) { return .failure(.io(why)) }
-        guard let folder = real(spec.folder) else { return .failure(.io("\(spec.folder) is not a folder here (\(how))")) }
+        switch folder(spec.folder, paths: paths) {
+        case .failure(let why): return .failure(.io("\(why) (\(how))"))
+        case .success(let folder):
+            var out = spec
+            out.folder = folder
+            return .success(out)
+        }
+    }
+
+    /// The folder an agent's run may be in, as the disk has it now, or why not (D370): asked when it
+    /// is handed in and again at every launch, so a link put in its place since is seen.
+    public static func folder(_ path: String, paths: LampDPaths) -> Result<String, LampDError> {
+        guard let folder = real(path) else { return .failure(.io("\(path) is not a folder here")) }
         let home = real(paths.home) ?? paths.home
         if let why = RunFolderRule.refusal(folder: folder, projects: projects(paths).compactMap(real), home: home,
                                            closed: (RunFolderRule.closed(home: home) + places(paths)).map { real($0) ?? $0 }) {
-            return .failure(.io("\(why) (\(how))"))
+            return .failure(.io(why))
         }
-        var out = spec
-        out.folder = folder
-        return .success(out)
+        return .success(folder)
     }
 
     /// The folders the person registered: the projects' list and the teams'.
