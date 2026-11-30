@@ -8889,3 +8889,14 @@ asked for, and what would have been is written beside the run (D242).
 The cap over every automatic road together (E-T9) is lane A's. Recovery keeps none of its own:
 `RecoveryDesk.allowance` is put by whoever has it, and until then it answers «not now» to the
 sweep and to a run's end alike. A switch that is on by mistake starts nothing.
+
+## D329 · A card lampd writes wakes nobody by itself
+
+Verifier six, on a real systemd with the retries off: a director whose run failed with a 529
+started again at 19, 34 and 38 minutes, each time woken by a card of lampd's own — «Nobody will
+pick this up» about its item, then about the failure's own card — through `problem_broken` and
+`problem_back`. D248 kept out only what the executor writes of a reader's own runs. Now every
+card lampd wrote itself (an absence, a failure, a director not responding, a cap) is read with
+the rest of the digest, and the wake it causes is automatic: born held `automatic_off` while
+nothing starts by itself, let go only when the retries are on, and then counted with the
+automatic starts. Only the person's act, or the person's words, starts a run for it.

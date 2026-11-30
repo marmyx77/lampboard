@@ -22,6 +22,22 @@ extension RecoverySuite {
         m.look(t0 + at + 1)
     }
 
+    /// Two runs of one item, by the wakes that carried it, or of one role, whose times meet.
+    static func overlaps(_ tx: StoreTransaction, items: Set<String>) throws -> [String] {
+        func meet(_ runs: [Engine.Run]) -> [(Engine.Run, Engine.Run)] {
+            let sorted = runs.filter { $0.startedAt != nil }.sorted { ($0.startedAt!, $0.id) < ($1.startedAt!, $1.id) }
+            return zip(sorted, sorted.dropFirst()).filter { $1.startedAt! <= ($0.endedAt ?? .distantFuture) }
+        }
+        var out: [String] = []
+        for item in items.sorted() {
+            let ids = Set(try tx.query("SELECT run FROM wakes WHERE item = ? AND run IS NOT NULL", [.text(item)]).compactMap { $0["run"]?.text })
+            out += meet(try ids.compactMap { try tx.get(Engine.Run.self, $0) }).map { "\(item): \($0.0.id) and \($0.1.id)" }
+        }
+        let byRole = Dictionary(grouping: try tx.all(Engine.Run.self).filter { $0.role != nil }, by: { "\($0.project ?? "")/\($0.role!)" })
+        for (role, runs) in byRole.sorted(by: { $0.key < $1.key }) { out += meet(runs).map { "\(role): \($0.0.id) and \($0.1.id)" } }
+        return out
+    }
+
     static let endings = TestSuite("lampd: what a run's end asks for", [
 
         TestCase("retries off: a run that failed, that left no word, that only promised, asks for nothing, and what it would have asked is written") { t in
@@ -81,6 +97,25 @@ extension RecoverySuite {
         // theirs: server/src/__tests__/issue-recovery-actions.test.ts › stands down while the latest run was cancelled by a board operator
         // theirs: server/src/__tests__/issue-recovery-actions.test.ts › stands down after an operator interrupt cancellation
         // theirs: server/src/__tests__/issue-recovery-actions.test.ts › classifies model lookup failures as configuration incomplete without waking a recovery owner
+        // Verifier six (real systemd): retries off, a director's 529, started again at 19, 34 and 38 minutes by «Nobody will pick this up».
+        TestCase("D329: retries off, a director's run fails: the cards lampd writes of it (an absence, a failure) wake nobody for two hours; the person's word does") { t in
+            WorkF.with(t) { p in
+                let m = off(p)
+                problem(p, "b1", role: "ceo", kind: .blocked, at: t0 - 10)
+                m.look(t0 + 1); m.look(t0 + 61)
+                t.expectEqual(m.launcher.units.count, 1)
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                for s in stride(from: 120.0, through: 7200, by: 120) { round(m, t0 + s); m.look(t0 + s + 30) }
+                t.expectEqual(m.launcher.units.count, 1, "started again by itself: \(m.said())")
+                let cards = m.wakes().filter { $0.actor == WakeDesk.cardActor }
+                t.expect(!cards.isEmpty, "the cards were there to wake it: \(m.said()) \(m.registro().all.filter(\.isOpen).map(\.item.id))")
+                t.expect(cards.allSatisfy { $0.state == .held && $0.holdReason == WakeAdmission.Hold.automaticOff.rawValue || $0.state == .cancelled }, "\(cards.map { "\($0.reason) \($0.state) \($0.holdReason ?? "-")" })")
+                _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, text: "Look.", now: t0 + 7300)
+                m.look(t0 + 7301)
+                t.expectEqual(m.launcher.units.count, 2, "the person's word starts it")
+            }
+        },
+
         TestCase("E-W12: not after the person's Stop, nor a cap's, nor for what wants a hand; after a control-plane end, yes") { t in
             for (code, asked) in [(#"{"category":"loginRequired","detail":"sign in","resetsAt":null}"#, false), (#"{"category":"modelNotFound","detail":"no model","resetsAt":null}"#, false)] {
                 WorkF.with(t) { p in
@@ -331,6 +366,25 @@ extension RecoverySuite {
         },
 
         // theirs: server/src/services/fresh-continuation-fallback.test.ts › delivers a committed continuation after a crash before its run was created
+        TestCase("what the hundred kills call two at once is seen: two runs of one item, or of one role, whose times meet; one after the other is none") { t in
+            WorkF.with(t) { p in
+                _ = off(p)
+                try Store.open(p).write { tx in
+                    for (n, start, end) in [(1, 0.0, 10.0), (2, 5.0, 20.0), (3, 30.0, 40.0)] {
+                        var run = Engine.Run(execution: "x\(n)", n: 1, project: "shop", role: "qa", state: .succeeded, unit: "u\(n)", account: "a", at: t0)
+                        run.startedAt = t0 + start; run.endedAt = t0 + end
+                        var x = Engine.Execution(id: "x\(n)", origin: "auto", status: "done", spec: StoreChild.spec("x\(n)"), createdAt: t0, updatedAt: t0)
+                        x.project = "shop"
+                        try tx.insert(x); try tx.insert(run)
+                        var wake = WakeDesk.make(.init(project: "shop", role: "qa"), .assigned, source: .assignment, item: n == 3 ? "j" : "i", by: .lampd, "check", at: t0)
+                        wake.run = run.id
+                        try tx.insert(wake)
+                    }
+                }
+                t.expectEqual(try Store.open(p).read { try overlaps($0, items: ["i", "j"]) }, ["i: x1#1 and x2#1", "shop/qa: x1#1 and x2#1"])
+            }
+        },
+
         TestCase("E-R5, E-W12: killed -9 at each point of the claim and of a run's end, a hundred times: no item without its run, none with two at once, no claim left open") { t in
             WorkF.with(t) { p in
                 _ = on(p)
@@ -384,6 +438,8 @@ extension RecoverySuite {
                     t.expectEqual(Set(claims).count, claims.count)
                     let open = try tx.all(Engine.Run.self).filter { !$0.state.isEnded }
                     t.expectEqual(open.map { "\($0.id) \($0.state)" }, [])
+                    // None with two at once: of an item, by the wakes that carried it; of a role.
+                    t.expectEqual(try overlaps(tx, items: all), [], "two runs at once")
                 }
                 let log = ((try? String(contentsOfFile: p.home + "/read.log", encoding: .utf8)) ?? "").split(separator: "\n").compactMap { $0.split(separator: " ").first.map(String.init) }
                 t.expectEqual(Set(log).count, log.count, "a run that ran twice")

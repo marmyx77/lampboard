@@ -374,6 +374,16 @@ enum RecoveryCoreSuite {
             for why in AssignedWork.Violation.allCases { t.expect(RecoveryPace.words(why).range(of: "_", options: []) == nil, why.rawValue) }
         },
 
+        TestCase("D329: what the digest reads of lampd's own cards is lampd's; a role's problem, and the person's answer, are not") { t in
+            func entry(_ author: String, _ id: String) -> RegistroItem {
+                RegistroItem(id: id, kind: .problem, title: id, owner: ItemOwner(project: "shop", role: "ceo"), account: "default", author: author,
+                             source: ItemSource(text: id, via: author == "lampd" ? "invariant" : "lampd item"), createdAt: t0 - 3600)
+            }
+            let state = RegistroState(events: [entry("lampd", "absence-b1"), entry("qa", "flaky")].map { RegistroEvent(at: $0.createdAt, .created($0)) })
+            let entries = RegistroDigest.entries(state, project: "shop", since: nil, now: t0, director: "ceo")
+            t.expectEqual(Dictionary(uniqueKeysWithValues: entries.map { ($0.item, $0.lampds) }), ["absence-b1": true, "flaky": false])
+        },
+
         TestCase("E-R23: a role says what went wrong, five hundred letters of it, until a run ends well; one that never reached its provider says nothing") { t in
             func run(_ s: RunState, _ why: String? = nil, _ ago: Double, before: Bool = false) -> RoleTrouble.Run { .init(s, reason: why, endedAt: t0 - ago, beforeWork: before) }
             t.expectNil(RoleTrouble.of([]))

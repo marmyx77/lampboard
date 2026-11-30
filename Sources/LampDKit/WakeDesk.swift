@@ -63,9 +63,14 @@ public struct WakeDesk {
     static func derive(_ tx: StoreTransaction, _ scope: Scope, _ entries: [RegistroDigest.Entry], since: Date?) throws {
         // What stands is always there; what happened is taken from the last run that read it on.
         for entry in entries where !entry.own && ([.itemBlocked, .problemBroken, .itemPassedOn, .itemGiven].contains(entry.reason) || since.map({ entry.at > $0 }) ?? true) {
-            try request(tx, make(scope, entry.reason, source: .automation, item: entry.item, by: .lampd, "registro", key: entry.key, at: tx.at))
+            let wake = make(scope, entry.reason, source: .automation, item: entry.item, by: .lampd, entry.lampds ? cardActor : "registro", key: entry.key, at: tx.at)
+            // A card of lampd's own is automatic: kept while nothing starts by itself (D329).
+            if entry.lampds { _ = try WakeRound.ask(tx, wake, automatic: false) } else { try request(tx, wake) }
         }
     }
+
+    /// Who asks for a wake that one of lampd's own cards caused.
+    static let cardActor = "lampd-card"
 
     // MARK: reading
 
