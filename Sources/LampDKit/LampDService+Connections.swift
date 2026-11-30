@@ -15,7 +15,7 @@ extension LampDService {
 
     func acceptLoop() {
         while let fd = UnixSocket.accept(listener) {
-            Thread.detachNewThread { [self] in handle(fd) }
+            LampDThread.start { [self] in handle(fd) }
         }
     }
 
@@ -96,7 +96,7 @@ extension LampDService {
             close(fd)
             return
         }
-        Thread.detachNewThread { connection.writeLoop() }
+        LampDThread.start { connection.writeLoop() }
         while let bytes = UnixSocket.readSome(fd) {
             connection.receive(bytes)
             if connection.isClosed { break }

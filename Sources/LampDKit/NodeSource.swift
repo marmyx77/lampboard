@@ -267,7 +267,7 @@ public final class NodeSource: V1Source, @unchecked Sendable {
             // the act follow apart, so a slow one never holds the phone (§7).
             let device = peer.device
             let paths = self.paths
-            Thread.detachNewThread { ItemDesk(paths: paths).follow(action, device: device, now: now) }
+            LampDThread.start { ItemDesk(paths: paths).follow(action, device: device, now: now) }
             return nil
         } catch {
             return V1Failure(.unavailable, "the Registro could not be written: \(error)")

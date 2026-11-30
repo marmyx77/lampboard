@@ -39,7 +39,7 @@ public enum LampDStdio {
     static func forward(daemon: Int32, device: String, role: V1Role, asked: String) -> Int32 {
         let note = asked.isEmpty ? "" : " " + Data(asked.utf8).base64EncodedString()
         guard UnixSocket.sendAll(daemon, Array("v1 \(device) \(role.rawValue)\(note)\n".utf8)) else { return 0 }
-        Thread.detachNewThread {
+        LampDThread.start {
             while let bytes = UnixSocket.readSome(0) {
                 if !UnixSocket.sendAll(daemon, bytes) { break }
             }

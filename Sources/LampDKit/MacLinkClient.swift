@@ -31,7 +31,7 @@ public final class MacLinkClient: @unchecked Sendable {
     private let readingsFolder: String
     private var ended = false
     /// How what follows from an action runs: apart. The tests run it in place.
-    public var follow: (@escaping @Sendable () -> Void) -> Void = { work in Thread.detachNewThread(work) }
+    public var follow: (@escaping @Sendable () -> Void) -> Void = { work in LampDThread.start(work) }
 
     /// `write` sends one line up (to standard output); `false` ends the link.
     public init(paths: LampDPaths, readingsFolder: String? = nil, write: @escaping (String) -> Bool) {
@@ -45,7 +45,7 @@ public final class MacLinkClient: @unchecked Sendable {
     /// Beats until the Mac's side ends; `lines` gives what the Mac writes,
     /// `nil` at its end.
     public func run(lines: @escaping () -> String?) -> Int32 {
-        Thread.detachNewThread { [self] in
+        LampDThread.start { [self] in
             while let line = lines() {
                 take(line)
             }

@@ -88,7 +88,33 @@ enum PhoneRoadSuite {
 
     static func with(_ name: String, _ body: @escaping (Assertions, CostCircuit) throws -> Void) -> TestCase { CrewSuite.with(name, body) }
 
+    /// The phone's reads of a team's pages, answered as the service answers them, on a
+    /// thread of lampd's (`LampDThread`): what each said, or nil when the thread never ended.
+    static func readsOnLampdsThread(_ c: CostCircuit) -> [Bool]? {
+        let asks: [TeamAsk] = [.goal(GoalAsk(.list)), .crew(CrewAsk(.team, project: "shop")), .crew(CrewAsk(.role, project: "shop", role: "cto")),
+                               .spend(SpendAsk(.usage, period: "7d", by: .role, zone: "UTC")), .spend(SpendAsk(.caps))]
+        final class Said: @unchecked Sendable { var oks: [Bool] = []; let done = DispatchSemaphore(value: 0) }
+        let said = Said()
+        let paths = c.paths
+        LampDThread.start {
+            for ask in asks {
+                let answer = TeamAskDesk(paths: paths, caller: .person).answer(ask)
+                // As the service sends it: the answer in a v1 reply.
+                said.oks.append(answer.ok && (try? V1Codec.encode(V1ServerMessage(re: 1, .team(answer)))) != nil)
+            }
+            said.done.signal()
+        }
+        return said.done.wait(timeout: .now() + 60) == .success ? said.oks : nil
+    }
+
     static let suite = TestSuite("lampd: a team's pages from a phone, with the binary", [
+        with("the phone's reads are answered on a thread of lampd's: musl's 128 KB of stack died of them, the service and all (pk node, 30 November)") { t, c in
+            CostLedgerSuite.transcript(c.paths, [CostLedgerSuite.line("m1", at: Date(), input: 150, cwd: c.folder)], folder: c.folder)
+            _ = c.lampd(["round"])
+            guard let oks = readsOnLampdsThread(c) else { return t.fail("the thread never ended") }
+            t.expectEqual(oks, [true, true, true, true, true])
+            t.expect(LampDThread.stackSize >= 8 << 20, "glibc's own size, not musl's")
+        },
         with("the read key reads the team, a role, the goals and the caps, and the projects with how each role answers to another") { t, c in
             signal(SIGPIPE, SIG_IGN)
             let channel = Channel(c)
