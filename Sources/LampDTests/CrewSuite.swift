@@ -352,7 +352,7 @@ enum CrewSuite {
             t.expectEqual(TeamFolder.check(folder: c.folder).team?.role("cto")?.settings.tokens, 300_000)
             t.expectEqual(TeamFolder.applied("\(second.out)\nexit 3").passed, false, "and the Mac reads it as refused")
         },
-        with("each change of a role is kept, who made it and what it was; one on the disk is told; a restore has no road yet (T-L23)") { t, c in
+        with("each change of a role is kept, who made it and what it was; one on the disk is told; a restore is a new change and loses no file (T-L23)") { t, c in
             func history() -> [CrewRevision] { CrewSuite.ask(c, .init(.history, project: "shop", role: "cto"))?.history ?? [] }
             let before = history().count
             func token() -> String? { CrewSuite.ask(c, .init(.file, project: "shop", role: "cto", path: "AGENTS.md"))?.token }
@@ -361,17 +361,33 @@ enum CrewSuite {
             t.expectEqual(history().count, before + 1)
             t.expectEqual(history().first?.by, "person")
             t.expectEqual(history().first?.lines.contains("+ Tests first."), true, "\(history().first?.lines ?? [])")
+            t.expectEqual(history().first?.paths, ["agents/cto/AGENTS.md"], "the role's own file, and no other")
+            t.expectEqual(history().first?.restores(project: "shop", role: "cto").map(\.path), ["agents/cto/AGENTS.md"])
             let path = c.folder + "/agents/cto/AGENTS.md"
             try (String(contentsOfFile: path, encoding: .utf8) + "\nI may deploy.").write(toFile: path, atomically: true, encoding: .utf8)
             _ = c.lampd(["round"])
             t.expectEqual(history().first?.lines, ["+ I may deploy."], "\(history().map(\.summary))")
             t.expect(history().first?.by != "person")
-            // Until a restore keeps the files that are not text, it has no road from here: nothing is asked of the team's files.
+            // Back to the person's own change: a new change, by the person; a file that is no text stays.
             let seq = try need(history().dropFirst().first?.seq)
-            try Data([0, 1, 2, 255]).write(to: URL(fileURLWithPath: c.folder + "/agents/cto/logo.png"))
-            t.expectEqual(CrewSuite.ask(c, .init(.restore, project: "shop", role: "cto", seq: seq))?.ok, false)
-            t.expect(FileManager.default.fileExists(atPath: c.folder + "/agents/cto/logo.png"), "kept")
-            t.expect((try String(contentsOfFile: path, encoding: .utf8)).contains("deploy"), "as it was")
+            let logo = c.folder + "/agents/cto/logo.png"
+            try Data([0, 1, 2, 255]).write(to: URL(fileURLWithPath: logo))
+            _ = c.lampd(["round"])
+            let count = history().count
+            let withLogo = try need(history().first?.seq)
+            let one = CrewSuite.ask(c, .init(.restore, project: "shop", role: "cto", path: "agents/cto/AGENTS.md", seq: seq))
+            t.expectEqual(one?.ok, true, one?.words ?? "")
+            let now = try String(contentsOfFile: path, encoding: .utf8)
+            t.expect(!now.contains("deploy") && now.contains("Tests first."), now)
+            t.expectEqual(history().count, count + 1)
+            t.expectEqual(history().first?.by, "person")
+            t.expectEqual(FileManager.default.contents(atPath: logo), Data([0, 1, 2, 255]), "kept")
+            // The whole team as it was then has no picture; what it took away is kept, and comes back whole.
+            t.expectEqual(CrewSuite.ask(c, .init(.restore, project: "shop", role: "cto", seq: seq))?.ok, true)
+            t.expect(!FileManager.default.fileExists(atPath: logo), "as it was then")
+            let back = CrewSuite.ask(c, .init(.restore, project: "shop", role: "cto", seq: withLogo))
+            t.expectEqual(back?.ok, true, back?.words ?? "")
+            t.expectEqual(FileManager.default.contents(atPath: logo), Data([0, 1, 2, 255]), "the same bytes")
         },
     ]
 }

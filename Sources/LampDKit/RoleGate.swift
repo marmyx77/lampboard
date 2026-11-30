@@ -37,10 +37,13 @@ public struct RoleGate {
     public func ask(_ project: String, _ role: String) -> Answer {
         let stops = switches(project)
         guard stops.isEmpty else { return .held(RoleHold.allCases.filter(stops.contains)) }
-        guard Store.exists(paths) else { return .go }
+        // Nobody's role is nobody to start, whatever is in the folder; one with a life says its own.
+        let known = TeamsConfig.load(paths.teamsFile).projects[project]?.roles?.contains(role) ?? true
+        guard Store.exists(paths) else { return known ? .go : .no("\(role) is not a role of \(project)") }
         do {
             let store = EngineRoleStore(try Store.open(paths))
             let standing = try store.standing("\(project)/\(role)")
+            guard known || standing != nil else { return .no("\(role) is not a role of \(project)") }
             let own = standing.map(Self.answer) ?? .go
             guard own.goes else { return own }
             // It stands, and answers to somebody who does (T-C03).
@@ -100,7 +103,11 @@ public struct RoleGate {
         guard let team else { return nil }
         let same = team.mode == known.mode && team.director == known.director && team.account == known.account ?? "default"
             && Set(team.roles.map(\.slug)) == Set(known.roles ?? [])
-        return same ? nil : no
+        guard same else { return no }
+        // What was written by hand since the person's last word is not registered by an agent
+        // either, not even as nothing: its settings and its words are the person's (D270).
+        guard let home = known.folder else { return nil }
+        do { return try TeamDesk(paths: paths, folder: home).unsaid().isEmpty ? nil : no } catch { return no }
     }
 
     static func real(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path }

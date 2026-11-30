@@ -1,13 +1,13 @@
 # Code map
 
-~196,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~198,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  57,094 lines · 384 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    43,959 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  35,611 lines · 206 files   2337 cases, instantaneous
+  LampBoardCore/  57,171 lines · 385 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    43,997 lines · 222 files   shell: AppKit, network, windows
+  LampBoardTests/  35,612 lines · 206 files   2337 cases, instantaneous
   LampBoardE2E/    7,530 lines · 30 files   251 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         23,392 lines · 185 files   lampd: the Linux machine's service
+  LampDKit/         24,115 lines · 186 files   lampd: the Linux machine's service
   LampD/              792 lines · 1 files   lampd's command line
-  LampDTests/         19,865 lines · 71 files   lampd's suite, on Linux
+  LampDTests/         20,968 lines · 75 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2698,6 +2698,11 @@ filters, the badge of a life (`RoleBadge`).
 ### `TeamApplyWire.swift`
 What the Mac writes to `lampd team apply`: the files, and what they were made from (D292).
 
+### `TeamLimits.swift`
+What a role may do and may spend, as the sidecar says them now, kept in an older sidecar
+that is put back (D270): the lines that differ, or the sidecar written anew, read again
+before it is taken. **Touching** it lets a restore give a role more than it has.
+
 ### `TeamRevision.swift`
 What changed of a team, role by role and field by field, in a line; two texts' difference.
 
@@ -4003,6 +4008,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure |
 | `RoleHireDesk.swift` · `RoleProof.swift` | a yes to a role proposal carried out (D234): taken once with the proposal as it was, written, tested, ready or the item the person's again with why; who may propose (`lampd role may`); what a passed test is worth again |
 | `CrewRead.swift` · `CrewDesk.swift` · `SpendDesk.swift` | the Hub's team pages and Usage asked over the Mac link: the store read, and the engine's own verbs, the person's alone (D290, D293) |
+| `Roles/TeamKept.swift` | the bytes of a team's files that are no text, and what a save took away, whole, in `team-kept` of the state folder. **Touching** the order of keeping and taking away loses a file |
 | `Roles/TeamDesk.swift` · `Roles/TeamSaves.swift` · `RoleCommand+History.swift` | the one door to a team's files (D270): read, compared with what the writer read, checked, written and kept under one lock; `lampd team history`, `diff`, `restore`, `account`. **Touching** the order of the row and the files loses a save cut short |
 | `Roles/TeamEdits.swift` | what a run changed of its team's files, asked of the person, kept or put back (D271) |
 | `Roles/RoleMembers.swift` · `Roles/RoleAssignDesk.swift` · `RoleCommand+Roster.swift` | a team's roles as they stand; which role runs a command, whether it may give, edit or comment (D272), what giving did; `lampd role may`, `show`, `proposals`, `duplicate` |
@@ -4142,5 +4148,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits two hundred and ninety-two violations and demands two hundred and ninety-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits two hundred and ninety-nine violations and demands two hundred and ninety-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

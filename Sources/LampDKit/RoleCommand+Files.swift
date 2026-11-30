@@ -6,9 +6,10 @@ extension RoleCommand {
 
     /// The team as a tree, or the managers above one role.
     public static func chart(paths: LampDPaths, project: String, role: String?, json: Bool) -> TeamCommand.Output {
-        guard let folder = TeamsConfig.load(paths.teamsFile).projects[project]?.folder, let roles = TeamFolder.check(folder: folder).team?.roles else {
+        guard let team = TeamsConfig.load(paths.teamsFile).projects[project], let folder = team.folder, let all = TeamFolder.check(folder: folder).team?.roles else {
             return .init(text: "\(project) has no team that can be read", code: 2)
         }
+        let roles = all.filter { team.roles?.contains($0.slug) ?? true }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let role {
@@ -56,7 +57,7 @@ extension RoleCommand {
             switch ask {
             case .list(let json):
                 let list = try files.list()
-                let there = try desk.disk()
+                let there = desk.disk()
                 let key = try RoleProof.machineKey(paths)
                 struct Wire: Encodable { let path: String, size: Int, updatedAt: Date?, binary: Bool, token: String?, writer: String?, run: String?, savedAt: Date? }
                 let rows = try list.map { f -> Wire in
@@ -96,7 +97,7 @@ extension RoleCommand {
     @discardableResult
     static func save(_ desk: TeamDesk, _ path: String, _ text: String?, expect: String?, paths: LampDPaths) throws -> TeamDesk.Receipt {
         let key = try RoleProof.machineKey(paths)
-        let there = try desk.disk()[path]
+        let there = desk.disk()[path]
         // The same words again are the same file, whoever sends them.
         if let text, there?.text == text { return try desk.commit(.init(write: [path: text]), by: "person", source: "write", check: { _, _ in nil }) }
         let now = there.map { TeamDesk.fileToken($0, path, key) } ?? "none"

@@ -31,10 +31,19 @@ public struct TeamDesk {
     }
 
     public struct File: Equatable, Sendable {
+        /// Of its bytes; of its size and its time for a large one; of what it is for what
+        /// cannot be read (a link, a file or a folder closed, one too deep, a name).
         public var sha: String
         /// Nil for what is no text, or too large.
         public var text: String?
         public var bytes: Int
+        public var mode: Int?
+        public static func == (a: File, b: File) -> Bool { a.sha == b.sha }
+        var isLarge: Bool { sha.hasPrefix("large:") }
+        /// Nothing says what is in it.
+        var isOdd: Bool { sha.contains(":") && !isLarge }
+        /// By the name it is read under there is nothing: no program here can take it away.
+        var isNameless: Bool { sha.hasPrefix("name:") }
     }
 
     /// What is to be done to the files.
@@ -47,6 +56,14 @@ public struct TeamDesk {
         public var expect: String?
         /// Each file as the writer read it: its text, or nil in the list for one that was not there.
         public var base: [String: String]?
+        /// What is put there from what was kept, whole.
+        var copy: [String: (from: String, file: File)] = [:]
+        /// Each path as the writer knows it was, whatever it is: nil for one that was not there.
+        var was: [String: String?]?
+        public static func == (a: Edit, b: Edit) -> Bool {
+            a.write == b.write && a.delete == b.delete && a.retire == b.retire && a.expect == b.expect && a.base == b.base && a.was == b.was
+                && a.copy.mapValues(\.from) == b.copy.mapValues(\.from)
+        }
         public init(write: [String: String] = [:], delete: [String] = [], retire: [String] = [], expect: String? = nil, base: [String: String]? = nil) {
             self.write = write
             self.delete = delete
@@ -87,40 +104,64 @@ public struct TeamDesk {
 
     static let skipped: Set<String> = [".git", ".DS_Store", "node_modules", "__pycache__", ".venv", "venv"]
 
-    /// The team's files as they are on the disk; a link is not one of them.
-    public func disk() throws -> [String: File] {
+    /// How far down the folders are read.
+    static let depth = 16
+
+    /// The team's files as they are on the disk. What cannot be read is one of them, told
+    /// by what it is: the rest is read all the same.
+    public func disk() -> [String: File] {
         var out: [String: File] = [:]
         let fm = FileManager.default
-        func take(_ path: String, _ attributes: [FileAttributeKey: Any]) throws {
-            let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
-            guard size <= TeamFormat.maxFileBytes else {
-                let at = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-                out[path] = File(sha: "large:\(size):\(at)", text: nil, bytes: size)
-                return
-            }
-            guard let data = fm.contents(atPath: folder + "/" + path) else { throw Refusal("\(path) cannot be read") }
-            out[path] = Self.file(data)
-        }
-        func walk(_ relative: String, _ depth: Int) throws {
-            guard depth <= 16 else { throw Refusal("\(relative) is too deep") }
-            guard let names = try? fm.contentsOfDirectory(atPath: folder + "/" + relative) else { throw Refusal("\(relative) could not be read") }
-            for name in names.sorted() where !Self.skipped.contains(name) {
+        func walk(_ relative: String, _ depth: Int) {
+            guard depth <= Self.depth else { out[relative] = Self.odd("deep", folder + "/" + relative); return }
+            guard let names = try? fm.contentsOfDirectory(atPath: folder + "/" + relative) else { out[relative] = Self.odd("closed", folder + "/" + relative); return }
+            for name in names.sorted() where !Self.skipped.contains(name) && !TeamFolder.isLeftover(name) {
                 let path = relative + "/" + name
-                guard let attributes = try? fm.attributesOfItem(atPath: folder + "/" + path) else { continue }
-                switch attributes[.type] as? FileAttributeType {
-                case .typeDirectory?: try walk(path, depth + 1)
-                case .typeRegular?: try take(path, attributes)
-                default: continue
+                switch (try? fm.attributesOfItem(atPath: folder + "/" + path))?[.type] as? FileAttributeType {
+                case .typeDirectory?: walk(path, depth + 1)
+                case nil: out[path] = Self.odd("name", folder + "/" + path)
+                default: out[path] = (try? Self.read(folder + "/" + path)) ?? Self.odd("unreadable", folder + "/" + path)
                 }
             }
         }
-        for name in [TeamFormat.entry, TeamFormat.sidecar] {
-            if let attributes = try? fm.attributesOfItem(atPath: folder + "/" + name), attributes[.type] as? FileAttributeType == .typeRegular { try take(name, attributes) }
+        for name in [TeamFormat.entry, TeamFormat.sidecar] where (try? fm.attributesOfItem(atPath: folder + "/" + name)) != nil {
+            out[name] = (try? Self.read(folder + "/" + name)) ?? Self.odd("unreadable", folder + "/" + name)
         }
         for place in TeamFolder.places {
-            if (try? fm.attributesOfItem(atPath: folder + "/" + place))?[.type] as? FileAttributeType == .typeDirectory { try walk(place, 1) }
+            switch (try? fm.attributesOfItem(atPath: folder + "/" + place))?[.type] as? FileAttributeType {
+            case .typeDirectory?: walk(place, 1)
+            case nil: continue
+            default: out[place] = (try? Self.read(folder + "/" + place)) ?? Self.odd("unreadable", folder + "/" + place)
+            }
         }
         return out
+    }
+
+    /// What is at a path, a link not followed.
+    static func read(_ full: String) throws -> File {
+        let fm = FileManager.default
+        let attributes = try fm.attributesOfItem(atPath: full)
+        switch attributes[.type] as? FileAttributeType {
+        case .typeRegular?: break
+        case .typeSymbolicLink?: return File(sha: "link:" + ((try? fm.destinationOfSymbolicLink(atPath: full)) ?? ""), text: nil, bytes: 0)
+        default: return odd("other", full)
+        }
+        let size = (attributes[.size] as? NSNumber)?.intValue ?? 0, mode = (attributes[.posixPermissions] as? NSNumber)?.intValue
+        guard size <= TeamFormat.maxFileBytes else {
+            let at = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            return File(sha: "large:\(size):\(at)", text: nil, bytes: size, mode: mode)
+        }
+        guard let data = fm.contents(atPath: full) else { return odd("unreadable", full) }
+        var out = file(data)
+        out.mode = mode
+        return out
+    }
+
+    /// What cannot be read: another when it is written, moved or made again.
+    static func odd(_ what: String, _ full: String) -> File {
+        let attributes = (try? FileManager.default.attributesOfItem(atPath: full)) ?? [:]
+        let size = (attributes[.size] as? NSNumber)?.intValue ?? 0, at = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        return File(sha: "\(what):\(size):\(at):\((attributes[.systemFileNumber] as? NSNumber)?.intValue ?? 0)", text: nil, bytes: size)
     }
 
     static func file(_ data: Data) -> File {
@@ -146,7 +187,7 @@ public struct TeamDesk {
     /// The files with their token, read together.
     public func read() throws -> (files: [String: File], token: String) {
         try locked { _ in
-            let files = try disk()
+            let files = disk()
             return (files, try token(files))
         }
     }
@@ -170,26 +211,29 @@ public struct TeamDesk {
     public func commit(_ edit: Edit, by author: String, source: String, run: String? = nil, restoredFrom: Int? = nil,
                        check: (TeamCheck, TeamCheck) -> Refusal? = { _, after in after.isValid ? nil : .init("the team would have problems", problems: after.problems.map(\.description)) }) throws -> Receipt {
         try locked { store in
-            let before = try disk()
+            let before = disk()
             try adopt(store, before)
             if let expect = edit.expect, try expect != token(before) {
                 throw Refusal("the team's files changed since you read them: read them again (lampd team files), and say what you change of them", stale: true)
             }
             let after = try applied(edit, to: before)
             let changed = Set(before.keys).union(after.keys).filter { before[$0] != after[$0] }.sorted()
-            if let base = edit.base, let path = changed.first(where: { before[$0]?.text != base[$0] }) {
-                throw Refusal("\(path) changed since you read it: read it again, and say what you change of it", stale: true)
-            }
+            if let path = changed.first(where: { path in
+                if let was = edit.was?[path] { return before[path]?.sha != was }
+                return edit.base.map { before[path]?.text != $0[path] } ?? false
+            }) { throw Refusal("\(path) changed since you read it: read it again, and say what you change of it", stale: true) }
             let old = verdict(before), new = verdict(after)
             if let no = check(old, new) { throw no }
             guard !changed.isEmpty else { return Receipt(seq: nil, token: try token(before)) }
             let seq = try begin(store, changed, before, after, TeamRevision.changes(from: old.team, to: new.team), author, source, run, restoredFrom)
             do {
                 try cut("begun")
-                try put(edit, changed, before, after)
+                try put(edit, seq, changed, before, after)
             } catch {
-                try takeBack(store, seq)
-                throw error is Refusal ? error : Refusal("the team's files could not be written")
+                let left = try takeBack(store, seq)
+                let why = (error as? Refusal) ?? Refusal("the team's files could not be written")
+                guard !left.isEmpty else { throw why }
+                throw Refusal("\(why); not taken back whole: \(left.joined(separator: ", "))", stale: why.stale, problems: why.problems)
             }
             try finish(store, seq, after, old.team, new.team)
             return Receipt(seq: seq, token: try token(after))
@@ -208,14 +252,15 @@ public struct TeamDesk {
             if data.isEmpty, let there = before[path], there.text == nil || !["md", "yaml", "yml"].contains((path as NSString).pathExtension) { continue }
             after[path] = Self.file(data)
         }
-        for path in edit.delete { after[path] = nil }
+        for (path, kept) in edit.copy { after[path] = kept.file }
+        for path in edit.delete where after[path]?.isNameless != true { after[path] = nil }
         for role in edit.retire { for path in after.keys where path.hasPrefix("agents/\(role)/") && edit.write[path] == nil { after[path] = nil } }
         return after
     }
 
     /// The team as `TeamFormat` reads it from these files.
     func verdict(_ files: [String: File]) -> TeamCheck {
-        TeamFormat.check(files: files.mapValues { $0.text ?? "" }.reduce(into: [:]) { out, entry in
+        TeamFormat.check(files: files.filter { !$0.value.isOdd }.mapValues { $0.text ?? "" }.reduce(into: [:]) { out, entry in
             out[entry.key] = ["md", "yaml", "yml"].contains((entry.key as NSString).pathExtension) ? entry.value : ""
         }, folder: project)
     }
@@ -224,43 +269,89 @@ public struct TeamDesk {
                _ source: String, _ run: String?, _ restoredFrom: Int?) throws -> Int {
         try store.write { tx in
             let seq = (try tx.query("SELECT max(seq) AS seq FROM teamSaves WHERE project = ?", [.text(project)]).first?["seq"]?.int ?? 0) + 1
-            try tx.insert(TeamSave(project: project, seq: seq, state: .writing, at: now(), by: author, source: source, run: run, restoredFrom: restoredFrom, changes: changes, item: nil))
+            try tx.insert(TeamSave(project: project, seq: seq, state: .writing, at: now(), by: author, source: source, run: run, restoredFrom: restoredFrom, changes: changes, item: nil, note: nil))
             for path in changed {
                 try tx.insert(TeamSaveFile(project: project, seq: seq, path: path, beforeSha: before[path]?.sha, afterSha: after[path]?.sha,
-                                           beforeText: before[path]?.text, afterText: after[path]?.text, bytes: after[path]?.bytes ?? 0))
+                                           beforeText: before[path]?.text, afterText: after[path]?.text, bytes: after[path]?.bytes ?? 0, mode: before[path]?.mode))
             }
             return seq
         }
     }
 
-    func put(_ edit: Edit, _ changed: [String], _ before: [String: File], _ after: [String: File]) throws {
+    /// On the disk: what would be lost kept first, then what is written, then what leaves.
+    func put(_ edit: Edit, _ seq: Int, _ changed: [String], _ before: [String: File], _ after: [String: File]) throws {
+        let kept = TeamKept(paths: paths, project: project, folder: folder)
         let retired = Set(edit.retire.map { "agents/\($0)/" })
-        for path in changed {
-            if let text = after[path]?.text {
-                try TeamFolder.write([path: text], to: folder)
-            } else if after[path] == nil, !retired.contains(where: path.hasPrefix) {
-                try FileManager.default.removeItem(atPath: folder + "/" + path)
-            }
+        let written = changed.filter { after[$0] != nil }, leaving = changed.filter { path in after[path] == nil && !retired.contains { path.hasPrefix($0) } }
+        for path in written { if let was = before[path], was.text == nil, !was.isOdd { try kept.copy(path, was) } }
+        for path in written {
+            // What nobody can read is not written over: it is taken away whole.
+            if let was = before[path], was.isOdd { try kept.take(path, was, seq: seq) }
+            if let copy = edit.copy[path] { try kept.put(copy.from, at: path) } else if let text = after[path]?.text { try write(text, path, mode: before[path]?.mode) }
             try cut(path)
         }
-        if !edit.retire.isEmpty { try TeamFolder.write([:], to: folder, removing: edit.retire, keep: paths.stateDirectory + "/removed-roles", now: now()) }
+        for path in leaving {
+            if let was = before[path] { try kept.take(path, was, seq: seq) }
+            try cut(path)
+        }
+        for path in changed where !written.contains(path) && !leaving.contains(path) { try cut(path) }
+        if !edit.retire.isEmpty { try TeamFolder.write([:], to: folder, removing: edit.retire, keep: removed, now: now()) }
+    }
+
+    var removed: String { paths.stateDirectory + "/removed-roles" }
+
+    func write(_ text: String, _ path: String, mode: Int?) throws {
+        try TeamFolder.write([path: text], to: folder)
+        if let mode { try? FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: folder + "/" + path) }
     }
 
     /// A save that did not come to its end: what of it is on the disk is taken back, and
     /// what somebody else wrote there since is left.
-    func takeBack(_ store: Store, _ seq: Int) throws {
+    /// - Returns: what could not be taken back; said in the history too.
+    @discardableResult
+    func takeBack(_ store: Store, _ seq: Int) throws -> [String] {
         let files = try store.read { try $0.all(TeamSaveFile.self, where: "project = ? AND seq = ?", [.text(project), .int(Int64(seq))], order: "path") }
-        let there = try disk()
+        let kept = TeamKept(paths: paths, project: project, folder: folder), there = disk()
+        var left: [String] = []
         for file in files where there[file.path]?.sha == file.afterSha && file.beforeSha != file.afterSha {
-            if file.beforeSha == nil { try? FileManager.default.removeItem(atPath: folder + "/" + file.path); continue }
-            guard let text = file.beforeText else { continue }
-            try TeamFolder.write([file.path: text], to: folder)
+            do { try takeBack(file, kept) } catch { left.append(file.path) }
         }
-        try set(store, seq, .failed)
+        try set(store, seq, .failed, note: left.isEmpty ? nil : "not taken back: " + left.joined(separator: ", "))
+        return left
     }
 
-    func set(_ store: Store, _ seq: Int, _ state: TeamSave.State) throws {
-        try store.write { try $0.query("UPDATE teamSaves SET state = ? WHERE project = ? AND seq = ?", [.text(state.rawValue), .text(project), .int(Int64(seq))]) }
+    private func takeBack(_ file: TeamSaveFile, _ kept: TeamKept) throws {
+        let full = folder + "/" + file.path
+        guard let sha = file.beforeSha else { return try FileManager.default.removeItem(atPath: full) }
+        if file.afterSha == nil {
+            // Taken away by it: the same file, with its mode and its time.
+            if try kept.back(file.path, seq: file.seq) { return }
+            if let aside = retiredCopy(file) { return try kept.put(aside, at: file.path) }
+        }
+        if let text = file.beforeText { return try write(text, file.path, mode: file.mode) }
+        let was = File(sha: sha, text: nil, bytes: 0)
+        // Over what could not be read: what was written goes, and it comes back.
+        if was.isOdd { try FileManager.default.removeItem(atPath: full); if try kept.back(file.path, seq: file.seq) { return } }
+        guard let from = kept.find(file.path, was, takenBy: [file.seq]) else { throw Refusal("\(file.path) was not kept") }
+        try kept.put(from, at: file.path)
+    }
+
+    /// In the folder of a role that the save moved aside.
+    private func retiredCopy(_ file: TeamSaveFile) -> String? {
+        let parts = file.path.components(separatedBy: "/")
+        guard parts.count > 2, parts[0] == "agents", let names = try? FileManager.default.contentsOfDirectory(atPath: removed) else { return nil }
+        let role = (folder as NSString).lastPathComponent + "-" + parts[1] + "-"
+        for name in names.sorted().reversed() where name.hasPrefix(role) && Int(name.dropFirst(role.count)) != nil {
+            let at = removed + "/" + name + "/" + parts.dropFirst(2).joined(separator: "/")
+            if (try? Self.read(at))?.sha == file.beforeSha { return at }
+        }
+        return nil
+    }
+
+    func set(_ store: Store, _ seq: Int, _ state: TeamSave.State, note: String? = nil) throws {
+        try store.write {
+            try $0.query("UPDATE teamSaves SET state = ?, note = ? WHERE project = ? AND seq = ?", [.text(state.rawValue), note.map { .text($0) } ?? .null, .text(project), .int(Int64(seq))])
+        }
     }
 
     /// Kept, its heads moved, and the roles whose runs would be others prepared again: one write.
@@ -274,6 +365,9 @@ public struct TeamDesk {
     }
 
     func heads(_ tx: StoreTransaction, _ files: [String: File]) throws {
+        let kept = TeamKept(paths: paths, project: project, folder: folder)
+        // What is no text has no row for its words: its bytes are kept beside.
+        for (path, file) in files where file.text == nil && !file.isLarge && !file.isOdd { try? kept.copy(path, file) }
         try tx.query("DELETE FROM teamHeads WHERE project = ?", [.text(project)])
         for (path, file) in files { try tx.insert(TeamHead(project: project, path: path, sha: file.sha, text: file.text)) }
         try look(tx)
@@ -292,7 +386,7 @@ public struct TeamDesk {
         guard !cut.isEmpty else { return }
         for save in cut {
             let files = try store.read { try $0.all(TeamSaveFile.self, where: "project = ? AND seq = ?", [.text(project), .int(Int64(save.seq))], order: "path") }
-            let there = try disk()
+            let there = disk()
             guard files.allSatisfy({ there[$0.path]?.sha == $0.afterSha }) else { try takeBack(store, save.seq); continue }
             let before = files.reduce(into: there) { out, file in
                 out[file.path] = file.beforeSha.map { File(sha: $0, text: file.beforeText, bytes: 0) }
@@ -301,8 +395,18 @@ public struct TeamDesk {
         }
     }
 
+    /// What somebody changed by another way looked at now, before it is read from.
+    @discardableResult
+    func adopted() throws -> [String: File] {
+        try locked { store in
+            let there = disk()
+            try adopt(store, there)
+            return there
+        }
+    }
+
     /// The files somebody changed by another way than this door: kept as a change nobody
-    /// is named for, with the runs of the team's that were going since the last look. The
+    /// is named for, with the runs that were going in its folder since the last look. The
     /// first time, they are only taken note of.
     @discardableResult
     func adopt(_ store: Store, _ there: [String: File]) throws -> TeamSave? {
@@ -316,7 +420,7 @@ public struct TeamDesk {
         }
         let old = verdict(known).team, new = verdict(there).team
         let since = try store.read { try $0.query("SELECT at FROM teamLooks WHERE project = ?", [.text(project)]).first?["at"]?.text }.flatMap(EngineRowCodec.date)
-        let runs = since.map { TeamEdits.runs(paths, project, since: $0).map(\.id).joined(separator: ",") }?.nilIfEmpty
+        let runs = since.map { TeamEdits.runs(paths, project, since: $0).joined(separator: ",") }?.nilIfEmpty
         let seq = try begin(store, changed, known, there, TeamRevision.changes(from: old, to: new), "disk", "disk", runs, nil)
         try finish(store, seq, there, old, new)
         return try store.read { try $0.get(TeamSave.self, key: [.text(project), .int(Int64(seq))]) }

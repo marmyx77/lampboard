@@ -48,10 +48,17 @@ public struct CrewRevision: Codable, Equatable, Sendable, Identifiable {
     public var lines: [String]
     /// The question it opened, while the person has not answered it.
     public var item: String?
+    /// The team's files of this role it changed, its sidecar among them when it changed the role's settings.
+    public var paths: [String]?
     public var id: Int { seq }
 
-    public init(seq: Int, at: Date, by: String, run: String? = nil, summary: String, lines: [String] = [], item: String? = nil) {
-        self.seq = seq; self.at = at; self.by = by; self.run = run; self.summary = summary; self.lines = lines; self.item = item
+    public init(seq: Int, at: Date, by: String, run: String? = nil, summary: String, lines: [String] = [], item: String? = nil, paths: [String]? = nil) {
+        self.seq = seq; self.at = at; self.by = by; self.run = run; self.summary = summary; self.lines = lines; self.item = item; self.paths = paths
+    }
+
+    /// The restores that take this role back to it, one file each, without touching another role's.
+    public func restores(project: String, role: String) -> [CrewAsk] {
+        (paths ?? []).map { CrewAsk(.restore, project: project, role: role, path: $0, seq: seq) }
     }
 
     /// «you, today 08:12».

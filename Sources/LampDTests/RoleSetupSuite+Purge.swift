@@ -75,7 +75,7 @@ extension RoleSetupSuite {
         // theirs: server/src/services/agent-cost-history-deletion.test.ts › agent purge with retained cost history › refuses when a cost event is attributed to the agent
         // theirs: server/src/services/agent-cost-history-deletion.test.ts › agent purge with retained cost history › refuses when a finance event references one of the agent's runs
         bench("agent-cost-history-deletion.test.ts :35, :42, :48 (T-L19) one that spent stays, ended: by an event of its own, by a run's of its, by a receipt not settled; another's events keep it not") { t, b in
-            for (n, what) in ["own", "run", "receipt"].enumerated() {
+            for (n, what) in ["own", "run", "receipt", "reservation"].enumerated() {
                 let role = "r\(n)", id = "core-exec-team/\(role)"
                 try b.store.update(id) { _ in RoleStanding(id: id, state: .terminated, operation: RoleOperation(id: "o"), updatedAt: b.now) }
                 let record = TaskRecord(id: "t\(n)", spec: TaskSpec(id: "t\(n)", adapter: .claude, folder: b.folder, instructions: "x"), origin: .auto, team: .init(project: b.project, role: role), status: .done, at: b.now)
@@ -84,10 +84,11 @@ extension RoleSetupSuite {
                 case "own": try cost(b, project: b.project, role: role, run: nil, id: "c\(n)")
                 case "run": try cost(b, project: nil, role: nil, run: "t\(n)#1", id: "c\(n)")
                 default:
+                    let table = what == "receipt" ? "costReceipts" : "budgetReservations"
                     try Store.open(b.paths).write { tx in
-                        let columns = try tx.columns("costReceipts")
-                        let values = columns.map { c -> String in c == "run" ? "'t\(n)#1'" : c.hasSuffix("At") || c == "at" ? "'2026-11-29T00:00:00.000Z'" : ["seq", "input", "cacheWrite", "cacheRead", "output", "whole", "microUsd", "debt", "partial", "complete", "rank"].contains(c) ? "1" : "'x\(n)'" }
-                        try tx.query("INSERT INTO costReceipts (\(columns.joined(separator: ", "))) VALUES (\(values.joined(separator: ", ")))")
+                        let columns = try tx.columns(table)
+                        let values = columns.map { c -> String in c == "run" ? "'t\(n)#1'" : c.hasSuffix("At") || c == "at" ? "'2026-11-29T00:00:00.000Z'" : ["amount", "seq", "input", "cacheWrite", "cacheRead", "output", "whole", "microUsd", "debt", "partial", "complete", "rank"].contains(c) ? "1" : "'x\(n)'" }
+                        try tx.query("INSERT INTO \(table) (\(columns.joined(separator: ", "))) VALUES (\(values.joined(separator: ", ")))")
                     }
                 }
                 let said = purged(b, role)

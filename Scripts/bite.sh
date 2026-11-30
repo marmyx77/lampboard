@@ -839,6 +839,20 @@ s = open(p).read()
 open(p, "w").write(s.replace('if !ask.verb.isRead, let why', 'if ask.verb == .caps, let why', 1))
 PY
 
+protect Sources/LampBoardCore/Crew/CrewModel.swift
+attack_platform Scripts/test-lampd.sh "a role's restore that puts back the whole team" "a restore is a new change and loses no file" <<'PY'
+p = "Sources/LampBoardCore/Crew/CrewModel.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(paths ?? []).map { CrewAsk(.restore, project: project, role: role, path: $0, seq: seq) }', '[CrewAsk(.restore, project: project, role: role, seq: seq)]', 1))
+PY
+
+protect Sources/LampDKit/CrewDesk.swift
+attack_platform Scripts/test-lampd.sh "a restore of one file that takes the team's" "a restore is a new change and loses no file" <<'PY'
+p = "Sources/LampDKit/CrewDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('seq: seq, path: ask.path, expect: ask.expect', 'seq: seq, path: nil, expect: ask.expect', 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract
@@ -2866,6 +2880,41 @@ PY
 
 # A team's files, work given, and a yes (D270-D274).
 protect Sources/LampDKit/Roles/TeamDesk.swift
+attack_platform Scripts/test-lampd.sh "a file that leaves a team deleted, not kept" "a restore takes away a file that is no text and a later one brings it back" <<'PY'
+p = "Sources/LampDKit/Roles/TeamDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if let was = before[path] { try kept.take(path, was, seq: seq) }", "            if before[path] != nil { try FileManager.default.removeItem(atPath: folder + \"/\" + path) }", 1))
+PY
+
+protect Sources/LampDKit/Roles/TeamSaves.swift
+attack_platform Scripts/test-lampd.sh "a restore that gives a role back its old permissions" "deny, then skip, then deny again" <<'PY'
+p = "Sources/LampDKit/Roles/TeamSaves.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let was = edit.write[TeamFormat.sidecar] ?? (present", "if false, let was = edit.write[TeamFormat.sidecar] ?? (present", 1))
+PY
+
+protect Sources/LampDKit/RoleHireDesk.swift
+attack_platform Scripts/test-lampd.sh "a yes that registers every role written by hand" "a role written by hand is not registered by the yes to another" <<'PY'
+p = "Sources/LampDKit/RoleHireDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("change: nil, only: .init(joining: [hire.role]), now: now())", "change: nil, now: now())", 1))
+PY
+
+protect Sources/LampDKit/Roles/RoleAssignDesk.swift
+attack_platform Scripts/test-lampd.sh "a gift to role#anything taken as a conversation" "a gift is read once, into a role or a conversation that is there" <<'PY'
+p = "Sources/LampDKit/Roles/RoleAssignDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard parts.count == 2, !parts[0].contains("/") else', 'guard parts.count == 2 else', 1))
+PY
+
+protect Sources/LampDKit/Roles/RoleAssignDesk.swift
+attack_platform Scripts/test-lampd.sh "an agent nobody knows given a role's rights" "an agent nobody knows the role of" <<'PY'
+p = "Sources/LampDKit/Roles/RoleAssignDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard let session, V1Validation.isSessionId(session) else { return .stranger }", "guard let session, V1Validation.isSessionId(session) else { return .agent(role: nil) }", 1))
+PY
+
+protect Sources/LampDKit/Roles/TeamDesk.swift
 attack_platform Scripts/test-lampd.sh "a team's files written over what another editor wrote" "two editors of one team" <<'PY'
 p = "Sources/LampDKit/Roles/TeamDesk.swift"
 s = open(p).read()
@@ -2883,7 +2932,7 @@ protect Sources/LampDKit/Roles/TeamEdits.swift
 attack_platform Scripts/test-lampd.sh "a run's change of its team's files put back over what came since" "changed again since, by whomever" <<'PY'
 p = "Sources/LampDKit/Roles/TeamEdits.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if let text = file.afterText { edit.base?[file.path] = text }", "edit.base = nil", 1))
+open(p, "w").write(s.replace("edit.was = Dictionary(uniqueKeysWithValues: files.map { ($0.path, since.sha[$0.path] ?? $0.afterSha) })", "edit.was = nil", 1))
 PY
 
 protect Sources/LampBoardCore/Teams/RoleAssignment.swift

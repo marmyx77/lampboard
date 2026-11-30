@@ -121,12 +121,23 @@ public struct RoleDrafts {
         let before = try get(id)
         let registro = RegistroStore(paths: paths)
         if before.state == .finished {
-            guard let item = before.item, registro.state()[item] == nil else { throw Refusal("\(id) is no longer available: it is finished") }
+            guard let item = before.item else { throw Refusal("\(id) is no longer available: it is finished") }
+            if let entry = registro.state()[item] {
+                // Proposed, and cut short before its yes: that yes is said now. Said, and being carried out: by this too.
+                guard entry.isOpen && RoleProposal.stage(of: entry) == .proposed && entry.thread.isEmpty || RoleProposal.stage(of: entry) == .preparing else { throw Refusal("\(id) is no longer available: it is finished (\(item))") }
+                return item
+            }
         }
         let proposal = try proposal(before)
-        if case .refused(let why) = proposal.admission(project: before.project, in: registro.state()) { throw Refusal(why) }
+        var there: String?
+        switch proposal.admission(project: before.project, in: registro.state()) {
+        case .refused(let why): throw Refusal(why)
+        // The same words wait for a yes already: it is that one's.
+        case .same(let item): there = item
+        case .new: break
+        }
         // A name nobody can have taken, said before it is written; the same when it is asked again.
-        let item = before.item ?? "draft-\(id)-" + UUID().uuidString.prefix(8).lowercased()
+        let item = before.item ?? there ?? "draft-\(id)-" + UUID().uuidString.prefix(8).lowercased()
         try store.write { tx in
             guard var row = try tx.get(Row.self, id), row.revision == before.revision else { throw Refusal("\(id) changed since: read it again") }
             // As it is made: its name and its words do not move from here.
@@ -136,6 +147,7 @@ public struct RoleDrafts {
             row.updatedAt = tx.at
             try tx.save(row)
         }
+        if there != nil, registro.state()[item] != nil { return item }
         var made = proposal.item(id: item, project: before.project, by: nil, account: TeamsConfig.load(paths.teamsFile).projects[before.project]?.account ?? "default", now: now())
         made.author = "you"
         made.idempotencyKey = item

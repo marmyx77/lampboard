@@ -8530,7 +8530,20 @@ the writer read, checked as a team, written, and kept.
   which role changed (`team history`, `team diff`). Paperclip keeps the last content only; here
   each, and `team restore` puts back any of them, as one more change. The row is written before
   the files and finished after: a save cut short is whole or taken back.
-- What somebody else changed on the disk is kept too, with nobody's name.
+- What somebody else changed on the disk is kept too, with nobody's name. What cannot be read —
+  a folder too deep, a file or a folder closed, a link, a name that is no text — is one of the
+  files, told by what it is: it stops nobody, and it is a change like any.
+- **Nothing is lost.** What a save writes over or takes away is kept first, whole, beside the
+  store (`team-kept`): text in the history, any other bytes and their mode as a file. What
+  cannot be kept is not taken away, and a save that fails puts it all back; what it could not
+  is said by its name, in the answer and in the history, where a save that came to nothing is
+  shown as that. A name no program here can read is left as it is, and said.
+- **A restore gives no role more than it has.** The sidecar it puts back keeps each role's
+  permissions and cap, and the team's budget, as they are now; a role that comes back by it
+  comes back denied. When that cannot be written, nothing is put back.
+- **What is registered is what was asked.** A yes registers its role; a restore or a put-back,
+  the roles that were roles by the person's word. A role written by hand into the folder is in
+  no list, has no life, takes no work and is started by nobody: it is said, as nobody's.
 - A change of the agent, of how it runs, of the permissions, of the machine or of the account
   sets a role being prepared, tried or started again back to the beginning of its phase. One
   that stands goes on.
@@ -8538,7 +8551,9 @@ the writer read, checked as a team, written, and kept.
   (`RoleCaps`). A restore changes no cap and nothing of what a role may do.
 - **An agent changes no file of a team that is there**, nor registers what it wrote by hand:
   not its own words, not another's, not a skill, a cap, a permission, an account, a director.
-  Paperclip lets an agent edit a peer within its grants; here none is given (D232).
+  Paperclip lets an agent edit a peer within its grants; here none is given (D232). An agent's
+  `team apply` of the folder as it stands is refused while anything in it was written by hand
+  and not kept by the person.
 
 **A fence and a wall.** The verbs, and what they refuse an agent, are a fence: a program of the
 same account can write the files, the store and `teams.json`, or speak to the service's socket.
@@ -8561,8 +8576,19 @@ else had touched.
 **Decided.** Each round looks at the teams' files. A change nobody saved, made while a run of
 the team's was going, is one item: what changed, by which run as far as it is known, *Keep it*
 or *Put it back as it was*. No default, no deadline, and no agent answers it. With no run going
-it is the person's own editing: kept in the history, and not asked. Starter work under
-`projects/` is work. The change is on the disk meanwhile, and is in force.
+it is the person's own editing: kept in the history, and not asked — but a change of what a
+role may do or spend, of its agent, its machine, the account, the budget or who leads, which
+is asked all the same, by nobody's name. A run is a run of the team's roles or any run whose
+folder is the team's, below it or above it. Starter work under `projects/` is work, and is
+not put back. The change is on the disk meanwhile, and is in force.
+
+- Put back, a later change of a run's to the same files goes with it while it is still asked.
+- **A limit:** what is changed and undone between two looks (two minutes) is not seen, nor is
+  what a run read meanwhile. A run that is no run of the executor's — a conversation of an
+  agent at the person's own terminal — is not told from the person. The team's page says it,
+  with when the files were last looked at (`TeamLive.filesLookedAt`, `TeamLive.filesLimit`).
+- What a save took away is kept open to the person (its folders u+rwx), and comes back with its
+  own modes.
 
 - Put back only while the files are as the run left them; changed since, the item opens again.
 
@@ -8586,8 +8612,16 @@ it leaves with nobody to answer to, are not started either (`RoleGate`).
   turns one off (`role may --deny`), each refusal naming the setting. Four are not here: no
   agent configures a role, and an item's words have no mentions.
 - Back to who wrote the item itself is an answer; back to who wrote what it is part of is a loop.
-- Which role asks is read from the run's unit, then from its conversation. An agent that is no
-  role is held by what holds every agent, and by no switch. An item it writes says whose it is:
+- Which role asks is read from the run's unit, then from its conversation, read below the
+  outermost agent above it: what a command clears or changes of its own variables does not
+  make it another. An agent that is in a conversation and is no role is held by what holds
+  every agent, and by no switch; one in no run and no conversation that can be read is nobody,
+  and does nothing to a role's items, nor writes one, nor proposes.
+- A gift is read once, into a role of the item's project, `project#session` of a conversation
+  of it that is known, or you; anything else is refused. A role's own conversation is the role:
+  every rule is asked of it. Sent again to another is given to that one.
+- `item gone` of a role that is there, or a conversation that is, and `item relink` of a role's
+  conversation by another, are the person's: an agent does not take items by them. An item it writes says whose it is:
   a claim, not a gift. A fence, as D232's.
 - **Given, it wakes the role once, or says why it waits** (`AssignmentWake`): the key is the
   item and the moment it was given. *The seam:* lane work wakes by that key, and looks again at
@@ -8621,9 +8655,12 @@ it leaves with nobody to answer to, are not started either (`RoleGate`).
   over, and the next round carries the yes.
 - **The cap it was proposed with holds from the yes**, the person's, in the write that begins
   its life; a cap the person set before stays.
-- What a yes does is the item's own steps, ticked by the machine alone.
+- What a yes does is the item's own steps, ticked by the machine alone. A yes cut short after
+  its role was ready is found ready; one said not ready and made ready since by the person's
+  retry is closed as ready. A draft is finished once, however many finish it at once.
 - The person's own program is told of a role that became ready (`onHired` in `teams.json`), on
-  standard input, once, with 30 seconds; what came of it is said by its exit code.
+  standard input, once, with 30 seconds; what came of it is said by its exit code. Cut short
+  while it was told, that what came of it is not known is said, and it is not told again.
 - A team's account is a folder of the person's map (`team account`); one with none is said, and
   its roles run on the default account.
 
@@ -8683,8 +8720,14 @@ thirty rights to check.
 - «Send now», «Up» and «Edit» on a message, «Log in on lab», «Checks again», «Finished work is
   checked by», «Runs at the same time», «Where it may write», «Model», the automatic brake's
   note and «Clear the error» are not drawn: no verb of this base does them.
-- «Restore» and «Put it back» are drawn and cannot be pressed: a restore takes away files that
-  are not text, until lane roles has mended it. The desk refuses the verb.
+- «Restore» and «Put it back» were drawn off while a restore took away files that are not text
+  (p-roles 7da5b8b5). With p-roles deb916bb they go: «Restore» puts back, as a new change, each
+  file of this role that the change touched, one at a time, so no other role's file moves (the
+  sidecar goes whole: what roles may do and spend stays as it is now, D270); the first refused
+  stops the rest and says how many went. «Put it back» answers the change's question with
+  `restore`, as the Inbox does. What a restore takes away is kept, and comes back whole with
+  the change that had it. Under the list: when the files were last looked at, and what that
+  look cannot see.
 - «Not tested yet» is a state the mock has not: a role's test is the person's yes (D230), so one
   that waits for it is not «being tested».
 - A role taken out leaves its reports to its boss, as the team's files do: they are not left with

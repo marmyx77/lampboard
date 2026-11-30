@@ -18,7 +18,8 @@ public struct RoleAssignDesk {
                 if let team = record.team { return .agent(role: "\(team.project)/\(team.role)") }
             }
         }
-        guard let session, V1Validation.isSessionId(session) else { return .agent(role: nil) }
+        // In no run and in no conversation: an agent's, and nobody knows whose.
+        guard let session, V1Validation.isSessionId(session) else { return .stranger }
         for (project, team) in TeamsConfig.load(paths.teamsFile).projects {
             if let director = team.director, team.directorSession == session { return .agent(role: "\(project)/\(director)") }
         }
@@ -39,17 +40,63 @@ public struct RoleAssignDesk {
     /// This process's.
     public static func current(paths: LampDPaths, environment: [String: String]) -> RoleAssignment.Actor {
         actor(paths: paths, caller: .current(environment: environment), cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? "",
-              session: environment["CLAUDE_CODE_SESSION_ID"])
+              session: Caller.session(environment: environment))
     }
 
     // MARK: what is asked
 
-    /// Why the item may not be given to this one, or nil.
+    /// Whom a gift is to, read once (T-C07, T-C10).
+    enum Target: Equatable {
+        case person
+        /// A role of the item's project, as `project/role`.
+        case role(String)
+        /// A conversation of the item's project that is no role's, as `project#session`.
+        case conversation(String)
+        case refused(String)
+    }
+
     /// - Parameter to: as a gift names it: `project/role`, a role of its project, `project#session`, `you`.
-    public func refusal(give entry: RegistroState.Entry, to: String, by actor: RoleAssignment.Actor, in state: RegistroState) -> String? {
-        let target = GiveSuggestion(to, project: entry.item.owner.project)
+    func target(_ to: String, of entry: RegistroState.Entry, reach: ItemReach) -> Target {
+        let project = entry.item.owner.project
+        guard to == to.trimmed, let read = GiveSuggestion(to, project: project) else { return .refused("\(to) is nobody: a role, project/role, project#session or you") }
+        switch read {
+        case .person: return .person
+        case .role(let key):
+            let parts = key.components(separatedBy: "/")
+            return role(parts[0], parts[1], of: project)
+        case .conversation(let key):
+            let parts = key.components(separatedBy: "#")
+            guard parts.count == 2, !parts[0].contains("/") else { return .refused("\(to) is nobody: a role is project/role, a conversation project#session") }
+            guard parts[0] == project else { return .refused("\(parts[0]) is another project: \(entry.item.id) is \(project)'s") }
+            guard V1Validation.isSessionId(parts[1]), reach.isConversation(parts[1], project: project) else { return .refused("no conversation \(parts[1].prefix(8)) of \(project) is known on this machine") }
+            // A role's own conversation is the role: what holds it holds its conversation.
+            return reach.role(of: parts[1], project: project).map { role(project, $0, of: project) } ?? .conversation(key)
+        }
+    }
+
+    private func role(_ project: String, _ role: String, of own: String) -> Target {
+        guard project == own else { return .refused("\(project) is another project: the item is \(own)'s") }
+        guard let known = TeamsConfig.load(paths.teamsFile).projects[project]?.roles, !known.contains(role) else { return .role("\(project)/\(role)") }
+        // One that ended says so; one that never was is no role.
+        let over = RoleMembers.live(project, paths: paths).contains { $0.slug == role }
+        return over ? .role("\(project)/\(role)") : .refused("\(role) is not a role of the team")
+    }
+
+    /// Why the item may not be given to this one, or nil.
+    public func refusal(give entry: RegistroState.Entry, to: String, by actor: RoleAssignment.Actor, in state: RegistroState, reach: ItemReach? = nil) -> String? {
+        if actor == .stranger, let owner = Self.owner(entry) { return "\(entry.item.id) is \(owner)'s, and whose you are is not known: \(Self.unknown)." }
+        let target = target(to, of: entry, reach: reach ?? ItemReach(paths: paths, state: state))
         var role: String?
-        if case .role(let key) = target { role = key }
+        switch target {
+        case .refused(let why): return why
+        case .person: break
+        case .role(let key): role = key
+        case .conversation:
+            // Nobody's rules hold a conversation that is no role's: a role that gives by rule gives to roles.
+            do {
+                if actor.role != nil, try RoleSwitches.scope(paths, actor.role) != .project { return "\(actor.role ?? "it") gives work to roles, and \(to) is none. Only the person changes it (lampd role may --assign project)." }
+            } catch { return "whom \(actor.role ?? "it") may give work to cannot be read: \(error)" }
+        }
         // Back to who wrote the item itself is an answer; back to who wrote what is above it is a loop.
         if let role, let why = assign(role, by: actor, ancestors: Array(RoleAssignment.ancestors(of: entry.item.id, in: state).dropFirst())) { return why }
         return interaction(.init(actor: actor.role, operation: .assign, owner: Self.owner(entry), hasItem: true, target: role, toPerson: target == .person))
@@ -99,6 +146,29 @@ public struct RoleAssignDesk {
         return entry.item.owner.role.map { "\(entry.item.owner.project)/\($0)" }
     }
 
+    /// What says a role or a conversation is over, or is another: an agent does not take its items by it.
+    func over(_ verb: String, owner: String?, from: String?, to: String?, by actor: RoleAssignment.Actor, reach: ItemReach) -> String? {
+        let teams = TeamsConfig.load(paths.teamsFile)
+        if verb == "gone" {
+            guard let owner else { return nil }
+            let parts = owner.components(separatedBy: "#"), role = owner.components(separatedBy: "/")
+            if parts.count > 1 {
+                guard let session = parts.last, reach.live(session) != nil || teams.projects[parts[0]].map({ $0.directorSession == session || reach.role(of: session, project: parts[0]) != nil }) == true else { return nil }
+                return "\(owner) is there: its items are not another's. Only the person says it is gone."
+            }
+            guard role.count == 2, teams.projects[role[0]]?.roles?.contains(role[1]) == true else { return nil }
+            return "\(role[1]) is a role of \(role[0]): its items are not another's. Only the person says it is gone."
+        }
+        guard let from, let to else { return nil }
+        for project in teams.projects.keys.sorted() {
+            guard let was = reach.role(of: from, project: project), actor.role != "\(project)/\(was)" || (reach.role(of: to, project: project).map { $0 != was } ?? false) else { continue }
+            return "\(from.prefix(8)) is a conversation of \(was)'s: its items follow that role alone."
+        }
+        return actor == .stranger ? "whose conversation this is is not known: \(Self.unknown)" : nil
+    }
+
+    static let unknown = "run it from a conversation or from a role's run, or tell the person"
+
     static let comments: Set<String> = ["say", "note"]
     static let edits: Set<String> = ["resolve", "withdraw", "close", "settle", "did", "done", "snooze", "tick", "join", "reopen", "undo", "change", "retry", "wake", "seen", "split", "run", "answer", "accept_unverified", "clear"]
 
@@ -111,7 +181,11 @@ public struct RoleAssignDesk {
         }
         let verb = arguments.dropFirst().first.map { $0.hasPrefix("--") ? "new" : $0 } ?? ""
         let state = RegistroStore(paths: paths).state()
+        if verb == "gone" || verb == "relink" {
+            return over(verb, owner: option("owner"), from: option("from"), to: option("to"), by: actor, reach: ItemReach(paths: paths, state: state))
+        }
         if verb == "new" {
+            if actor == .stranger, let role = option("role") { return "whose role this is is not known: an item of \(role)'s is written by it. \(Self.unknown.prefix(1).uppercased() + Self.unknown.dropFirst())." }
             // Its own, or a role's nobody is known to be: what it writes is what it says it is.
             guard let own = actor.role, let project = option("project"), let role = option("role"), own != "\(project)/\(role)" else { return nil }
             let key = "\(project)/\(role)"
@@ -120,6 +194,9 @@ public struct RoleAssignDesk {
             return interaction(.init(actor: own, operation: .assign, parentOwner: parent.flatMap(Self.owner), hasParent: parent != nil, target: key))
         }
         guard let item = option("item"), let entry = state[item] else { return nil }
+        if actor == .stranger, Self.comments.contains(verb) || Self.edits.contains(verb) || verb == "give", let owner = Self.owner(entry) {
+            return "\(item) is \(owner)'s, and whose you are is not known: \(Self.unknown)."
+        }
         if Self.comments.contains(verb) { return interaction(.init(actor: actor.role, operation: .comment, owner: Self.owner(entry), hasItem: true)) }
         guard Self.edits.contains(verb) else { return nil }
         let into = verb == "join" ? option("to").flatMap { state[$0] } : nil

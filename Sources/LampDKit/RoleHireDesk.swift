@@ -40,6 +40,13 @@ public struct RoleHireDesk {
         var messageId: String { "hire-\(item)-\(tries)" }
         public var reason: String?
         public var updatedAt: Date
+        /// Whether the person's program was told that the role is ready (T-H14).
+        public var hook: HookState?
+        public enum HookState: String, Codable, Sendable {
+            /// Begun: if nobody is at it, what came of it is not known.
+            case telling
+            case done
+        }
     }
 
     public let paths: LampDPaths
@@ -47,6 +54,8 @@ public struct RoleHireDesk {
     public var now: () -> Date
     /// Between the reading of the team's files and their writing.
     var planned: () -> Void = {}
+    /// Between the word that the program is told and its telling.
+    var told: () -> Void = {}
 
     public init(paths: LampDPaths, keeper: RoleKeeper, now: @escaping () -> Date = Date.init) {
         self.paths = paths
@@ -74,6 +83,7 @@ public struct RoleHireDesk {
         let verb = arguments.dropFirst().first.map { $0.hasPrefix("--") ? "new" : $0 } ?? ""
         if verb == "new" {
             guard option("kind") == ItemKind.roleProposal.rawValue, let project = option("project") else { return nil }
+            if actor == .stranger { return "who proposes it is not known: \(RoleAssignDesk.unknown)" }
             // The role it says it is, and the one it is known to be.
             let said = option("role"), known = actor.role.flatMap { $0.hasPrefix(project + "/") ? String($0.dropFirst(project.count + 1)) : nil }
             return [said, known].compactMap { $0 }.lazy.compactMap { RoleMay.refusal(paths: paths, project: project, role: $0) }.first
@@ -146,14 +156,38 @@ public struct RoleHireDesk {
                 guard RoleGate(paths: paths).switches(hire.project).isEmpty else { return hire }
                 if hire.state == .approved { hire = try write(hire, engine) }
                 if hire.state == .written { hire = try attempt(hire, engine) }
+                // Cut short between the role's being ready and its being said: it is ready.
+                if hire.state == .trying, try EngineRoleStore(engine).standing("\(hire.project)/\(hire.role)")?.state == .ready { hire = try set(hire, .ready, engine) }
                 if hire.state == .trying { hire = try fail(hire, "its test was cut short: add it again, or lampd role retry --project \(hire.project) --role \(hire.role)", engine) }
-                try say(hire)
+                try say(hire, engine)
                 return hire
             }
         } catch {
             keeper.log("hire: \(ProbeDiagnostic.errorName(error) ?? "?")")
             return nil
         }
+    }
+
+    /// What was said of a hire and is so no more: said not ready, and ready since by the
+    /// person's retry; its program not told, or told by nobody knows what.
+    func settle(_ engine: Store) throws {
+        try FileLock.with(paths.stateDirectory + "/role-hire.lock") {
+            let state = RegistroStore(paths: paths).state()
+            for hire in try engine.read({ try $0.all(Hire.self, where: "state = 'ready' AND (hook IS NULL OR hook != 'done')", order: "updatedAt, item") }) {
+                guard state[hire.item]?.settledAt != nil else { continue }
+                try tell(hire, engine)
+            }
+            for hire in try engine.read({ try $0.all(Hire.self, where: "state = 'failed'", order: "updatedAt, item") }) {
+                guard let entry = state[hire.item], entry.isOpen, try made(hire, entry, engine) else { continue }
+                try say(try set(hire, .ready, engine), engine)
+            }
+        }
+    }
+
+    /// Whether the role stands, ready, and it was this item's yes that wrote it.
+    func made(_ hire: Hire, _ entry: RegistroState.Entry, _ engine: Store) throws -> Bool {
+        guard entry.ticks[RoleProposal.Step.written.rawValue] != nil else { return false }
+        return try EngineRoleStore(engine).standing("\(hire.project)/\(hire.role)")?.state == .ready
     }
 
     /// Every yes that nobody carried to its end. Those said before this machine knew
@@ -164,13 +198,13 @@ public struct RoleHireDesk {
             guard RoleProposal.stage(of: entry) == .preparing, let at = entry.closed?.at, at >= since, entry.settledAt == nil else { continue }
             run(entry.item.id)
         }
+        do { try settle(engine) } catch { keeper.log("hire: \(ProbeDiagnostic.errorName(error) ?? "?")") }
     }
 
     /// The round's, where there is anything to carry.
     public static func round(paths: LampDPaths, now: Date) {
         let waiting = RegistroStore(paths: paths).state().all.contains { RoleProposal.stage(of: $0) == .preparing && $0.settledAt == nil }
-        guard waiting || Store.exists(paths) else { return }
-        guard waiting else { return }
+        guard waiting || (Store.exists(paths) && (try? Store.open(paths).read({ try $0.query("SELECT 1 FROM roleHires WHERE state = 'failed' OR (state = 'ready' AND (hook IS NULL OR hook != 'done')) LIMIT 1") }))?.isEmpty == false) else { return }
         var desk = live(paths)
         desk.now = { now }
         desk.round()
@@ -203,6 +237,7 @@ public struct RoleHireDesk {
                     found.tries += 1
                     found.state = .approved
                     found.reason = nil
+                    found.hook = nil
                     found.updatedAt = tx.at
                     try tx.save(found)
                     return found
@@ -236,12 +271,17 @@ public struct RoleHireDesk {
         guard let folder = TeamsConfig.load(paths.teamsFile).projects[hire.project]?.folder else {
             return try fail(hire, "\(hire.project) has no team here: make one first, then add it again", engine)
         }
+        // A save that another left half written is mended before the team is read.
+        try TeamDesk(paths: paths, folder: folder, now: now).adopted()
         let (files, disk) = TeamFolder.read(folder: folder)
         guard disk.isEmpty else { return try fail(hire, "the team's folder has problems: \(disk.map(\.description).joined(separator: "; "))", engine) }
         let known = TeamsConfig.load(paths.teamsFile).projects[hire.project]?.roles ?? []
         let life = try EngineRoleStore(engine).standing("\(hire.project)/\(hire.role)")?.state
         switch RoleHire.plan(hire.proposal, files: files, folder: (folder as NSString).lastPathComponent) {
         case .refused(let why): return try fail(hire, why.joined(separator: "; "), engine)
+        // Made by this item's yes before, and ready since.
+        case .there where try RegistroStore(paths: paths).state()[hire.item].map({ try made(hire, $0, engine) }) == true:
+            return try set(hire, .ready, engine)
         case .there where (life == nil && known.contains(hire.role)) || life.map({ ![.pendingApproval, .preparing, .verifying].contains($0) }) == true:
             // A role that was there before this yes, word for word.
             return try fail(hire, "\(hire.role) is already a role of \(hire.project)", engine)
@@ -261,7 +301,8 @@ public struct RoleHireDesk {
         do {
             try keeper.hire(project: hire.project, role: hire.role, cap: hire.proposal.tokens, by: "person")
         } catch let refusal as BudgetBook.Refusal { return try fail(hire, "its cap could not be set: \(refusal)", engine) }
-        let applied = TeamCommand.apply(paths: paths, folder: folder, change: nil, now: now())
+        // The role that was asked, and nothing else that is in the folder (D270).
+        let applied = TeamCommand.apply(paths: paths, folder: folder, change: nil, only: .init(joining: [hire.role]), now: now())
         guard applied.code == 0 else { return try fail(hire, applied.text, engine) }
         let written = try set(hire, .written, engine)
         tick(written, .written)
@@ -294,13 +335,13 @@ public struct RoleHireDesk {
 
     /// What came of it, on the item: settled when the role is ready, the person's again
     /// when it is not. Said once.
-    func say(_ hire: Hire) throws {
+    func say(_ hire: Hire, _ engine: Store) throws {
         let store = RegistroStore(paths: paths)
         guard let entry = store.state()[hire.item] else { return }
         let at = max(now(), hire.updatedAt)
         switch hire.state {
         case .ready:
-            guard entry.settledAt == nil else { return }
+            guard entry.settledAt == nil else { return try tell(hire, engine) }
             tick(hire, .written); tick(hire, .tested); tick(hire, .ready)
             var events = [RegistroEvent(at: at, .resolved(item: hire.item, by: RoleProposal.maker, result: "\(hire.proposal.name) is in the team, tested and ready"))]
             // The same words asked in another item — a role's own, on its way to the director —
@@ -309,13 +350,32 @@ public struct RoleHireDesk {
                 other.isOpen && other.item.id != hire.item && other.item.owner.project == hire.project && other.item.proposal == hire.proposal
             }.map { RegistroEvent(at: at, .withdrawn(item: $0.item.id, by: RoleProposal.maker)) }
             try store.append(events)
-            RoleHiredHook(paths: paths, now: now).call(hire, log: keeper.log)
+            try tell(hire, engine)
         case .failed:
             guard !entry.thread.contains(where: { $0.message.id == hire.messageId }) else { return }
             let words = "\(hire.proposal.name) is not ready: \(hire.reason ?? "it could not be made")"
             try store.append([RegistroEvent(at: at, .said(item: hire.item, message: ItemMessage(id: hire.messageId, by: "agent", name: "lampd", text: words, at: at), back: true))])
         case .approved, .written, .trying: break
         }
+    }
+}
+
+extension RoleHireDesk {
+
+    /// The person's program told of a role that became ready: once; begun and cut short, that
+    /// what came of it is not known is said, and it is not told again (T-H14).
+    func tell(_ hire: Hire, _ engine: Store) throws {
+        guard hire.hook != .done else { return }
+        let hook = RoleHiredHook(paths: paths, now: now)
+        func set(_ state: Hire.HookState) throws {
+            try engine.write { try $0.query("UPDATE roleHires SET hook = ? WHERE item = ?", [.text(state.rawValue), .text(hire.item)]) }
+        }
+        if hire.hook == .telling { hook.unknown(hire) } else {
+            try set(.telling)
+            told()
+            hook.call(hire, log: keeper.log)
+        }
+        try set(.done)
     }
 }
 

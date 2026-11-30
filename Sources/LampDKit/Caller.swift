@@ -17,17 +17,82 @@ public enum Caller: Equatable, Sendable {
     /// - Parameters:
     ///   - cgroup: this process's cgroup, empty where there is none.
     ///   - ancestors: the names of the programs above it, nearest first.
-    public static func of(environment: [String: String], cgroup: String, ancestors: [String]) -> Caller {
+    ///   - apart: it is in a user namespace of its own making (`isApart`).
+    ///   - parentCgroup: the cgroup of the process above it, when it can be read.
+    ///   - unreadable: there is a `/proc`, and what it says of this process could not be read.
+    ///
+    /// Fail closed (D267): what cannot be shown to be the person's own hands is an agent's. Not
+    /// seen as a run is never the person.
+    public static func of(environment: [String: String], cgroup: String, ancestors: [String], apart: Bool = false,
+                          parentCgroup: String? = nil, unreadable: Bool = false) -> Caller {
         if let name = variables.first(where: { !(environment[$0] ?? "").isEmpty }) { return .agent("run from an agent's session: \(name) is set") }
         if cgroup.contains(TaskExecutor.unitPrefix) { return .agent("run inside a role's run") }
         if let program = ancestors.first(where: programs.contains) { return .agent("run by \(program)") }
+        if apart { return .agent("run in a user namespace of its own") }
+        if unreadable { return .agent("what /proc says of it cannot be read") }
+        let root = "0::/"
+        if cgroup.trimmingCharacters(in: .whitespacesAndNewlines) == root, let parentCgroup,
+           parentCgroup.trimmingCharacters(in: .whitespacesAndNewlines) != root { return .agent("its cgroup is hidden from it, and not from the process above") }
         return .person
     }
 
     /// This process's.
     public static func current(environment: [String: String] = ProcessInfo.processInfo.environment) -> Caller {
-        let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""
-        return of(environment: environment, cgroup: cgroup, ancestors: ancestors(of: ProcessInfo.processInfo.processIdentifier))
+        let hasProc = FileManager.default.fileExists(atPath: "/proc/self")
+        let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8))
+        let parent = getppid()
+        return of(environment: environment, cgroup: cgroup ?? "", ancestors: ancestors(of: ProcessInfo.processInfo.processIdentifier),
+                  apart: hasProc && isApart(map: try? String(contentsOfFile: "/proc/self/uid_map", encoding: .utf8),
+                                            own: link("/proc/self/ns/user"), first: link("/proc/1/ns/user")),
+                  parentCgroup: parent > 1 ? try? String(contentsOfFile: "/proc/\(parent)/cgroup", encoding: .utf8) : nil,
+                  unreadable: hasProc && cgroup == nil)
+    }
+
+    private static func link(_ path: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: path) }
+
+    /// Not the machine's own user namespace, nor the one its first process is in (a container's):
+    /// one an unprivileged process made itself, where its cgroup and its ancestors can be hidden.
+    static func isApart(map: String?, own: String?, first: String?) -> Bool {
+        guard let map else { return false }
+        if map.split(whereSeparator: \.isWhitespace).map(String.init) == ["0", "0", "4294967295"] { return false }
+        return own == nil || first == nil || own != first
+    }
+
+    /// The conversation this process is in (T-C09): what its agent's program gave the program
+    /// it started, read below the outermost agent above, where a command that cleans or
+    /// changes its own variables does not reach. With no agent above that can be read, what
+    /// this process was given.
+    /// - Parameter above: the processes above, nearest first, with their variables.
+    static func session(environment: [String: String], above: [(name: String, variables: [String: String])]) -> String? {
+        let mine = environment[sessionVariable]?.nilIfEmpty
+        guard let agent = above.lastIndex(where: { programs.contains($0.name) }) else { return mine }
+        return above[..<agent].reversed().lazy.compactMap { $0.variables[sessionVariable]?.nilIfEmpty }.first ?? mine
+    }
+    static let sessionVariable = "CLAUDE_CODE_SESSION_ID"
+
+    public static func session(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        session(environment: environment, above: above(ProcessInfo.processInfo.processIdentifier))
+    }
+
+    /// The processes above one with the variables they were started with, from `/proc`.
+    static func above(_ pid: Int32, read: (String) -> Data? = { FileManager.default.contents(atPath: $0) }) -> [(name: String, variables: [String: String])] {
+        var out: [(String, [String: String])] = [], current = pid
+        func stat(_ pid: Int32) -> (name: String, parent: Int32)? {
+            guard let text = read("/proc/\(pid)/stat").map({ String(decoding: $0, as: UTF8.self) }), let open = text.firstIndex(of: "("), let close = text.lastIndex(of: ")"),
+                  let parent = text[text.index(after: close)...].split(separator: " ").dropFirst().first.flatMap({ Int32($0) }) else { return nil }
+            return (String(text[text.index(after: open)..<close]), parent)
+        }
+        for _ in 0..<64 {
+            guard let parent = stat(current)?.parent, parent > 1 else { return out }
+            var variables: [String: String] = [:]
+            for pair in (read("/proc/\(parent)/environ") ?? Data()).split(separator: 0) {
+                let text = String(decoding: pair, as: UTF8.self)
+                if let equals = text.firstIndex(of: "=") { variables[String(text[..<equals])] = String(text[text.index(after: equals)...]) }
+            }
+            out.append((stat(parent)?.name ?? "", variables))
+            current = parent
+        }
+        return out
     }
 
     /// The programs above a process, from `/proc`; none where there is no `/proc`.

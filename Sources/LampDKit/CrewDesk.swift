@@ -108,7 +108,8 @@ public struct CrewDesk {
             if lines.count > Self.diffLines { lines = Array(lines.prefix(Self.diffLines)) + ["  \(lines.count - Self.diffLines) more lines"] }
             out.append(CrewRevision(seq: save.seq, at: save.at, by: save.by, run: save.run,
                                     summary: TeamRevision.summary(changes: changes, files: mine.map { String($0.path.dropFirst("agents/\(role)/".count)) }, restored: save.restoredFrom != nil),
-                                    lines: lines, item: save.item.flatMap { open[$0]?.isOpen == true ? $0 : nil }))
+                                    lines: lines, item: save.item.flatMap { open[$0]?.isOpen == true ? $0 : nil },
+                                    paths: mine.map(\.path) + (!changes.isEmpty && files.contains { $0.path == TeamFormat.sidecar } ? [TeamFormat.sidecar] : [])))
         }
         return out
     }
@@ -128,8 +129,10 @@ public struct CrewDesk {
         case .write: return files(ask, .write(ask.path ?? "", Data((ask.text ?? "").utf8), expect: ask.expect))
         case .remove: return files(ask, .remove(ask.path ?? "", expect: ask.expect))
         case .save: return save(ask)
-        // No road: a restore of p-roles 7da5b8b5 takes away files that are not text. It comes with its mended sha.
-        case .restore: return no(ask, CrewAsk.noRestore)
+        // As a new change, the person's alone; what roles may do or spend stays as it is (D270).
+        case .restore:
+            guard let seq = ask.seq else { return no(ask, "a restore names the change it goes back to") }
+            return said(ask, TeamCommand.restore(paths: paths, project: ask.project, seq: seq, path: ask.path, expect: ask.expect, caller: caller, now: now()), fine: [0])
         case .duplicate: return said(ask, RoleCommand.duplicate(paths: paths, project: ask.project, role: ask.role ?? "", caller: caller, now: now), fine: [0])
         case .purge: return said(ask, RolePurge.run(paths: paths, project: ask.project, role: ask.role ?? "", caller: caller), fine: [0])
         case .revise: return said(ask, RoleHireDesk.live(paths, environment: environment).answer(project: ask.project, role: ask.role ?? "", yes: false, note: ask.text, caller: caller), fine: [0])
