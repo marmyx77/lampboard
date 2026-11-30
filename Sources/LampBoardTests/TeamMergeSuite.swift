@@ -61,7 +61,7 @@ enum TeamMergeSuite {
 
     """
     static let files = ["TEAM.md": entry, "agents/lead/AGENTS.md": lead, "agents/qa/AGENTS.md": qa, ".lampboard.yaml": sidecar,
-                        "skills/till/SKILL.md": "---\nname: till\ndescription: The till.\nowner: alex\nassignee: somebody\n---\n\nRing it.\n",
+                        "skills/till/SKILL.md": "---\nname: till\ndescription: The till.\n---\n\nRing it.\n",
                         "skills/till/scripts/ring.py": "",
                         "projects/first/PROJECT.md": "---\nname: First\nowner: qa\nstatus: open\n---\n\nx\n"]
 
@@ -286,6 +286,11 @@ enum TeamMergeSuite {
         },
 
         TestCase("A skill says what it likes: an owner of its own is not a role's, and stays; a project's windows line ends too") { t in
+            // A skill's header is a closed list (p-catalog's SkillAudit, the stricter): an owner or an
+            // assignee in it is refused, so no team carries one for a leaving role to pass on.
+            var owned = files
+            owned["skills/till/SKILL.md"] = "---\nname: till\ndescription: The till.\nowner: alex\nassignee: somebody\n---\n\nRing it.\n"
+            t.expect(TeamFormat.check(files: owned, folder: "shop").problems.contains { $0.description.contains("owner is not a key a skill's header may have") }, "an owner in a skill's header")
             var mine = files
             mine["projects/first/PROJECT.md"] = files["projects/first/PROJECT.md"]!.replacingOccurrences(of: "\n", with: "\r\n")
             guard var d = draft(mine) else { return t.fail("no draft") }

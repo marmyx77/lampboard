@@ -1,13 +1,13 @@
 # Code map
 
-~233,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~250,100 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  66,732 lines · 459 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  73,554 lines · 508 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,844 lines · 222 files   shell: AppKit, network, windows
-  LampBoardTests/  41,467 lines · 229 files   2679 cases, instantaneous
+  LampBoardTests/  44,468 lines · 240 files   2914 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         32,631 lines · 267 files   lampd: the Linux machine's service
-  LampD/              946 lines · 4 files   lampd's command line
-  LampDTests/         31,375 lines · 116 files   lampd's suite, on Linux
+  LampDKit/         36,608 lines · 296 files   lampd: the Linux machine's service
+  LampD/              975 lines · 4 files   lampd's command line
+  LampDTests/         34,282 lines · 126 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2738,6 +2738,116 @@ as a project installs it, a failure of its own read as «let it go». Categories
 directives switch off. Everyday work — builds, a push of one's branch, an internal
 TestFlight upload, reading mail — goes on.
 
+## `Schedule/`
+
+When something runs by the clock, and what is done again and again. Pure: nothing here starts
+anything; `lampd`'s round is the caller, when the person turned the routines on (D300).
+
+### `RoutineConcurrency.swift`, `RoutineActivity.swift`, `RoutineHistory.swift`
+
+What a firing comes to when the one before still runs, and what makes two the same work; whether
+anything happened since the last one, from the Registro and from commits; the line and the word a
+list shows for a run (R05, R06, R14).
+
+### `RoutineRevision.swift`, `RoutinePayload.swift`
+
+A routine as it was at one time, with no secret in it, and the lines that changed; the recurring
+work as a screen reads it, filtered (R12, R25).
+
+### `WebhookAuth.swift`, `WebhookDelivery.swift`
+
+Whether a call from outside is from who holds the key, over its bytes; its last call, carried
+through a test (R08, R09).
+
+### `RoutineCadence.swift`, `StandingCheck.swift`, `RoleTimer.swift`
+
+How often an agent offers to repeat a task; what a wake tells a role to look at; how often a role
+wakes by itself and at most how much in a day (R18, R19, R28).
+
+### `RoutineTick.swift`
+What a schedule comes to at a moment, and what a routine's run is of (D229).
+
+### `PlainNumber.swift`
+A number as JSON and YAML write it, and when a text is one.
+
+### `Cron.swift`, `CronClock.swift`, `MissedTicks.swift`
+Five fields, read strictly, each refusal with its field; the next tick in a zone, found by
+walking days; what a change of the clocks does (D225); and how many runs the ticks missed
+while the machine slept are worth, at most 25.
+
+### `RoutineVariables.swift`
+The `{{names}}` in a routine's title and text: their kinds, defaults, what is missing, and
+the words of one run.
+
+## `Catalog/`
+
+A folder of teams and skills, read and judged (`lampd catalog`, `lampd skill audit`). It
+installs nothing.
+
+### `CatalogEntry.swift`, `CatalogBuilder.swift`, `CatalogTeamReader.swift`
+`catalog/<bundled|optional>/<category>/<slug>`: every file with its kind, size and hash,
+what the folder may do, its references, and every problem said together; the manifest kept
+beside it, stale or not.
+
+### `SkillNeed.swift`, `CatalogLookup.swift`
+The skills a team asks for and what an install would do about each; the values it needs, by
+name only; found by id, key or slug; an installed team against the catalog as it is now.
+
+### `ZipArchive.swift`, `Inflate.swift`
+A zip read whole or refused, and written the same bytes every time; DEFLATE, with a limit.
+
+### `PlainPath.swift`, `SecretName.swift`, `TeamPackageFiles.swift`
+
+A path judged by its letters; whether a name, or a value by its look, is a secret; what a team from
+outside may bring (D303).
+
+### `SkillAudit+Source.swift`, `SkillNeed+Read.swift`
+
+Where a package says it comes from, in whatever shape, and a team's own skills audited; what a
+team asks for, read one way by the catalog and by a folder.
+
+### `SkillAudit.swift`
+A skill's files looked at before anything is kept: an error stops it (D226).
+
+### `CarriedSkills.swift`
+The skills the templates cite, as text (D227). Written by `Scripts/carry-skills.py` from
+`Tests/skills`; the suite fails when the two differ.
+
+## `Skills/`
+
+Pure: what `lampd skill` does with the disk and git is in the kit (D228).
+
+### `SkillSource.swift`, `SkillRoster.swift`
+Where a person says a skill or a team is, read without running what they pasted, and never
+an address of the local network; and the skills a role has: a change of them, a draft that
+saves by itself and does not repeat a payload that failed, the list and its labels.
+
+### `PublicHost.swift`
+A host as bytes, however it is written, and whether it is one anybody on the internet has.
+
+### `SkillShelf.swift`, `SkillScan.swift`
+The skills kept, their versions, which role has which: kept, in conflict, edited, renamed,
+copied, removed; and where a project's own are looked for.
+
+## `Interview/`
+
+### `InterviewText.swift`
+What a project's first agent says before any model is called: the greeting, the persona,
+and the card with two ways to start, refused when broken. The card's ids are fixed.
+
+### `FirstTask.swift`, `FirstTaskSkill.swift`
+
+What may be done on a first task before the person's yes, from what is written alone; its brief, and
+the skill it follows (O03–O07, D305).
+
+### `StandingChat.swift`
+The one conversation with a project's chief: what it is told, and that it is talk, not work.
+
+### `InterviewWire.swift`
+An interview as a screen shows it: its stage worked out from what was said and decided, its
+questions and answers, the latest proposal's rows and version; and `InterviewAction`, what the
+person does to it over the Mac's link (D308).
+
 ## `Teams/`
 
 The teams of a project (§4.7 and §9 of the plan "la cosa sola"): the folder that
@@ -2746,10 +2856,25 @@ check that no open work is left with nobody to pick it up. Pure, like the Regist
 they read: `lampd team` brings the disk and the clock.
 
 ### `Frontmatter.swift`
-The part of YAML a team's files use — a markdown file's header between two `---`
-lines, and the `.lampboard.yaml` sidecar: maps at any indent, lists, scalars, quoted
-strings, flow lists; what it cannot read stays a string for the validator to name.
-Ported from Paperclip's `parseFrontmatterMarkdown` (MIT; `Ported/PAPERCLIP.md`).
+A markdown file's header between two `---` lines, and the `.lampboard.yaml` sidecar;
+what it cannot read stays a string for the validator to name. Ported from Paperclip's
+`parseFrontmatterMarkdown` (MIT; `Ported/PAPERCLIP.md`).
+
+### `YamlReader.swift`, `YamlFlow.swift`, `YamlWriter.swift`
+The part of YAML those files and the skills' use: maps at any indent, lists, quoted
+strings with YAML's escapes, block scalars with their chomping, lists and maps on one
+line, a plain text over several. Nesting stops at 64. What the writer writes the reader
+gives back as it was: the suite checks it on a thousand texts made to be hard, and on numbers.
+
+### `TeamInstallPlan.swift`, `TeamInstallPlan+Payload.swift`, `TeamRoutine.swift`, `CarriedTeams.swift`
+
+What installing a team comes to, worked out whole before a file is written, and as it is shown
+(D304); its recurring tasks as routines, an older schedule as a cron; the five teams carried, read
+as a catalog is (F15–F25).
+
+### `DotEnv.swift`, `TeamExport.swift`
+The values a team needs, by name, and the `.env` they are set in; the team as a template, with
+no secret's value, and what goes is said (D228).
 
 ### `TeamFormat.swift`
 A team folder in the Agent Companies format: `TEAM.md` (name, description, schema,
@@ -3791,7 +3916,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2679 cases
+## `LampBoardTests/` — 2914 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4323,6 +4448,7 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 
 | File | What |
 |---|---|
+| `Scripts/carry-skills.py` | writes `CarriedSkills.swift` from `Tests/skills`: the skills are in the program, because `lampd` is one binary (D227) |
 | `Scripts/build-app.sh` | bundle into `dist/`, stable signature when available, with a deadline |
 | `Scripts/create-signing-identity.sh` | persistent certificate, **idempotent and self-verifying** |
 | `Scripts/make-icon.py` | draws the icon at every size macOS asks for and writes `Resources/LampBoard.icns`; `--preview` adds the small-size contact sheet |
@@ -4358,7 +4484,8 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/test-lampd-handover.sh` | the hooks' port handed from the Mac's tunnel to `lampd.socket` under `systemd --user`, with the units as installed and the static binary, under names and a port of their own; `lampd` restarted after it must still hear the port. Exits 3 without systemd or docker; attacked twice by `bite.sh --lampd` |
 | `Scripts/test-contract-node.sh` | the contract check as lampd's timer runs it on a node without binutils, with a Claude Code that writes down every run (E5). Exits 3 without docker; attacked by `bite.sh --lampd` |
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
+| `Scripts/carry-teams.py` | the five teams of `Tests/teams` written into `TeamCatalog.swift`, after an edit; `TeamSheetsSuite` compares the two |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits four hundred and twenty-three violations and demands four hundred and twenty-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits four hundred and forty-two violations and demands four hundred and forty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

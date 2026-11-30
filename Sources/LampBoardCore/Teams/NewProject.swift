@@ -98,7 +98,7 @@ public struct NewProject: Sendable, Equatable {
         if !parent.hasPrefix("/") || parent.split(separator: "/").contains("..") {
             out.append("The folder goes in an absolute path, on this Mac or on the machine.")
         }
-        if account.range(of: #"^[A-Za-z0-9][A-Za-z0-9._@+-]*$"#, options: .regularExpression) == nil {
+        if account.range(of: #"^[A-Za-z0-9][A-Za-z0-9._@+-]*\z"#, options: .regularExpression) == nil {
             out.append("The account is a name: letters, digits, . _ @ + -")
         }
         if let fallback, fallback == account { out.append("The fallback is another account, or none.") }
@@ -232,10 +232,10 @@ extension TeamFolder {
     /// The new files checked before anything is written, written, then the
     /// folder checked from the disk. `files` nil: only the check.
     public static func apply(folder: String, files: [String: String]?, removing: [String] = [], keep: String? = nil,
-                             now: Date = Date()) -> Applied {
+                             skills: Set<String>? = nil, now: Date = Date()) -> Applied {
         let name = (folder as NSString).lastPathComponent
         if let files {
-            let before = TeamFormat.check(files: files, folder: name)
+            let before = TeamFormat.check(files: files, folder: name, skills: skills, audited: files.filter { $0.key.hasPrefix("skills/") }.mapValues { Data($0.utf8) })
             guard before.isValid else { return Applied(team: nil, problems: before.problems.map(\.description), notes: [], wrote: false) }
             do {
                 try write(files, to: folder, removing: removing, keep: keep, now: now)
@@ -243,7 +243,7 @@ extension TeamFolder {
                 return Applied(team: nil, problems: ["not written: \(error)"], notes: [], wrote: false)
             }
         }
-        let checked = check(folder: folder)
+        let checked = check(folder: folder, skills: skills)
         return Applied(team: checked.team, problems: checked.problems.map(\.description), notes: checked.notes.map(\.description),
                        wrote: files != nil)
     }

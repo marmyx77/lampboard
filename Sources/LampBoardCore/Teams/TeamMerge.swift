@@ -120,7 +120,7 @@ enum TeamMerge {
         }
         var lines = segments[at].lines
         if lines.count == 1, let colon = lines[0].firstIndex(of: ":"),
-           let inline = Frontmatter.scalar(String(lines[0][lines[0].index(after: colon)...])).texts {
+           let inline = Frontmatter.yaml("includes:" + String(lines[0][lines[0].index(after: colon)...]))["includes"]?.texts {  // p-catalog's reader
             lines = ["includes:"] + inline.map { "  - \($0)" }
         }
         lines.removeAll { line in gone.contains { line.contains("agents/\($0)/AGENTS.md") } }
