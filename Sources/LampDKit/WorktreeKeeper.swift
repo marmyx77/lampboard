@@ -97,16 +97,20 @@ struct WorktreeKeeper {
     // MARK: taking one away
 
     /// Why a worktree stays, every reason at once; empty when it may go. Nothing is touched.
-    func reasonsToStay(_ row: Worktree) -> [String] {
+    /// - Parameter at: where it is now, when it was moved aside to be taken away.
+    func reasonsToStay(_ row: Worktree, at: String? = nil) -> [String] {
         var out: [String] = []
-        guard row.state == .ready || row.state == .left else { return ["it is \(row.state.rawValue)"] }
+        guard row.state == .ready || row.state == .left || (at != nil && row.state == .removing) else { return ["it is \(row.state.rawValue)"] }
+        var row = row
+        if let at { row.path = at }
         guard WorktreeGit.exists(row.path) else { return ["\(row.path) is not there: nothing to take away"] }
         if WorktreeGit.isLink(row.path) || !FolderPath.same(WorktreeGit.real(row.path), row.path) { return ["\(row.path) leads somewhere else now"] }
         if let device = row.device, WorktreeGit.device(row.path) != device { return ["\(row.path) is on another disk than it was made on"] }
         let given = Self.given(of: row)
         let seen = Self.see(given)
         if let wrong = FolderGuard.check(given, seen, home: WorktreeGit.real(paths.home)) { return [wrong.words] }
-        if let live = try? store.read({ try $0.holder(of: row) }) ?? nil { out.append("\(live) is working in it") }
+        // Moved aside, nobody is let in: who came before is the removal's own write's to see.
+        if at == nil, let live = try? store.read({ try $0.holder(of: row) }) ?? nil { out.append("\(live) is working in it") }
         switch processes(row.path) {
         case nil: out.append("nobody can say which processes are in it")
         case let some?: if !some.isEmpty { out.append("process \(some.prefix(5).map(String.init).joined(separator: ", ")) is in it") }
@@ -121,9 +125,25 @@ struct WorktreeKeeper {
             let changes = try git.changes(ignored: true)
             if !changes.paths.isEmpty { out.append("it has \(changes.paths.count) file\(changes.paths.count == 1 ? "" : "s") git has not: \(changes.paths.prefix(5).joined(separator: ", "))") }
             out += try Self.stashes(git, branch: row.branch)
+            out += try Self.onlyInReflog(git, gitDirectory: gitDirectory)
             out += try Self.notPushed(git)
         } catch { out.append("\(error)") }
         return out
+    }
+
+    /// Commits only this worktree's HEAD remembers: a commit made on no branch, one a rebase
+    /// left behind. They go with it, and the next `gc` takes them.
+    // theirs: server/src/services/git-workspace-restoration.ts#unique_reflog_commits at dadbc495
+    static func onlyInReflog(_ git: WorktreeGit, gitDirectory: String) throws -> [String] {
+        guard WorktreeGit.exists(gitDirectory + "/logs/HEAD") else { return [] }
+        let said = try git.run(["log", "-g", "--no-show-signature", "--format=%H", "HEAD", "--"])
+        guard said.ok else { return ["git could not read where its HEAD has been"] }
+        let commits = Array(Set(said.out.split(separator: "\n").map(String.init).filter { $0.count >= 40 })).sorted()
+        guard !commits.isEmpty else { return [] }
+        guard commits.count <= 2_000 else { return ["its HEAD has been at \(commits.count) commits: too many to say each is kept elsewhere"] }
+        let left = try git.run(["rev-list", "-n", "1"] + commits + ["--not", "--branches", "--tags", "--remotes", "--glob=refs/stash", "--"])
+        guard left.ok else { return ["git could not say whether where its HEAD has been is kept elsewhere"] }
+        return left.line.isEmpty ? [] : ["commit \(left.line.prefix(10)), where its HEAD has been, is on no branch, tag or remote: it would be lost with it"]
     }
 
     /// A stash is the repository's, whatever folder it was made in: one of this branch, or of nobody can say which, keeps it.
@@ -164,8 +184,14 @@ struct WorktreeKeeper {
 
     enum Removed: Equatable { case removed, stays([String]) }
 
+    /// Where a worktree is put while it is taken away: beside it, in no place a run is given.
+    static func aside(_ row: Worktree) -> String { (row.path as NSString).deletingLastPathComponent + "/.lampd-removing-" + row.id }
+
     /// `git worktree remove`, and nothing else: never forced, never of a folder nobody wrote down.
-    /// Its branch stays. No run is let in while it goes.
+    /// Its branch stays. No run is let in while it goes. It is looked at twice: before anything
+    /// is touched, and moved aside, where no run and nothing that knows it by its name can reach
+    /// it, with nobody let in. Git, unforced, refuses a change written after; an ignored file
+    /// written there in that moment, by something that found the folder aside, is what is left.
     func remove(_ id: String) throws -> Removed {
         guard let row = try store.read({ try $0.get(Worktree.self, id) }) else { return .stays(["no worktree \(id)"]) }
         return try RepositoryLock.with(paths, row.repository) {
@@ -176,6 +202,7 @@ struct WorktreeKeeper {
             }
             let stays = reasonsToStay(row)
             guard stays.isEmpty else { return .stays(stays) }
+            FolderFault.reach(.looked)
             let (ours, live) = try store.write { tx -> (Bool, String?) in
                 if let live = try tx.holder(of: row) { return (false, live) }
                 // The state it had is in `why`, to go back to.
@@ -183,16 +210,26 @@ struct WorktreeKeeper {
             }
             guard ours else { return .stays([live.map { "\($0) is working in it" } ?? "somebody else moved it"]) }
             FolderFault.reach(.removing)
-            // Asked again now that nobody is let in.
-            let again = reasonsToStay(row)
-            guard again.isEmpty else { try giveBack(row); return .stays(again) }
-            let git = WorktreeGit(row.root)
+            let git = WorktreeGit(row.root), aside = Self.aside(row)
+            guard !WorktreeGit.exists(aside) else { try giveBack(row); return .stays(["\(aside) is there already"]) }
             _ = try git.run(["worktree", "unlock", "--", row.path])
-            let said = try git.run(["worktree", "remove", "--", row.path], deadline: WorktreeGit.makeDeadline, errors: true)
+            let moved = try git.run(["worktree", "move", "--", row.path, aside], deadline: WorktreeGit.makeDeadline, errors: true)
+            guard moved.ok else {
+                try putBack(row, from: nil)
+                return .stays(["git would not move it aside: \(moved.line.prefix(300))"])
+            }
+            _ = try git.run(["worktree", "lock", "--reason", row.mark, "--", aside])
+            FolderFault.reach(.moved)
+            var removing = row
+            removing.state = .removing
+            let last = reasonsToStay(removing, at: aside)
+            guard last.isEmpty else { try putBack(row, from: aside); return .stays(last) }
+            _ = try git.run(["worktree", "unlock", "--", aside])
+            FolderFault.reach(.unlocked)
+            let said = try git.run(["worktree", "remove", "--", aside], deadline: WorktreeGit.makeDeadline, errors: true)
             FolderFault.reach(.removed)
             guard said.ok else {
-                _ = try? git.run(["worktree", "lock", "--reason", row.mark, "--", row.path])
-                try giveBack(row)
+                try putBack(row, from: aside)
                 return .stays(["git would not: \(said.line.prefix(300))"])
             }
             try store.write { tx in _ = try tx.move(worktree: id, from: [.removing], to: .removed, why: "by the person") }
@@ -200,17 +237,26 @@ struct WorktreeKeeper {
         }
     }
 
+    /// Back where it was, marked again, and its state given back.
+    private func putBack(_ row: Worktree, from aside: String?) throws {
+        let git = WorktreeGit(row.root)
+        if let aside, WorktreeGit.exists(aside) {
+            _ = try? git.run(["worktree", "unlock", "--", aside])
+            _ = try? git.run(["worktree", "move", "--", aside, row.path], deadline: WorktreeGit.makeDeadline)
+        }
+        _ = try? git.run(["worktree", "lock", "--reason", row.mark, "--", row.path])
+        try giveBack(row)
+    }
+
     /// One whose removal was cut short, put right: false when it is gone. Asked inside the repository's lock.
     func heal(_ row: Worktree) throws -> Bool {
-        if !WorktreeGit.exists(row.path) {
+        let aside = Self.aside(row)
+        if !WorktreeGit.exists(row.path) && !WorktreeGit.exists(aside) {
             try store.write { tx in _ = try tx.move(worktree: row.id, from: [.removing], to: .removed, why: "by the person") }
             return false
         }
-        let git = WorktreeGit(row.root)
-        if (try? git.worktrees())?.first(where: { FolderPath.same($0.path, row.path) })?.lock == nil {
-            _ = try? git.run(["worktree", "lock", "--reason", row.mark, "--", row.path])
-        }
-        try giveBack(row)
+        // Moved aside and not taken: back where it was.
+        try putBack(row, from: WorktreeGit.exists(row.path) ? nil : aside)
         return true
     }
 

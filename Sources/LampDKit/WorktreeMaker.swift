@@ -3,7 +3,7 @@ import LampBoardCore
 
 /// Points where a check may stop the process. Nothing sets it outside the checks.
 package enum FolderFault: String, CaseIterable, Sendable {
-    case written, made, ready, left, removing, removed
+    case written, made, ready, left, looked, removing, moved, unlocked, removed
     nonisolated(unsafe) package static var at: ((FolderFault) -> Void)?
     @inline(__always) static func reach(_ point: FolderFault) { at?(point) }
 }

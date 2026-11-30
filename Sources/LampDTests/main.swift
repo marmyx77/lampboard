@@ -84,6 +84,7 @@ let suites: [TestSuite] = [
     FolderSuite.suite,
     FolderCaseSuite.suite,
     FolderRemovalSuite.suite,
+    FolderWindowSuite.suite,
     FolderCircuitSuite.suite,
     FolderCrashSuite.suite,
     NodeTodaySuite.suite,
