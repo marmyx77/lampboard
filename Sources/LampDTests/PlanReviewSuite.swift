@@ -189,7 +189,7 @@ enum PlanReviewSuite {
         TestCase("what the run left: a question of its own that still holds is the one thing asked; one overtaken, set aside, or about something else is not") { t in
             func plan(_ setUp: (Plan) -> Void) -> String {
                 guard let p = Plan(t) else { return "" }
-                RequestTargetSuite.run(p.lampd, "t", .succeeded)
+                RequestTargetSuite.run(p.lampd, "t", .succeeded, folder: p.spec.folder)
                 p.began(1)
                 setUp(p)
                 p.write("v1")

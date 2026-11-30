@@ -86,6 +86,8 @@ public struct TeamDesk {
     public var now: () -> Date
     /// Between the row and the files, and after each file: for the cases that cut it short.
     var cut: (String) throws -> Void = { _ in }
+    /// The skills a team may cite (D227): kept here or carried; nil, none is asked.
+    public var skills: Set<String>?
 
     public init(paths: LampDPaths, folder: String, now: @escaping () -> Date = Date.init) {
         self.paths = paths
@@ -262,7 +264,7 @@ public struct TeamDesk {
     func verdict(_ files: [String: File]) -> TeamCheck {
         TeamFormat.check(files: files.filter { !$0.value.isOdd }.mapValues { $0.text ?? "" }.reduce(into: [:]) { out, entry in
             out[entry.key] = ["md", "yaml", "yml"].contains((entry.key as NSString).pathExtension) ? entry.value : ""
-        }, folder: project)
+        }, folder: project, skills: skills)
     }
 
     func begin(_ store: Store, _ changed: [String], _ before: [String: File], _ after: [String: File], _ changes: [TeamRevision.Change], _ author: String,

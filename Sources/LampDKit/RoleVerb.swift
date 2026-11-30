@@ -34,6 +34,9 @@ public enum RoleVerb {
             guard option("draft") == nil || option("draft") == "-" else { return no("role test --draft takes only -, the standard input") }
             let draft = option("draft") == nil ? nil : FileHandle.standardInput.readData(ofLength: 64 * 1024)
             return said(RoleCommand.test(paths: paths, project: project, role: role, hello: !flag("no-hello"), json: flag("json"), draft: draft, environment: environment))
+        case "resume" where flag("all"):
+            guard role == nil else { return no("role resume takes --role or --all, not both") }
+            return said(RoleCommand.resumeAll(paths: paths, project: project, environment: environment))
         case "list", "show", "pause", "resume", "terminate", "retry":
             guard let out = RoleCommand.life(verb, paths: paths, project: project, role: role, json: flag("json"), environment: environment) else { return no("role \(verb) needs --role") }
             return said(out)

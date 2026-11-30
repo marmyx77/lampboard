@@ -8018,6 +8018,92 @@ whose notification turns the row amber.
 **Signal to revisit:** an ask a person should have seen in the panel, sent to its terminal
 because the mode kept was old.
 
+## D210 · The engine's rows are in SQLite, in `lampd` alone
+
+**Decided.** Runs, wakes, roles, deliveries, requests, products, costs and routines are rows
+of `engine.db`, a SQLite file in `lampd`'s state folder. SQLite 3.54.1 is vendored as its
+amalgamation (`Vendor/SQLite`, public domain) and built as a C target. It is in `lampd`, not
+in the Mac app, the phone or the Core. The Registro stays `registro.jsonl`, and its shape and
+the `v1` payloads do not change.
+
+WAL, every commit synced, foreign keys on, one writer at a time that takes its place before
+it reads. A state moves by compare-and-set, and the writer that lost is written down.
+
+**Why.** A run's end writes ten things that must be so together. Over files, each with its
+lock, a killed process leaves some of them: an answer marked delivered by a wake whose run
+was never read was one (29 November 2026).
+
+**Discarded.** Files of lines with a lock and a transaction log of our own: it is a database
+written again, and unproved. The system's library: the Static Linux SDK has no
+`libsqlite3.a`, and a dynamic one is what `lampd` must not have. The Registro in the same
+file: agents, adapters and an older `lampd` read and append its lines.
+
+**Signal to revisit.** A `lampd` that must read its rows from two machines.
+
+## D211 · A store that cannot be opened stops the engine, not the lights
+
+**Decided.** A store that is damaged, not `lampd`'s, with a step this `lampd` does not know,
+or with a step edited after it was applied, is not opened, not repaired and not written. No
+task starts and no wake is let go; `status` and `doctor` say why. The service goes on: rows,
+hooks, notifications and the Registro do not come from it.
+
+The store is read whole when the service starts and before a migration. A migration is made
+after a copy of the file, each step in one transaction.
+
+**Why.** Refusing to start the service for the engine's sake would put out the lights of
+every session on the machine, for a file they do not read.
+
+**Signal to revisit.** A light whose colour comes from the store.
+
+## D212 · The steps of the schema have a number per lane, not a line
+
+**Decided.** Each lane of the parity work has ten numbers and a file of its own. A step is
+applied when it is known and not applied, in the order of the numbers, whatever was applied
+after it. It depends on the contract's tables and on its own lane's, and on no other lane's.
+
+**Why.** Five writers adding to one line of versions either wait for each other or renumber
+what one of them has already run.
+
+**Signal to revisit.** A step that must change another lane's table: it is the contract's,
+and has a number under ten.
+
+## D213 · The files of before are written after every commit, until going back is given up
+
+**Decided.** `tasks.jsonl` and `task-runs.jsonl` are read in once, and from then on written
+after each commit in their own shape, through the outbox. An older `lampd` put back finds
+them current; what it appends is read in when the newer is back. docs/11 says what survives
+and what does not.
+
+**Why.** An update of `lampd` is a file replaced on a running machine, and its undoing must
+be the same.
+
+**Discarded.** Reading them in and leaving them as they were: the older one would start
+again a task already done.
+
+**Signal to revisit.** A release after which nobody would put back one from before: the two
+files are then left, by a decision of its own.
+
+## D214 · A state is a table, and what is not in it is refused
+
+**Decided.** Run, wake, piece of work, role, delivery, request, product, cost, routine and a
+routine's run each have their states, their events and one table in the Core, and every pair
+has one answer: it moves, it changes nothing, or it is refused. docs/11 carries the tables,
+and a check reads them against the code, and the columns against the file.
+
+Three differences from Paperclip, for one person on their own machines:
+
+- a Stop of a run that was launched and not yet claimed is a Stop (`stopping`), since the
+  unit may be alive; theirs cancels it from `queued` only;
+- a piece of work has named events and not any status after any other, so that «who may say
+  done» has a place to be refused;
+- a cost event is replaced by another that names it, never changed.
+
+**Why.** Five lanes write the same states. A pair nobody thought of must be refused and said,
+not allowed by a missing `if`.
+
+**Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
+to ask for: the line is missing from its table.
+
 ## D215 · Why a run failed is read from what Claude Code says in fields, then in words, and otherwise not at all
 
 **Decided.** A failed run has one class of a closed list, and the family it belongs to, kept
@@ -9338,6 +9424,18 @@ it read as a yes.
 
 **Signal to revisit.** The person undoing answers written from their words.
 
+**Retracted, 29 November.** A verifier had an agent write the person's yes from their "No, absolutely not.": the
+word is provenance, not a credential, and no check of ours can read a yes in it. The road is out
+(`item respond --from-word` is no verb); no agent writes an answer. Whether one ever may is the owner's
+question, with A-I20's.
+
+**Amended, 30 November.** The person's yes is for exactly the words, options and effects they were shown:
+`item new --request` takes no words of its own beside the request's; a decision's page says what each
+option does before its author's words; a request sent again is a new version on its own item, and the one
+sent back is over. A choice is signed in the step that takes it, and a row without that proof is not
+done. Every verb that answers or acts for the person asks who calls (`PersonVerbs`), a fence until the
+person's commands are signed by their device. A role's rights are read at each effect and fail closed.
+
 ## D286 · A question is asked once, with what was said since read, and taken back by who asked
 
 **Decided.** The same key hands back its first request only to the agent that asked it; not when what
@@ -9602,6 +9700,9 @@ the price» closed the proposal as a no; a cap agreed to was read by nobody.
 - `role purge`: one that ended or was refused, is in no team, and spent nothing. Its spending
   is never taken away, so one that spent stays, ended. Its folder stays where it was moved.
 - `terminate`, `purge`, `remove` and `team restore` want `--yes`.
+- `role resume --project p --all`, and `roles_resume` on the Mac's link: every role the person
+  paused goes on at once — a team added paused among them; a hold of a cap, STOP and the
+  project's stop stay, and are said. The person's alone.
 - What a screen shows of a role — its badge, what may be done and why not — is made by `lampd`
   and travels with the team. The screens wait for their mock; so does a chart in two dimensions
   (the approved mock is a tree).
@@ -9682,3 +9783,371 @@ by an older lampd (its backups are).
 was the same as a payload too large.
 
 **Signal to revisit.** Six looks that are not enough for a disk the person empties by hand.
+## D224 · A role's block ends where YAML ends it, and a save must read back as the sheet
+
+**Decided** (29 November 2026). Writing a team over its files (D223) cuts the sidecar and the
+headers where YAML cuts them: a block is every line deeper than its key. A blank line or a
+comment no deeper than the keys stays with the block it stands inside — a deeper line follows
+it — and otherwise between two keys, where it is kept. Then a second wall: before anything is
+written, the files are read back as the engine reads them, and every role, setting, report,
+the shape, the account and the budget must be what the sheet says, the roles nobody edited
+included. Otherwise nothing is written, and the sheet says which role would have changed.
+
+**Why.** The merge ended a block at a blank line or a comment at the margin. Taking a role off
+removed its lines down to that point, and the rest — `permissions: skip`, a cap — stayed under
+the role above it, most often the manager; the team still checked and nothing was said. Found
+by the third verifier on 29 November 2026.
+
+**Measured.** A thousand teams written in every way the format allows, changed by the sheets:
+with the earlier cut, 96 read back otherwise (each refused by the wall); with this one, none.
+
+**The refusal's words** are the sheet's: the label and the value it shows (*Permissions: Skip
+permissions*, *Cap: 4242 tokens a week*), the role's name, which role would be lost or gained,
+and what to do: change it back on the sheet, or edit the file by hand. *Nothing was written*
+is said only after a press; the list under the sheet says what would happen. A consult role
+runs no tools: it has no permissions in the team, whatever was asked, and the sheets do not
+offer them.
+
+**Known, not changed.** Files the reader cannot open are refused before any save, as
+they were: a flow map (`qa: {permissions: skip}`), a quoted key, a `---` inside the sidecar, a
+comment after a value. A sidecar indented by two spaces everywhere reads as nothing, so every
+save of it is refused.
+
+**Signal to revisit:** a save refused that the person did not expect; a YAML form the reader
+takes and the cut does not (a flow map over lines, a multi-line string with a key's indent).
+## D225 · A schedule follows the clock on the wall, and runs once a day it is due
+
+**Decided.** A cron with an hour of its own follows the clock on the wall. An hour the clocks
+skip runs once, as soon as they have jumped; an hour that comes twice runs the first time
+only. A cron on every hour follows elapsed time: it runs in both, and adds nothing for the
+one skipped. A day of the month and a weekday both restricted are joined with «or», as cron
+does. A zone is a name of the zone database, never an abbreviation. Ticks missed while
+nothing ran are skipped unless the schedule asks for each, and then at most 25 run.
+
+**Why.** Paperclip tries every minute: a daily run at 02:30 is lost one night in spring and
+comes twice one night in autumn, and its server joins the two days with «and» while its own
+preview says «or». A preview that is not what happens is worse than none.
+
+**Signal to revisit.** Somebody who wants the second of the two hours.
+
+## D226 · A file an agent can write grants nothing
+
+**Decided.** What a team's folder says of permissions, tokens, accounts and skills is what the
+team asks for. What it has is in `lampd`'s own state, written by the person's yes. Enforced:
+
+- **No run reads the folder.** A gate of `check-docs.sh` fails when a file of `lampd` or of the
+  Registro that is not one of those that check, show or write a team's folder reads it, or
+  when anything takes a setting of a role from it. Today nothing does; the day somebody does,
+  the answer is `lampd`'s state, not one more name in the gate's list.
+- **A skill is judged by what is allowed.** Refused by `lampd team check` and `apply`, and by
+  everything that keeps one: a header with a key that is not in a short list (what sets tools,
+  hooks, a mode, a model, servers or the environment is said for what it is), or that is not
+  plain keys, one a line, each once; a file outside a few folders and kinds, hidden, or that an
+  agent reads by its name; another skill inside; a command run while the skill is read
+  (`` !` ``); a reference to a file outside it. A package from outside with a script, harmless
+  or not, is refused by what its own header says of its source.
+- **An address is judged as bytes**, however it is written, and only what is given out on the
+  internet is taken; a name must be one anybody may have. When something is fetched, every
+  address the name resolves to is judged again, and git is held to the one that was.
+- **The person's verbs.** `lampd guard` refuses an agent `lampd team apply`, `team install`,
+  `team inputs --set`, and every `lampd skill` verb that keeps, changes or gives a skill.
+- A secret has no default in a file, and a variable whose name says it is a secret is one
+  whatever the file says. A link in a catalog is refused, even to a file inside it. An outside
+  source is pinned by a whole commit or a hash, not by forty letters in an address, and a
+  bundled team takes no other.
+
+**Why.** The team's folder is the project's: the agents write there all day. The first audit
+read only the keys it knew how to read, and `? allowed-tools` walked past it.
+
+**Signal to revisit.** A run whose caps came from a file in its own folder; a skill people
+really use refused for its header.
+
+## D227 · A skill a team cites exists, or the team is refused
+
+**Decided.** LampBoard carries the seven skills its templates cite, as text in the program,
+adapted from Paperclip's catalog to `lampd`'s commands. `lampd team check` and `apply` refuse a
+role that cites a skill that is neither the team's own, nor carried, nor kept by `lampd`. Where
+it is not known which skills there are (the Mac reading a folder), nothing is said.
+
+A schedule's edit changes what its sheet shows and nothing else; a declaration says only what
+is not the default; a declared variable wins over a built-in of its name, as in Paperclip. A
+number is read as one only when it is written back the same, so `007`, `1.0` and a commit of
+digits stay texts. The YAML reader goes by unicode scalar and looks at each line once; a file
+over a megabyte is said and not read.
+
+**Why.** Four of the five templates cited skills that existed nowhere, and nothing said so. An
+unclosed bracket over two thousand lines held `lampd team check` for forty-eight seconds.
+
+**Signal to revisit.** A team on somebody's disk refused for a skill Claude Code has and
+`lampd` does not know.
+
+## D228 · What a person keeps is in `lampd`'s state; what travels carries no value
+
+**Decided.** `lampd skill` keeps skills under its own state: the shelf, and every version's
+files by their hash, written once. An origin is read and never written; an update is asked for,
+looked at like the first time, and a hard stop at the origin does not come in with it. Only what
+was made here, or copied, is edited and renamed; a role that has it follows its new name; it is
+not removed while a role has it. A project's own skills are looked for in a few folders, and no
+link is followed. From a repository, one commit is fetched into a bare repository of its own and
+read blob by blob: nothing is checked out, nothing is run. A zip is read whole or refused.
+
+A team's values are asked by name, set all or none in the project's `.env`, where git does not
+look, and never shown. A team exported is its files with every value turned into a declaration
+and its account left out; one installed is checked before a file is written, may not run a
+command, skip permissions or bring a script, and is not applied until the person says so.
+
+What a role was given is kept and is not given to any run yet: `lampd skill assign` says so.
+
+**Why.** The project's folder is written by agents all day (D226), and a skill is text they obey.
+
+**Signal to revisit.** A skill somebody needs that its header or a file keeps out.
+
+## D229 · A routine's firing is received, and starts nothing
+
+**Decided.** `lampd routine` writes the routines, their schedules and their runs in the engine's
+store. The tick claims a schedule by compare-and-set on its next moment and receives a run for
+each tick, in one transaction; who lost writes nothing. A run keeps its words, its values and the
+names of its environment, never a value. Stopped, the tick is claimed, its run is skipped and
+nothing is replayed. No timer looks: `lampd routine tick` is asked by hand, and no item, wake or
+task comes of a run until the admission of lane 2 carries it out (`RoutineDesk.Dispatch`).
+
+**Why.** The first thing that starts by itself ships together with its brakes.
+
+**Signal to revisit.** The brakes are in.
+
+## D300 · Nothing of a routine starts by itself until the person turns it on
+
+**Decided.** One switch for a machine, in `lampd`'s own state, off from the start: `lampd routine
+clock on`. Off, `lampd`'s round does not look at a schedule, claims nothing and makes nothing; a
+call from outside is written down as skipped and its sender is told that nothing started. Turned
+on, every schedule goes on from that moment: what passed while it was off is not made up. Only
+the person turns it, and only the person makes a routine, a schedule, an address, a role's timer;
+who asks is read from the process (`RoutineAsker`), beside what the guard reads on the line. A
+role may look, say what a standing check came to, offer once to repeat its task, and change the
+words and the time of a routine that is its own, in one change with the line that takes it back.
+
+On, with nobody to carry a run out, it is received and waits, and the page says so.
+
+**Why.** The first thing that starts by itself ships with its brakes (D229); and a line of the
+shell can be written in more ways than a pattern reads.
+
+**Signal to revisit.** Lane 2's `WakeAsker` is here: it takes `RoutineAsker`'s place.
+
+## D301 · A routine's changes are kept, its triggers are put away and never deleted
+
+**Decided.** Every real change of a routine and of its triggers is one revision, with no secret in
+it; an edit says the revision it was made from and an older one is refused; bringing one back
+writes a new one and leaves the runs. A trigger that is removed is put away: Undo brings it back
+and it goes on from now. A call from outside that comes back by an older revision has another
+address and another key, shown once. A key is a file of `lampd`'s state that the account alone
+reads, never a row.
+
+**Why.** Theirs deletes the row and keeps the history apart; here one person asks «what was it».
+
+**Signal to revisit.** Keys move to the system's credentials.
+
+## D302 · A clock that went back does not stop a schedule
+
+**Decided.** When a schedule last fired more than a minute after now, the machine's clock had been
+ahead: what it waits for is worked out again from now. A moment a trigger had is one run for ever,
+so nothing runs twice.
+
+**Why.** A machine that started with a wrong clock would otherwise be silent until that clock's
+year came. Theirs waits.
+
+**Signal to revisit.** A schedule that ran twice, or not at all, around a change of the clock.
+
+## D303 · A package from outside is judged by its letters
+
+**Decided.** A path in an archive, a skill or a team is composed letters, digits and a few signs,
+parted at the slash itself: no mark on a slash hides a `..`, no line break makes two files of one.
+A command run while a skill is read is looked for in the bytes. A script is one by its ending,
+wherever it lies. However a header says where it comes from it is from outside, and what nobody
+here knows is a repository, pinned or refused; a carried skill's key is its own bytes' or
+nobody's. A team's own skills are audited, body and files, by `team check`, `apply` and `install`;
+a team from outside brings words alone, writes over nothing and through no link.
+
+**Why.** The verifiers' reproductions on S06, F22, F28 and F30.
+
+**Signal to revisit.** A package a person needs that this keeps out.
+
+## D304 · Installing a team is a plan first, and it merges
+
+**Decided.** `lampd team preview` works out the whole of it before a file is written: each role,
+project and task with what it becomes here (made, renamed, skipped, used), the skills asked for,
+the routines, the values it needs, and everything wrong. `install` writes that plan. Into a folder
+that has a team the roles come beside the ones there, under `--under` or its head, renamed when
+the name is taken; nothing there is written over (D306). `TEAM.md` and the account stay the folder's. A carried team
+asks for what the program's own asks for; one from outside may not name a command, skip
+permissions, replace a role, or set where, how or as whom its work runs. Its recurring tasks
+become routines when it is applied, paused if nobody does them, if its file says so, or if the
+person asked. A role's own install is a request to the person with the plan and the line that does
+it.
+
+A package with no file of ours is a chart when its roles report to one another, flat when not.
+
+**Why.** Theirs. The old `install` refused a folder with a team and made no recurring work.
+
+**Signal to revisit.** A role has a life of its own (lane 3): installed paused, it is held there too.
+
+## D305 · Nothing is made of a first task before the person's yes
+
+**Decided.** `lampd interview` keeps a first task's plan, its proposals and the decisions in lampd's
+state. The run of that task, told by its own unit, is refused what makes work (`task run`, `team
+apply`, `install` and `wake`, `routine new`, a skill) until the latest proposal has the person's
+yes: by their hand, or by a message of theirs on that task, after it was asked, that a run of the
+task brings. A plan is told by the hash of its words; other words need another yes, and a yes to a
+later piece of work stands in for none. What was chosen of the plan is all that is approved. A
+child never waits for the first task. A run of another task is not held, whatever its words say.
+
+**Why.** Theirs. «Proposing a team is not hiring it» was a sentence on a screen.
+
+**Signal to revisit.** The person's message is signed (the identity piece): until then it is told
+by who wrote it in the Registro.
+
+## D306 · What comes from outside is added, never written over
+
+**Decided.** An install writes new files only, all or none, each listed in the plan and of a closed
+list of kinds: the team's two files, words (`.md`) of its roles and projects, and skills as the
+audit has them. Nothing hidden, no hooks, no servers, no settings, no file a program reads by its
+name. The settings of a team that is there stay as they are: what a role that joins asked for is
+said, and the person writes it. The values a team needs go at the end of `.env`; a name with a
+value there is changed by the person. A skill's text is looked at as it is, composed, and without
+its marks; what cannot be read is refused, save a picture's kind.
+
+**Why.** A zip wrote hooks and servers and a person's role was written over; a `.env` with Windows
+line ends lost its values; a mark on a sign hid a command.
+
+**Signal to revisit.** A role's settings can be changed by a verb of the person's: an install may
+then offer them one by one.
+
+## D307 · The person is shown, not assumed
+
+**Decided.** A verb of the person's (`routine clock on` and the other routine verbs of D300,
+`team install`, `skill add` and its kin, `interview open`, `grant set|revoke`, `task say`) asks who
+runs it from the processes above it, and what cannot be shown to be the person is an agent. An
+agent's variable or program anywhere above, a role's unit, a user namespace or a cgroup namespace
+of its own, a `/proc` that cannot be read: an agent. Above it there must be a door of the person's,
+a login or a terminal whose program is the system's (root's, written by nobody else); a login from
+this same machine is no door, nor is a tmux or zellij server. `routine tick` is nobody's in
+particular: with the clock off it receives nothing and moves no trigger, and on it does what the
+clock does. A team from outside brings a closed list of files: its two, each role's `AGENTS.md`,
+each project's `PROJECT.md` and its tasks' `TASK.md`, and skills as the audit has them; a folder
+on the way that is a link stops the write.
+
+**Why.** Verifier three became the person with `env -u CLAUDECODE`, `env -i`, `setsid` and
+`unshare`; a hand-run tick moved what was due with the clock off; `CLAUDE.local.md` and
+`AGENTS.override.md` came in a team's folder.
+
+**Signal to revisit.** Lane 2's `Caller` asks for the door too: `RoutineAsker` then is it. The person
+working in tmux or zellij on the machine itself is refused and told to use a terminal or the Inbox:
+if that is too much, a door the person names in lampd's own state.
+
+**Corrected, 30 Nov.** A terminal window is no door: an agent can open one and run in it before the
+person sees it (lane agents). The doors are a login over the network (sshd, tailscaled) from
+another machine, and the console's `login`. `folder set|remove` join the person's verbs.
+
+**Corrected again, 30 Nov.** A door is the system's own program called as its file is, and it runs
+as root: a link named sshd to another program, or an sshd the account started itself, is none
+(verifier three). A login from any of this machine's own addresses is from here.
+
+## D308 · A first task is started and talked through by the person, on the record
+
+**Decided.** `lampd interview start` is the person's: it makes the chief's first task, a
+conversation of the Registro owned by the chief, an interview in lampd's state, and asks the
+executor for its run with the brief and the person's words; where there is no executor, it says
+the run waits. The role asks its questions once, in one go, with their options (`ask`); the person
+answers each with one of them, or skips them, and that answer is their message on the task, which
+is what the role reads and the gate counts. A proposal's rows say what each is. The person's yes
+is for the latest version and what they chose of it; a change is a no with their words; later
+puts it aside. The stage is worked out from those facts and written by nobody. The same verbs come
+over the Mac's link as `InterviewAction`, and each asks who sent it (D307).
+
+**Why.** Mock 7: the conversation that makes a project, and nothing made before the person's yes.
+
+**Signal to revisit.** The progress of what is made after a yes ("making") is told by the run's
+own items once the run carries them out (lane work).
+## D288 · A file an agent puts before the person comes from its own work's folder
+
+**Decided.** A file that is delivered, bound to a question or read for its review is read by `lampd`, with
+the person's rights. A run's comes from its task's folder; where the task is not known, and from a
+conversation, from a folder of its project, by name, nothing hidden but a worktree. The home folder and
+what holds it are nobody's; a hard link, a link out and a file exchanged while it is read are refused. The
+person's own hands are not bound.
+
+**Why.** A verifier had a run of one project deliver a private key from the home folder, and another bind
+one to a question: the bytes were kept, to be read back. An agent may have been given fewer rights than
+`lampd` has, and would have borrowed them.
+
+**Signal to revisit.** Work that has no folder of its project's name.
+
+## D289 · A task that needs the person's review is not done without it
+
+**Decided.** A task may say which of its outputs the person reviews (`lampd item require`, one to ten,
+each with a key). A card of a review is a yes or no, or a verdict each, about a file or a commit at its
+version, never the plan; `lampd` writes in it what is required, keeps it beside its sisters and lets no
+word overtake it. One card waits for a key, ten for a task; the same card asked again under another key
+is the one that waits. Work is not moved to done, by a run, a choice or an agent's resolve, while any is
+wanting: missing, waiting, not approved, or stale because the file changed or the requirement did. An
+agent may ask for a review and say it again; only the person changes or takes one away, and a task that
+is done is opened again before it asks. Only the person's own verdict counts. A yes is never a
+permission to publish.
+
+**Why.** A task that needed the person's eye on its copy closed because the file was there.
+
+**Signal to revisit.** Reviews asked and never given, holding work that is otherwise finished.
+## D380 · A role that only checks
+
+**Decided.** A role's settings in the sidecar may say `check: true` (E-M6). Such a role looks at
+work said to be over and says what it found; it does no work itself. The team's files refuse
+it as the director or the chart's head, with anybody reporting to it, as a starter task's
+assignee or as a project's lead. An agent gives it no work; the person may hand it something
+to look at. `role may --assign` is refused for it. The team as it travels says it (`check`).
+
+**Why.** Paperclip's watchdog is a second agent with a fixed mandate that cannot approve or
+wake itself. A role that also gave work would check its own.
+
+## D381 · What a role that only checks may do: say and ask
+
+**Decided.** By `lampd item` it may say (`say`, `note`), read, and ask the person with an item
+of its own (`new --kind question|blocked`, under its own name, caused by nothing). It gives,
+settles, takes back, reopens, joins, puts off, writes for another and declares gone nothing,
+each refused with what it may do instead. Enforced at the write (`RoleAssignDesk.checkRefusal`),
+not by its prompt, and before anything else of the item is looked at (`attach` too). Not `note`:
+a director's note takes an item out of the director's digest, which is settling it. It is read
+from the run's unit or conversation as D272 reads who asks; one written into the folder by hand
+and not in teams.json is nobody's (D270).
+
+**What holds today.** At this tip lampd starts no role but the director (lane work's `rolesRun`
+is not merged), so these refusals have no run to hold yet: they hold for a run of the role once
+lampd starts one, and for a conversation known as the role's. A conversation the person opens
+by hand is not the role's, and is held only by what holds every agent. Which run is which role
+is read from its cgroup's name, which a run can make for itself: a fence, until lane agents'
+proof of a run (`RunScope.proved`, p-codex 3f6badf3) is given to `RoleAssignDesk.provedRun` at
+the merge. With it, a run is the one its own processes prove; a unit named and not proved is
+nobody's (`.stranger`), and is not taken for its conversation either.
+
+## D382 · What wakes a role that only checks
+
+**Decided.** The person's «Run now», or a wake asked of it and waiting in its ledger
+(`team wake --trigger message`). No timer, no digest, no blocked item wakes it, and the team's
+files refuse `wake: timer` on it. Nothing wakes it by itself while the watchdog's own switch
+does not exist (A-M12). Its wake is told `TaskWatchdog.prompt` (lane run, p-run
+`LampBoardCore/Watch/TaskWatchdog.swift`): lane work and run put the prompt in that wake,
+reading `RoleSettings.check`; this lane gives the field and the refusals.
+
+## D383 · Whether a role only checks is the person's, and a restore keeps it
+
+**Decided.** `check` is a limit as a permission or a cap is (D270): changed on the disk with no
+run, it is asked of the person (D271), and until they keep the change a role that only checked
+still only checks; a restore keeps it as it is now, both ways — no role that
+only checks becomes one that works by a restore, nor the other way.
+
+## D384 · The watchdog's mandate, service and scope are not all here
+
+**Decided.** A-M10 (the mandate's text and its renderer) is lane run's `TaskWatchdog`. A-M12 (the
+service: one review item per watched work, the tick in the round and after each write, the
+wake key) sits in the round and in the items' and tasks' writes: lane work's and run's, with the
+role kind of D380 as its agent. A-M13 (scope at the write): what a role that only checks may
+write is enforced here (D381); that it acts only inside the tree it watches needs the tree
+(A-M11) and the service's own record (A-M12), and is theirs.

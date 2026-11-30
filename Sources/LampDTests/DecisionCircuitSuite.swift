@@ -479,7 +479,12 @@ enum DecisionCircuitSuite {
             for id in ["d", "e", "f", "g"] { t.expectEqual(propose(lampd, id, ask(two)).code, 0) }
             func half(_ id: String, chosen: String = "'yes'", by: String = "'iphone'") {
                 sql(lampd, "UPDATE requests SET state = 'answered', result = '{\"version\":1,\"outcome\":\"decided\",\"optionId\":\"yes\",\"inputs\":{}}' WHERE item = '\(id)'")
-                sql(lampd, "UPDATE decisions SET state = 'running', chosen = \(chosen), decidedBy = \(by), inputs = '{}', updatedAt = '2020-01-01T00:00:00.000Z' WHERE item = '\(id)'")
+                // As the person's answer writes it, its proof with it: a row written otherwise is not done (D04).
+                let at = "2020-01-01T00:00:00.000Z", option = chosen.trimmingCharacters(in: CharacterSet(charactersIn: "'"))
+                let proof = by == "NULL" ? "NULL" : row(lampd, id).flatMap { row in
+                    try? desk(lampd).signing.sign(DecisionDesk.choice(id, Decision.Choice(option: option, inputs: [:]), device: "iphone", at: EngineRowCodec.date(at) ?? Date(), spec: row.signature), create: false)
+                }.map { "'\($0)'" } ?? "NULL"
+                sql(lampd, "UPDATE decisions SET state = 'running', chosen = \(chosen), decidedBy = \(by), decidedAt = '\(at)', proof = \(proof), inputs = '{}', updatedAt = '\(at)' WHERE item = '\(id)'")
             }
             half("d")
             try? Q.store(lampd)?.write { tx in try tx.insert(Engine.DecisionEffectRun(item: "d", n: 0, type: "say_on_item", target: "target", status: .executed, at: Date())) }
@@ -491,7 +496,7 @@ enum DecisionCircuitSuite {
             t.expectEqual(first?.finished.sorted(), ["d", "f", "g"])
             t.expectEqual(said(lampd, "target"), ["two"], "the first was done already")
             t.expectEqual(["d", "f", "g"].map { row(lampd, $0)?.state }, [.succeeded, .failed, .failed])
-            t.expect(row(lampd, "f")?.reason?.contains("nobody is written") == true && row(lampd, "g")?.reason?.contains("not one of its own") == true, "why")
+            t.expect(row(lampd, "f")?.reason?.contains("no proof") == true && row(lampd, "g")?.reason?.contains("not one of its own") == true, "why")
             t.expectEqual(try? desk(lampd).recover(now: Date()).finished, [])
             // Theirs: the person's own retry goes on with it at once.
             t.expect(choose(lampd, "e").out.contains("said already"), "the same choice again")

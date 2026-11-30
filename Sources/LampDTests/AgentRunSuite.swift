@@ -372,6 +372,9 @@ enum AgentRunSuite {
             t.expect(first?.spec.wake?.digest.contains { $0.contains("Which staging?") } == true, "the wake as data")
             let one = run(first, leaving: FakeCodex.session)
             t.expect(one.resumed == nil && one.prompt.contains("Which staging?"), "the same, as words, read when it starts: \(one)")
+            // E-E3: lampd tells the run what woke it, from the wakes it took up: a closed word and the items' ids.
+            let told = FakeCodex.read(f, "env").split(separator: "\n").map(String.init)
+            t.expect(told.contains("LAMPBOARD_WAKE_ITEMS=b0") && told.contains { $0.hasPrefix("LAMPBOARD_WAKE_REASON=item_blocked") }, "\(told.filter { $0.hasPrefix("LAMPBOARD_WAKE") })")
             t.expectEqual(run(wake(), leaving: FakeCodex.fresh).resumed, FakeCodex.session)
             allowed("claude")
             let third = wake()

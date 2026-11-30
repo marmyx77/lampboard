@@ -72,7 +72,8 @@ enum DecisionSuite {
             refuses(t, options(#"{"id":"a","label":"A","description":"\#(String(repeating: "l", count: 2001))","effects":[]}"#), "longer than 2000")
             refuses(t, options(#"{"id":"a","label":"A"}"#), "effects: is needed")
             refuses(t, options(empty, #","inputs":[{"id":"i","label":"I","maxLength":20001}]"#), "maxLength")
-            refuses(t, options(empty, #","inputs":[{"id":"a b","label":"I"}]"#), "is letters, digits")
+            t.expect(read(options(empty, #","inputs":[{"id":"a b","label":"I"}]"#)).request != nil, "an id is theirs: trimmed, 1 to 120")
+            refuses(t, options(#"{"id":"no","label":"No","style":null,"effects":[]}"#), "style: is left out")
             refuses(t, options(#"{"id":"dismissed","label":"D","effects":[]}"#), "what setting it aside is called")
             refuses(t, options(empty, #","expiresAt":"tomorrow""#), "expiresAt: is a moment")
         },
@@ -101,7 +102,7 @@ enum DecisionSuite {
         TestCase("on a plain page: what each option does is said; one that destroys, or wants words, is chosen only in its form") { t in
             let say = #"{"type":"say_on_item","item":"a","staleness":"strict","text":"Go\non"}"#
             guard let request = read(options(#"{"id":"yes","label":"Yes","description":"At once","effects":[\#(say)]},"# + empty, #","body":"Why""#)).request else { return t.fail("not read") }
-            t.expectEqual(RequestWords.plain(request), "Why\n· Yes — At once\n    Says on a: Go on\n· No\n    does nothing")
+            t.expectEqual(RequestWords.plain(request), "· Yes — At once\n    Says on a: Go on\n· No\n    does nothing\n\nIn its author's words:\nWhy")
             t.expectEqual(request.plainOptions.map(\.id), ["yes", "no"])
             t.expectEqual(request.plainAnswer(option: "yes", text: "yes", by: "mac", at: Date(), earlier: nil)?.1, json(#"{"version":1,"outcome":"decided","optionId":"yes","inputs":{}}"#))
             t.expect(request.plainAnswer(option: nil, text: "yes", by: "mac", at: Date(), earlier: nil) == nil, "a word is no choice")

@@ -145,6 +145,22 @@ enum RunGrantedSuite {
             t.expect(!argv(p).contains("--add-dir"), "none: nothing is given")
         },
 
+        TestCase("E-E10 through the circuit: the skills lampd's shelf gives a role reach its run; one whose files went is left out, and the run goes on") { t in
+            let p = H.home()
+            var ex = H.executor(p)
+            ex.circuit()
+            _ = SkillVerbSuite.new(p, "Notes", "notes", "Keep notes.")
+            _ = SkillVerbSuite.new(p, "Audit", "audit", "Audit it.")
+            for skill in ["notes", "audit"] { t.expectEqual(SkillVerbSuite.run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "add", skill]).code, 0, skill) }
+            let given = role(p, ex, id: "k1", prompt: "You are qa.")
+            t.expectEqual(given?.run?.skills, ["audit", "notes"], "\(given?.run?.notes ?? [])")
+            // Its files gone from the shelf's content: left out, nothing fails.
+            if let audit = SkillVerbSuite.shelf(p).find("audit") { try? FileManager.default.removeItem(atPath: SkillStore(paths: p).directory + "/content/" + audit.hash.replacingOccurrences(of: "sha256:", with: "")) }
+            let less = role(p, ex, id: "k2", prompt: "You are qa.")
+            t.expectEqual(less?.outcome, .pass)
+            t.expectEqual(less?.run?.skills, ["notes"])
+            t.expectEqual(role(p, ex, id: "k3", prompt: "You are qa.", role: "builder")?.run?.skills ?? [], [], "another role's are not its own")
+        },
         TestCase("E-E8: the key: names in order, links read, a loop said; a link out of a skill is not copied; made once, whole, by many at once") { t in
             let root = NSTemporaryDirectory() + "bundle-\(UUID().uuidString)"
             defer { try? FileManager.default.removeItem(atPath: root) }

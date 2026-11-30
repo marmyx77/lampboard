@@ -63,6 +63,7 @@ public struct RegistroRound {
         _ = try? RequestDesk(paths: paths).closeWithTask(store.state(), now: now)
         _ = try? RequestDesk(paths: paths).supersede(store.state(), now: now)
         _ = try? RequestDesk(paths: paths).markMoved(store.state())
+        _ = try? DecisionDesk(paths: paths).freeWaiting(store.state(), now: now)
         // The choices left half done, and the ones nobody made in time.
         _ = try? DecisionDesk(paths: paths).recover(now: now)
         _ = try? DecisionDesk(paths: paths).sweepAll(now: now)
@@ -75,6 +76,8 @@ public struct RegistroRound {
         TeamEdits.round(paths: paths, now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
+        // The routines, when the person turned them on; off, it does not look (D300).
+        _ = try? RoutineRound(paths: paths).run(now: { now })
         // With the executor on: the deferred tasks whose answers are in, and,
         // only for the projects named in `teams`, the directors' wakes and the
         // invariant over the live runs.

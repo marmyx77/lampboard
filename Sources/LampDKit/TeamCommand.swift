@@ -37,11 +37,11 @@ public enum TeamCommand {
         TeamFolder.read(folder: folder)
     }
 
-    public static func check(folder: String) -> Output {
+    public static func check(folder: String, skills: Set<String> = CarriedSkills.slugs) -> Output {
         let trimmed = folder.hasSuffix("/") && folder.count > 1 ? String(folder.dropLast()) : folder
         let (files, disk) = read(folder: trimmed)
         let name = URL(fileURLWithPath: trimmed).lastPathComponent
-        let result = TeamFormat.check(files: files, folder: name)
+        let result = TeamFormat.check(files: files, folder: name, skills: skills, audited: TeamFolder.skillBytes(folder: trimmed))
         let problems = disk + result.problems
         var lines = problems.map { "✗ \($0)" } + result.notes.map { "· \($0)" }
         if problems.isEmpty, let team = result.team {
@@ -137,7 +137,9 @@ extension TeamCommand {
         let was = TeamFolder.check(folder: folder).team
         if let change {
             do {
-                try TeamDesk(paths: paths, folder: folder, now: { now }).commit(
+                var desk = TeamDesk(paths: paths, folder: folder, now: { now })
+                desk.skills = SkillStore(paths: paths).known()
+                try desk.commit(
                     .init(write: change.files, retire: change.remove.filter { TeamFormat.isSlug($0) }, expect: change.expect, base: change.base),
                     by: author.by, source: author.source, restoredFrom: author.restoredFrom)
             } catch let refusal as TeamDesk.Refusal {
@@ -319,6 +321,8 @@ extension TeamCommand {
         case .stop: return stop(paths: paths, project: action.project, now: now)
         case .resume: return resume(paths: paths, project: action.project, now: now)
         case .wake: return queueWake(paths: paths, project: action.project, role: action.role, now: now)
+        case .rolesResume:
+            return RoleCommand.resumeAll(paths: paths, project: action.project, environment: ProcessInfo.processInfo.environment, caller: .person)
         case .rolePause, .roleResume, .roleRetry, .roleEnd:
             // The Mac's gesture is the person's: its road is the Mac's alone (D232).
             let verbs: [TeamAction.Verb: String] = [.rolePause: "pause", .roleResume: "resume", .roleRetry: "retry", .roleEnd: "terminate"]

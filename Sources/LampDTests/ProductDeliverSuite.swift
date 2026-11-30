@@ -109,7 +109,7 @@ enum ProductDeliverSuite {
             t.expectEqual([P.list(lampd, "d1").count, P.list(lampd, "d2").count], [1, 1])
             // Theirs makes a second for another run. Of the same bytes on one item the person has
             // one thing to look at, so it is one here.
-            T.run(lampd, "t9", .running)
+            T.run(lampd, "t9", .running, folder: folder)
             let call = "cd '\(folder)'; LAMPBOARD_RUN_PROJECT=shop LAMPBOARD_RUN_ID='t9#1' exec '\(lampd.binary)' item deliver --item d1 --file a.bin"
             t.expectEqual(RealLampD.run("/bin/bash", ["-c", call], home: lampd.home).code, 0)
             t.expectEqual(P.list(lampd, "d1").count, 1)
@@ -118,6 +118,50 @@ enum ProductDeliverSuite {
             t.expectEqual(P.list(lampd, "d1").compactMap { $0["run"] as? String }, ["t9#1"], "of the run that delivered it")
             let theirs = RealLampD.run("/bin/bash", ["-c", call.replacingOccurrences(of: "PROJECT=shop", with: "PROJECT=blog")], home: lampd.home)
             t.expect(theirs.code == 1 && theirs.err.contains("another project"), theirs.err)
+        },
+
+        // theirs: ui/src/lib/issue-artifact-upload.test.ts › uploadedDocumentKey › keeps %s uploads visible and separate from internal documents
+        // theirs: ui/src/lib/issue-artifact-upload.test.ts › uploadedDocumentKey › preserves existing filename-derived documents and bounds long keys
+        TestCase("upload :6, :14: a file named as one of the machine's own is a product like the others, beside the one of that name; a long name too") { t in
+            guard let (lampd, folder) = setUp(t) else { return }
+            let long = "artifact-review-" + String(repeating: "notes-", count: 30) + ".md"
+            for name in ["artifact-review-notes.md", "continuation-summary.md", "pipeline-case-body.md", "plan.md", "Core handoff.md", long] {
+                T.write("of \(name)", folder + "/" + name)
+                let first = deliver(lampd, ["--file", name], cwd: folder)
+                t.expectEqual(first.code, 0, first.err)
+                T.write("again \(name)", folder + "/" + name)
+                t.expectEqual(deliver(lampd, ["--file", name], cwd: folder).code, 0)
+                let shown = P.list(lampd, "d1").filter { $0["file"] as? String == name }
+                t.expectEqual(shown.count, 2, name)
+                t.expect(Set(shown.compactMap { $0["id"] as? String }).count == 2 && shown.allSatisfy { !MarkdownProduct.isKey($0["id"] as? String ?? "artifact-review-x") }, name)
+            }
+        },
+
+        // theirs: ui/src/lib/artifact-card-data.test.ts › CSV artifact preview › never fetches remote or arbitrary local URLs
+        // theirs: ui/src/lib/artifact-card-data.test.ts › CSV artifact preview › uses authenticated attachment content with no redirects
+        // theirs: ui/src/lib/artifact-card-data.test.ts › CSV artifact preview › stops oversized streamed files even when the server sends no content length
+        TestCase("card :89, :100, :113: a table is read of the bytes that were delivered, and of nothing else; past its bound it says to open the file; what the card is drawn from is in the list") { t in
+            guard let (lampd, folder) = setUp(t) else { return }
+            func preview(_ id: Any?) -> RealLampD.Out { lampd.run(["item", "product", "preview", "--product", id as? String ?? "-"]) }
+            func id(_ name: String) -> Any? { P.list(lampd, "d1").first { $0["file"] as? String == name }?["id"] }
+            T.write("A,B\n1,2", folder + "/data.csv")
+            t.expectEqual(deliver(lampd, ["--file", "data.csv"], cwd: folder).code, 0)
+            T.write("other,bytes\n9,9", folder + "/data.csv")
+            t.expectEqual(preview(id("data.csv")).out, #"{"columns":["A","B"],"rows":[["1","2"]],"truncated":false}"# + "\n")
+            let card = P.list(lampd, "d1").first?["card"] as? [String: Any]
+            t.expectEqual(["kind", "label", "treatment", "media", "filename", "size"].map { card?[$0] as? String }, ["sheet", "CSV", "icon", "file", "data.csv", "7 B"])
+            T.write(String(repeating: "x", count: CsvPreview.maxBytes + 1), folder + "/big.csv")
+            t.expectEqual(deliver(lampd, ["--file", "big.csv"], cwd: folder).code, 0)
+            t.expect(preview(id("big.csv")).err.contains("too large"), preview(id("big.csv")).err)
+            T.write("# x", folder + "/a.md")
+            t.expectEqual(deliver(lampd, ["--file", "a.md"], cwd: folder).code, 0)
+            t.expectEqual(preview(id("a.md")).code, 1)
+            // Pointed at, and not delivered: nothing of it is read.
+            T.write("k,v\n1,2", lampd.home + "/secret.csv")
+            t.expectEqual(lampd.run(["item", "product", "add", "--item", "d1", "--type", "artifact", "--title", "s.csv", "--folder", lampd.home, "--file", "secret.csv"]).code, 0)
+            t.expectEqual([preview(id("secret.csv")).code, preview("none").code], [1, 1])
+            t.expectEqual(lampd.run(["item", "product", "add", "--item", "d1", "--type", "artifact", "--title", "r.csv", "--url", "https://example.com/r.csv", "--external", "r"]).code, 0)
+            t.expectEqual(preview(P.list(lampd, "d1").first { $0["title"] as? String == "r.csv" }?["id"]).code, 1)
         },
 
         // theirs: server/src/__tests__/work-products.test.ts › workProductService › extracts runner totals and enriches work-product metadata

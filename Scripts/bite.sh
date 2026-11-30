@@ -578,6 +578,32 @@ s = open(p).read()
 open(p, "w").write(s.replace("NSApp.", "shared.").replace("NSApplication.shared.", "shared."))
 PY
 
+gate "No run takes its grants from the project's folder"
+
+protect Sources/LampDKit/TeamWaker+Director.swift
+attack "a run that takes its cap from the project's folder" "reads the team's folder where work is run" <<'PY'
+p = "Sources/LampDKit/TeamWaker+Director.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("tokenBudget: team.tokens,", "tokenBudget: TeamFolder.check(folder: folder).team?.role(director)?.settings.tokens,", 1))
+PY
+
+protect Sources/LampDKit/TeamCommand.swift
+attack "a file that may read the folder taking a permission from it" "takes a grant from the team's folder" <<'PY'
+p = "Sources/LampDKit/TeamCommand.swift"
+s = open(p).read()
+open(p, "w").write(s + "\nfunc granted(_ role: TeamRole) -> Bool { role.settings.permissions == .skip }\n")
+PY
+
+protect Sources/LampDKit/*.swift Sources/LampD/*.swift Sources/LampBoardCore/Registro/*.swift
+attack "the readers renamed so the search matches nothing" "this check went blind" <<'PY'
+import glob
+for p in glob.glob("Sources/LampDKit/*.swift") + glob.glob("Sources/LampD/*.swift") + glob.glob("Sources/LampBoardCore/Registro/*.swift"):
+    s = before = open(p).read()
+    for name in ("TeamFolder", "TeamFormat", "TeamPackage", "TeamRole", "RoleSettings", "Frontmatter", "TEAM.md", "AGENTS.md", "lampboard.yaml"):
+        s = s.replace(name, "Renamed")
+    if s != before: open(p, "w").write(s)
+PY
+
 gate "Every file is on the map"
 
 protect docs/05-code-map.md
@@ -1176,6 +1202,134 @@ s = open(p).read()
 open(p, "w").write(s.replace("return identity.verdict(seen) == .alive", "return true", 1))
 PY
 
+# A run lost one night a year, and one that comes twice: no day but those two shows it.
+protect Sources/LampBoardCore/Schedule/CronClock.swift
+attack_swift "a schedule lost in the hour the clocks skip" "the hour the clocks skip runs once" 1 <<'PY'
+p = "Sources/LampBoardCore/Schedule/CronClock.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("out.insert(found.first ?? afterGap(wall: wall))", "out.formUnion(found)", 1))
+PY
+
+# Asleep for a week, then everything missed at once.
+protect Sources/LampBoardCore/Schedule/MissedTicks.swift
+attack_swift "the missed runs with no cap" "the cap is 25" 1 <<'PY'
+p = "Sources/LampBoardCore/Schedule/MissedTicks.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("public static let cap = 25", "public static let cap = 2500", 1))
+PY
+
+# A team's accents lost with no word said.
+protect Sources/LampBoardCore/Teams/YamlFlow.swift
+attack_swift "an escaped accent read as the letters of its escape" "written as escapes are themselves" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/YamlFlow.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let scalar = plain[c] { return [scalar] }", "if c == \"u\" { return [c] }\n        if let scalar = plain[c] { return [scalar] }", 1))
+PY
+
+# A line of markdown that would be a permission.
+protect Sources/LampBoardCore/Catalog/SkillAudit.swift
+attack_swift "a skill's header let say what it likes" "gives itself tools, hooks or a mode" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/SkillAudit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("all.filter { !allowedKeys.contains($0) }.sorted()", "all.filter { isGrant($0) && $0 == \"hooks\" }.sorted()", 1))
+PY
+
+# An outside source that moves under who trusted it.
+protect Sources/LampBoardCore/Catalog/CatalogTeamReader.swift
+attack_swift "a bundled team with a source pinned to nothing" "an outside one unpinned in a bundled team" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/CatalogTeamReader.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("where !ref.pinned && place.kind == .bundled", "where !ref.pinned && place.kind == .optional", 1))
+PY
+
+# A skill nobody has, cited by a role and taken for granted.
+protect Sources/LampBoardCore/Teams/TeamFormat.swift
+attack_swift "a team citing a skill that exists nowhere" "a skill that exists nowhere is refused" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamFormat.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("!known.contains(skill) && !skills.contains(skill)", "known.isEmpty && !skills.contains(skill)", 1))
+PY
+
+# The team's file applied, a skill kept, a secret set: the person's, never an agent's.
+protect Sources/LampBoardCore/Registro/OnlyYouGuard.swift
+attack_swift "an agent let apply its own team" "what a team or a skill may do is the person's" 1 <<'PY'
+p = "Sources/LampBoardCore/Registro/OnlyYouGuard.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\\blampd\\s+team\\s+(apply|", "\\blampd\\s+team\\s+(", 1))
+PY
+
+# An address of the machine's own network, written another way.
+protect Sources/LampBoardCore/Skills/PublicHost.swift
+attack_swift "a local address in octal taken for a public one" "however its address is written" 1 <<'PY'
+p = "Sources/LampBoardCore/Skills/PublicHost.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if s.hasPrefix(\"0\"), s.count > 1 { return UInt64(s, radix: 8) }", "", 1))
+PY
+
+# A secret's value in a template to take elsewhere.
+protect Sources/LampBoardCore/Teams/TeamExport.swift
+attack_swift "a team exported with a secret in it" "travels as a declaration" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamExport.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if secret { left += given == nil ? 0 : 1 } else if let given", "if secret { left += given == nil ? 0 : 1 }; if let given", 1))
+PY
+
+# A zip cut short and closed again by hand.
+protect Sources/LampBoardCore/Catalog/ZipArchive.swift
+attack_swift "a partial zip taken for a whole one" "re-terminated with a forged end" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/ZipArchive.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard start <= at, start + size == at else", "guard start <= at, size >= 0 else", 1))
+PY
+
+# A mark on a slash, and the part after it is another part.
+protect Sources/LampBoardCore/Catalog/ZipArchive.swift
+attack_swift "a path of an archive parted by what it looks like" "a path that leaves, a link" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/ZipArchive.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let parts = PlainPath.parts(path)", "let parts = path.split(separator: \"/\", omittingEmptySubsequences: false).map(String.init)", 1))
+PY
+
+# A value over lines in a project's .env, and a line inside it.
+protect Sources/LampBoardCore/Teams/DotEnv.swift
+attack_swift "a value over lines edited inside" "the person's lines stay" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/DotEnv.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("close >= end {", "close >= end, false {", 1))
+PY
+
+# A call from outside signed an hour ago.
+protect Sources/LampBoardCore/Schedule/WebhookAuth.swift
+attack_swift "a signed call taken whenever it comes" "a signature with its time" 1 <<'PY'
+p = "Sources/LampBoardCore/Schedule/WebhookAuth.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("<= Double(window) * 1000", "<= Double(window) * 2000", 1))
+PY
+
+# A team from outside with a program in it.
+protect Sources/LampBoardCore/Catalog/TeamPackageFiles.swift
+attack_swift "a hidden folder brought by a team from outside" "brings words: nothing hidden" 1 <<'PY'
+p = "Sources/LampBoardCore/Catalog/TeamPackageFiles.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if parts.contains(where: { $0.hasPrefix(\".\") }) { return \"is hidden, and a team from outside brings nothing hidden\" }", "", 1))
+PY
+
+# A first task's yes, taken from an agent.
+protect Sources/LampBoardCore/Interview/FirstTask.swift
+attack_swift "an agent's own words taken for the person's yes" "in their own words, on this task" 1 <<'PY'
+p = "Sources/LampBoardCore/Interview/FirstTask.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("message.isPersons, message.task == c.task", "message.task == c.task", 1))
+PY
+
+# A plan changed after its yes.
+protect Sources/LampBoardCore/Interview/FirstTask.swift
+attack_swift "a yes to other words taken for a yes to these" "a saved plan needs a yes to its own words" 1 <<'PY'
+p = "Sources/LampBoardCore/Interview/FirstTask.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard let target, target == c.plan else { return nil }", "guard target != nil else { return nil }", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract
@@ -1771,11 +1925,47 @@ s = open(p).read()
 open(p, "w").write(s.replace("before = files.isEmpty ? nil : team", "before = nil", 1))
 PY
 
-protect Sources/LampBoardCore/Registro/AnswerOnce.swift
-attack_swift "a yes from a phone that closes a proposed role and adds nobody" "P13: a yes is taken from the Mac alone" 1 <<'PY'
-p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
+# D224: a blank line or a margin comment ending a role's block, which then went to the role above.
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "a leaving role's rights given to the role above it" "· Team merge › A role that leaves gives its rights to nobody" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if isOpen, item.kind == .roleProposal, let why", "if !isOpen, item.kind == .roleProposal, let why", 1))
+open(p, "w").write(s.replace("loose(line) ? goesOn[i] : inside(line) {", "loose(line) ? goesOn[i] && false : inside(line) {", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "a save that reads back as another team let through" "· Team merge › The second wall" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        let check = TeamFormat.check(files: files, folder: folder)\n        let tail", "        if !files.isEmpty { return nil }\n        let check = TeamFormat.check(files: files, folder: folder)\n        let tail", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "the old manager left out of the includes" "· Team merge › TEAM.md's own keys keep their blocks" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("team.role(old.manager) != nil { new.insert(old.manager) }", "team.role(old.manager) == nil { new.insert(old.manager) }", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamDraft.swift
+attack_swift "a draft over files that never asks the wall" "· Team merge › The wall runs for a draft over files" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard before != nil else { return nil }", "guard before == nil else { return nil }", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamDraft.swift
+attack_swift "a sheet whose problems leave the wall out" "· Team merge › The wall runs for a draft over files" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if out.isEmpty, let before, let why = refusal(slug: before.slug) { out.append(why) }", "", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/TeamMerge.swift
+attack_swift "a wall that counts roles instead of naming them" "· Team merge › The second wall: what would read otherwise" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if !lost.isEmpty || !gained.isEmpty {", "if team.roles.count != read.roles.count {", 1))
 PY
 
 chapter "LampBoard as an app (D194)"

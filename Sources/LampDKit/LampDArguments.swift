@@ -111,7 +111,7 @@ public enum LampDArguments {
         Verb(path: ["item", "note"], values: ["item", "text"], freeText: true, usage: "item note --item id --text t"),
         Verb(path: ["item", "digest"], values: ["project", "since", "last"], usage: "item digest --project p [--since <date>] [--last <fingerprint>]"),
         Verb(path: ["item", "list"], values: ["project", "kind"], flags: ["open"], usage: "item list [--project p] [--kind k] [--open]"),
-        Verb(path: ["item", "respond"], values: ["item", "response", "device", "from-word"], freeText: true,
+        Verb(path: ["item", "respond"], values: ["item", "response", "device", "version"], freeText: true,
              usage: "item respond --item id --response <json>|- [--device d]   (the person's answer to a request)"),
         Verb(path: ["item", "skip"], values: ["item", "reason", "device"], flags: ["cancel"], freeText: true,
              usage: "item skip --item id [--reason r] [--cancel] [--device d]   (no answer; --cancel: questions only)"),
@@ -134,6 +134,9 @@ public enum LampDArguments {
         Verb(path: ["item", "product", "move"], values: ["product", "to", "by"],
              usage: "item product move --product id --to active|ready_for_review|merged|closed|failed|archived|reopened"),
         Verb(path: ["item", "product", "list"], values: ["item"], flags: ["live"], usage: "item product list --item id [--live]   (live: each pull request and service as it is now)"),
+        Verb(path: ["item", "require"], values: ["item", "deliverable"], repeated: ["deliverable"], flags: ["none"],
+             usage: "item require --item id [--deliverable key=Label … | --none]   (the person's review a task needs, and where it stands)"),
+        Verb(path: ["item", "product", "preview"], values: ["product"], usage: "item product preview --product id   (the first rows of a delivered CSV)"),
         Verb(path: ["pattern"], usage: "pattern   (lampd's own: a form's patterns on standard input, in a process that can be stopped)"),
         Verb(path: ["item", "stats"], values: ["project", "role", "since"], flags: ["json", "rules"],
              usage: "item stats [--project p] [--role r] [--since <day>|<moment>|-<n>m|h|d] [--rules] [--json]   (counts, never a word of an item)"),
@@ -158,8 +161,8 @@ public enum LampDArguments {
         Verb(path: ["task", "say"], values: ["id", "text"], flags: ["now"], usage: "task say --id <task> --text <words> [--now]   (the person's alone)"),
         Verb(path: ["task", "guard"], values: ["group", "mark", "grace"], usage: "task guard --group <n> --mark <word>"),
         Verb(path: ["task", "list"], usage: "task list"),
-        Verb(path: ["skill"], values: ["reference"], words: 0...1, known: ["path", "list", "hook"],
-             usage: "skill [--reference tasks|teams|commands|examples] | skill path | skill list | skill hook"),
+        Verb(path: ["skill"], values: ["reference"], words: 0...1, known: ["path", "hook"],
+             usage: "skill [--reference tasks|teams|commands|examples] | skill path | skill hook"),
         Verb(path: ["task", "live"], values: ["id", "run"], flags: ["json"], usage: "task live [--id <task> [--run <n>]] [--json]"),
         Verb(path: ["task", "log"], values: ["id", "run", "try", "from", "before", "limit", "show", "find"], flags: ["follow", "json", "raw"], freeText: true,
              usage: "task log --id <task> [--run <n>] [--try <n>] [--from <place> | --before <place>] [--limit <n>] [--show all|tools|errors] "
@@ -214,7 +217,8 @@ public enum LampDArguments {
         Verb(path: ["role", "draft", "drop"], values: ["id"], usage: "role draft drop --id x"),
         Verb(path: ["role", "list"], values: ["project"], flags: ["json"], usage: "role list --project p [--json]"),
         Verb(path: ["role", "pause"], values: ["project", "role"], usage: "role pause --project p --role r   (a run of it is stopped; what waits for it is kept)"),
-        Verb(path: ["role", "resume"], values: ["project", "role"], usage: "role resume --project p --role r   (your pause alone: its budget, STOP and the project's stop stay)"),
+        Verb(path: ["role", "resume"], values: ["project", "role"], flags: ["all"],
+             usage: "role resume --project p --role r | --all   (your pause alone, of one role or of all of them: its budget, STOP and the project's stop stay)"),
         Verb(path: ["role", "terminate"], values: ["project", "role"], flags: ["yes"], usage: "role terminate --project p --role r --yes   (its runs stopped; its history kept; it does not come back)"),
         Verb(path: ["role", "retry"], values: ["project", "role"], usage: "role retry --project p --role r   (tries again what failed, now; the test spends)"),
         Verb(path: ["role", "approve"], values: ["project", "role"], usage: "role approve --project p --role r   (your yes to its proposal: written, tested, ready; the test spends)"),
@@ -252,7 +256,7 @@ public enum LampDArguments {
              usage: "agents test --spec <file.json> [--no-hello] [--json]   (starts the agent once and spends; --no-hello does not)"),
         Verb(path: ["version"], usage: "version"),
         Verb(path: ["--version"], usage: "--version"),
-    ]
+    ] + CatalogCommand.verbs + SkillCommand.verbs + TeamFolderCommand.verbs + RoutineCommand.verbs + InterviewCommand.verbs
 
     /// The verb's row and its own arguments; `item --kind …` is `item new`, `voce` is `item`.
     static func find(_ arguments: [String]) -> (verb: Verb, rest: [String])? {

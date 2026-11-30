@@ -24,6 +24,8 @@ extension TaskExecutor {
     public mutating func circuit() {
         let paths = self.paths
         spawned = { RunIdentity($0)?.verdict() }
+        // A role's skills, from lampd's shelf (E-E10): what it was given, each on its version.
+        skills = { record in SkillStore(paths: paths).runSkills(record) }
         // STOP is asked by itself, and a run waits for it; the rest is the role's life.
         roleGate = { project, role in
             switch RoleGate(paths: paths).ask(project, role) {

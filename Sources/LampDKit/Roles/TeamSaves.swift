@@ -182,6 +182,29 @@ extension TeamDesk {
         }
     }
 
+    /// The sidecar as it was before the changes nobody saved by the door and the person has not
+    /// kept: nil when there are none since what the person last kept.
+    /// Read only: it writes no look and makes no store.
+    func heldSidecar() throws -> String? {
+        guard Store.exists(paths) else { return nil }
+        let state = RegistroStore(paths: paths).state()
+        return try Store.open(paths).read { tx in
+            var held: String?
+            let saved = "seq IN (SELECT seq FROM teamSaves WHERE project = ? AND state = 'saved')"
+            for file in try tx.all(TeamSaveFile.self, where: "project = ? AND path = ? AND " + saved, [.text(project), .text(TeamFormat.sidecar), .text(project)], order: "seq DESC") {
+                guard let save = try tx.get(TeamSave.self, key: [.text(project), .int(Int64(file.seq))]), save.source == "disk" else { break }
+                // Kept by the person, or nothing to ask: from here on it holds.
+                if save.item == TeamEdits.nothing || save.item.flatMap({ state[$0] })?.answer == TeamEdits.keep { break }
+                held = file.beforeText
+            }
+            if let held { return held }
+            // Changed since the last look, and not looked at yet: what the last look saw.
+            let head = try tx.get(TeamHead.self, key: [.text(project), .text(TeamFormat.sidecar)])
+            guard let head, head.sha != disk()[TeamFormat.sidecar]?.sha else { return nil }
+            return head.text
+        }
+    }
+
     /// Whether the team had this role by the person's word: by Change team or by a hire, and
     /// not by what somebody wrote in the folder.
     func wasRole(_ role: String) -> Bool {

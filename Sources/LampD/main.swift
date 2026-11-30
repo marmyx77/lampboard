@@ -84,6 +84,11 @@ import Darwin
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //                                     (a turn already running is not interrupted)
+//   lampd catalog check|list|show|file <folder>              a folder of teams and skills, read and judged
+//   lampd skill audit <folder>                               a skill's files before anything is kept
+//   lampd skill list|show|file|add|update|reset|remove|new|edit|rename|fork|scan|assign   the skills kept here (SkillCommand)
+//   lampd routine new|list|show|schedule|reschedule|on|off|pause|resume|archive|restore|run|tick|when   received, never started (D229)
+//   lampd team inputs|export|install|chat                    what a team needs, takes with it, brings in (TeamFolderCommand)
 //   lampd stop | resume --project p   the same for one team: its wakes, its tasks' resumes, its deadlines and its guard;
 //                                     the others go on, and a turn already running is not interrupted
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
@@ -123,7 +128,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | catalog | routine | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -136,6 +141,7 @@ if case .refused(let why, let code) = LampDArguments.check(arguments) {
     FileHandle.standardError.write(Data("lampd: \(why)\n".utf8))
     exit(code)
 }
+if let why = InterviewDesk.refusal(arguments, task: RoutineAsker.currentTask(), paths: paths) { fail(why, code: 1) }
 
 // Inside a run the executor started: its own project's items, and nothing of the person's.
 // `task exec` is the unit's own command, not the run's.
@@ -144,6 +150,7 @@ let bound = arguments.prefix(2) == ["task", "exec"] ? nil : RunScope.current(arg
 if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) })
     ?? bound.refusal { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
+proveRuns()
 
 switch arguments.first {
 case "serve":
@@ -158,14 +165,10 @@ case "serve":
     exit(service.run())
 
 case "mac-link":
-    // The Mac's own road, over ssh: an agent's hands on it are not the Mac's.
-    if let why = PersonOnly.refusal(.current(environment: environment), to: "speak for their Mac") { fail(why, code: 1) }
-    let client = MacLinkClient(paths: paths, readingsFolder: NodeToday.folder(paths: paths, config: config)) { line in
-        UnixSocket.sendAll(1, Array((line + "\n").utf8))
-    }
-    exit(client.run(lines: MacLinkClient.standardInputLines()))
+    macLinkVerb()
 
 case "item", "voce":
+    refuseWhatACheckerMayNot()
     if arguments.dropFirst().first == "digest" {
         // For whatever wakes a director: what changed of class since the last
         // digest, and its fingerprint. Exit 3 when there is nothing new — the
@@ -240,6 +243,8 @@ case "item", "voce":
     // particular of the refusals that follow.
     if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
        let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
+    // What answers, settles or does in the person's name is not an agent's, inside a run or out (A-D07).
+    if let why = PersonVerbs.refusal(arguments, caller: { Caller.current(environment: environment) }) { fail(why, code: 1) }
     // Whose a run is, read once: what its token is bound to (D267), else what it was told (D239).
     let asker = RequestAsker.current(environment: environment, scope: bound?.scope)
     // What it signs as is its own: said before whose items it may touch, as the more particular.
@@ -257,7 +262,7 @@ case "item", "voce":
         fail(why, code: 1)
     }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
-    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), asker: asker, now: Date(),
+    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), now: Date(),
                                           input: { FileHandle.standardInput.readDataToEndOfFile() }) {
         switch answer {
         case .failure(let error): fail("\(error)", code: 1)
@@ -460,14 +465,6 @@ case "pattern":
     guard let failed = PatternChild.child(FileHandle.standardInput.readDataToEndOfFile()) else { exit(1) }
     print(failed)
 
-case "skill":
-    // The agents' manual, as this binary has it (D236).
-    let words = arguments.dropFirst().filter { !$0.hasPrefix("--") && $0 != option("reference") }
-    switch SkillCommand.run(AgentSkill(paths: paths), words: Array(words), reference: option("reference")) {
-    case .success(let text): print(text)
-    case .failure(let error): fail("\(error)", code: 1)
-    }
-
 case "work": exit(WorkCommand.main(arguments, paths: paths))
 case "folder": exit(FolderCommand.main(arguments, paths: paths, environment: environment))
 
@@ -481,13 +478,40 @@ case "round":
         let events = try RegistroRound(paths: paths).run(now: Date())
         print("\(events.count) event\(events.count == 1 ? "" : "s")")
     } catch { fail("\(error)", code: 1) }
+case "interview":
+    let output = InterviewCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths), task: RoutineAsker.currentTask(),
+                                      launch: { spec, team in TaskExecutor.live(paths: paths, config: config, environment: environment)?.start(spec, origin: .person, team: team, now: Date()).line ?? InterviewCommand.waits(spec, team) })
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
+case "routine":
+    let output = RoutineCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths))
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
+case "catalog", "skill":
+    // The agents' manual, as this binary has it (D236): any agent's to read.
+    if arguments.first == "skill", ManualCommand.asks(arguments) {
+        let words = arguments.dropFirst().filter { !$0.hasPrefix("--") && $0 != option("reference") }
+        switch ManualCommand.run(AgentSkill(paths: paths), words: Array(words), reference: option("reference")) {
+        case .success(let text): print(text)
+        case .failure(let error): fail("\(error)", code: 1)
+        }
+        exit(0)
+    }
+    if let why = RoutineAsker.current(paths: paths).refusal(arguments) { fail(why, code: 1) }
+    let output = arguments.first == "catalog" || (arguments.count > 1 && arguments[1] == "audit") ? CatalogCommand.run(arguments)
+        : SkillCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() })
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
 case "team":
     let rest = Array(arguments.dropFirst())
     let output: TeamCommand.Output
     switch rest.first {
     case "check":
         guard rest.count >= 2, !rest[1].hasPrefix("--") else { fail("team check <folder>") }
-        output = TeamCommand.check(folder: rest[1])
+        output = TeamCommand.check(folder: rest[1], skills: SkillStore(paths: paths).known())
     case "wake":
         guard let project = option("project") else { fail("team wake needs --project") }
         let trigger = option("trigger").map { WakeBrake.Trigger(rawValue: $0) }
@@ -523,6 +547,10 @@ case "team":
         guard let folder = option("folder") else { fail("team files needs --folder") }
         output = TeamCommand.files(paths: paths, folder: folder, token: arguments.contains("--token"))
     case "history", "diff", "restore", "account": output = TeamCommand.said(arguments, paths: paths, environment: environment)
+    case "inputs", "export", "install", "preview", "catalog", "inspect", "chat":
+        if let why = RoutineAsker.current(paths: paths).refusal(arguments) { fail(why, code: 1) }
+        output = TeamFolderCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths))
+            ?? TeamCommand.Output(text: "no such verb", code: 2)
     default:
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
              + " | apply --folder f [--files -] | live | files --folder f | history|diff|restore --project p | account")

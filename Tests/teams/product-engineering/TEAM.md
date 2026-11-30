@@ -7,6 +7,9 @@ manager: agents/cto/AGENTS.md
 includes:
   - agents/senior-coder/AGENTS.md
   - agents/qa/AGENTS.md
+  - projects/product-engineering/PROJECT.md
+recommendedForCompanyTypes:
+  - software
 tags:
   - engineering
   - delivery

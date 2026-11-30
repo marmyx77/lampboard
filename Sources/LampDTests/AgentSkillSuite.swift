@@ -348,7 +348,7 @@ enum AgentSkillSuite {
             try? Data("---\nname: mine\n---\n".utf8).write(to: URL(fileURLWithPath: own + "/SKILL.md"))
             try? FileManager.default.createDirectory(atPath: lampd.home + "/.claude/skills/not-one", withIntermediateDirectories: true)
             let before = try? FileManager.default.subpathsOfDirectory(atPath: lampd.home + "/.claude")
-            let entries = try? JSONDecoder().decode([SkillSelection.Entry].self, from: Data(lampd.run(["skill", "list"]).out.utf8))
+            let entries = try? JSONDecoder().decode([SkillSelection.Entry].self, from: Data(lampd.run(["skill", "list", "--run"]).out.utf8))
             t.expectEqual(entries?.map { "\($0.key) \($0.state.rawValue) \($0.readOnly == true)" }, ["lampboard configured false", "mine external true"])
             t.expectEqual(try? FileManager.default.subpathsOfDirectory(atPath: lampd.home + "/.claude"), before)
         },

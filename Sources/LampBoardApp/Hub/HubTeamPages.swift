@@ -384,7 +384,8 @@ struct HubTeamChangePage: View {
 
     private func addTeam() async {
         guard let draft else { return }
-        if await teams.apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), directorSession: managerFrom.isEmpty ? nil : managerFrom) {
+        guard let files = teams.written(draft, ref) else { return }
+        if await teams.apply(ref, files: files, directorSession: managerFrom.isEmpty ? nil : managerFrom) {
             teams.close()
             done()
         }
@@ -392,7 +393,8 @@ struct HubTeamChangePage: View {
 
     private func applyChange(_ diff: TeamChange) async {
         guard let draft else { return }
-        if await teams.apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name)), removing: diff.diff.leaving) {
+        guard let files = teams.written(draft, ref) else { return }
+        if await teams.apply(ref, files: files, removing: diff.diff.leaving) {
             teams.close()
             done()
         }

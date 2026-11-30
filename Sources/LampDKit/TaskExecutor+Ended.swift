@@ -11,10 +11,20 @@ extension TaskExecutor {
         var process = process
         if let folder = bundle.folder { process = BundledProcess(inner: process, folder: folder) }
         if let grant = grant(record) { process = GrantedProcess(inner: process, grant: grant, home: home, privateFolder: paths.stateDirectory + "/run-private") }
-        var variables = RunVariables(run: id, task: record.id, project: Self.project(record), role: record.team?.role, origin: record.origin.rawValue).values
+        let woke = wakesClaimed(by: id)
+        var variables = RunVariables(run: id, task: record.id, project: Self.project(record), role: record.team?.role, origin: record.origin.rawValue,
+                                     reason: woke.reason, items: ([record.item].compactMap { $0 } + woke.items).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }).values
         let scratch = try? RunScratch.prepare(instance: scratchInstance, run: id, now: now)
         if let scratch { variables.merge(scratch.variables(over: environment)) { $1 } }
         return (ToldProcess(inner: process, variables: variables), scratch)
+    }
+
+    /// The wakes this run took up at its claim (E-E3): the first one's reason, a closed word, and
+    /// the items they name. Told to the run by lampd, never read from its spec, never anybody's identity.
+    func wakesClaimed(by run: String) -> (reason: String?, items: [String]) {
+        guard let store = try? Store.open(paths) else { return (nil, []) }
+        let wakes = ((try? store.read { try WakeDesk.wakes($0, of: run, [.claimed, .delivered]) }) ?? nil) ?? []
+        return (wakes.first.map { WakeDesk.reason($0).rawValue }, wakes.compactMap(\.item))
     }
 
     /// Whose the messages are that no run took: its role's, else the task's.

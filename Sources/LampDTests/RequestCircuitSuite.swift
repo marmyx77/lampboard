@@ -202,13 +202,14 @@ enum RequestCircuitSuite {
             t.expectEqual(state(lampd)["c1"]?.count, 1, "and nothing is written")
         },
 
-        TestCase("a proposal goes with its deadline: the option is the item's default only then") { t in
+        TestCase("a proposal is said beside its option and is never the item's default: no deadline is taken beside a request") { t in
             guard let lampd = RealLampD(t) else { return }
             let text = question("q", "Which?").replacingOccurrences(of: #"{"id":"b","label":"B"}"#, with: #"{"id":"b","label":"B","recommended":true}"#)
-            t.expectEqual(file(lampd, "with", text, more: ["--deadline", "+60m"]).code, 0)
+            t.expectEqual(file(lampd, "with", text, more: ["--deadline", "+60m"]).code, 1, "an answer by itself would be its agent's")
             t.expectEqual(file(lampd, "without", text.replacingOccurrences(of: "Which?", with: "Which one?"), role: "qa").code, 0)
-            t.expectEqual(state(lampd)["with"]?.item.recommended?.id, "b")
+            t.expectNil(state(lampd)["with"])
             t.expectNil(state(lampd)["without"]?.item.recommended)
+            t.expectNil(state(lampd)["without"]?.item.deadline)
         },
 
         TestCase("a long answer travels cut, and says where the rest is; the whole is kept") { t in
@@ -313,10 +314,9 @@ enum RequestCircuitSuite {
             t.expect(state(lampd)["c"]?.isOpen == true, "its agent is told nothing")
         },
 
-        TestCase("sent back, changed and sent again: the same item, by its own agent, bound to what it is now; then approved, and done once") { t in
+        TestCase("sent back, changed and sent again: a new version, by its own agent, bound to what it is now; then approved, and done once") { t in
             guard let lampd = RealLampD(t) else { return }
-            let folder = lampd.home + "/shop"
-            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            let folder = RequestTargetSuite.folder(lampd)
             func plan(_ text: String) { try? Data(text.utf8).write(to: URL(fileURLWithPath: folder + "/PLAN.md")) }
             func ask(_ prompt: String) -> String { #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"\#(prompt)","target":{"type":"file","folder":"\#(folder)","path":"PLAN.md"}}}"# }
             plan("v1")
@@ -332,14 +332,14 @@ enum RequestCircuitSuite {
             plan("v2")
             t.expect(again(ask("Approve?"), session: other).err.contains("another agent's"), "another's")
             t.expect(again(boxes).err.contains("is a request_confirmation"), "another kind")
-            t.expectEqual(again(ask("Approve the shorter plan?")).code, 0)
-            t.expect(state(lampd)["p"]?.isWithAgent == false, "the person's turn again")
-            t.expect(state(lampd)["p"]?.thread.last?.message.by == "agent", "said as its agent's")
-            t.expect((RequestDesk.request(row(lampd, "p")!)?.heading) == "Approve the shorter plan?", "its new words")
-            t.expectEqual(RequestBound(row(lampd, "p")?.bound)?.whole?.target.revision, TargetReader.sha256(Data("v2".utf8)), "bound to what it is now")
+            t.expectEqual(again(ask("Approve the shorter plan?")).out.trimmed, "p-v2")
+            t.expect(state(lampd)["p-v2"]?.isWithAgent == false, "the person's turn, on the new version")
+            t.expect(state(lampd)["p"]?.isOpen == false, "the old one is over")
+            t.expect(row(lampd, "p-v2").flatMap(RequestDesk.request)?.heading == "Approve the shorter plan?", "its new words")
+            t.expectEqual(RequestBound(row(lampd, "p-v2")?.bound)?.whole?.target.revision, TargetReader.sha256(Data("v2".utf8)), "bound to what it is now")
             t.expect(again(ask("x")).err.contains("was not sent back"), "once")
-            t.expectEqual(respond(lampd, "p", #"{"decision":"accept"}"#).code, 0)
-            t.expectEqual([row(lampd, "p")?.state.rawValue, row(lampd, "p")?.resolvedBy], ["accepted", "iphone"])
+            t.expectEqual(respond(lampd, "p-v2", #"{"decision":"accept"}"#).code, 0)
+            t.expectEqual([row(lampd, "p-v2")?.state.rawValue, row(lampd, "p-v2")?.resolvedBy], ["accepted", "iphone"])
         },
 
         TestCase("what no app draws and no button answers says on its own page how it is answered: the very command there answers it; what has buttons says nothing") { t in
@@ -351,7 +351,8 @@ enum RequestCircuitSuite {
             try? FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
             try? FileManager.default.createSymbolicLink(atPath: bin + "/lampd", withDestinationPath: lampd.binary)
             for (id, request) in all {
-                t.expectEqual(file(lampd, id, request, more: id == "c" ? ["--detail", "In my words"] : []).code, 0, id)
+                if id == "c" { t.expectEqual(file(lampd, id, request, more: ["--detail", "In my words"]).code, 1, "words beside it are not its own") }
+                t.expectEqual(file(lampd, id, request).code, 0, id)
                 let detail = state(lampd)[id]?.item.detail ?? ""
                 t.expect(detail.contains("No app draws this yet: answer it in a terminal") && detail.contains("lampd item respond --item"), "\(id): \(detail)")
                 // The first command of the page, as it is written there, with what it leaves to fill in filled in.
@@ -363,7 +364,6 @@ enum RequestCircuitSuite {
                 t.expectEqual(out.code, 0, "\(id): \(filled): \(out.err)")
                 t.expect(row(lampd, id)?.state != .pending, "\(id): answered")
             }
-            t.expect(state(lampd)["c"]?.item.detail?.hasPrefix("In my words") == true, "its own words stay")
             t.expect(DecisionCircuitSuite.said(lampd, "target").contains("it's done"), "and the decision was carried out")
             for (id, request) in [("one", question("q", "Which?")), ("plain", #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"Go?"}}"#), ("say", DecisionCircuitSuite.ask(DecisionCircuitSuite.say()))] {
                 t.expectEqual(file(lampd, id, request).code, 0, id)
@@ -415,8 +415,10 @@ enum RequestCircuitSuite {
 
         TestCase("an item that expired by itself is not skipped by the person; a form is told of no options of its own") { t in
             guard let lampd = RealLampD(t) else { return }
-            let out = file(lampd, "q", question("q", "Which?"), more: ["--if-nothing", "Nothing changes."])
+            t.expect(file(lampd, "x", question("q", "Which?"), more: ["--if-nothing", "Nothing changes."]).code != 0, "its agent's words are not taken")
+            let out = file(lampd, "q", question("q", "Which?"))
             t.expectEqual(out.err, "", "nothing is lacking")
+            t.expectEqual(state(lampd)["q"]?.item.ifNothing, "It waits for your answer: nothing of it is done without it.")
             t.expectEqual(file(lampd, "v", verdicts).err.contains("No options"), false)
             for (id, reason, by) in [("q", CloseReason.notNow, "lampd"), ("v", .expiredHeld, "lampd")] {
                 try? RegistroStore(paths: desk(lampd).paths).append([RegistroEvent(at: Date(), .closed(item: id, reason: reason, by: by))])

@@ -61,17 +61,31 @@ enum TeamMerge {
         var lines: [String]
     }
 
-    /// The lines cut at each key of the top (`indent` 0): a key's own lines follow it,
-    /// deeper ones and a list at its indent included; a blank or a comment at the top
-    /// stands by itself.
+    /// The lines cut at each key of the top (`indent` 0), where YAML cuts them: a key's
+    /// block is every line deeper than it, and a list at its own depth. A blank line or a
+    /// comment no deeper than the keys stays with the block it is inside — a deeper line
+    /// follows it — and otherwise stands by itself, between two keys (D224).
     static func split(_ lines: [String], indent: Int = 0) -> [Segment] {
+        func depth(_ line: String) -> Int { line.prefix { $0 == " " }.count }
+        func content(_ line: String) -> String { line.trimmingCharacters(in: .whitespaces) }
+        func loose(_ line: String) -> Bool {
+            let c = content(line)
+            return c.isEmpty || (c.hasPrefix("#") && depth(line) <= indent)
+        }
+        func inside(_ line: String) -> Bool { depth(line) > indent || (depth(line) == indent && content(line).hasPrefix("-")) }
+        // For each line, whether the next line that is not loose is still inside a block.
+        var goesOn = Array(repeating: false, count: lines.count)
+        var next = false
+        for i in lines.indices.reversed() {
+            goesOn[i] = next
+            if !loose(lines[i]) { next = inside(lines[i]) }
+        }
         var out: [Segment] = []
-        for line in lines {
-            let depth = line.prefix { $0 == " " }.count
-            let content = line.trimmingCharacters(in: .whitespaces)
-            if depth == indent, !content.isEmpty, !content.hasPrefix("#"), !content.hasPrefix("-"), let colon = content.firstIndex(of: ":") {
-                out.append(Segment(key: content[..<colon].trimmingCharacters(in: .whitespaces), lines: [line]))
-            } else if (depth > indent || content.hasPrefix("-")), !content.isEmpty, let last = out.indices.last, out[last].key != nil {
+        for (i, line) in lines.enumerated() {
+            let c = content(line)
+            if depth(line) == indent, !c.isEmpty, !c.hasPrefix("#"), !c.hasPrefix("-"), let colon = c.firstIndex(of: ":") {
+                out.append(Segment(key: c[..<colon].trimmingCharacters(in: .whitespaces), lines: [line]))
+            } else if let last = out.indices.last, out[last].key != nil, loose(line) ? goesOn[i] : inside(line) {
                 out[last].lines.append(line)
             } else if let last = out.indices.last, out[last].key == nil {
                 out[last].lines.append(line)
@@ -106,7 +120,7 @@ enum TeamMerge {
         }
         var lines = segments[at].lines
         if lines.count == 1, let colon = lines[0].firstIndex(of: ":"),
-           let inline = Frontmatter.scalar(String(lines[0][lines[0].index(after: colon)...])).texts {
+           let inline = Frontmatter.yaml("includes:" + String(lines[0][lines[0].index(after: colon)...]))["includes"]?.texts {  // p-catalog's reader
             lines = ["includes:"] + inline.map { "  - \($0)" }
         }
         lines.removeAll { line in gone.contains { line.contains("agents/\($0)/AGENTS.md") } }
@@ -151,6 +165,79 @@ enum TeamMerge {
         // With no role left in it the key would hold nothing: its comments stay without it.
         out[at].lines = (kept.contains { $0.key != nil } ? [segments[at].lines[0]] : []) + kept.flatMap(\.lines)
         return out
+    }
+
+    // MARK: - The second wall
+
+    /// Why `files` do not say `team`, in the sheet's words, or nil: read back as the engine
+    /// reads them, every role and every setting must be what the sheet asked for, the ones
+    /// nobody edited included. A save that says otherwise is refused (D224). The sentence
+    /// says what would read otherwise and what to do; the sheet adds that nothing was written.
+    static func refusal(_ files: [String: String], says team: TeamPackage, folder: String) -> String? {
+        let check = TeamFormat.check(files: files, folder: folder)
+        guard let read = check.team else {
+            return "Saved this way, the team's files would not read: \(check.problems.first?.description ?? "they say nothing LampBoard reads")."
+                + " Change it back on the sheet, or edit that file by hand."
+        }
+        func name(_ slug: String?, in t: TeamPackage) -> String { slug.map { t.role($0)?.name ?? $0 } ?? "nobody" }
+        var whole: [String] = []
+        func differs(_ label: String, _ got: String, _ want: String) { if got != want { whole.append("its \(label) would read \(got), not \(want)") } }
+        differs("Shape", TeamChange.shape(read.mode), TeamChange.shape(team.mode))
+        if read.mode == .org || team.mode == .org { differs("Manager", name(read.director ?? read.manager, in: read), name(team.director ?? team.manager, in: team)) }
+        differs("Account", read.account, team.account)
+        differs("Weekly budget", read.budget.map { "\($0) tokens" } ?? "none", team.budget.map { "\($0) tokens" } ?? "none")
+        if !whole.isEmpty { return "Saved this way, the team's " + whole.joined(separator: "; ").dropFirst(4) + "." + Self.change(".lampboard.yaml") }
+        let lost = team.roles.filter { read.role($0.slug) == nil }.map(\.name), gained = read.roles.filter { team.role($0.slug) == nil }.map(\.name)
+        if !lost.isEmpty || !gained.isEmpty {
+            let what = [lost.isEmpty ? nil : "lose \(list(lost))", gained.isEmpty ? nil : "also have \(list(gained))"].compactMap { $0 }
+            return "Saved this way, the team would \(what.joined(separator: " and would ")), which the sheet does not say." + Self.change("the team's agents folder")
+        }
+        for role in team.roles {
+            guard let back = read.role(role.slug) else { continue }
+            var said: [String] = [], places: [String] = []
+            let a = role.settings, b = back.settings
+            func setting(_ label: String, _ got: String, _ want: String) { if got != want { said.append("its \(label) would read \(got), not \(want)") } }
+            setting("Agent", agent(b), agent(a))
+            setting("When", when(b), when(a))
+            setting("Runs", TeamPickers.runs(b.runs), TeamPickers.runs(a.runs))
+            setting("Permissions", permissions(b.permissions), permissions(a.permissions))
+            setting("Cap", b.tokens.map { "\($0) tokens a week" } ?? "none", a.tokens.map { "\($0) tokens a week" } ?? "none")
+            if a.host != b.host { said.append("it would run on \(b.host == .mac ? "the Mac" : "its machine"), not on \(a.host == .mac ? "the Mac" : "its machine")") }
+            if !said.isEmpty { places.append(".lampboard.yaml") }
+            let settings = said.count
+            if role.reportsTo != back.reportsTo { said.append("it would report to \(name(back.reportsTo, in: read)), not \(name(role.reportsTo, in: team))") }
+            if role.name != back.name || role.title != back.title || role.skills != back.skills
+                || role.instructions.trimmingCharacters(in: .whitespacesAndNewlines) != back.instructions.trimmingCharacters(in: .whitespacesAndNewlines) {
+                said.append("its name, title, skills or instructions would not be the sheet's")
+            }
+            if said.count > settings { places.append("agents/\(role.slug)/AGENTS.md") }
+            guard !said.isEmpty else { continue }
+            let first = said[0].hasPrefix("its ") ? "\(role.name)'s" + said[0].dropFirst(3) : role.name + said[0].dropFirst(2)
+            return "Saved this way, " + ([first] + said.dropFirst()).joined(separator: "; ") + "." + Self.change(list(places, or: true))
+        }
+        return nil
+    }
+
+    /// What to do, after a refusal.
+    static func change(_ file: String) -> String { " Change it back on the sheet, or edit \(file) by hand." }
+
+    static func list(_ words: [String], or: Bool = false) -> String {
+        words.count < 2 ? words.joined() : words.dropLast().joined(separator: ", ") + (or ? " or " : " and ") + words.last!
+    }
+
+    static func agent(_ s: RoleSettings) -> String { s.agent == .consult ? "Claude Code, no tools" : AgentChoice(s.agent).label }
+
+    static func when(_ s: RoleSettings) -> String {
+        let every = s.wake == .timer ? s.every ?? 0 : 0
+        return TeamPickers.whens.first { $0.value == every }?.label ?? TeamChange.wake(s)
+    }
+
+    static func permissions(_ p: RoleSettings.Permissions) -> String {
+        switch p {
+        case .skip: return "Skip permissions"
+        case .deny: return "Settings' mode, deny instead of asking"
+        case .ask: return "Ask every time"
+        }
     }
 
     // MARK: - Text
