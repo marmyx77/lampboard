@@ -169,6 +169,7 @@ struct HubRoleDraftPage: View {
                 }
             }
             .frame(maxWidth: 640).padding(.top, 10)
+            Text(CrewOff.agents).crewWords(12).foregroundStyle(HubPalette.muted).padding(.top, 6)
             if look.testing || look.test != nil {
                 let failure = look.test.flatMap { $0.verdict.map { CrewFailure($0, agent: agent.label, machine: host ?? "this Mac") } }
                 CrewBox {

@@ -24,6 +24,8 @@ final class HubCrewTestMachine {
     var team: CrewTeam?
     var pages: [String: CrewRolePage] = [:]
     var log: RunLogPage?
+    /// Other tries' logs, and the whole of one, served as lampd pages them.
+    var logs: [RunLogPage] = []
     var files: [String: String] = [:]
     var history: [CrewRevision] = []
     var test: EnvironmentTest?
@@ -31,9 +33,16 @@ final class HubCrewTestMachine {
     var silent: Set<String> = []
     private(set) var asked: [CrewAsk] = []
 
+    /// The item and team lines taken, whole, as they would go down `lampd mac-link`.
+    private(set) var sent: [String] = []
+
     func take(_ line: MacToNode) -> Bool {
         guard AppConfig.isUsingHomeOverride, isOnline else { return false }
         if let ask = line.spend { return take(ask) }
+        if line.item != nil || line.team != nil {
+            if let text = MacNodeLink.encode(line) { sent.append(text) }
+            return true
+        }
         guard let ask = line.crew else { return false }
         asked.append(ask)
         guard !silent.contains(ask.verb.rawValue) else { return true }
@@ -41,7 +50,10 @@ final class HubCrewTestMachine {
         switch ask.verb {
         case .team: answer.team = team; answer.ok = team != nil
         case .role: answer.role = pages[ask.role ?? ""]; answer.ok = answer.role != nil
-        case .log: answer.log = log; answer.ok = log != nil
+        case .log:
+            // Paged, filtered and per try as lampd does it, so the tab's controls show what they do.
+            answer.log = ask.log.flatMap { CrewLogServe.page(logs + (log.map { [$0] } ?? []), $0) } ?? log
+            answer.ok = answer.log != nil
         case .files: answer.files = files.keys.sorted { ($0 == RoleBundle.entry ? "" : $0) < ($1 == RoleBundle.entry ? "" : $1) }.map { RoleBundle.File(path: $0, size: files[$0]?.count ?? 0, binary: $0.hasSuffix(".png")) }
         case .file: answer.text = files[ask.path ?? ""]; answer.token = "t"; answer.ok = answer.text != nil
         case .history: answer.history = history
@@ -95,6 +107,7 @@ final class HubCrewTestMachine {
             if let team = decode(CrewTeam.self, o["team"]) { machine.team = team }
             if let pages = decode([CrewRolePage].self, o["pages"]) { machine.pages = Dictionary(pages.map { ($0.role.slug, $0) }, uniquingKeysWith: { _, b in b }) }
             if o["log"] is NSNull { machine.log = nil } else if let log = decode(RunLogPage.self, o["log"]) { machine.log = log }
+            if let logs = decode([RunLogPage].self, o["logs"]) { machine.logs = logs }
             if let files = o["files"] as? [String: String] { machine.files = files }
             if let history = decode([CrewRevision].self, o["history"]) { machine.history = history }
             if let test = decode(EnvironmentTest.self, o["test"]) { machine.test = test }
@@ -164,7 +177,7 @@ final class HubCrewTestMachine {
 
     /// What the team pages show and asked.
     static func report(_ teams: HubTeams) -> [String: Any] {
-        var out: [String: Any] = ["asked": shared.asked.suffix(40).map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") + ($0.task.map { " " + $0 } ?? "") }]
+        var out: [String: Any] = ["sent": shared.sent.suffix(20), "asked": shared.asked.suffix(40).map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") + ($0.task.map { " " + $0 } ?? "") }]
         if let spend = teams.spend {
             out["usage"] = ["tab": spend.wish.tab.rawValue, "link": SpendPage.link(spend.cards.map(\.card)).text,
                             "cards": SpendPage.ordered(spend.cards.map(\.card)).map { card -> String in

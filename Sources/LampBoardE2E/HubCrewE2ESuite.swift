@@ -108,6 +108,9 @@ enum HubCrewE2ESuite {
                 a.expectEqual((shown()["state"] as? [String: String])?["text"], "working · Checkout retry", "the machine still says it works")
                 give(stopAsked: Date())
                 a.expect(wait(8) { (shown()["state"] as? [String: String])?["text"] == "stopping…" }, "\(shown())")
+                // A team's line goes to the machine «test» whole, as it would go down `lampd mac-link`.
+                _ = wish(["teamAct": ["root": shop, "verb": "role_pause", "role": "qa"]])
+                a.expect(wait(6) { (shown()["sent"] as? [String])?.contains { $0.contains("role_pause") && $0.contains("\"qa\"") } == true }, "\(shown()["sent"] ?? "")")
                 _ = wish(["crew": ["refuse": "qa was changed meanwhile"]])
                 _ = wish(["roleAct": ["root": shop, "role": "qa", "verb": "resume"]])
                 a.expect(wait(6) { shown()["refused"] as? String == "qa was changed meanwhile" }, "\(shown())")

@@ -102,6 +102,7 @@ struct HubRoleSettings: View {
             }
             .frame(maxWidth: 640)
             .padding(.top, 14)
+            Text(CrewOff.settings).crewWords(12).foregroundStyle(HubPalette.muted).frame(maxWidth: 640, alignment: .leading).padding(.top, 8)
             if let original, original.settings.agent != role.settings.agent {
                 Text("With another agent it starts a new conversation and is tested again. Its history stays.").crewWords(13).foregroundStyle(HubPalette.muted).padding(.top, 10)
             }

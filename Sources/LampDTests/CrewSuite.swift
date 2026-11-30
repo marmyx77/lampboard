@@ -352,6 +352,29 @@ enum CrewSuite {
             t.expectEqual(TeamFolder.check(folder: c.folder).team?.role("cto")?.settings.tokens, 300_000)
             t.expectEqual(TeamFolder.applied("\(second.out)\nexit 3").passed, false, "and the Mac reads it as refused")
         },
+        // T-H01, T-H02: the very line the Hub's «Add it to the team» and «No» send, down the real binary.
+        with("a proposed role: the Mac's «Add it to the team» line adds it on the machine, «No» adds nothing (T-H01, T-H02)") { t, c in
+            func propose(_ slug: String) throws -> String {
+                let json = RoleHireSuite.payload.replacingOccurrences(of: "growth", with: slug)
+                let said = RegistroCommand.voce(["new", "--kind", "role_proposal", "--project", "shop", "--role", "cto", "--title", "Add a role", "--proposal", json],
+                                                now: Date(), teams: TeamsConfig.load(c.paths.teamsFile), state: RegistroStore(paths: c.paths).state())
+                guard case .wrote(let events, let echo) = said else { throw TeamDesk.Refusal("not proposed: \(said)") }
+                try RegistroStore(paths: c.paths).append(events)
+                // The echo names whom it went to after the id.
+                return String(RegistroCommand.storedId(events, echo: echo, in: RegistroStore(paths: c.paths).state()).split(separator: " ").first ?? "")
+            }
+            // The link stays open until what the press does is seen, as the Mac's does.
+            func press(_ item: String, _ option: String, until done: @escaping () -> Bool) -> [NodeToMac] {
+                let line = MacNodeLink.encode(MacToNode(item: RegistroAction(item: item, verb: .answer, option: option), at: Date())) ?? ""
+                return CrewSuite.lines(c, line, until: { _ in done() }, within: 30)
+            }
+            let yes = try propose("growth"), no = try propose("returns")
+            let said = press(yes, RoleProposal.add) { TeamFolder.check(folder: c.folder).team?.role("growth") != nil }
+            t.expect(TeamFolder.check(folder: c.folder).team?.role("growth") != nil, "growth is in the team's files: \(said.compactMap(\.refused)) \(RegistroStore(paths: c.paths).state()[yes].map { "\($0.isOpen) \($0.thread.map(\.message.text))" } ?? "no item")")
+            let saidNo = press(no, RoleProposal.notNow) { RegistroStore(paths: c.paths).state()[no]?.isOpen == false }
+            t.expect(RegistroStore(paths: c.paths).state()[no]?.isOpen == false, "the no closes it: \(saidNo.compactMap(\.refused))")
+            t.expectNil(TeamFolder.check(folder: c.folder).team?.role("returns"), "and adds nothing")
+        },
         with("each change of a role is kept, who made it and what it was; one on the disk is told; a restore is a new change and loses no file (T-L23)") { t, c in
             func history() -> [CrewRevision] { CrewSuite.ask(c, .init(.history, project: "shop", role: "cto"))?.history ?? [] }
             let before = history().count

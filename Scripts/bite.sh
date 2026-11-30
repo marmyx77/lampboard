@@ -853,6 +853,13 @@ s = open(p).read()
 open(p, "w").write(s.replace('seq: seq, path: ask.path, expect: ask.expect', 'seq: seq, path: nil, expect: ask.expect', 1))
 PY
 
+protect Sources/LampBoardCore/Crew/CrewLogServe.swift
+attack_swift "the test machine's log that ignores Tools and Errors" "Tools, Errors and words found each leave out the rest" 1 <<'PY'
+p = "Sources/LampBoardCore/Crew/CrewLogServe.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(query.show ?? .all).takes(entry.kind)', 'true', 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract
