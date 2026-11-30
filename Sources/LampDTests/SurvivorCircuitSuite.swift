@@ -11,7 +11,9 @@ enum SurvivorCircuitSuite {
     typealias C = DecisionCircuitSuite
 
     static func status(_ lampd: RealLampD, _ id: String) -> [String] { C.runs(lampd, id).map { $0.status.rawValue } }
-    static func insert<R: EngineRow>(_ lampd: RealLampD, _ row: R) { try? Q.store(lampd)?.write { try $0.insert(row) } }
+    static func insert<R: EngineRow>(_ lampd: RealLampD, _ row: R) {
+        do { try Q.store(lampd)?.write { try $0.insert(row) } } catch { print("not inserted: \(error)") }
+    }
     static func execution(_ lampd: RealLampD, _ id: String, item: String, status: String, waitingOn: [String] = []) {
         let spec = TaskSpec(id: id, adapter: .claude, folder: "/w/shop", instructions: "x"), now = Date()
         insert(lampd, Engine.Execution(id: id, item: item, origin: "auto", status: status, waitingOn: waitingOn, spec: spec, createdAt: now, updatedAt: now))
@@ -65,9 +67,11 @@ enum SurvivorCircuitSuite {
         TestCase("D05_anyp, D05_origin: fifty open in another project leave this one free; a run's decision is its role's, whatever its item says") { t in
             guard let lampd = C.home(t) else { return }
             for n in 0..<50 {
-                insert(lampd, Engine.Decision(item: "b\(n)", project: "blog", role: nil, session: Q.agent, run: nil, ruleKey: nil, bundle: nil, snapshots: .null, signature: "s",
+                insert(lampd, Engine.Request(item: "b\(n)", project: "blog", kind: .decision, payload: Q.json(#"{"kind":"decision"}"#), resolver: "person", at: Date()))
+                insert(lampd, Engine.Decision(item: "b\(n)", project: "blog", role: nil, session: Q.agent, run: nil, ruleKey: nil, bundle: nil, snapshots: .object([:]), signature: "s",
                                               tellsOrigin: false, expiresAt: Date().addingTimeInterval(3600), at: Date()))
             }
+            t.expectEqual((try? Q.store(lampd)?.read { try $0.query("SELECT count(*) AS n FROM decisions WHERE project = 'blog' AND state = 'open'") })??.first?["n"]?.int, 50, "the case needs fifty open")
             t.expectEqual(C.propose(lampd, "d", C.ask(C.say(text: "free"))).code, 0, "another project's do not count")
             RequestTargetSuite.run(lampd, "t9", .running)
             let call = "LAMPBOARD_RUN_PROJECT=shop LAMPBOARD_RUN_ROLE=qa LAMPBOARD_RUN_ID='t9#1' exec '\(lampd.binary)' item new --project shop --id e --request -"
@@ -175,9 +179,11 @@ enum SurvivorCircuitSuite {
         TestCase("I15_open: what is closed is not taken back") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(Q.file(lampd, "c", Q.confirm).code, 0)
-            t.expectEqual(Q.respond(lampd, "c", #"{"decision":"accept"}"#).code, 0)
+            // Closed on its item, and not yet settled by a round: its row still waits.
+            try? RegistroStore(paths: Q.desk(lampd).paths).append([RegistroEvent(at: Date(), .closed(item: "c", reason: .done, by: "iphone"))])
             let out = lampd.run(["item", "withdraw", "--item", "c"], session: Q.agent)
-            t.expectEqual(Q.row(lampd, "c")?.state, .accepted, out.err)
+            t.expect(out.code != 0, out.out)
+            t.expect(Q.result(lampd, "c")["outcome"] as? String != "withdrawn", "not taken back")
         },
     ]
 }
