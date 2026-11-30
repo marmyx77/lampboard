@@ -3174,6 +3174,47 @@ s = open(p).read()
 open(p, "w").write(s.replace("if stopping { return true }", "if stopping { return false }", 1))
 PY
 
+# The folders of people (D339-D343).
+protect Sources/LampBoardCore/Folders/FolderFreshness.swift
+attack_platform Scripts/test-lampd.sh "a run on work somebody else left" "its own work not committed goes on in it" <<'PY'
+p = "Sources/LampBoardCore/Folders/FolderFreshness.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if seen.head != left.head || seen.changes != left.changes {", "if seen.head == \"never\" {", 1))
+PY
+
+protect Sources/LampDKit/WorktreeKeeper.swift
+attack_platform Scripts/test-lampd.sh "a folder taken away with a file git has not" "each thing in it keeps it" <<'PY'
+p = "Sources/LampDKit/WorktreeKeeper.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("git.changes(ignored: true)", "git.changes()", 1))
+PY
+
+attack_platform Scripts/test-lampd.sh "a folder taken away with a commit only its HEAD remembers" "only its HEAD remembers them" <<'PY'
+p = "Sources/LampDKit/WorktreeKeeper.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            out += try Self.onlyInReflog(git, gitDirectory: gitDirectory)\n", "", 1))
+PY
+
+attack_platform Scripts/test-lampd.sh "a folder taken away by force" "git, never forced, keeps it" <<'PY'
+p = "Sources/LampDKit/WorktreeKeeper.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('["worktree", "remove", "--", aside]', '["worktree", "remove", "--force", "--force", "--", aside]', 1))
+PY
+
+protect Sources/LampDKit/WorktreeGit.swift
+attack_platform Scripts/test-lampd.sh "a hook of the repository's run by lampd" "nothing a repository's own settings name is run" <<'PY'
+p = "Sources/LampDKit/WorktreeGit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('"-c", "core.hooksPath=/dev/null", ', "", 1))
+PY
+
+protect Sources/LampBoardCore/Folders/FolderTurn.swift
+attack_platform Scripts/test-lampd.sh "two runs in one folder set to one at a time" "«serialize» of one task alone makes it wait" <<'PY'
+p = "Sources/LampBoardCore/Folders/FolderTurn.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let alone = concurrency == .serialize ? holders.first : holders.first { !$0.shares }", "let alone = holders.first { !$0.shares }", 1))
+PY
+
 # A cap's card is lampd's alone (D258): the fence, from its three sides.
 protect Sources/LampDKit/Budgets/BudgetItems.swift
 attack_platform Scripts/test-lampd.sh "an amount nobody offered taken from a card" "the raise of a card may be any amount" <<'PY'

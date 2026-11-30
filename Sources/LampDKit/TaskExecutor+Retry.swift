@@ -13,10 +13,6 @@ extension TaskExecutor {
         return RetryPlan.after(Self.ending(event, result, workNeverStarted: never, now: now), chain: chain, now: now, sample: dice(), notBefore: result?.failure?.resetsAt)
     }
 
-    /// Lane D's, whose own takes this one's place: whether a run's folder was refused, as its row or its events say.
-    func folderRefused(_ run: Engine.Run) -> Bool { Self.folderCodes.contains(run.errorCode ?? "") }
-    static let folderCodes: Set<String> = ["workspace_validation_failed"]
-
     /// Called in the end's own write, once it has won: what was decided, and the successor
     /// looked at again against everything that started meanwhile (E-T4, E-T9).
     func retryEnded(_ tx: StoreTransaction, _ run: Engine.Run, verdict: RetryPlan.Verdict, successor: Engine.Run?, record: TaskRecord?, by: String) throws {

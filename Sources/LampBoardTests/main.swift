@@ -259,7 +259,7 @@ let suites: [TestSuite] = [
     CostSuite.suite,
     BudgetSuite.suite,
     QuotaRowSuite.suite,
-] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites + SessionRulesSuite.suites + [DependencyWakeSuite.suite] + [TimerPolicySuite.suite] + [QueueOrderSuite.suite]
+] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites + SessionRulesSuite.suites + [DependencyWakeSuite.suite] + [TimerPolicySuite.suite] + [QueueOrderSuite.suite] + FolderRulesSuite.suites + FolderTurnSuite.suites
 
 let filter = CommandLine.arguments.dropFirst().first
 exit(TestRunner.runAndReport(suites, filter: filter))
