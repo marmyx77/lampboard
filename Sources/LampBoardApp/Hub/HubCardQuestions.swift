@@ -17,7 +17,7 @@ struct HubCardQuestions: View {
             if let prompt = card.quickPrompt { Text(prompt).words(14, .semibold, line: 1.35).foregroundStyle(HubPalette.ink).padding(.top, 18) }
             VStack(spacing: 8) {
                 ForEach(quick) { option in
-                    HubInboxOption(option: option, marked: option.proposed && item.prior == nil) { feed.pressQuick(option) }
+                    HubInboxOption(option: option, marked: option.proposed && item.prior == nil) { feed.pressQuick(option) }.measured("option " + option.button.title)
                 }
             }
             .padding(.top, 16)

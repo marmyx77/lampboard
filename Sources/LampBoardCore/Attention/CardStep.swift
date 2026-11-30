@@ -48,11 +48,12 @@ public enum CardStep: Equatable, Sendable {
         }
     }
 
-    public var small: String {
+    /// The mock's line under it; none under «Try now».
+    public var small: String? {
         switch self {
         case .retry: return "Starts one new run"
-        case .resume: return "Starts it again from where it was"
-        case .roleTest: return "Tests the role now: it spends a little"
+        case .resume: return "Reads what it had done first"
+        case .roleTest: return nil
         }
     }
 }
