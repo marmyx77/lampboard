@@ -629,6 +629,7 @@ def pocket_runs():
     # What the person's Resume starts, once: a run that finishes.
     waiting = [name for name in running if name.startswith("run-")]
     for name in waiting:
+        gave_waiting(name, ((role_page(name).get("role") or {}).get("run") or {}).get("run"))
         next_run(name, "finish")
         give(name, "Work waiting in " + name)
     print("pocket runs: %s" % ", ".join(names))
@@ -662,8 +663,10 @@ def keep_one(name, kind):
     page = role_page(name)
     going = (page.get("role") or {}).get("run")
     if going:
-        if kind == "run" and going.get("title", "").startswith("Work going on") \
-                and not any("Work waiting" in r.get("title", "") for r in page.get("line", []) or []):
+        # Waiting work once for each run going on: the line is read on lampd's next round,
+        # so a piece just given is not in it yet (two were given, 30 November).
+        if kind == "run" and going.get("title", "").startswith("Work going on") and waited_for(name) != going.get("run"):
+            gave_waiting(name, going.get("run"))
             next_run(name, "finish")
             give(name, "Work waiting in " + name)
         return
@@ -674,6 +677,28 @@ def keep_one(name, kind):
         return
     next_run(name, "quiet" if kind == "quiet" else "live")
     give(name, "Work going on in " + name)
+
+
+KEEP = os.path.join(HOME, ".lampd-fixture", "keep.json")
+
+
+def waited_for(name):
+    """The run going on that waiting work was last given behind, in a project."""
+    try:
+        return json.load(open(KEEP)).get(name)
+    except (OSError, ValueError):
+        return None
+
+
+def gave_waiting(name, run):
+    try:
+        kept = json.load(open(KEEP))
+    except (OSError, ValueError):
+        kept = {}
+    kept[name] = run
+    with open(KEEP + ".tmp", "w") as handle:
+        json.dump(kept, handle)
+    os.replace(KEEP + ".tmp", KEEP)
 
 
 def role_page(name):
