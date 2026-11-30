@@ -10,6 +10,7 @@ struct HubListClose: View {
     private var id: String { item.row.id }
 
     var body: some View {
+        HubListBoxes(feed: feed, item: item)
         HubArchiveActs(feed: feed, item: item)
         if let refused = feed.hides.refused[id] {
             ListNote(tone: .plain, icon: InboxIcon.know.rawValue, title: "Not put away", text: refused).padding(.top, 12)

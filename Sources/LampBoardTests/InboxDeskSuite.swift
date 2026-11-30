@@ -457,6 +457,11 @@ enum InboxDeskSuite {
             t.expect(!list.line(leaf).under.contains("holds"), "said once: by its box, not by the row")
             t.expectEqual(ids(list).first, "keys", "and it weighs as the card says")
             t.expectEqual(list.todoCount, 3)
+            card.detail = "Checkout on the phone, Subscriptions,  Receipts, Beta 0.9.5"
+            let again = InboxDeskSuite.list([leaf, card])
+            t.expectEqual(again.holding(leaf)?.count, 4)
+            t.expectEqual(again.holding(leaf)?.waits, ["Checkout on the phone", "Subscriptions", "Receipts", "Beta 0.9.5"])
+            t.expect(again.holding(card) == nil, "a card is not its own work")
         },
 
         // theirs: ui/src/lib/attention-obligations.test.ts › folds evidence into its lead and keeps every other card
@@ -473,6 +478,19 @@ enum InboxDeskSuite {
             t.expectEqual(Set(ids(list)), ["run", "other", "plain"])
             t.expectEqual(list.todoCount, 3, "counted once")
             t.expectEqual(list.rows.first { $0.id == "lab/run" }?.facts?.obligation?.evidence.map(\.title), ["Release waits"])
+            t.expectEqual(list.comesWith(run).map(\.title), ["Release waits"])
+            t.expectEqual(list.comesWith(blk).count, 0, "only on its lead")
+            var merged = blk
+            merged.facts?.obligation = joined(#"{"lead":"lab/run","evidence":[]}"#)
+            t.expect(!ids(InboxDeskSuite.list([run, merged])).contains("blk"), "a lead its merge already named by machine")
+            // A card that is both evidence of a run and what holds a row's work: under the run, and counted on the row.
+            var both = row("card", kind: .problem, born: 4, mark: "red")
+            both.facts?.blocks = "plain"
+            both.facts?.holds = 3
+            both.facts?.obligation = joined(#"{"lead":"run","evidence":[]}"#)
+            let twice = InboxDeskSuite.list([run, both, row("plain")])
+            t.expectEqual(Set(ids(twice)), ["run", "plain"])
+            t.expectEqual(twice.held["lab/plain"], 3, "its count is on its work's row all the same")
         },
 
         TestCase("A limit goes on by itself: in Waiting, and not counted") { t in

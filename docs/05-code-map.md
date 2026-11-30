@@ -5,10 +5,10 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  64,157 lines · 431 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    43,936 lines · 229 files   shell: AppKit, network, windows
-  LampBoardTests/  39,280 lines · 216 files   2572 cases, instantaneous
-  LampBoardE2E/    8,915 lines · 35 files   288 cases, the real binary
+  LampBoardCore/  64,182 lines · 431 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    43,977 lines · 230 files   shell: AppKit, network, windows
+  LampBoardTests/  39,298 lines · 216 files   2572 cases, instantaneous
+  LampBoardE2E/    8,939 lines · 35 files   289 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -3289,9 +3289,9 @@ The list as mock 2 draws it (D354): what the person does to it, its View panel, 
 and states; a group's heading, the place of a row put away, those with nothing new; its notes,
 fields and menus; its picture for the tests.
 
-### `HubListClose.swift` · `HubArchive.swift`
+### `HubListClose.swift` · `HubArchive.swift` · `HubListBoxes.swift`
 Under an item: by when, the menu to close, the withdrawal and why it is here; the places of
-Done, and what brings an archived or expired item back.
+Done, and what brings an archived or expired item back; «Holds N tasks · counted once», what an item holds up.
 
 ### `HubInboxThread.swift` · `HubInboxEditor.swift` · `HubInboxParts.swift` · `HubInboxStyle.swift`
 The conversation, the composer and the details; its field, which sends on Return, takes
@@ -4009,7 +4009,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 288 cases
+## `LampBoardE2E/` — 289 cases
 
 | Suite | Covers |
 |---|---|

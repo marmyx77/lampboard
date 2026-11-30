@@ -240,6 +240,30 @@ enum InboxListE2ESuite {
                 a.expectEqual(machine.text("chosen"), ids[4])
             },
 
+            TestCase("lampd's own cards: a failed run leads the blocked work it holds, counted once; a card of what holds work is on its work's row") { a in
+                guard fresh(a) else { return }
+                func card(_ id: String, _ title: String, _ identity: String) -> RegistroItem {
+                    var item = RegistroItem(id: id, kind: .problem, title: title, owner: ItemOwner(project: "node", role: "builder"), account: "-", author: "lampd",
+                                            source: ItemSource(text: title, via: ItemSource.executor), createdAt: Date(), identityKey: identity)
+                    item.why = "Its tries are used up."
+                    return item
+                }
+                machine.add(card("run", "Search index failed 3 times", "executor:failed:node/builder"), at: Date().addingTimeInterval(-3600))
+                machine.add(card("rel", "Release of the docs holds 1 piece of work", "attention:blocker:rel-task"), at: Date().addingTimeInterval(-3600))
+                machine.add(card("idx", "Search page of the guides holds 1 piece of work", "attention:blocker:idx-task"), at: Date().addingTimeInterval(-3600))
+                machine.add(card("vcard", "Replace the hosting token holds 3 pieces of work", "attention:blocker:vtok"), at: Date().addingTimeInterval(-3600))
+                machine.say()
+                a.expect(wait(4) { machine.list("list").contains("test/run") }, "\(machine.list("list"))")
+                let listed = machine.list("list")
+                a.expect(!listed.contains("test/rel") && !listed.contains("test/idx"), "what comes with the run is under it: \(listed)")
+                a.expect(!listed.contains("test/vcard") && listed.contains("test/vtok"), "the card is on its work's row: \(listed)")
+                a.expectEqual(tabs(), "To do 16", "fifteen, and the run once")
+                machine.press(["choose": "test/run"])
+                a.expectEqual(machine.list("comesWith").count, 3, "lane 8 joins all of the role's blocked work: \(machine.list("comesWith"))")
+                machine.press(["choose": "test/vtok"])
+                a.expectEqual(machine.list("holding").first, "3")
+            },
+
             TestCase("closing the instance leaves nothing behind") { a in
                 app.stop()
                 UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)

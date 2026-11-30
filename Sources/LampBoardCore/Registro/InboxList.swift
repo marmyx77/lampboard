@@ -67,6 +67,23 @@ public struct InboxList: Sendable {
     public let rows: [Row]
     /// The work each row's item holds up, as lampd's card of it says, by row id.
     public let held: [String: Int]
+    /// lampd's card of it, by the row it is drawn on: what waits, in its words.
+    public let heldBy: [String: Row]
+
+    /// «Holds 4 tasks»: what an item's box says it holds, and each thing that waits.
+    public func holding(_ row: Row) -> (count: Int, waits: [String])? {
+        guard let count = held[row.id] else { return nil }
+        let waits = (heldBy[row.id]?.detail ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return (count, waits)
+    }
+
+    /// «Comes with it»: on a lead, what is counted with it.
+    public func comesWith(_ row: Row) -> [ItemObligation.Evidence] { Self.comes(row) }
+
+    public static func comes(_ row: Row) -> [ItemObligation.Evidence] {
+        guard let obligation = row.facts?.obligation, row.id == obligation.lead || row.id.hasSuffix("/" + obligation.lead) else { return [] }
+        return obligation.evidence
+    }
     /// What is put away here and has not been heard back (`InboxHides`).
     public let hides: InboxHides
     public let local: [String: InboxLocal]
@@ -85,18 +102,26 @@ public struct InboxList: Sendable {
         self.hides = hides
         // A card of what holds work whose work has a row of its own is drawn on that row (lane 8, D363).
         let ids = Set(rows.map(\.id))
-        var held: [String: Int] = [:]
+        var held: [String: Int] = [:], heldBy: [String: Row] = [:]
         self.rows = rows.filter { row in
             let host = row.id.split(separator: "/").first.map(String.init) ?? ""
+            var drawn = true
+            // A card of what holds work whose work has a row of its own is drawn on that row (lane 8, D363).
+            if let leaf = row.facts?.blocks, ids.contains(host + "/" + leaf) {
+                held[host + "/" + leaf] = row.facts?.holds
+                heldBy[host + "/" + leaf] = row
+                drawn = false
+            }
             // One obligation, one row (A-A22): what comes with a lead in the list is drawn under it.
-            if let lead = row.facts?.obligation?.lead, host + "/" + lead != row.id, ids.contains(host + "/" + lead) { return false }
-            guard let leaf = row.facts?.blocks else { return true }
-            let id = host + "/" + leaf
-            guard ids.contains(id) else { return true }
-            held[id] = row.facts?.holds
-            return false
+            // Its lead by its machine's id: merged pages already carry it (ui-cards' merge).
+            if let raw = row.facts?.obligation?.lead {
+                let lead = raw.hasPrefix(host + "/") ? raw : host + "/" + raw
+                if lead != row.id, ids.contains(lead) { drawn = false }
+            }
+            return drawn
         }
         self.held = held
+        self.heldBy = heldBy
         self.pages = pages
         self.uncarried = uncarried
         self.local = local
