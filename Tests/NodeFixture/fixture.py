@@ -254,20 +254,25 @@ if args[:1] == ["--help"]:
     sys.exit(0)
 if "-p" in args:
     # A run lampd started (`claude -p --output-format stream-json`): what it does is the
-    # next line of ~/.lampd-fixture/claude-runs, taken off: `finish` (the default) says
-    # a few words with its usage and ends; `live` says them and stays until stopped.
+    # next line of ~/.lampd-fixture/claude-runs.d/<its folder's name>, else of
+    # ~/.lampd-fixture/claude-runs, taken off: `finish` (the default) says a few words
+    # with its usage and ends; `live` says them and stays until stopped, a word a minute
+    # (lampd ends a run that says nothing for 30 minutes); `quiet` the same, a word
+    # every 20 minutes, so that it is quiet (5 minutes) most of the time.
     import uuid
     sys.stdin.read()
-    queue = os.path.join(home, ".lampd-fixture", "claude-runs")
     mode = "finish"
-    try:
-        lines = open(queue).read().splitlines()
+    for queue in (os.path.join(home, ".lampd-fixture", "claude-runs.d", os.path.basename(os.getcwd())),
+                  os.path.join(home, ".lampd-fixture", "claude-runs")):
+        try:
+            lines = open(queue).read().splitlines()
+        except OSError:
+            continue
         if lines:
             mode = lines[0].strip() or "finish"
             with open(queue, "w") as handle:
                 handle.write("".join(line + "\n" for line in lines[1:]))
-    except OSError:
-        pass
+            break
     session = args[args.index("--resume") + 1] if "--resume" in args else str(uuid.uuid4())
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     def say(record):
@@ -277,12 +282,16 @@ if "-p" in args:
          "message": {"id": "msg_" + uuid.uuid4().hex[:12], "model": "claude-opus-4-5", "role": "assistant",
                      "content": [{"type": "text", "text": "Example work on the task"}],
                      "usage": {"input_tokens": 1200, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 41000, "output_tokens": 800}}})
-    if mode == "live":
+    if mode in ("live", "quiet"):
         def stopped(*_):
             sys.exit(143)
         signal.signal(signal.SIGTERM, stopped)
+        every = 60 if mode == "live" else 1200
         while True:
-            time.sleep(1)
+            time.sleep(every)
+            say({"type": "assistant", "session_id": session, "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                 "message": {"id": "msg_" + uuid.uuid4().hex[:12], "model": "claude-opus-4-5", "role": "assistant",
+                             "content": [{"type": "text", "text": "Still at it"}]}})
     say({"type": "result", "subtype": "success", "is_error": False, "result": "Example work done", "session_id": session,
          "usage": {"input_tokens": 1200, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 41000, "output_tokens": 800}})
     sys.exit(0)
@@ -548,8 +557,13 @@ def pocket():
     print("pocket: %s" % ", ".join(pocket_names()))
 
 
-def queue_runs(*modes):
-    with open(os.path.join(HOME, ".lampd-fixture", "claude-runs"), "a") as handle:
+def queue_runs(*modes, project=None):
+    """What the next runs do, in this order: of one project's folder, or of any."""
+    path = os.path.join(HOME, ".lampd-fixture", "claude-runs")
+    if project:
+        os.makedirs(os.path.join(HOME, ".lampd-fixture", "claude-runs.d"), exist_ok=True)
+        path = os.path.join(HOME, ".lampd-fixture", "claude-runs.d", project)
+    with open(path, "a") as handle:
         handle.write("".join(mode + "\n" for mode in modes))
 
 
@@ -595,8 +609,8 @@ def pocket_runs():
         lampd_run("budget", "set", "--scope", "role:%s/lead" % name, "--metric", "tokens", "--window", "week",
                   "--amount", str(POCKET_CAP), "--hard", "on")
     running = [name for name in names if name.split("-")[0] in POCKET_LIVE]
-    queue_runs(*["live"] * len(running))
     for name in running:
+        queue_runs("quiet" if name.startswith("quiet-") else "live", project=name)
         give(name, "Work going on in " + name)
     for name in names:
         if name in running:
@@ -607,8 +621,8 @@ def pocket_runs():
                                                                   if r.get("role") == "lead"]), seconds=300)
     # What the person's Resume starts, once: a run that finishes.
     waiting = [name for name in running if name.startswith("run-")]
-    queue_runs(*["finish"] * len(waiting))
     for name in waiting:
+        queue_runs("finish", project=name)
         give(name, "Work waiting in " + name)
     print("pocket runs: %s" % ", ".join(names))
 
