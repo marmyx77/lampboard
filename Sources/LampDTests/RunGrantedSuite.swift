@@ -219,6 +219,14 @@ enum RunGrantedSuite {
             stranger.team = TaskRecord.TeamRef(project: "content-machine", role: "spy")
             t.expectEqual(TaskExecutor.teamSkills(p, stranger).count, 0, "not a role of teams.json")
             t.expectEqual(TaskExecutor.teamSkills(p, TaskRecord(id: "w2", spec: lead.spec, origin: .person, status: .ready, at: Date())).count, 0, "a task of no role")
+            // The live executor is given it (its circuit), not a closure that is empty.
+            var live = H.executor(p)
+            live.circuit()
+            t.expectEqual(live.skills(lead).map(\.name), ["content-calendar"], "wired")
+            // A role in the folder's files that teams.json does not name: nobody's.
+            _ = FileManager.default.createFile(atPath: p.teamsFile, contents: Data(#"{"content-machine":{"mode":"org","director":"someone-else","folder":"\#(folder)","roles":[]}}"#.utf8))
+            t.expectEqual(TaskExecutor.teamSkills(p, lead).count, 0, "written by hand: nobody's")
+            teams([])
             // A name the folder does not ship: given nothing, and the run says so.
             let agents = folder + "/agents/content-lead/AGENTS.md"
             let text = ((try? String(contentsOfFile: agents, encoding: .utf8)) ?? "").replacingOccurrences(of: "  - content-calendar", with: "  - content-calendar\n  - from-home")
