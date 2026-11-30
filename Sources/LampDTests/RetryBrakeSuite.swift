@@ -77,15 +77,27 @@ extension RetrySuite {
             }
         },
 
-        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › does not schedule provider work for a quota that needs account repair
-        TestCase("E-T7: what waiting does not change is said and not tried again: a full disk, a start too long, an account, a payload") { t in
-            for detail in ["the run could not start: No space left on device", "the run could not start: Argument list too long (E2BIG)", "the run could not start: EROFS"] {
+        TestCase("E-T7: what waiting does not change is said and not tried again: a start too long, an account, a payload; a full disk waits in a lane of its own (E-T18)") { t in
+            for detail in ["the run could not start: Argument list too long (E2BIG)"] {
                 var f = TaskFailure(category: .other, detail: detail)
                 f.code = .couldNotStart
                 var result = ended
                 result.failure = f
                 guard case .needsAction = TaskExecutor.ending(.fail, result, now: t0) else { t.fail(detail); continue }
             }
+            // theirs: server/src/services/heartbeat/retries.ts (storage-unavailable lane) at dadbc495: uncharged, a lane of its own
+            for (detail, cause) in [("the run could not start: No space left on device", nil), ("the run could not start: EROFS", nil), ("the run could not start: x", "ENOSPC"),
+                                    ("the store: database or disk is full", nil), ("write: Disk quota exceeded", nil)] as [(String, String?)] {
+                var f = TaskFailure(category: .other, detail: detail)
+                f.code = .couldNotStart
+                f.cause = cause
+                var result = ended
+                result.failure = f
+                t.expectEqual(TaskExecutor.ending(.fail, result, now: t0), .storage, detail)
+                let verdict = RetryPlan.after(TaskExecutor.ending(.fail, result, now: t0), chain: [.init(lane: .transient, attempt: 2, at: t0)], now: t0, sample: 0.5)
+                t.expectEqual(verdict, .retry(lane: .storage, attempt: 1, max: RetryPlan.storageMax, at: t0 + RetryPlan.storageDelay), "a spent failure budget does not hold it: \(detail)")
+            }
+            t.expect(RetryDesk.repairs.contains(.storage), "the hour's and the machine's brakes count it (T9, R19)")
             for code in [RunErrorClass.loginRequired, .accountAction, .quotaAction, .modelQuota, .networkAction, .modelNotFound, .maxBudget, .refusal, .denied, .invalidRequest, .configuration, .overBudget] {
                 var f = TaskFailure(category: code.category, detail: "no")
                 f.code = code

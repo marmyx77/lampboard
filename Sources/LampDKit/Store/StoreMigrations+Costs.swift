@@ -58,6 +58,9 @@ extension StoreMigrations {
         id TEXT PRIMARY KEY NOT NULL, project TEXT NOT NULL, role TEXT, account TEXT NOT NULL, state TEXT NOT NULL, session TEXT, at TEXT NOT NULL, endedAt TEXT
     ) STRICT;
     CREATE INDEX costHellosOpen ON costHellos(state) WHERE state = 'waiting';
+    CREATE TABLE costHelloHolds (
+        hello TEXT NOT NULL REFERENCES costHellos(id), policy TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount >= 0), PRIMARY KEY (hello, policy)
+    ) STRICT, WITHOUT ROWID;
     """
 
     /// The caps and what they did, in lampd's own state.

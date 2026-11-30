@@ -66,6 +66,13 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         Set(allCases.compactMap(\.program).filter { AgentRoster.isInstalled($0, folders: folders, home: home, fileManager: fileManager) })
     }
 
+    /// Its name in a sheet of a machine with these programs: one that was chosen and is
+    /// no more there says so (E-P4). An empty set is a machine nobody looked at.
+    public func title(installed: Set<String>) -> String {
+        guard let program, !installed.isEmpty, !installed.contains(program) else { return label }
+        return label + " (not installed)"
+    }
+
     /// Whether its lamp can say more than open or closed.
     public var readsState: Bool { self == .claude || self == .codex }
 

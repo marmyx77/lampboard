@@ -87,6 +87,9 @@ public struct ProbeConfig: Equatable, Sendable {
     /// Whose it is: what its hello spends is theirs.
     public var project: String?
     public var role: String?
+    /// The executor's agent, when the executor runs it, and its settings.
+    public var adapter: TaskAdapter?
+    public var settings: [String: Engine.JSON]?
 
     public init(agent: AgentChoice, folder: String, model: String = "", effort: String = "", maxTurns: Int? = nil,
                 environment: [String: String] = [:], command: String? = nil) {

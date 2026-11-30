@@ -8,7 +8,10 @@ import LampBoardCore
 public enum TeamSpend {
     static let window = CostWindow.sevenDays
 
-    public static func range(now: Date) -> CostRange { CostRange(from: window.span(at: now, zone: .current).start, to: now) }
+    public static func range(now: Date) -> CostRange {
+        let counted = window.counted(at: now, zone: .current)
+        return CostRange(from: counted.start, to: counted.end)
+    }
 
     /// By role; empty where nothing was counted yet.
     public static func measures(paths: LampDPaths, project: String, now: Date) -> [String: TeamLive.Measure] {

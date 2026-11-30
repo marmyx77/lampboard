@@ -1,15 +1,9 @@
 import Foundation
 
 /// The executor's contract (§13 step 7): what a task asks of an adapter, and
-/// what every adapter answers, in the same JSON whichever agent ran it. Two
-/// adapters: Claude Code headless, built in, and `command` — any executable that
-/// reads the spec on standard input and writes its answer on standard output
-/// (`CommandTaskRun`). The field names are shared by both: keep them exactly.
-public enum TaskAdapter: String, Codable, Sendable, CaseIterable {
-    case claude, command
-}
-
-/// The contract's JSON: ISO 8601 dates, keys sorted.
+/// what every adapter answers, in the same JSON whichever agent ran it
+/// (`AgentRegistry` has the agents). The field names are shared by all of them:
+/// keep them exactly. ISO 8601 dates, keys sorted.
 public enum TaskContract {
     public static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -53,6 +47,7 @@ public enum TaskContract {
 
 public struct TaskSpecError: Error, Equatable, Sendable {
     public var message: String
+    public init(message: String) { self.message = message }
 }
 
 extension KeyedEncodingContainer {

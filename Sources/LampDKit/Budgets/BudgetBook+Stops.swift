@@ -166,9 +166,15 @@ extension BudgetBook {
     }
 
     /// The claims to look at: not held by a dispatcher that is alive.
-    public func pendingClaims(limit: Int = 100) throws -> [StopRow] {
+    func isPending(_ id: String) throws -> Bool {
         let stale = EngineRowCodec.stamp(tx.at.addingTimeInterval(-BudgetStop.claimStale))
-        return try stops("claim = 'pending' AND (claimedAt IS NULL OR claimedAt <= ?) ORDER BY createdAt, id LIMIT \(limit)", [.text(stale)])
+        return try !stops("id = ? AND claim = 'pending' AND (claimedAt IS NULL OR claimedAt <= ?)", [.text(id), .text(stale)]).isEmpty
+    }
+
+    /// - Parameter limit: none by default: a hundred that wait keep nobody else waiting.
+    public func pendingClaims(limit: Int = Int.max) throws -> [StopRow] {
+        let stale = EngineRowCodec.stamp(tx.at.addingTimeInterval(-BudgetStop.claimStale))
+        return try stops("claim = 'pending' AND (claimedAt IS NULL OR claimedAt <= ?) ORDER BY createdAt, id\(limit == Int.max ? "" : " LIMIT \(limit)")", [.text(stale)])
     }
 
     func facts(_ row: StopRow, holds: (String?, String?) -> [Engine.RoleHold]) throws -> BudgetStop.Facts {
@@ -200,7 +206,7 @@ extension BudgetBook {
     /// Nil when another took it since it was read.
     // theirs: server/src/services/budget-resume-continuation.ts#setClaim at dadbc495
     func take(_ row: StopRow, holds: (String?, String?) -> [Engine.RoleHold]) throws -> BudgetStop.Next? {
-        guard try pendingClaims().contains(where: { $0.id == row.id }) else { return nil }
+        guard try isPending(row.id) else { return nil }
         if let run = try latest(row.execution), run.id != row.run, run.state == .unknown, run.launchedAt == nil, run.startedAt == nil,
            try tx.get(Engine.Execution.self, row.execution)?.status == TaskRecord.Status.unknown.rawValue {
             // Put back as a start that failed, and counted as one.
@@ -265,6 +271,13 @@ extension BudgetBook {
     func startFailed(_ row: StopRow, why: String) throws -> Bool {
         guard row.attempts + 1 < Self.starts, let x = try tx.get(Engine.Execution.self, row.execution), var record = TaskRecord(x) else {
             try abandoned(row.id, "its start failed: \(why)")
+            // Tried enough: the person is told, once, and how to go on.
+            let x = try tx.get(Engine.Execution.self, row.execution)
+            let item = RegistroItem(id: "budget-start-\(row.id)", kind: .problem, title: "Task \(row.execution) could not be started after its cap was raised",
+                                    detail: "Tried \(Self.starts) times: \(why). lampd task resume --id \(row.execution) to try again.",
+                                    owner: ItemOwner(project: x?.project ?? "", role: x?.role), account: x.map { TaskExecutor.accountKey($0.spec) } ?? "",
+                                    author: "lampd", source: ItemSource(text: why, via: "executor"), createdAt: tx.at, identityKey: "budget:start:\(row.execution)")
+            try tx.post(RegistroEvent(at: tx.at, .created(item)))
             return false
         }
         record.status = .suspended

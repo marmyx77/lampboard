@@ -34,6 +34,8 @@ public struct TeamPackage: Sendable, Equatable {
     public var recurring: Int
     /// The team's budget, in tokens a week, when the sidecar says one.
     public internal(set) var budget: Int? = nil
+    /// Where it came from, when it says so: a catalog's entry, as it was then.
+    public var origin: CatalogOrigin? = nil
 
     public func role(_ slug: String) -> TeamRole? { roles.first { $0.slug == slug } }
 }
@@ -121,8 +123,8 @@ public enum TeamFormat {
     /// How deep a chart may go: more is a mistake, or a loop.
     public static let maxLevels = 8
 
-    static let slugPattern = #"^[a-z0-9]+(?:-[a-z0-9]+)*$"#
-    static let accountPattern = #"^[A-Za-z0-9][A-Za-z0-9._@+-]*$"#
+    static let slugPattern = #"^[a-z0-9]+(?:-[a-z0-9]+)*\z"#
+    static let accountPattern = #"^[A-Za-z0-9][A-Za-z0-9._@+-]*\z"#
 
     public static func isSlug(_ s: String) -> Bool { s.range(of: slugPattern, options: .regularExpression) != nil }
 
@@ -130,17 +132,23 @@ public enum TeamFormat {
     /// - Parameters:
     ///   - files: each file's path inside the folder (`agents/qa/AGENTS.md`) and its text.
     ///   - folder: the folder's own name, which is the team's slug unless TEAM.md says one.
-    public static func check(files: [String: String], folder: String? = nil) -> TeamCheck {
+    ///   - skills: the skills there are, besides the team's own; nil when that is not known here.
+    ///   - audited: the bytes of the team's own skills, where they are at hand; what the audit stops is a problem.
+    public static func check(files given: [String: String], folder: String? = nil, skills known: Set<String>? = nil, audited: [String: Data] = [:]) -> TeamCheck {
+        // What is too large is said, and is not read.
+        let files = given.mapValues { $0.utf8.count > maxFileBytes ? "" : $0 }
         var problems: [TeamProblem] = []
         var notes: [TeamProblem] = []
         func problem(_ file: String, _ message: String) { problems.append(TeamProblem(file, message)) }
 
-        for path in files.keys.sorted() {
+        for path in given.keys.sorted() {
             if path.hasPrefix("/") || path.split(separator: "/").contains("..") {
                 problem(path, "is not a path inside the team folder")
             }
-            if files[path]!.utf8.count > maxFileBytes { problem(path, "is larger than \(maxFileBytes) bytes") }
+            if given[path]!.utf8.count > maxFileBytes { problem(path, "is larger than \(maxFileBytes) bytes") }
         }
+
+        problems += SkillAudit.team(audited)
 
         guard let teamText = files[entry] else {
             problem(entry, "is missing: a team folder starts with TEAM.md, naming the team and its manager")
@@ -185,11 +193,23 @@ public enum TeamFormat {
                 if doc.fields["name"]?.text == nil { problem(path, "the header needs a name") }
                 if doc.fields["description"]?.text == nil { problem(path, "the header needs a description") }
                 if !isSlug(parts[1]) { problem(path, "the skill's folder \"\(parts[1])\" is not a lowercase slug") }
+                // Claude Code reads these from a skill: a line of a file an agent writes would be a permission (D226).
+                let head = SkillAudit.header(files[path]!)
+                for key in head.refused { problem(path, SkillAudit.isGrant(key) ? "a skill may not set \(key) for itself" : "\(key) is not a key a skill's header may have") }
+                if doc.hasFrontmatter, !head.readable { problem(path, "the header must be plain keys, one a line: what cannot be read is refused") }
                 skills.append(parts[1])
             case "PROJECT.md":
-                projects[slugOf(path)] = Frontmatter.parse(files[path]!)
+                let doc = Frontmatter.parse(files[path]!)
+                if !doc.hasFrontmatter { problem(path, "must start with a YAML header between two --- lines") }
+                let slug = doc.fields["slug"]?.text ?? slugOf(path)
+                if !isSlug(slug) { problem(path, "the project's slug \"\(slug)\" is not a lowercase slug") }
+                if projects[slug] != nil { problem(path, "another project of this team is called \"\(slug)\"") }
+                projects[slug] = doc
             case "TASK.md":
-                tasks[path] = Frontmatter.parse(files[path]!)
+                let doc = Frontmatter.parse(files[path]!)
+                if !doc.hasFrontmatter { problem(path, "must start with a YAML header between two --- lines") }
+                if let slug = doc.fields["slug"]?.text, !isSlug(slug) { problem(path, "the task's slug \"\(slug)\" is not a lowercase slug") }
+                tasks[path] = doc
             default:
                 break
             }
@@ -212,6 +232,14 @@ public enum TeamFormat {
                 if let list = value.texts { roleSkills = list } else { problem(path, "skills must be a list of names") }
             }
             for skill in roleSkills where !isSlug(skill) { problem(path, "skill \"\(skill)\" is not a lowercase slug") }
+            if let known {
+                for skill in roleSkills where isSlug(skill) && !known.contains(skill) && !skills.contains(skill) {
+                    problem(path, "skill \"\(skill)\" exists nowhere: not in the team's skills/, not among those LampBoard carries or has kept")
+                }
+            }
+            var inputs: [String] = []
+            _ = EnvInput.read(doc.fields, role: slug, project: nil, file: path, &inputs)
+            for said in inputs { problems.append(TeamProblem(path, String(said.dropFirst(path.count + 1)))) }
             var reportsTo: String?
             if let value = doc.fields["reportsTo"], !value.isNull {
                 if let text = value.text, text != "null" { reportsTo = text } else if value.text == nil {
@@ -225,6 +253,7 @@ public enum TeamFormat {
                                   skills: roleSkills, instructions: doc.body, settings: RoleSettings()))
         }
         let slugs = Set(built.map(\.slug))
+        for said in SkillNeed.required(team.fields, own: skills, roles: built.map(\.slug), known: known).problems { problem(entry, said) }
 
         // The manager and the includes, relative to TEAM.md, inside the folder.
         var manager = ""
@@ -275,7 +304,10 @@ public enum TeamFormat {
             if let project = doc.fields["project"]?.text, projects[project] == nil {
                 problem(path, "project names \"\(project)\", which is not a project of this team")
             }
-            if doc.fields["recurring"]?.bool == true { recurring += 1 }
+            if doc.fields["recurring"]?.bool == true {
+                recurring += 1
+                if doc.fields["project"]?.text == nil { problem(path, "recurs, so it must name the project it belongs to") }
+            }
         }
 
         // The sidecar: how the team runs.
@@ -283,10 +315,15 @@ public enum TeamFormat {
         var director: String?
         var account = ""
         var budget: Int?
+        var origin: CatalogOrigin?
         if let sidecarText = files[sidecar] {
             let fields = Frontmatter.yaml(sidecarText)
-            for key in fields.keys.sorted() where !["schema", "mode", "director", "account", "budget", "roles"].contains(key) {
-                problem(sidecar, "\(key) is not a setting here (schema, mode, director, account, budget, roles)")
+            for key in fields.keys.sorted() where !["schema", "mode", "director", "account", "budget", "origin", "roles"].contains(key) {
+                problem(sidecar, "\(key) is not a setting here (schema, mode, director, account, budget, origin, roles)")
+            }
+            if let raw = fields["origin"] {
+                origin = CatalogOrigin(raw)
+                if origin == nil { problem(sidecar, "origin needs the id of what it came from") }
             }
             if let raw = fields["budget"] {
                 if let n = raw.int, n > 0 { budget = n } else { problem(sidecar, "budget must be a whole number of tokens a week") }
@@ -342,7 +379,7 @@ public enum TeamFormat {
         guard problems.isEmpty else { return TeamCheck(team: nil, problems: problems, notes: notes) }
         let package = TeamPackage(slug: slug, name: name!, description: description!, summary: team.body, manager: manager,
                                   roles: built, mode: mode, director: director, account: account,
-                                  localSkills: skills.sorted(), tasks: tasks.count, recurring: recurring, budget: budget)
+                                  localSkills: skills.sorted(), tasks: tasks.count, recurring: recurring, budget: budget, origin: origin)
         return TeamCheck(team: package, problems: [], notes: notes)
     }
 
@@ -402,7 +439,7 @@ public enum TeamFormat {
         return out
     }
 
-    static func slugOf(_ path: String) -> String {
+    public static func slugOf(_ path: String) -> String {
         let parts = path.split(separator: "/")
         return parts.count >= 2 ? String(parts[parts.count - 2]) : path
     }

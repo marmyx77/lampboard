@@ -108,13 +108,18 @@ extension TaskExecutor {
             source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now,
             identityKey: "executor:signin:\(Self.accountKey(record.spec))", gesture: true)
         item.link = failure.link.flatMap { ItemLink($0, title: "sign in to Claude") }
-        if record.spec.adapter == .claude { item.step = Self.signInStep(record.spec.configDir) }
+        item.step = Self.signInStep(record.spec)
         return item
     }
 
-    static func signInStep(_ configDir: String?) -> String {
-        guard let configDir else { return "claude /login" }
-        return "CLAUDE_CONFIG_DIR='\(configDir.replacingOccurrences(of: "'", with: #"'\''"#))' claude /login"
+    /// The command that signs its agent in again; nil for one that has none.
+    static func signInStep(_ spec: TaskSpec) -> String? {
+        let known: [TaskAdapter: (command: String, variable: String)] = [
+            .claude: ("claude /login", "CLAUDE_CONFIG_DIR"), .codex: ("codex login", "CODEX_HOME"),
+        ]
+        guard let (command, variable) = known[spec.adapter] else { return nil }
+        guard let folder = spec.configDir else { return command }
+        return "\(variable)='\(folder.replacingOccurrences(of: "'", with: #"'\''"#))' \(command)"
     }
 
     /// What no sign-in and no reset brings back: credits, billing, an

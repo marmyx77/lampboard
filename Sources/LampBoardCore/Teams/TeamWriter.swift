@@ -44,6 +44,9 @@ public enum TeamWriter {
         if team.mode == .org, let director = team.director { lines.append("director: \(director)") }
         lines.append("account: \(team.account)")
         if let budget = team.budget { lines.append("budget: \(budget)") }
+        if let origin = team.origin {
+            lines += ["origin:", "  id: \(quote(origin.id))"] + [("key", origin.key), ("hash", origin.hash)].compactMap { name, value in value.map { "  \(name): \(quote($0))" } }
+        }
         var roles: [String] = []
         for role in team.roles {
             let set = settings(role.settings)
@@ -75,21 +78,9 @@ public enum TeamWriter {
         return "---\n" + fields.joined(separator: "\n") + "\n---\n" + (text.isEmpty ? "" : "\n" + text + "\n")
     }
 
-    /// A one-line string as the header reads it back: in double quotes, with
-    /// its quotes and backslashes escaped and its line breaks as `\n`.
+    /// A one-line string as the header reads it back; a line break of any kind is one.
     static func quote(_ s: String) -> String {
-        var out = "\""
-        for c in s {
-            switch c {
-            case "\"": out += "\\\""
-            case "\\": out += "\\\\"
-            case "\n": out += "\\n"
-            case "\r": continue
-            case "\t": out += "\\t"
-            default: out.append(c)
-            }
-        }
-        return out + "\""
+        YamlWriter.quote(s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n"))
     }
 }
 
@@ -121,8 +112,7 @@ public enum TeamFolder {
     public static let places = ["agents", "skills", "projects"]
 
     /// Whether a file's text is read: the rest — scripts, pictures — is the team's and stays on the disk.
-    static func isText(_ path: String) -> Bool { [".md", ".yaml", ".yml"].contains { path.hasSuffix($0) } }
-
+    public static func isText(_ path: String) -> Bool { [".md", ".yaml", ".yml"].contains { path.hasSuffix($0) } }
     /// What a whole write left behind when it was cut short: the half of it nobody reads.
     public static func isLeftover(_ name: String) -> Bool { name.hasPrefix(".dat.nosync") || name.hasPrefix(".lampboard-") }
 
@@ -201,12 +191,60 @@ public enum TeamFolder {
     }
 
     /// The folder checked: its files, then the format.
-    public static func check(folder: String) -> TeamCheck {
+    public static func check(folder: String, skills: Set<String>? = nil) -> TeamCheck {
         let trimmed = folder.count > 1 && folder.hasSuffix("/") ? String(folder.dropLast()) : folder
         let (files, disk) = read(folder: trimmed)
-        let result = TeamFormat.check(files: files, folder: (trimmed as NSString).lastPathComponent)
+        let result = TeamFormat.check(files: files, folder: (trimmed as NSString).lastPathComponent, skills: skills, audited: skillBytes(folder: trimmed))
         guard disk.isEmpty else { return TeamCheck(team: nil, problems: disk + result.problems, notes: result.notes) }
         return result
+    }
+
+    /// The bytes of the team's own skills, for the audit (`SkillAudit.team`): what
+    /// is too large or is a link is refused by `read` already.
+    public static func skillBytes(folder: String) -> [String: Data] {
+        let fm = FileManager.default
+        var out: [String: Data] = [:]
+        func walk(_ relative: String) {
+            for name in (try? fm.contentsOfDirectory(atPath: folder + "/" + relative)) ?? [] where name != ".git" && name != ".DS_Store" {
+                let path = relative + "/" + name
+                guard let attributes = try? fm.attributesOfItem(atPath: folder + "/" + path), let type = attributes[.type] as? FileAttributeType else { continue }
+                if type == .typeDirectory { walk(path) }
+                guard type == .typeRegular, ((attributes[.size] as? NSNumber)?.intValue ?? 0) <= TeamFormat.maxFileBytes else { continue }
+                out[path] = fm.contents(atPath: folder + "/" + path)
+            }
+        }
+        if (try? fm.attributesOfItem(atPath: folder + "/skills"))?[.type] as? FileAttributeType == .typeDirectory { walk("skills") }
+        return out
+    }
+
+    /// Writes files that are not there, all of them or none: one that is there, or
+    /// a link, stops it, and what this call made is taken away again.
+    public static func writeNew(_ files: [String: String], to folder: String) throws {
+        let fm = FileManager.default
+        var made: [String] = []
+        do {
+            for path in files.keys.sorted() {
+                guard PlainPath.read(path) == path else { throw TeamWriteError.outside(path) }
+                let full = folder + "/" + path
+                // A folder on its way that is a link would take the file elsewhere.
+                let parts = path.split(separator: "/").dropLast()
+                for n in parts.indices {
+                    var info = stat()
+                    let step = folder + "/" + parts[...n].joined(separator: "/")
+                    if lstat(step, &info) == 0, info.st_mode & S_IFMT != S_IFDIR { throw TeamWriteError.outside(path) }
+                }
+                try fm.createDirectory(atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                let fd = open(full, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+                guard fd >= 0 else { throw TeamWriteError.there(path) }
+                made.append(full)
+                let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                try handle.write(contentsOf: Data(files[path]!.utf8))
+                try handle.synchronize()
+            }
+        } catch {
+            for full in made { unlink(full) }
+            throw error
+        }
     }
 
     /// Writes a team's files into `folder`, made when missing; each file whole,
@@ -244,10 +282,11 @@ public enum TeamFolder {
 }
 
 public enum TeamWriteError: Error, Equatable, CustomStringConvertible {
-    case outside(String)
+    case outside(String), there(String)
     public var description: String {
         switch self {
         case .outside(let path): return "\(path) is not a path inside the team folder"
+        case .there(let path): return "\(path) is there already or could not be made\nnothing written"
         }
     }
 }

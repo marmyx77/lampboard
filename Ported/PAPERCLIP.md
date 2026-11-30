@@ -58,7 +58,79 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampDKit/RunScratch.swift` | `server/src/services/run-scratch.ts` | whose it is said by the store; the sweep's place is its caller's |
 | `Sources/LampDKit/PoisonedSession.swift` | `packages/adapters/claude-local/src/server/execute.ts`, the poisoned session's file | moved and kept, never deleted |
 | `Sources/LampDKit/RunBundle.swift` | `packages/adapters/claude-local/src/server/prompt-cache.ts` | skills copied and not linked |
+| `Sources/LampBoardCore/Agents/AgentDescriptor.swift` | `packages/adapter-utils/src/types.ts`, `server/src/adapters/registry.ts`, `ServerAdapterModule` | one value of what an agent takes; what it does not is refused |
+| `Sources/LampBoardCore/Agents/AgentSetting.swift` | `packages/adapter-utils/src/types.ts`, `AdapterConfigSchema` | a setting is checked by it; a name not in it is refused |
+| `Sources/LampBoardCore/Agents/AgentRegistry.swift` | `server/src/adapters/registry.ts`, the lookups | a value; a folder never takes one of `lampd`'s names |
+| `Sources/LampBoardCore/Agents/AgentManifest.swift` | `server/src/adapters/plugin-loader.ts` | a folder and an executable that speaks the contract; no code loaded |
+| `Sources/LampBoardCore/Agents/AgentAddress.swift` | `server/src/services/remote-http-endpoint-guard.ts`, `server/src/adapters/http/remote-fetch.ts` | addresses read as bytes; a user in the address refused |
+| `Sources/LampBoardCore/Agents/HTTPTaskRun.swift` | `server/src/adapters/http/execute.ts` | the contract in the answer, or only taken; a header from a file |
+| `Sources/LampBoardCore/Agents/PlainTaskRun.swift` | `server/src/adapters/process/execute.ts` | a variable that names a secret refused |
+| `Sources/LampBoardCore/Agents/RunInactivity.swift` | `packages/adapters/codex-local/src/server/output-inactivity-monitor.ts` | asked for the moment, not armed with a timer; for every agent |
+| `Sources/LampBoardCore/Agents/RunToken.swift` | `server/src/agent-auth-jwt.ts` | random, its digest kept; no key to sign with |
+| `Sources/LampBoardCore/Agents/WakePayload.swift` | `packages/adapter-utils/src/server-utils.ts`, `normalizePaperclipWakePayload` | the Registro's items; a version |
+| `Sources/LampBoardCore/Agents/Codex/CodexModels.swift` | `packages/adapters/codex-local/src/index.ts`, the models, the alias, the efforts | the language alone |
+| `Sources/LampBoardCore/Agents/Codex/CodexInvocation.swift` | `packages/adapters/codex-local/src/server/codex-args.ts`; `src/index.ts`, `resolveCodexLocalCliPolicy`; `packages/adapter-utils/src/codex-shell-environment.ts` | the sandbox on unless asked; only a UUID resumed |
+| `Sources/LampBoardCore/Agents/Codex/CodexStreamReader.swift` | `packages/adapters/codex-local/src/server/parse.ts`, `createCodexJsonlParser`, `isCodexHarnessCrash` | a line at a time; plain text apart; the last terminal event |
+| `Sources/LampBoardCore/Agents/Codex/CodexFailure.swift` | the same file, the classifiers; `execute.ts`, `firstMeaningfulStderrLine`, `stripCodexRolloutNoise` | Codex's own error before its log, never the agent's words; 0.153.2's sentences |
+| `Sources/LampBoardCore/Agents/Codex/CodexTaskRun.swift` | `packages/adapters/codex-local/src/server/execute.ts`, `toResult` | a completed turn is a success whatever the exit |
+| `Sources/LampBoardCore/Agents/Codex/CodexFallback.swift` | `server/src/services/heartbeat/retries.ts`, `resolveCodexTransientFallbackMode`; `packages/adapters/codex-local/src/server/execute.ts`, `buildCodexTransientHandoffNote` | read from the run's own lane and attempt; the note in LampBoard's words |
+| `Sources/LampBoardCore/RunLog/RunLogEntry+Codex.swift` | `packages/adapters/codex-local/src/ui/parse-stdout.ts`, `parseCodexStdoutLine` | one shape of entry; an answer without its command |
+| `Sources/LampBoardCore/Agents/Codex/CodexQuota.swift` | `packages/adapters/codex-local/src/server/quota.ts`, `mapCodexRpcQuota` and the frames | the app-server alone; the person's address not read |
+| `Sources/LampBoardCore/Agents/ClaudeModels.swift` | `packages/adapters/claude-local/src/server/model-order.ts`, `src/index.ts` | the list alone, not the API's |
+| `Sources/LampDKit/Agents/CodexQuotaProbe.swift` | `packages/adapters/codex-local/src/server/quota.ts`, `CodexRpcClient` | one thread that waits; no fallback to the web |
+| `Sources/LampDKit/Agents/AgentProbe.swift` | `server/src/adapters/process/test.ts`, `server/src/adapters/http/test.ts` | the run's own rules; what was answered in no check |
+| `Sources/LampDKit/Agents/ProcessAgent.swift` | `server/src/adapters/process/execute.ts` | the instructions on standard input |
+| `Sources/LampDKit/Agents/HTTPAgent.swift` | `server/src/adapters/http/execute.ts`, `remote-fetch.ts`, `server/src/services/remote-http-fetch.ts` | the request is the system's `curl`, a process of the run |
+| `Sources/LampDKit/Agents/CodexAgent.swift` | `packages/adapters/codex-local/src/server/execute.ts` | the person's own home, never a copy |
 | `Sources/LampBoardCore/Teams/Frontmatter.swift` | `packages/teams-catalog/src/frontmatter.ts`, `parseFrontmatterMarkdown` and its YAML reader | a nested block at the indent it is written at; a list at its key's indent; single-quoted strings; flow lists read without JSON |
+| `Sources/LampBoardCore/Registro/RunFailure.swift` | `packages/adapters/claude-local/src/server/parse.ts`, the failure classifiers | one function, one category, in the order their checks exclude each other; the quota's reset read by `QuotaReset` |
+| `Sources/LampBoardCore/Registro/RunFailurePatterns.swift` | the same file, its patterns | beside `RunFailure`, which reads them |
+| `Sources/LampBoardCore/Teams/Frontmatter.swift` | `packages/teams-catalog/src/frontmatter.ts`, `parseFrontmatterMarkdown` | the YAML is `YamlReader`'s; a byte order mark is not a missing header |
+| `Sources/LampBoardCore/Teams/YamlReader.swift` | `packages/shared/src/frontmatter.ts` and `server/src/services/company-portability.ts`, `parseYamlBlock` and `parseYamlScalar` | a nested block at the indent it is written at; quotes and their escapes as YAML's; flow lists and maps without JSON; a plain text over several lines; a link is not a key; a number not written back the same stays a text; by unicode scalar; each line looked at once; a limit to the nesting |
+| `Sources/LampBoardCore/Teams/YamlWriter.swift` | `server/src/services/company-portability.ts`, `renderYamlBlock` and `renderFrontmatter` | keys in the order given, then by name; an odd key quoted |
+| `Sources/LampBoardCore/Schedule/Cron.swift` | `server/src/services/cron.ts`, `parseCron`; `ui/src/lib/cron-fires.ts`, `matches` | one reading for the tick and its preview; digits only |
+| `Sources/LampBoardCore/Schedule/CronClock.swift` | `server/src/services/routines.ts`, `nextCronTickInTimeZone`: what it answers | days walked, not minutes; a change of the clocks has an answer (D225) |
+| `Sources/LampBoardCore/Schedule/MissedTicks.swift` | `server/src/services/routines.ts`, the catch-up of `tickScheduledTriggers`, `isSubHourlyCronExpression`; `ui/src/lib/routine-trigger-patch.ts` | pure, no trigger and no claim |
+| `Sources/LampBoardCore/Schedule/RoutineVariables.swift` | `packages/shared/src/routine-variables.ts`; the variable rules of `server/src/services/routines.ts` | text, numbers and yes/no only; the clock handed in |
+| `Sources/LampBoardCore/Catalog/CatalogEntry.swift` | `packages/teams-catalog/src/catalog-builder.ts` and `packages/skills-catalog/src/catalog-builder.ts`, the inventory, `deriveTrustLevel`, `buildContentHash`, the manifest | no disk; teams and skills together; LampBoard's ids; the hash over lines |
+| `Sources/LampBoardCore/Catalog/CatalogBuilder.swift` | the same two files, `buildCatalogManifest`, `discoverTeamCandidates` and `buildCatalogTeam` | a catalog's files handed in; teams and skills in one |
+| `Sources/LampBoardCore/Catalog/CatalogTeamReader.swift` | `packages/teams-catalog/src/catalog-builder.ts`, `readTeamPackageGraph`, `validateLocalReferences`, `collectRequiredSkills`, `collectSourceRefs` | a recurring task needs its project; an unpinned outside source of a bundled team is a problem where it is read |
+| `Sources/LampBoardCore/Catalog/SkillNeed.swift` | the same file, the skill requirements and `readEnvInputs`; `server/src/services/teams-catalog.ts`, `collectCatalogTeamSkillPreparations` | pinned is a commit of its own; a secret has no default in a file |
+| `Sources/LampBoardCore/Catalog/CatalogLookup.swift` | `server/src/services/teams-catalog.ts`, the listing, `readCatalogTeamProvenance`, `listInstalledCatalogTeams` | one lookup for teams and skills |
+| `Sources/LampBoardCore/Catalog/SkillAudit.swift` | `server/src/services/company-skills.ts`, `auditInstalledSkillBytes`, `assertImportedSkillSourceAllowed`, `assertImportedSkillKeyAllowed` | files handed in; what a header grants its own skill, a header this does not read whole, a skill inside and an inline command are hard stops; a word's edge is ASCII; broken links not looked for |
+| `Sources/LampBoardCore/Skills/SkillSource.swift` | `server/src/services/company-skills.ts`, `parseSkillImportSourceInput` and what it calls; `server/src/services/company-portability.ts`, `parseGitHubSourceUrl` | nothing fetched; addresses of the local network refused; a team's entry is TEAM.md |
+| `Sources/LampBoardCore/Skills/SkillRoster.swift` | `server/src/routes/agents.ts`, the skill sync's modes; `ui/src/lib/agent-skills-state.ts`; `ui/src/pages/agent-skills/agent-skill-filter.ts` and `agent-skill-source.ts` | one selection, no versions; LampBoard's words |
+| `Sources/LampBoardCore/Skills/SkillShelf.swift` | `server/src/services/company-skills.ts`, `importPackageFiles`, `renameSkill`, `forkSkill`, `deleteSkill`, the update of an installed skill | one person's shelf, no version pins; the bytes by their hash |
+| `Sources/LampBoardCore/Skills/SkillScan.swift` | the same file, `discoverProjectWorkspaceSkillDirectories`, `readLocalSkillImportFromDirectory` | paths handed in; the roots of the agents LampBoard runs |
+| `Sources/LampBoardCore/Catalog/ZipArchive.swift` | `packages/shared/src/portability-zip.ts`, `readZipArchive` and `validateCentralDirectory` | bytes are bytes; smaller limits; the sum checked; paths, links and encrypted entries refused |
+| `Sources/LampBoardCore/Teams/TeamExport.swift` | `server/src/services/company-portability.ts`, the declarations of an export; `packages/shared/src/portability-fidelity.ts` | a team's folder instead of a company |
+| `Sources/LampBoardCore/Interview/StandingChat.swift` | `server/src/services/onboarding-chat.ts` and `onboarding-chat-prompt.ts` | kept by `lampd`; asks through `lampd item`; nothing is woken |
+| `Sources/LampBoardCore/Schedule/RoutineConcurrency.swift` | `server/src/services/routines.ts`, `createRoutineDispatchFingerprint` and the concurrency of `dispatchRoutineRun`; `ui/src/lib/cron-fires.ts`, `previewFirePolicies` | what is live is handed in; an environment is its names |
+| `Sources/LampBoardCore/Schedule/RoutineActivity.swift` | `server/src/services/routines.ts`, `evaluateActivityGate` and `ACTIVITY_GATE_IGNORED_ACTIONS` | the Registro's events and commits in place of their log |
+| `Sources/LampBoardCore/Schedule/RoutineHistory.swift` | `ui/src/lib/routine-run-display.ts` | LampBoard's words for why one was skipped |
+| `Sources/LampBoardCore/Schedule/RoutineRevision.swift` | `server/src/services/routines.ts`, the snapshots; `packages/shared/src/validators/routine.ts` | a key nobody knows is refused |
+| `Sources/LampBoardCore/Schedule/WebhookAuth.swift` | `server/src/services/app-webhook.ts`; `server/src/services/fireflies-webhook.ts`; the signing modes of `firePublicTrigger` | pure, over bytes |
+| `Sources/LampBoardCore/Schedule/WebhookDelivery.swift` | `server/src/services/routine-trigger-update-plan.ts` | the delivery is a value |
+| `Sources/LampBoardCore/Schedule/RoutineCadence.swift` | `packages/shared/src/routine-suggestions.ts` | offered with `lampd` |
+| `Sources/LampBoardCore/Schedule/StandingCheck.swift` | `server/src/services/routine-standing-checks.ts`, `buildStandingCheckGuidance` | the report is a line of `lampd` |
+| `Sources/LampBoardCore/Schedule/RoleTimer.swift` | `server/src/services/heartbeat/timer-policy.ts` | tokens in place of cents; the day of a zone; kept in lampd's state |
+| `Sources/LampBoardCore/Catalog/SkillAudit+Source.swift` | `server/src/services/company-skills.ts`, `assertImportedSkillSourceAllowed`, `assertImportedSkillKeyAllowed`, `readCanonicalSkillKey` | every source a header names is judged |
+| `Sources/LampBoardCore/Catalog/SkillNeed+Read.swift` | `packages/teams-catalog/src/catalog-builder.ts`, `resolveSkillRequirement`, `resolveDeclaredSkillRequirement` | one reading for the builder and a folder |
+| `Sources/LampDKit/Routines/RoutineDesk+Fire.swift` | `server/src/services/routines.ts`, `tickScheduledTriggers`, `runRoutine`, `recordSuppressedAutomaticRun` | received here, carried out apart |
+| `Sources/LampDKit/Routines/RoutineDesk+Dispatch.swift` | the same file, `dispatchRoutineRun`, `findLiveExecutionIssue`; `server/src/services/routine-execution-status.ts` | a lock of a file; who carries out is handed in |
+| `Sources/LampDKit/Routines/RoutineDesk+Revisions.swift` | the same file, the revisions; `server/src/services/routine-tools.ts` | one transaction for a routine and its schedule |
+| `Sources/LampDKit/Routines/RoutineDesk+Triggers.swift` | the same file, `createTrigger`, `updateTrigger`, `rotateTriggerSecret` | put away, never deleted; a key is a file |
+| `Sources/LampDKit/Routines/RoutineDesk+Calls.swift` | the same file, `firePublicTrigger` | an answer in place of an error; off, it is skipped |
+| `Sources/LampDKit/Routines/RoutineDesk+Assign.swift` | `server/src/services/agent-assignability.ts` | a role of teams.json, its life in the store |
+| `Sources/LampDKit/Routines/RoutineDesk+Offers.swift` | `server/src/services/routine-suggestions.ts` | a task in place of an issue |
+| `Sources/LampDKit/Routines/RoutineDesk+Timers.swift` | `server/src/services/heartbeat/timer-policy.ts`, `server/src/services/heartbeat/scheduling.ts`, the claim of a due timer | the engine's runs and tokens |
+| `Sources/LampBoardCore/Teams/TeamRoutine.swift` | `server/src/services/company-portability.ts`, `resolvePortableRoutineDefinition`, `buildLegacyRoutineTriggerFromRecurrence` | a task's header says its schedule; a webhook is not made from a file |
+| `Sources/LampBoardCore/Teams/TeamInstallPlan.swift` | the same file, the plan of `previewImport`; `server/src/services/teams-catalog.ts`, `prepareCatalogTeamSource` | files in, files out |
+| `Sources/LampDKit/TeamInstallCommand.swift` | `cli/src/commands/client/teams.ts`; `server/src/services/teams-catalog.ts`, `previewCatalogTeamImport`, `installCatalogTeam` | a folder in place of a company |
+| `Sources/LampBoardCore/Interview/FirstTask.swift` | `server/src/services/onboarding-first-task-admission.ts`; `server/src/services/confirmation-decision.ts`; `ui/src/lib/onboarding-agent-role.ts` | values in place of rows; a plan is its hash |
+| `Sources/LampBoardCore/Interview/FirstTaskSkill.swift` | `server/src/onboarding-assets/first-task/skills/first-task/SKILL.md`, the text | LampBoard's name and commands |
+| `Sources/LampBoardCore/Schedule/RoutineTick.swift` | `server/src/services/routines.ts`, `tickScheduledTriggers` and `dispatchRoutineRun`, what they decide | a decision, with no database and no wake |
+| `Sources/LampBoardCore/Interview/InterviewText.swift` | `server/src/services/onboarding-first-task-assets.ts`; the texts of `server/src/onboarding-assets/first-task/` | the texts in the program; LampBoard's words; the persona without Paperclip's tools |
 | `Sources/LampBoardCore/Teams/TeamFormat.swift` | `packages/teams-catalog/src/catalog-builder.ts`, the team checks of `buildCatalogTeam`, `validateLocalReferences`, `resolveTeamReference`, `readSlug` | files handed in, no disk; a role is its folder; no skill catalog; external includes refused; the chart checked for loops and depth; the sidecar is `.lampboard.yaml`, with LampBoard's own rules |
 | `Sources/LampBoardCore/Teams/RoleProposal.swift` | `server/src/modules/agent-lifecycle/domain/policy.ts`, `transition`; the fields of `createAgentHireSchema` in `packages/shared/src/validators/agent.ts` | the hire's states only, with «not now» and withdrawn; who may move it checked; a budget in tokens, not cents |
 | `Sources/LampBoardCore/Engine/EngineRole.swift` | `server/src/modules/agent-lifecycle/domain/policy.ts`, `transition`, `compatibilityStatus`, `isLifecycleWorkPending`, `assertAgentPurgeAllowed` | the table written out, refusals returned and not thrown |
@@ -185,6 +257,11 @@ in LampBoard's words and for LampBoard's commands.
 The scenarios of `Scripts/eval-manual.py` follow `evals/promptfoo/tests/core.yaml`,
 `governance.yaml` and `release-gates.yaml`: the thirteen, without the gateway's and the
 memory's, each judged on LampBoard's own files instead of the model's words.
+
+The skills carried (`Tests/skills`, `Sources/LampBoardCore/Catalog/CarriedSkills.swift`) are
+texts adapted from `packages/skills-catalog/catalog/`: `github-pr-workflow`, `task-planning`,
+`issue-triage`, `qa-acceptance`, `doc-maintenance`, `wireframe` (its text alone) and
+`design-critique`, with LampBoard's keys, words and commands.
 
 Rules taken as rules, not as code (the design is Paperclip's, the code is not):
 the status-card fingerprint before a model call (`RegistroDigest`), the closed list

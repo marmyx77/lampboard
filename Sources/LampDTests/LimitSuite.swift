@@ -13,10 +13,12 @@ enum LimitSuite {
     static func two(_ p: LampDPaths, others: [String] = ["yard"]) {
         ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop","yard","mill"]}"#)
         let adapter = ExecutorSuite.adapter(p)
-        ExecutorSuite.shop(p, adapter: adapter)
+        ExecutorSuite.shop(p, adapter: adapter, seeded: false)
         var teams = TeamsConfig.load(p.teamsFile)
         if let shop = teams.projects["shop"] { for other in others { teams.projects[other] = shop } }
         try? teams.encoded().write(to: URL(fileURLWithPath: p.teamsFile))
+        // As on a machine that had them all: the first round lets what was there (D262).
+        AgentGrants(paths: p).seed(now: ExecutorSuite.t0)
     }
 
     static func look(_ m: Machine, _ now: Date) {
@@ -84,7 +86,7 @@ enum LimitSuite {
                 m.look(t0 + 301)
                 t.expectEqual(m.launcher.units.count, 2, "a repair can always be tried")
                 _ = m.run(t0 + 310, failure: quota(t0 + 1800))
-                for s: TimeInterval in [400, 600, 1200] { m.look(t0 + s) }
+                for s in [400.0, 600.0, 1200.0] as [TimeInterval] { m.look(t0 + s) }
                 t.expectEqual(m.launcher.units.count, 2, "tried, and not again")
             }
         },
@@ -105,14 +107,11 @@ enum LimitSuite {
                         let other = p.home + "/other/run"
                         try FileManager.default.createDirectory(atPath: p.home + "/other", withIntermediateDirectories: true)
                         try FileManager.default.copyItem(atPath: ExecutorSuite.adapter(p), toPath: other)
-                        let data = try Data(contentsOf: URL(fileURLWithPath: p.teamsFile))
-                        var json = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
-                        var projects = json["projects"] as? [String: Any] ?? json
-                        var yard = projects["yard"] as? [String: Any] ?? [:]
-                        yard["command"] = other
-                        projects["yard"] = yard
-                        if json["projects"] != nil { json["projects"] = projects } else { json = projects }
-                        try JSONSerialization.data(withJSONObject: json).write(to: URL(fileURLWithPath: p.teamsFile))
+                        var teams = TeamsConfig.load(p.teamsFile)
+                        teams.projects["yard"]?.command = other
+                        try teams.encoded().write(to: URL(fileURLWithPath: p.teamsFile))
+                        // Another program is the person's to let (D262).
+                        _ = AgentsCommand.grant(allow: true, agent: nil, project: "yard", role: "ceo", paths: p, caller: .person, now: ExecutorSuite.t0)
                     case "a window with room": m.executor.windows = { _ in .read(session: .init(percent: 12, resetsAt: nil), week: .init(percent: 40, resetsAt: nil)) }
                     case "a window at its end": m.executor.windows = { _ in .read(session: .init(percent: 12, resetsAt: nil), week: .init(percent: 99, resetsAt: nil)) }
                     default: m.executor.windows = { _ in .unknown }

@@ -83,6 +83,10 @@ enum RoleWorkGivenSuite {
             let stranger = RoleAssignment.Actor.stranger
             t.expectEqual(RoleAssignDesk.actor(paths: b.paths, caller: .agent("x"), cgroup: "", session: nil), stranger)
             t.expectEqual(RoleAssignDesk.actor(paths: b.paths, caller: .agent("x"), cgroup: "", session: "not an id"), stranger)
+            t.expectEqual(RoleAssignDesk.actor(paths: b.paths, caller: .agent("x"), cgroup: "", session: nil, scope: RunScope(project: b.project, role: "qa", run: "t#1")),
+                          .agent(role: "\(b.project)/qa"), "a run the executor told its role is that role's (the one reading of D239)")
+            t.expectEqual(RoleAssignDesk.actor(paths: b.paths, caller: .agent("x"), cgroup: "", session: nil, scope: RunScope(project: b.project)), stranger, "a run of no role is still nobody's role")
+            t.expectEqual(RoleAssignDesk.actor(paths: b.paths, caller: .person, cgroup: "", session: nil, scope: RunScope(project: b.project, role: "qa")), .person, "the person is the person")
             t.expectEqual(RoleAssignDesk.actor(paths: b.paths, caller: .agent("x"), cgroup: "", session: "11111111-1111-4111-8111-111111111111"), someone, "a conversation that is no role's")
             item(b, "qa's", "qa"); item(b, "mine", nil)
             for verb in ["say", "note", "resolve", "withdraw", "give", "snooze", "join"] {

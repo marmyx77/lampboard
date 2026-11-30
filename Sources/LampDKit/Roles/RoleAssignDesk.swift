@@ -11,8 +11,11 @@ public struct RoleAssignDesk {
 
     /// The role a command is run by: of the run it is in, by its unit; of the conversation
     /// it is in, by what is known of it. Nil for an agent that is no role.
-    public static func actor(paths: LampDPaths, caller: Caller, cgroup: String, session: String?) -> RoleAssignment.Actor {
+    /// - Parameter scope: the run this process is in, as `RunScope` reads it (D239): a run the
+    ///   executor told its role is that role's, as its unit would say.
+    public static func actor(paths: LampDPaths, caller: Caller, cgroup: String, session: String?, scope: RunScope? = nil) -> RoleAssignment.Actor {
         guard case .agent = caller else { return .person }
+        if let scope, !scope.project.isEmpty, let role = scope.role { return .agent(role: "\(scope.project)/\(role)") }
         if let unit = unit(in: cgroup) {
             for record in TaskLedger(paths: paths).snapshot().all where TaskExecutor.unitName(record.id) == unit || unit.hasPrefix(TaskExecutor.unitName(record.id) + "-") {
                 if let team = record.team { return .agent(role: "\(team.project)/\(team.role)") }
@@ -38,9 +41,10 @@ public struct RoleAssignDesk {
     }
 
     /// This process's.
-    public static func current(paths: LampDPaths, environment: [String: String]) -> RoleAssignment.Actor {
+    /// - Parameter scope: the run this process is in, as `lampd` read it once (its token's binding).
+    public static func current(paths: LampDPaths, environment: [String: String], scope: RunScope?) -> RoleAssignment.Actor {
         actor(paths: paths, caller: .current(environment: environment), cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? "",
-              session: Caller.session(environment: environment))
+              session: Caller.session(environment: environment), scope: scope)
     }
 
     // MARK: what is asked

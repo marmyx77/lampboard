@@ -49,7 +49,7 @@ enum SpendOneSuite {
                     for (role, measure) in page {
                         // And the cap over the role, over the same days, counts the same.
                         let policy = BudgetPolicy(id: "x", scope: .role("shop", role), metric: .tokens, window: .sevenDays, zone: "UTC", amount: 1)
-                        t.expectEqual(try b.see { try $0.observe(policy).ledger }, measure.tokens + (try b.see { try $0.after(now, role) }), "world \(seed), the cap over \(role)")
+                        t.expectEqual(try b.see { try $0.observe(policy).ledger }, measure.tokens, "world \(seed), the cap over \(role)")
                         t.expect(measure.uncounted <= measure.runs, "\(measure)")
                     }
                 }

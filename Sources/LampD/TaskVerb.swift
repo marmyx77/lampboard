@@ -5,16 +5,13 @@ import LampDKit
 /// `lampd task`: a run here and now, one of the executor's, and what they left.
 func taskVerb() {
     func readSpec() -> TaskSpec {
-        guard let file = option("spec") else { fail("task \(arguments.dropFirst().first ?? "") --spec <file.json>") }
-        guard let data = FileManager.default.contents(atPath: file) else { fail("cannot read \(file)") }
-        switch TaskContract.spec(data) {
-        case .success(let read): return read
-        case .failure(let error): fail(error.message)
-        }
+        SpecGate.spec(option("spec"), verb: arguments.dropFirst().first ?? "", caller: Caller.current(environment: environment), paths: paths) { fail($0, code: $1) }
     }
     func executor() -> TaskExecutor {
-        if let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) { return executor }
-        fail("no systemd-run on this machine: the executor needs systemd --user", code: 1)
+        guard let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) else {
+            fail("no systemd-run on this machine: the executor needs systemd --user", code: 1)
+        }
+        return executor
     }
     switch arguments.dropFirst().first {
     case "run":
@@ -22,13 +19,20 @@ func taskVerb() {
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
         RunSignals.shared.listen()
-        let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(signals: .shared, guardian: RunGuard.here), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
-                                    home: environment["HOME"] ?? paths.home)
+        let spec = readSpec()
+        if let why = TaskRoads.runRefusal(spec, paths: paths, environment: environment) { fail(why, code: 1) }
+        let result = TaskRunner.run(spec, process: SkilledProcess(LiveTaskProcess(signals: .shared, guardian: RunGuard.here), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
+                                    home: environment["HOME"] ?? paths.home, agents: AgentFolders.load(paths), origins: config.agentOrigins)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
     case "start":
         // The task as a transient unit (D179): its row first, then systemd-run.
-        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") || Caller.current(environment: environment) != .person ? .auto : .person, now: Date())
+        let road = TaskRoads.start(paths: paths, environment: environment, scope: bound?.scope)
+        if let why = road.refusal { fail(why, code: 1) }
+        let caller = Caller.current(environment: environment)
+        let startedBy: String? = caller == .person ? nil : road.team.map { "\($0.project)/\($0.role)" } ?? "agent"
+        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") || caller != .person ? .auto : .person, team: road.team,
+                                       startedBy: startedBy, now: Date())
         print(outcome.line)
         exit(outcome.exitCode)
     case "resume":

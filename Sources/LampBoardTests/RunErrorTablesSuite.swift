@@ -24,7 +24,7 @@ enum RunErrorTablesSuite {
                 (.modelOutput, .output, .other, false, false), (.configuration, .configuration, .other, false, false),
                 (.couldNotStart, .configuration, .other, false, false), (.timeout, .limit, .other, false, false),
                 (.inactivity, .limit, .other, false, false), (.overBudget, .limit, .other, false, false), (.emptyResult, .output, .other, false, false),
-                (.noResult, .output, .other, false, false), (.killed, .process, .other, false, false), (.unclassified, .unclassified, .other, false, false),
+                (.noResult, .output, .other, false, false), (.killed, .process, .other, false, false), (.harnessCrash, .transientUpstream, .transient, false, false), (.unclassified, .unclassified, .other, false, false),
             ]
             t.expectEqual(Set(rows.map(\.0)), Set(RunErrorClass.allCases), "every class is here")
             for (cls, family, category, drops, heals) in rows {

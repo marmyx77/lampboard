@@ -191,6 +191,8 @@ extension TaskExecutor {
     }
 
     /// A full disk, a start too long for the machine, a disk that is read only.
+    /// What a disk that cannot hold a run says: errno's names and their words, SQLite's.
+    static let storage = ["ENOSPC", "No space left on device", "EROFS", "Read-only file system", "EDQUOT", "Disk quota exceeded", "database or disk is full"]
     static let noUse = ["ENOSPC", "No space left on device", "E2BIG", "Argument list too long", "EROFS", "EDQUOT"]
 
     /// How a run ended, for the plan of its retry.
@@ -202,6 +204,10 @@ extension TaskExecutor {
         default: break
         }
         guard let failure = result?.failure else { return .other("it ended without saying why") }
+        // What the person did not let run waits for their word, never for a clock (D262).
+        if failure.cause == TaskExecutor.notAllowed { return .needsAction(failure.detail) }
+        // The machine's disk, full or read-only: a wait of its own, never a failure nor a start retried as one (E-T18).
+        if storage.contains(where: { failure.detail.contains($0) || failure.cause == $0 }) { return .storage }
         // Nothing to wait for: the same start fails the same way (E-T7).
         if failure.code == .couldNotStart, let no = noUse.first(where: { failure.detail.contains($0) || failure.cause == $0 }) { return .needsAction("\(failure.detail) (\(no))") }
         // A window that nobody said the reset of comes back all the same (E-L3).

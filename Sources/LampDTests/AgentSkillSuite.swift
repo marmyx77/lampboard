@@ -224,9 +224,7 @@ enum AgentSkillSuite {
                 t.expectEqual(text("rc.\(n)"), taken.contains(line) ? "0" : "1", "\(line): \(text("err.\(n)"))")
                 if !taken.contains(line) {
                     let why = text("err.\(n)")
-                    t.expect(["another project", "say --project shop", "is not a run's", "is not one a run uses", "not a run's", "another conversation", "its own name", "no role's", "unknown",
-                                 // p-roles' RoleAssignDesk speaks first for a role named by a run it does not know (0aa61b09).
-                                 "whose role this is is not known"].contains { why.contains($0) }, "\(line): \(why)")
+                    t.expect(["another project", "say --project shop", "is not a run's", "is not one a run uses", "not a run's", "another conversation", "its own name", "no role's", "unknown", "is not known"].contains { why.contains($0) }, "\(line): \(why)")
                 }
             }
             let state = RegistroStore(paths: paths(lampd.home)).state()
@@ -350,7 +348,7 @@ enum AgentSkillSuite {
             try? Data("---\nname: mine\n---\n".utf8).write(to: URL(fileURLWithPath: own + "/SKILL.md"))
             try? FileManager.default.createDirectory(atPath: lampd.home + "/.claude/skills/not-one", withIntermediateDirectories: true)
             let before = try? FileManager.default.subpathsOfDirectory(atPath: lampd.home + "/.claude")
-            let entries = try? JSONDecoder().decode([SkillSelection.Entry].self, from: Data(lampd.run(["skill", "list"]).out.utf8))
+            let entries = try? JSONDecoder().decode([SkillSelection.Entry].self, from: Data(lampd.run(["skill", "list", "--run"]).out.utf8))
             t.expectEqual(entries?.map { "\($0.key) \($0.state.rawValue) \($0.readOnly == true)" }, ["lampboard configured false", "mine external true"])
             t.expectEqual(try? FileManager.default.subpathsOfDirectory(atPath: lampd.home + "/.claude"), before)
         },

@@ -23,6 +23,10 @@ public enum RetryPlan {
     public static let restartMax = 6
     public static let restartWindow: TimeInterval = 3600
     public static let quotaMax = 3
+    /// A full or read-only disk (E-T18): looked at again every five minutes, six times, and
+    /// none of it a failure.
+    public static let storageMax = 6
+    public static let storageDelay: TimeInterval = 300
     /// A reset further off than this is not a window's.
     public static let quotaHorizon: TimeInterval = 8 * 24 * 3600
 
@@ -51,6 +55,8 @@ public enum RetryPlan {
         case neverStarted
         /// The folder was somebody else's.
         case workspaceBusy
+        /// The disk was full, or could not be written (E-T18): nothing of the run's own.
+        case storage
         /// Asked for by a person, or by a rule: never tried again by itself.
         case stopped
         /// Wants a hand first: a login, a model, a full disk, a payload.
@@ -67,6 +73,7 @@ public enum RetryPlan {
         public var preparations = 0
         public var waits = 0
         public var quota = 0
+        public var storage = 0
         /// Restart continuations in the window that is open.
         public var restarts = 0
         public init() {}
@@ -81,6 +88,7 @@ public enum RetryPlan {
                 case .preparation: a.preparations = max(a.preparations, link.attempt)
                 case .workspaceBusy: a.waits = max(a.waits, link.attempt)
                 case .quota: a.quota = max(a.quota, link.attempt)
+                case .storage: a.storage = max(a.storage, link.attempt)
                 case .restart:
                     // The first of a window opens it; one past its end opens another.
                     if link.attempt <= 1 || windowFrom == nil { windowFrom = link.at }
@@ -148,6 +156,8 @@ public enum RetryPlan {
             return next(.preparation, spent.preparations, preparationMax) { slowing($0, sample: sample) }
         case .processLost:
             return next(.restart, spent.restarts, restartMax) { slowing($0, sample: sample) }
+        case .storage:
+            return next(.storage, spent.storage, storageMax) { _ in storageDelay }
         case .workspaceBusy:
             return .retry(lane: .workspaceBusy, attempt: spent.waits + 1, max: Int.max, at: at(60 + 60 * min(1, max(0, sample))))
         case .quota(let reset):

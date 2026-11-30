@@ -6,13 +6,17 @@ extension TaskExecutor {
 
     // MARK: start
 
+    /// - Parameter startedBy: the agent that handed it in, as `Caller` said it (its role, or «agent»):
+    ///   kept by lampd beside the execution, never read from the spec (D370).
     public func start(_ spec: TaskSpec, origin: TaskRecord.Origin, team: TaskRecord.TeamRef? = nil,
-                      rotatedFrom: String? = nil, instructionsAtStart: String? = nil, now: Date) -> Outcome {
-        if let problem = spec.problem { return .refused(problem) }
+                      rotatedFrom: String? = nil, instructionsAtStart: String? = nil, startedBy: String? = nil, now: Date) -> Outcome {
+        if let problem = agents.problem(spec) { return .refused(problem) }
         guard Self.validId(spec.id) else { return .refused("a task id is letters, digits, «.», «_» and «-», 80 at most") }
         let record = TaskRecord(id: spec.id, spec: spec, origin: origin, team: team, status: .ready,
                                 rotatedFrom: rotatedFrom, instructionsAtStart: instructionsAtStart, at: now)
-        return launch(record, now: now) { known in
+        return launch(record, now: now, attaching: { tx, _ in
+            if let startedBy { try tx.set(Self.agentKey(spec.id), to: startedBy, by: "lampd") }
+        }) { known in
             guard let known else { return nil }
             switch known.status {
             case .unknown:

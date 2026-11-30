@@ -122,7 +122,7 @@ public struct RunLogEntry: Codable, Equatable, Sendable {
         case "user": return given(object, one) ?? [one(.out, record.text)]
         case "result": return result(object, one)
         case "rate_limit_event", "stream_event", "control_request", "control_response", "keep_alive": return []
-        default: return [one(.out, record.text)]
+        default: return codex(type, object, line: line, one) ?? [one(.out, record.text)]
         }
     }
 

@@ -339,6 +339,6 @@ enum AccountLimitsReader {
         ), result.status == 0 else { return nil }
         // `-w` prints the secret and a newline; the secret is the JSON blob the
         // parser reads, and only its access token leaves that parser.
-        return ClaudeCredentials.accessToken(in: Data(result.output.trimmed.utf8))
+        return ClaudeCredentials.accessToken(in: Data(result.output.trimmed.utf8), now: Date())
     }
 }

@@ -26,6 +26,7 @@ public struct RegistroRound {
     public func run(now: Date) throws -> [RegistroEvent] {
         // What the engine posted and a killed process did not write.
         if Store.exists(paths) { _ = try? Store.open(paths).flush() }
+        AgentGrants(paths: paths).seed(now: now)
         let store = RegistroStore(paths: paths)
         let read = store.load()
         let state = RegistroState(events: read.events)
@@ -75,6 +76,8 @@ public struct RegistroRound {
         TeamEdits.round(paths: paths, now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
+        // The routines, when the person turned them on; off, it does not look (D300).
+        _ = try? RoutineRound(paths: paths).run(now: { now })
         // With the executor on: the deferred tasks whose answers are in, and,
         // only for the projects named in `teams`, the directors' wakes and the
         // invariant over the live runs.

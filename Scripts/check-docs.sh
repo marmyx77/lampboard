@@ -676,7 +676,7 @@ head_ "Code ported from Paperclip is credited"
 # asks that its notice travel with every copy, and a public product must not
 # carry another product's names in its code. So: every file that says it was
 # ported is in the registry, the licence and the NOTICE entry exist, and the
-# sources hold no `PAPERCLIP_` or `paperclipai` outside an attribution line.
+# sources hold no `PAPERCLIP_` or `paperclipai` outside an attribution line, or a case of theirs named whole.
 PORTED=0
 python3 - <<'PORTPY' || PORTED=$?
 import re, subprocess, sys
@@ -710,7 +710,7 @@ for path in files:
         if f"`{path}`" not in registry:
             problems.append(f"{path} says it was ported and is not listed in {REGISTRY}")
     for number, line in enumerate(text.splitlines(), 1):
-        if re.search(r"PAPERCLIP_|paperclipai", line) and "github.com/paperclipai/paperclip" not in line:
+        if re.search(r"PAPERCLIP_|paperclipai", line) and "github.com/paperclipai/paperclip" not in line and not line.lstrip().startswith("// theirs: "):
             problems.append(f"{path}:{number} carries Paperclip's own names: {line.strip()[:60]}")
 print(f"    {len(files)} Swift files read, {ported} ported and credited", file=sys.stderr)
 for problem in problems[:10]:
@@ -1046,6 +1046,69 @@ verdict "$STATUS" \
     "every key a team page writes is read by code that acts on it" \
     "a control of the team pages writes a key nothing reads" \
     "the team pages could not be read"
+
+head_ "No run takes its grants from the project's folder"
+
+# The team's folder is the project's, and the agents write there: what it says of
+# permissions and tokens is what the team asks for (D226). Today nothing that runs
+# reads it. The day something does, this turns red, and the answer is lampd's own
+# state, not one more name in the list below.
+STATUS=0
+python3 - <<'GRANTS' || STATUS=$?
+import glob, os, re, sys
+
+# Where a team's folder may be read at all: what checks it, shows it or writes it.
+READERS = {"CatalogCommand.swift", "CatalogFolder.swift", "TeamCommand.swift", "SkillCommand.swift", "SkillCommand+Make.swift", "SkillStore.swift",
+           "GitSource.swift", "TeamFolderCommand.swift",
+           # A team written into a folder, by the person: it runs nothing.
+           "TeamInstallCommand.swift",
+           # Who reports to whom, read to refuse a role whose boss is gone.
+           "RoutineDesk+Assign.swift",
+           # Lane roles' one door of a team's files (D270): it reads what it shows and what the person
+           # saves; what a run may do is RunGrants', written by `lampd grant` alone (D270, D226).
+           "TeamDesk.swift", "TeamSaves.swift", "RoleMembers.swift", "RoleCommand.swift", "RoleCommand+Files.swift",
+           "RoleCommand+Roster.swift", "RoleGate.swift", "RoleHireDesk.swift", "RoleKeeper.swift", "RoleRuns.swift", "RoleCaps.swift",
+           # Which agent a role's file names (D262): it runs only as the person let it (AgentGrants.pinned).
+           "TeamSpec.swift",
+           # A note that Codex reads AGENTS.md by itself: nothing is taken from it.
+           "CodexAgent.swift",
+           # The team pages' reads over the Mac's link (D290): a role's files and their changes shown,
+           # each act an engine verb that exists; what a run may do stays RunGrants' (GRANT below still holds).
+           "CrewDesk.swift", "CrewRead.swift"}
+# What a team from outside asks for, read to refuse it.
+REFUSED = {"TeamFolderCommand.swift": "$0.settings.agent == .command || $0.settings.permissions == .skip"}
+FOLDER = re.compile(r"\b(TeamFolder|TeamFormat|TeamPackage|TeamRole|RoleSettings|Frontmatter|YamlReader)\b|lampboard\.yaml|TEAM\.md|AGENTS\.md")
+GRANT = re.compile(r"\bsettings\.(permissions|tokens|agent|runs|host)\b")
+# The three lines of `team check` that show a role as its folder says it.
+# A role's agent, read to test it or shown (RoleCommand, the roster) and to pick its adapter
+# (TeamSpec), runs only as AgentGrants lets it (D262); a cap that follows a save through the
+# person's door (RoleCaps, D270) only limits.
+SHOWN = {"TeamCommand.swift": 3, "RoleCommand.swift": 1, "RoleCommand+Roster.swift": 1, "TeamSpec.swift": 2, "RoleCaps.swift": 3}
+files = glob.glob("Sources/LampDKit/**/*.swift", recursive=True) + glob.glob("Sources/LampD/**/*.swift", recursive=True) \
+    + glob.glob("Sources/LampBoardCore/Registro/**/*.swift", recursive=True)
+problems, seen = [], 0
+for path in sorted(files):
+    name, grants = os.path.basename(path), 0
+    for number, line in enumerate(open(path), 1):
+        if line.lstrip().startswith("//"): continue
+        # The instructions' fingerprint, for the rotation: a hash, no grant.
+        if name == "RegistroCollect.swift" and '["CLAUDE.md", "AGENTS.md"' in line: continue
+        if FOLDER.search(line):
+            seen += 1
+            if name not in READERS: problems.append(f"{path}:{number} reads the team's folder where work is run: what a run may do is lampd's own state")
+        if name in REFUSED and REFUSED[name] in line: continue
+        if GRANT.search(line):
+            grants += 1
+            if grants > SHOWN.get(name, 0): problems.append(f"{path}:{number} takes a grant from the team's folder: it is lampd's own state (D226)")
+if seen < 4:
+    problems.append(f"{seen} readers of the team's folder found, at least 4 expected - this check went blind")
+for problem in problems: print(f"    {problem}", file=sys.stderr)
+sys.exit(1 if problems else 0)
+GRANTS
+verdict "$STATUS" \
+    "what a run may do is not read from a file an agent can write" \
+    "a run takes its grants from the project's folder" \
+    "the sources could not be read"
 
 head_ "The mutation count in the documents is the one bite.sh runs"
 

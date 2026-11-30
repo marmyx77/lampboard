@@ -169,8 +169,8 @@ public enum LampDArguments {
         Verb(path: ["task", "say"], values: ["id", "text"], flags: ["now"], usage: "task say --id <task> --text <words> [--now]   (the person's alone)"),
         Verb(path: ["task", "guard"], values: ["group", "mark", "grace"], usage: "task guard --group <n> --mark <word>"),
         Verb(path: ["task", "list"], usage: "task list"),
-        Verb(path: ["skill"], values: ["reference"], words: 0...1, known: ["path", "list", "hook"],
-             usage: "skill [--reference tasks|teams|commands|examples] | skill path | skill list | skill hook"),
+        Verb(path: ["skill"], values: ["reference"], words: 0...1, known: ["path", "hook"],
+             usage: "skill [--reference tasks|teams|commands|examples] | skill path | skill hook"),
         Verb(path: ["task", "live"], values: ["id", "run"], flags: ["json"], usage: "task live [--id <task> [--run <n>]] [--json]"),
         Verb(path: ["task", "log"], values: ["id", "run", "try", "from", "before", "limit", "show", "find"], flags: ["follow", "json", "raw"], freeText: true,
              usage: "task log --id <task> [--run <n>] [--try <n>] [--from <place> | --before <place>] [--limit <n>] [--show all|tools|errors] "
@@ -256,10 +256,15 @@ public enum LampDArguments {
         Verb(path: ["stop"], values: ["project"], usage: "stop [--project p]   (every agent, or one project's team; a turn already running is not interrupted)"),
         Verb(path: ["resume"], values: ["project"], usage: "resume [--project p]"),
         Verb(path: ["away"], words: 1...1, known: ["on", "off"], usage: "away on|off"),
-        Verb(path: ["agents"], usage: "agents"),
+        Verb(path: ["agents"], flags: ["runs", "json"], usage: "agents [--runs [--json]]"),
+        Verb(path: ["agents", "allow"], values: ["agent", "project", "role"],
+             usage: "agents allow --project p --role r | --agent <type>   (yours alone: what runs a role, or a folder's agent, as it is now)"),
+        Verb(path: ["agents", "disallow"], values: ["agent", "project", "role"], usage: "agents disallow --project p --role r | --agent <type>"),
+        Verb(path: ["agents", "test"], values: ["spec"], flags: ["no-hello", "json"],
+             usage: "agents test --spec <file.json> [--no-hello] [--json]   (starts the agent once and spends; --no-hello does not)"),
         Verb(path: ["version"], usage: "version"),
         Verb(path: ["--version"], usage: "--version"),
-    ]
+    ] + CatalogCommand.verbs + SkillCommand.verbs + TeamFolderCommand.verbs + RoutineCommand.verbs + InterviewCommand.verbs
 
     /// The verb's row and its own arguments; `item --kind …` is `item new`, `voce` is `item`.
     static func find(_ arguments: [String]) -> (verb: Verb, rest: [String])? {

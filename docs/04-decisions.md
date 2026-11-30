@@ -8205,10 +8205,9 @@ its own, one problem of its account with the evidence, taken back by the next ru
 - **A result that says success is a success**, whatever the process exits with or is killed
   by after it. Paperclip's rule empties the error and still wants exit 0.
 - **The words are the provider's.** Not what a model said, where the result repeats it; nor
-  what `error_during_execution` carries after work, where what it ended on is on its last record;
-  before any, Claude Code's own sentences alone and whole, since a tool's may begin the same
-  («Credit balance is too low (OpenAI)»): 2.1.332 puts in its `errors` a diagnostic and every
-  error logged while it ran, tools' and MCP servers' included (read in the binary). Standard error and plain output are read only of a run that had done
+  what `error_during_execution` carries but Claude Code's own sentences: 2.1.332 puts in its
+  `errors` a diagnostic and every error logged while it ran, tools' and MCP servers' included
+  (read in the binary). Standard error and plain output are read only of a run that had done
   nothing, ended by itself and whose records say nothing. Paperclip reads them all. A real
   class missed this way is `unclassified` and surfaces; a tool's «401» signs nobody out.
 - A window that only warns takes back no refusal of another. A result with no text is the
@@ -8224,13 +8223,6 @@ its own, one problem of its account with the evidence, taken back by the next ru
   no exit.
 - A limit that names its reset is waited for. One that does not is the person's, as Paperclip
   has it: one item an account (`executor:account:`), with a link, and nothing is tried again.
-- **A setup that is wrong holds its task** with one item of its role and its remedy (a model the
-  account has not, an account's folder that is not there, a program missing, a version too old, a
-  tool the provider does not take): the next try would fail the same way. A run that passes takes
-  it back. An account's folder that is not there is not made by starting Claude Code in it.
-- **What a run moved is read from what it left**: items, files, tools that do something. A run
-  that only planned says so (`plan_only`); nothing is started by it. Paperclip counts every event
-  of a run as an action; here a tool that only reads, or was refused, is none.
 - **No failed task is silent.** One that holds nothing leaves one problem, of its role or of the
   task, with its class and its cause, taken back by the next run of it that passes.
 - A signed-out account's item has the address to open, on the provider's own site over https
@@ -8298,8 +8290,6 @@ which session it replaced.
   one. Claude Code 2.1.332 records it at the first request and sends the record whatever a later
   start passes, until it compacts (read in the binary, not run). Paperclip does not pass it on a
   resume: after a compaction it would be gone.
-- The conversation the provider refuses for ever is moved out of the account's projects into
-  `lampd`'s trash, and kept. Paperclip deletes it. A link is left alone.
 - An id that is not Claude Code's (a UUID) never reaches `--resume`: a title would be searched for.
 
 **Signal to revisit.** A fresh start that repeated work; a session dropped that was sound.
@@ -8324,20 +8314,6 @@ is one by its shape. A link signed for one operation stays usable.
 - Not every value under a name nobody knows, as Paperclip has it for diagnostics sent away: here
   they are the folders and settings of the person's own machine, and what is kept stays on it.
 - Home folders are not masked: they are the person's, and a path that is masked does not open.
-
-- A token begins at a letter of ours and after the escape of a line in JSON, whose letter is not
-  its own: a run's output is kept for thirty days. A header's value, the password of an address and
-  of `curl -u`, and a password beside its name are out too; Paperclip keeps those. Not found: a
-  token cut across two lines of standard error.
-
-- What follows `Authorization`, under any name that holds it, with a colon or without, quoted or
-  not, and what follows `Bearer` alone, is out; a quote that closes wrong closes nothing, to the
-  end of the text. Every call of Paperclip's own cases is a case here (2272, in
-  `Ported/paperclip/cases/redaction.jsonl`); where ours answers another thing it is named with why.
-- **A log written before this** keeps what its rule left: a Bearer with no Authorization before it,
-  a quoted or colon-less one, a secret's name in capitals or single quotes before a quoted value, a
-  token at the start of a tool's line or stuck to a letter of another alphabet, a password in an
-  address. Nothing rewrites it; it goes at its thirty days.
 
 **Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.
 
@@ -8955,17 +8931,42 @@ asked would be lost for the raise.
 (`RoleLifecycle`, Paperclip's table). It can be held for several reasons at once: each is
 lifted by whoever put it, and the role goes on only when none is left.
 
-- `manual` and `budget` are stored with the role. **STOP and a project's stop are not**: they
-  are holds read from the switches themselves at every question, so there is no moment in
-  which the switch is on and the hold is not. Paperclip projects a company's pause into each
-  agent's row and blocks on the company meanwhile; here the switch alone is the fact.
-- While a switch is on, no phase begins but a stopping and an end. A turn already running is
-  not interrupted by STOP, as it never was; a pause of the role is what stops its runs.
-- The person's *Resume* on a role lifts `manual` alone.
-- A role that was working before roles had a life is ready, never tried, and nothing is
-  started for it.
-- A phase that spends (the test) is taken only by a pass a person asked for: the round's own
-  pass takes the others. No retry that spends starts by itself until its brakes ship with it.
+- **A result that says success is a success**, whatever the process exits with or is killed
+  by after it. Paperclip's rule empties the error and still wants exit 0.
+- **The words are the provider's.** Not what a model said, where the result repeats it; nor
+  what `error_during_execution` carries after work, where what it ended on is on its last record;
+  before any, Claude Code's own sentences alone and whole, since a tool's may begin the same
+  («Credit balance is too low (OpenAI)»): 2.1.332 puts in its `errors` a diagnostic and every
+  error logged while it ran, tools' and MCP servers' included (read in the binary). Standard error and plain output are read only of a run that had done
+  nothing, ended by itself and whose records say nothing. Paperclip reads them all. A real
+  class missed this way is `unclassified` and surfaces; a tool's «401» signs nobody out.
+- A window that only warns takes back no refusal of another. A result with no text is the
+  assistant's words, as in Paperclip. A clock with no zone beside it is the machine's own.
+- **A 429 alone is neither a throttle nor a limit**; the window's refusal, or the words, say.
+- **The order** is not Paperclip's, which has login before all: the result's own stop (turns,
+  dollars, shape, start-up) and the conversation's errors come first, because they are the
+  result's and a login is read in words. The cause puts the provider's status before the family.
+- A run its cap stopped says who asked on its row (`stopBy` is `budget`), in the write of its
+  end; one a person asked to stop first keeps theirs, and one that ended by itself past its budget
+  was stopped by nobody. A signal with no name is nobody's either.
+- A success past its token budget is still «over budget»: the budget is the person's, and it is
+  no exit.
+- A limit that names its reset is waited for. One that does not is the person's, as Paperclip
+  has it: one item an account (`executor:account:`), with a link, and nothing is tried again.
+- **A setup that is wrong holds its task** with one item of its role and its remedy (a model the
+  account has not, an account's folder that is not there, a program missing, a version too old, a
+  tool the provider does not take): the next try would fail the same way. A run that passes takes
+  it back. An account's folder that is not there is not made by starting Claude Code in it.
+- **What a run moved is read from what it left**: items, files, tools that do something. A run
+  that only planned says so (`plan_only`); nothing is started by it. Paperclip counts every event
+  of a run as an action; here a tool that only reads, or was refused, is none.
+- **No failed task is silent.** One that holds nothing leaves one problem, of its role or of the
+  task, with its class and its cause, taken back by the next run of it that passes.
+- A signed-out account's item has the address to open, on the provider's own site over https
+  and nowhere else, or the command. Paperclip takes any address the process printed.
+- The category of 2.6 stays as it was for whoever reads it; `code`, `family`, `source` and
+  `cause` (a closed token, never a message's words) are beside it. A value of a later version
+  reads as `unclassified`, never as a line lost.
 
 **Why.** A stored copy of STOP can be late, and a late STOP is the defect STOP exists to
 prevent.
@@ -9004,10 +9005,18 @@ key costs the account.
 
 ## D232 · Who asks of a role is the person, and that is read, not declared
 
-**Decided.** Pause, resume, end, retry, approve and reject of a role, and its project's goal,
-are the person's. `lampd` reads who runs it (`Caller`): the variables an agent's program
-gives its children, the unit of a run in the cgroup, the programs above it. Any one is an
-agent. An agent may say where a goal's measure stands, and no more.
+- It is not a retry: the first start did nothing, and no later run, wake or lane is spent.
+  Nothing else starts again by itself.
+- The session of a run that ended at its turn limit, or on a dead or poisoned session, is not
+  resumed by the next; a fresh one starts, from its handoff where there is a transcript.
+- The text added to the system prompt (`appendSystemPrompt`, 32 KB at most, refused and never
+  cut) is given at every start, a resume too, and a session given another is left for a fresh
+  one. Claude Code 2.1.332 records it at the first request and sends the record whatever a later
+  start passes, until it compacts (read in the binary, not run). Paperclip does not pass it on a
+  resume: after a compaction it would be gone.
+- The conversation the provider refuses for ever is moved out of the account's projects into
+  `lampd`'s trash, and kept. Paperclip deletes it. A link is left alone.
+- An id that is not Claude Code's (a UUID) never reaches `--resume`: a title would be searched for.
 
 - Nothing is granted: Paperclip lets an agent with a grant resume another; here none.
 - It is a fence, not a wall: a program of the same account can write the same files, or ask
@@ -9033,7 +9042,21 @@ the reason, and the round asks again, 2 s doubling to 60.
 **Why.** A role removed while its process went on working was the defect: the process had
 nobody above it and nobody saw it.
 
-**Signal to revisit.** A role that stays pausing with no process of its own.
+- A token begins at a letter of ours and after the escape of a line in JSON, whose letter is not
+  its own: a run's output is kept for thirty days. A header's value, the password of an address and
+  of `curl -u`, and a password beside its name are out too; Paperclip keeps those. Not found: a
+  token cut across two lines of standard error.
+
+- What follows `Authorization`, under any name that holds it, with a colon or without, quoted or
+  not, and what follows `Bearer` alone, is out; a quote that closes wrong closes nothing, to the
+  end of the text. Every call of Paperclip's own cases is a case here (2272, in
+  `Ported/paperclip/cases/redaction.jsonl`); where ours answers another thing it is named with why.
+- **A log written before this** keeps what its rule left: a Bearer with no Authorization before it,
+  a quoted or colon-less one, a secret's name in capitals or single quotes before a quoted value, a
+  token at the start of a tool's line or stuck to a letter of another alphabet, a password in an
+  address. Nothing rewrites it; it goes at its thirty days.
+
+**Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.
 
 ## D234 · A yes to a role proposal is carried out by the node, once, as it was asked
 
@@ -9147,16 +9170,28 @@ take away its own `budget` hold (`RoleGate.budget`), so that the role pauses and
 by it: what starts work reads the cap, not the hold. `keep` leaves it stopped and closes the card; the same cap in the same
 window does not ask again.
 
-**How far past it, by construction.** Under a cap every line of a run that spends is looked at, in
-a write of its own, before the next is read: at any moment a run has one line at most that no look
-has seen, and the look that finds the cap reached stops every other at its next line. So what is
-seen of N runs in flight under a cap of A is **less than A + N × the largest line** (a line is a
-model call's usage), in tokens and in dollars alike. What a process spends while a look is made and
-until its stop lands is past that: less than **A + 2 × N × the largest call** where a look and a
-stop take less than a call, and the machine's time otherwise. A look that could not be written is
-made again at the next line. Before 29 November a run was looked at every half second or at its
-share of what was left, and ten of them reached 1850 of 1000. An account's percent has no such
-bound: it is read, not counted.
+**How far past it, by construction.** Before it spends, a run is given a slice of each cap over
+it in tokens or dollars (`budgetReservations`): what it used and its share of what is left, never
+more than is left, in one write. It counts what it spends itself, line by line, and stops at the
+line that passes its slice unless the store gave it another; a new slice is asked for by another
+thread when half of one is used, and only the store gives it. What all slices hold together is
+never past the cap, and a run passes its own by one line at most, so N runs under a cap of A read
+**less than A + N × the largest line**, at any load, in tokens and in dollars (a line is a model
+call's usage; what a process prints while its stop lands is past that, and is its own). A run whose
+slice is used while the others hold what is left waits for them a while (ten seconds), and stops if
+they do not use it. Dollars nobody can price under a cap in dollars stop the run at that line,
+unless the person let unpriced usage pass. A cap that cannot be looked at stops what it is over
+(fail closed): a store that cannot be written gives no slice. A cap written while runs go is seen
+at their next line, by a file that changes once the write is committed. A hello holds its share
+as a run's first slice does; work admitted with nothing of its own holds at least a twentieth of
+the cap. An account's percent has no such bound: it is read, not counted. Before 30 November a run
+was looked at line by line by store writes, and the store was slower than the lines: ten real runs
+reached 4150 to 7450 of 1000.
+
+**Every road that starts an agent passes the caps, or is refused.** `lampd task start` of an
+agent's is its own role's, under that role's and its project's caps; an agent whose role is not
+known starts nothing. `lampd task run`, which keeps no row and no ledger, is the person's only, and
+only where no cap counts.
 
 **What is a fence.** A cap is changed by the person's verb, by the answer of its card, and by
 nothing else of `lampd`'s: the verb, the desk (from a terminal, the Mac's link or a phone's
@@ -9188,8 +9223,9 @@ never one in tokens.
 A cap is over what the machine knows: a project, a role or an account it has never seen is
 refused. A figure nobody knows is said «not known», and is null in JSON; a part of the whole is
 «at least». What was read of an account and reached its cap stands until its own reset when it
-can no longer be read. Rolling windows count what is dated after now: a clock that went back
-frees nothing. A live run billed nobody knows how counts as owed, at the list price.
+can no longer be read. What a cap counts is its window and what is dated up to one window after
+now: a clock that went back frees nothing, and one a month ahead holds a five-hour cap five hours,
+not a month. A report of a window (`--period`, the team's page) counts the same: one figure. A live run billed nobody knows how counts as owed, at the list price.
 
 **Why.** Paperclip's caps are in billed cents and count nothing on a subscription.
 
@@ -9232,6 +9268,182 @@ An account is its folder's name in the home, and its name with where it is outsi
 folders of one name are two accounts and two files.
 
 **Signal to revisit.** A provider with no such endpoint.
+
+## D262 · An agent is one entry of the registry, and what it does not take is refused
+
+**Decided.** The executor runs the agents of one list (`AgentRegistry`, `Agents.builtIn`):
+Claude Code, a command that speaks the contract, a program, an address, Codex. Each says what a
+spec may ask of it, its settings, its session's shape, how it is tested; another is one entry and
+one runner. A folder of the person's, `~/.config/lampd/agents/<type>/agent.json`, adds one that
+speaks the contract, and never takes a name of `lampd`'s own.
+
+- What an agent does not take (Codex has no turn limit, a program no session) is refused by its
+  field's name, before anything starts. Only a team's wake, which says the same to whichever agent
+  its role has, leaves it out.
+- **Which agent runs a role, and a folder's agent, are the person's to let** (`lampd agents allow`),
+  kept in the engine's store and not in a file an agent writes: the role's file and `teams.json` say
+  what is wanted, and what is wanted and not let is not run. A grant is of the agent, the executable
+  and what is in it, its settings and its account; a folder's is of every file in it, links refused.
+  What changes after is not run, neither at the wake nor where the unit starts it, and one item asks
+  the person. Which model, how many turns and tokens, are not of a grant.
+- With no grant a role is run by Claude Code, whose tools are the same short list as ever. A role let
+  to Codex is not run by Claude Code because its file says so.
+- The directors `teams.json` had an adapter for at the first round after this came are let as they
+  were. What is written there later is asked.
+- A director's own file is read when `teams.json` says no adapter. Before, a director of opencode's
+  was run by Claude Code and nobody was told.
+- A session is gone on from only by the agent whose it is. A folder's label is nobody else's name.
+- An adapter's name nobody knows is read and kept in a row, and refused where it would run. An older
+  `lampd` counts such a row as a line it cannot read.
+- A link is read once where it leads: the file found there, by its device, inode, size and time
+  before and after its digest, is the one compared with the grant and the one started, never the link
+  again (a link flipped between the check and the start ran the other file, 22 runs of 40).
+- **What a grant does not cover**, said where it is given: what the program reads when it runs from
+  outside what was let, a file it sources by its path or a program it calls, runs as it is then.
+- It is a fence, as D232's: a program of the same account can write the store's file.
+
+**Why.** The first form held a folder's `agent.json` as trusted as `teams.json`; a verifier's agent
+wrote itself one, named it in its own project's file, and was run outside its sandbox (29 November
+2026).
+
+**Signal to revisit.** A capability refused that the agent has come to have.
+
+## D263 · Codex is run in its sandbox, with the person's own sign-in, and judged by its events
+
+**Decided.** `codex exec --json`, the instructions on standard input, `workspace-write` with the
+network unless the settings say otherwise. Paperclip leaves the sandbox out by default; here it is
+left out only when the person asks (`bypassSandbox`).
+
+- **What a spec carries is a closed list**: five settings, each true or false, a model's name, an
+  effort of its table, a UUID. No word of a spec's own reaches the command line. The first form had a
+  list of what was refused (`extraArgs` with three words in it), and seven of nine went around it: a
+  TOML escape, `writable_roots`, `--add-dir`, a profile, an MCP server, `notify`, and any program.
+- **An agent starts Claude Code, or Codex with no setting that widens it and no account of its own.**
+  A command, a program, an address and a folder's agent are the person's to start (`SpecGate`).
+
+- **A turn Codex says is completed, with a last message, is a pass**, whatever the process exits
+  with after it (D215's rule; Paperclip wants exit 0). An error it went on from is no failure.
+- Its error is read from its own `error` and `turn.failed`; its standard error and its plain words
+  only when it said none, except a lost sign-in. What the agent wrote is never read for a reason, nor
+  a line about a tool or an MCP server for the account's sign-in.
+- A process that dies in the middle of a turn is `harness_crash`, transient, its thread kept. A run
+  that stood still or ran out of time leaves no thread to go on from.
+- Only a UUID is resumed: Codex takes a name too, and would search for it. A thread that is no more
+  is replaced once, in the run, when none had begun.
+- **Its home is the person's own** (`CODEX_HOME` when the account has a folder). Nothing copies
+  `auth.json`, and no run opens it. Two runs that spend one refresh token end in one item for the
+  account, with `codex login`.
+- Its shell is given variables by name, secrets left out but the run's own token.
+- Codex 0.153.2's sentences are in the tables, read in the binary; no real run has been made here:
+  the account is not subscribed.
+
+**Signal to revisit.** The first real run: a class that is `unclassified`, a flag refused.
+
+## D264 · A program is judged by its exit, an address by the contract
+
+**Decided.** `process` runs any program: its exit is all it says, so 0 is a pass even in silence, and
+what it printed is the run's text. `http` sends one request and reads the contract in the answer; an
+endpoint that only takes the work says so in its settings (`answer: accepted`), and then 2xx is the
+pass: it answers later by an item of its own, from where it is. Anything outside 2xx is a failure.
+
+- A setting that would be a secret is refused, since a spec is kept in plain text: a program's comes
+  from where it runs, a header's from a file (`headerFiles`), read at the request.
+
+**Signal to revisit.** A 2xx that did nothing.
+
+## D265 · An agent's address is resolved once, and only what was approved is dialled
+
+**Decided.** Public addresses need no leave. A private one is asked only when the person named its
+whole origin (`agentOrigins`), and a link-local one never. The name is resolved once, every address
+it has must be allowed, and `curl` is given those (`--resolve`): no second resolution, no redirect,
+no proxy, none of the person's `.curlrc`. Whoever answered must be one of them.
+
+- Nor where a cloud keeps a machine's credentials on no link-local network, whoever named it. A
+  header that says where the request ends, or to whom it is, is not a setting's.
+- An address two readers could read two ways (a user, a backslash, a percent in the host) is refused.
+
+**Signal to revisit.** A `curl` that follows something it was told not to.
+
+## D266 · A wake is data too
+
+**Decided.** The spec of a woken role carries `wake`: a version, the project, the role, the items
+with why each is there, the digest. Every agent reads the same; the words are still in
+`instructions`. A reader takes what it knows, and an entry it cannot read is left out.
+
+**Signal to revisit.** An adapter that parses the words.
+
+## D267 · A run's token is of its run: the unit's, or of what is below its process
+
+**Decided.** What a run may call, and for whom, is D239's list. A token says besides that a write
+comes from inside the run it names. The unit makes it as its run starts, random, told to the run's
+process alone (`LAMPBOARD_RUN_TOKEN`); the store keeps its digest, whose it is and the process that
+made it, and it ends with the run or in two days. A write of `lampd item` in a run carries it, and it
+is taken only in that run's unit or below that process: one lifted from another run's environment, or
+used anywhere else, is refused, and so is a write without one where one was given.
+
+- Where the cgroup does not say which unit it is, the run is the live one whose process is above, by
+  its number and its start, before anything the environment says. In a user's namespace of somebody's
+  own making, with neither to be read, nothing is its own.
+- A device is the person's: no verb of a run takes one, nor an agent's anywhere. From the command line,
+  `--device` is to be taken only through a door, until devices sign what they ask (written, and **not yet
+  required**: it waits for the person's word on a terminal with no door, a tmux pane, and for a door the
+  suites can show with the real binary): a login server running as root (real and effective uid 0),
+  the system's own program by its path (OpenSSH's, `login`, Tailscale SSH's), owned by root and
+  written by nobody else, whose shell says it came from another machine: never loopback, the server
+  itself, or any of this machine's own addresses (a link named sshd to root's python, run by the
+  person's account, is none: verify3). That is the phone's road (`lampd item … --device phone` over ssh). The
+  person's item verbs (answer, respond, skip, dismiss, did, undo, change, settle, run, split, retry,
+  tick, reopen, join, spoke) are never an agent's, by any road (`item respond --from-word` is an
+  agent's own answer). **The door is a fence, not a wall**: an agent that can read the person's ssh key
+  can log in to this machine's own address on the network and come through it. The wall is the phone's
+  signature. No variable opens it, in any build: a suite shows the door by the
+  process tree it is handed, and the real binary's refusal.
+- Who speaks is one `Caller`, fail closed: an agent's variable or lampd's own words to a run
+  (`LAMPBOARD_RUN_ID`, `_PROJECT`, `_ROLE`, `_TOKEN`, `_MARK`), a run's unit, an agent's program above,
+  a user namespace of its own, a cgroup hidden from it, a `/proc` that cannot be read, a unit of the
+  user's manager (a service, `lampd.service` included, or systemd-run's scope): each alone is an agent.
+  So is a pane of a terminal server (tmux, screen, zellij): anybody of the account can type there, a
+  run included (verify6: a role's unit asked the person's tmux for a window that lifted their Stop);
+  and a chain of parents that reaches the machine's first process or the user's manager with no
+  login of the system's on the way (`setsid -f`, `env -i`). The person's own verbs come from a login
+  of theirs, the Inbox or the Mac; from tmux they are refused, and the refusal says why. A chain of
+  parents read to its top, however long (seventy waiting shells hid an agent from a walk of 64), or
+  it is unknown and nobody's; a hop that cannot be read is the same. A user namespace is told by its
+  own map, which a /proc mounted inside it cannot change (`unshare -Upf --mount-proc`). Root's sshd
+  is known by its name, its root uid and the system's file by that name when its link cannot be read
+  (OpenSSH 9.6 hides it from the account). **Still a fence**: an agent that can start containers
+  can do anything root can, and a container's own first process ends a chain as the lane's test
+  containers do; the wall is the person's signature on their verbs (the «firma» question).
+  What lampd does it does inside itself, never through its command line. Still a fence: the same account
+  can rewrite the binary itself; the wall is the person's signature.
+- Paperclip signs a token with the server's key. Here the agent is of the same account and could read
+  the key; a random token leaves nothing to read.
+- **What stays a fence**, as D232's: a program of the same account can write the same files, ask
+  systemd to start it in a unit of its own, or put files of its own over `/proc` in a namespace it
+  made. What is stopped is a run that writes as another, or as the person, through `lampd`.
+- A setting never sets it, and it is out of every text that is kept. A run whose token could not be
+  made runs without, and is refused nothing for it.
+
+**Why.** The first form took a token wherever it was, and held what a command signed against it but
+not the person's verbs: a run answered its own question as the person (29 November 2026).
+
+**Signal to revisit.** A run refused for a token it was not given.
+
+## D268 · What an agent has left, and whether it works, is asked of the agent itself
+
+**Decided.** Codex's windows come from `codex app-server` (`account/rateLimits/read`), which starts no
+turn; they are kept ten minutes, a file an account, and the executor's caps read them as Claude's.
+Paperclip falls back to the web with the sign-in's token: that file is not opened here, so what the
+app-server does not say is unknown, and both cumulative caps apply.
+
+- **A spec is tried before it is used**: `lampd agents test --spec f` looks at its folder, its program
+  or its address, and says hello with the run's own words, made by the run's code. A program, an
+  address and a folder's agent are looked for and not started. Nothing tries them on a timer.
+- The models an agent is known to have are said, in order; another name is passed as it is.
+
+**Why.** A role found broken at its first wake costs a wake and an item.
+
+**Signal to revisit.** The app-server's method renamed; a hello that is wanted every day.
 
 ## D279 · What no app draws says on its own page how it is answered
 
@@ -9758,6 +9970,325 @@ wait. No verb, no socket and no configuration writes the word.
 **Why.** An update that began to start roles would be something automatic switched on by nobody.
 
 **Signal to revisit.** The owner's yes, with retries' brakes in.
+
+## D370 · An agent's run is in a registered project's folder, on the account it was given
+
+**Decided.** A spec an agent hands `lampd task start|run` or `agents test` names a folder that is a
+registered project's (`lampd projects`, or a team's in `teams.json`) or under one, read with every link
+followed, and that folder, not the one it named, is where the run goes. Never the home or above it, never
+a place of the person's (`~/.config`, `~/.ssh`, `~/.claude`, `~/.local`, `~/.codex` and the like) or of the
+machine's (`/etc`, `/tmp`, …), whatever project holds it. No `configDir`, Codex's or Claude's: another
+account is the person's to ask. Never a repository's `.git`, where its hooks live. It is asked again,
+links followed, at every launch of an agent's task, start, resume, retry or recovery, and the run goes in
+the folder found then: a folder made a link after its first run is seen (verify3). Which folders are
+projects is the person's to say: `projects attach` and `detach` from an agent are refused. The person's
+own spec goes where it says.
+
+**Why.** The run's folder is Codex's writable root: an agent chose `~/.config/lampd` or `~/.ssh` and was
+let write there from inside the sandbox, and Claude was started on another account's folder (verify2,
+29 November 2026).
+
+## D371 · A disk that cannot hold a run is a wait of its own, never a failure
+
+**Decided.** A run that ends because the machine's disk is full, read-only or over its quota (ENOSPC,
+EROFS, EDQUOT, SQLite's «database or disk is full») goes in a retry lane of its own, `storage`: looked at
+again every five minutes, six times, while retries are on, and none of it spends the failure budget or
+gives any back; then it is said once, as every lane's end is. The hour's and the machine's brakes count
+it as a repair (T9, R19). It is read before E-T7's list, where a full disk was «not tried again»: a start
+too long (E2BIG) stays there. A lane lampd does not know, written by a later one, is read as one that
+counts nothing; an older lampd than this one fails on a row that says `storage`: a store is not read
+by an older lampd (its backups are).
+
+**Why.** Paperclip waits out a storage outage in its own lane, uncharged; ours had none, and a full disk
+was the same as a payload too large.
+
+**Signal to revisit.** Six looks that are not enough for a disk the person empties by hand.
+
+## D224 · A role's block ends where YAML ends it, and a save must read back as the sheet
+
+**Decided** (29 November 2026). Writing a team over its files (D223) cuts the sidecar and the
+headers where YAML cuts them: a block is every line deeper than its key. A blank line or a
+comment no deeper than the keys stays with the block it stands inside — a deeper line follows
+it — and otherwise between two keys, where it is kept. Then a second wall: before anything is
+written, the files are read back as the engine reads them, and every role, setting, report,
+the shape, the account and the budget must be what the sheet says, the roles nobody edited
+included. Otherwise nothing is written, and the sheet says which role would have changed.
+
+**Why.** The merge ended a block at a blank line or a comment at the margin. Taking a role off
+removed its lines down to that point, and the rest — `permissions: skip`, a cap — stayed under
+the role above it, most often the manager; the team still checked and nothing was said. Found
+by the third verifier on 29 November 2026.
+
+**Measured.** A thousand teams written in every way the format allows, changed by the sheets:
+with the earlier cut, 96 read back otherwise (each refused by the wall); with this one, none.
+
+**The refusal's words** are the sheet's: the label and the value it shows (*Permissions: Skip
+permissions*, *Cap: 4242 tokens a week*), the role's name, which role would be lost or gained,
+and what to do: change it back on the sheet, or edit the file by hand. *Nothing was written*
+is said only after a press; the list under the sheet says what would happen. A consult role
+runs no tools: it has no permissions in the team, whatever was asked, and the sheets do not
+offer them.
+
+**Known, not changed.** Files the reader cannot open are refused before any save, as
+they were: a flow map (`qa: {permissions: skip}`), a quoted key, a `---` inside the sidecar, a
+comment after a value. A sidecar indented by two spaces everywhere reads as nothing, so every
+save of it is refused.
+
+**Signal to revisit:** a save refused that the person did not expect; a YAML form the reader
+takes and the cut does not (a flow map over lines, a multi-line string with a key's indent).
+
+## D225 · A schedule follows the clock on the wall, and runs once a day it is due
+
+**Decided.** A cron with an hour of its own follows the clock on the wall. An hour the clocks
+skip runs once, as soon as they have jumped; an hour that comes twice runs the first time
+only. A cron on every hour follows elapsed time: it runs in both, and adds nothing for the
+one skipped. A day of the month and a weekday both restricted are joined with «or», as cron
+does. A zone is a name of the zone database, never an abbreviation. Ticks missed while
+nothing ran are skipped unless the schedule asks for each, and then at most 25 run.
+
+**Why.** Paperclip tries every minute: a daily run at 02:30 is lost one night in spring and
+comes twice one night in autumn, and its server joins the two days with «and» while its own
+preview says «or». A preview that is not what happens is worse than none.
+
+**Signal to revisit.** Somebody who wants the second of the two hours.
+
+## D226 · A file an agent can write grants nothing
+
+**Decided.** What a team's folder says of permissions, tokens, accounts and skills is what the
+team asks for. What it has is in `lampd`'s own state, written by the person's yes. Enforced:
+
+- **No run reads the folder.** A gate of `check-docs.sh` fails when a file of `lampd` or of the
+  Registro that is not one of those that check, show or write a team's folder reads it, or
+  when anything takes a setting of a role from it. Today nothing does; the day somebody does,
+  the answer is `lampd`'s state, not one more name in the gate's list.
+- **A skill is judged by what is allowed.** Refused by `lampd team check` and `apply`, and by
+  everything that keeps one: a header with a key that is not in a short list (what sets tools,
+  hooks, a mode, a model, servers or the environment is said for what it is), or that is not
+  plain keys, one a line, each once; a file outside a few folders and kinds, hidden, or that an
+  agent reads by its name; another skill inside; a command run while the skill is read
+  (`` !` ``); a reference to a file outside it. A package from outside with a script, harmless
+  or not, is refused by what its own header says of its source.
+- **An address is judged as bytes**, however it is written, and only what is given out on the
+  internet is taken; a name must be one anybody may have. When something is fetched, every
+  address the name resolves to is judged again, and git is held to the one that was.
+- **The person's verbs.** `lampd guard` refuses an agent `lampd team apply`, `team install`,
+  `team inputs --set`, and every `lampd skill` verb that keeps, changes or gives a skill.
+- A secret has no default in a file, and a variable whose name says it is a secret is one
+  whatever the file says. A link in a catalog is refused, even to a file inside it. An outside
+  source is pinned by a whole commit or a hash, not by forty letters in an address, and a
+  bundled team takes no other.
+
+**Why.** The team's folder is the project's: the agents write there all day. The first audit
+read only the keys it knew how to read, and `? allowed-tools` walked past it.
+
+**Signal to revisit.** A run whose caps came from a file in its own folder; a skill people
+really use refused for its header.
+
+## D227 · A skill a team cites exists, or the team is refused
+
+**Decided.** LampBoard carries the seven skills its templates cite, as text in the program,
+adapted from Paperclip's catalog to `lampd`'s commands. `lampd team check` and `apply` refuse a
+role that cites a skill that is neither the team's own, nor carried, nor kept by `lampd`. Where
+it is not known which skills there are (the Mac reading a folder), nothing is said.
+
+A schedule's edit changes what its sheet shows and nothing else; a declaration says only what
+is not the default; a declared variable wins over a built-in of its name, as in Paperclip. A
+number is read as one only when it is written back the same, so `007`, `1.0` and a commit of
+digits stay texts. The YAML reader goes by unicode scalar and looks at each line once; a file
+over a megabyte is said and not read.
+
+**Why.** Four of the five templates cited skills that existed nowhere, and nothing said so. An
+unclosed bracket over two thousand lines held `lampd team check` for forty-eight seconds.
+
+**Signal to revisit.** A team on somebody's disk refused for a skill Claude Code has and
+`lampd` does not know.
+
+## D228 · What a person keeps is in `lampd`'s state; what travels carries no value
+
+**Decided.** `lampd skill` keeps skills under its own state: the shelf, and every version's
+files by their hash, written once. An origin is read and never written; an update is asked for,
+looked at like the first time, and a hard stop at the origin does not come in with it. Only what
+was made here, or copied, is edited and renamed; a role that has it follows its new name; it is
+not removed while a role has it. A project's own skills are looked for in a few folders, and no
+link is followed. From a repository, one commit is fetched into a bare repository of its own and
+read blob by blob: nothing is checked out, nothing is run. A zip is read whole or refused.
+
+A team's values are asked by name, set all or none in the project's `.env`, where git does not
+look, and never shown. A team exported is its files with every value turned into a declaration
+and its account left out; one installed is checked before a file is written, may not run a
+command, skip permissions or bring a script, and is not applied until the person says so.
+
+What a role was given is kept and is not given to any run yet: `lampd skill assign` says so.
+
+**Why.** The project's folder is written by agents all day (D226), and a skill is text they obey.
+
+**Signal to revisit.** A skill somebody needs that its header or a file keeps out.
+
+## D229 · A routine's firing is received, and starts nothing
+
+**Decided.** `lampd routine` writes the routines, their schedules and their runs in the engine's
+store. The tick claims a schedule by compare-and-set on its next moment and receives a run for
+each tick, in one transaction; who lost writes nothing. A run keeps its words, its values and the
+names of its environment, never a value. Stopped, the tick is claimed, its run is skipped and
+nothing is replayed. No timer looks: `lampd routine tick` is asked by hand, and no item, wake or
+task comes of a run until the admission of lane 2 carries it out (`RoutineDesk.Dispatch`).
+
+**Why.** The first thing that starts by itself ships together with its brakes.
+
+**Signal to revisit.** The brakes are in.
+
+## D300 · Nothing of a routine starts by itself until the person turns it on
+
+**Decided.** One switch for a machine, in `lampd`'s own state, off from the start: `lampd routine
+clock on`. Off, `lampd`'s round does not look at a schedule, claims nothing and makes nothing; a
+call from outside is written down as skipped and its sender is told that nothing started. Turned
+on, every schedule goes on from that moment: what passed while it was off is not made up. Only
+the person turns it, and only the person makes a routine, a schedule, an address, a role's timer;
+who asks is read from the process (`RoutineAsker`), beside what the guard reads on the line. A
+role may look, say what a standing check came to, offer once to repeat its task, and change the
+words and the time of a routine that is its own, in one change with the line that takes it back.
+
+On, with nobody to carry a run out, it is received and waits, and the page says so.
+
+**Why.** The first thing that starts by itself ships with its brakes (D229); and a line of the
+shell can be written in more ways than a pattern reads.
+
+**Signal to revisit.** Lane 2's `WakeAsker` is here: it takes `RoutineAsker`'s place.
+
+## D301 · A routine's changes are kept, its triggers are put away and never deleted
+
+**Decided.** Every real change of a routine and of its triggers is one revision, with no secret in
+it; an edit says the revision it was made from and an older one is refused; bringing one back
+writes a new one and leaves the runs. A trigger that is removed is put away: Undo brings it back
+and it goes on from now. A call from outside that comes back by an older revision has another
+address and another key, shown once. A key is a file of `lampd`'s state that the account alone
+reads, never a row.
+
+**Why.** Theirs deletes the row and keeps the history apart; here one person asks «what was it».
+
+**Signal to revisit.** Keys move to the system's credentials.
+
+## D302 · A clock that went back does not stop a schedule
+
+**Decided.** When a schedule last fired more than a minute after now, the machine's clock had been
+ahead: what it waits for is worked out again from now. A moment a trigger had is one run for ever,
+so nothing runs twice.
+
+**Why.** A machine that started with a wrong clock would otherwise be silent until that clock's
+year came. Theirs waits.
+
+**Signal to revisit.** A schedule that ran twice, or not at all, around a change of the clock.
+
+## D303 · A package from outside is judged by its letters
+
+**Decided.** A path in an archive, a skill or a team is composed letters, digits and a few signs,
+parted at the slash itself: no mark on a slash hides a `..`, no line break makes two files of one.
+A command run while a skill is read is looked for in the bytes. A script is one by its ending,
+wherever it lies. However a header says where it comes from it is from outside, and what nobody
+here knows is a repository, pinned or refused; a carried skill's key is its own bytes' or
+nobody's. A team's own skills are audited, body and files, by `team check`, `apply` and `install`;
+a team from outside brings words alone, writes over nothing and through no link.
+
+**Why.** The verifiers' reproductions on S06, F22, F28 and F30.
+
+**Signal to revisit.** A package a person needs that this keeps out.
+
+## D304 · Installing a team is a plan first, and it merges
+
+**Decided.** `lampd team preview` works out the whole of it before a file is written: each role,
+project and task with what it becomes here (made, renamed, skipped, used), the skills asked for,
+the routines, the values it needs, and everything wrong. `install` writes that plan. Into a folder
+that has a team the roles come beside the ones there, under `--under` or its head, renamed when
+the name is taken; nothing there is written over (D306). `TEAM.md` and the account stay the folder's. A carried team
+asks for what the program's own asks for; one from outside may not name a command, skip
+permissions, replace a role, or set where, how or as whom its work runs. Its recurring tasks
+become routines when it is applied, paused if nobody does them, if its file says so, or if the
+person asked. A role's own install is a request to the person with the plan and the line that does
+it.
+
+A package with no file of ours is a chart when its roles report to one another, flat when not.
+
+**Why.** Theirs. The old `install` refused a folder with a team and made no recurring work.
+
+**Signal to revisit.** A role has a life of its own (lane 3): installed paused, it is held there too.
+
+## D305 · Nothing is made of a first task before the person's yes
+
+**Decided.** `lampd interview` keeps a first task's plan, its proposals and the decisions in lampd's
+state. The run of that task, told by its own unit, is refused what makes work (`task run`, `team
+apply`, `install` and `wake`, `routine new`, a skill) until the latest proposal has the person's
+yes: by their hand, or by a message of theirs on that task, after it was asked, that a run of the
+task brings. A plan is told by the hash of its words; other words need another yes, and a yes to a
+later piece of work stands in for none. What was chosen of the plan is all that is approved. A
+child never waits for the first task. A run of another task is not held, whatever its words say.
+
+**Why.** Theirs. «Proposing a team is not hiring it» was a sentence on a screen.
+
+**Signal to revisit.** The person's message is signed (the identity piece): until then it is told
+by who wrote it in the Registro.
+
+## D306 · What comes from outside is added, never written over
+
+**Decided.** An install writes new files only, all or none, each listed in the plan and of a closed
+list of kinds: the team's two files, words (`.md`) of its roles and projects, and skills as the
+audit has them. Nothing hidden, no hooks, no servers, no settings, no file a program reads by its
+name. The settings of a team that is there stay as they are: what a role that joins asked for is
+said, and the person writes it. The values a team needs go at the end of `.env`; a name with a
+value there is changed by the person. A skill's text is looked at as it is, composed, and without
+its marks; what cannot be read is refused, save a picture's kind.
+
+**Why.** A zip wrote hooks and servers and a person's role was written over; a `.env` with Windows
+line ends lost its values; a mark on a sign hid a command.
+
+**Signal to revisit.** A role's settings can be changed by a verb of the person's: an install may
+then offer them one by one.
+
+## D307 · The person is shown, not assumed
+
+**Decided.** A verb of the person's (`routine clock on` and the other routine verbs of D300,
+`team install`, `skill add` and its kin, `interview open`, `grant set|revoke`, `task say`) asks who
+runs it from the processes above it, and what cannot be shown to be the person is an agent. An
+agent's variable or program anywhere above, a role's unit, a user namespace or a cgroup namespace
+of its own, a `/proc` that cannot be read: an agent. Above it there must be a door of the person's,
+a login or a terminal whose program is the system's (root's, written by nobody else); a login from
+this same machine is no door, nor is a tmux or zellij server. `routine tick` is nobody's in
+particular: with the clock off it receives nothing and moves no trigger, and on it does what the
+clock does. A team from outside brings a closed list of files: its two, each role's `AGENTS.md`,
+each project's `PROJECT.md` and its tasks' `TASK.md`, and skills as the audit has them; a folder
+on the way that is a link stops the write.
+
+**Why.** Verifier three became the person with `env -u CLAUDECODE`, `env -i`, `setsid` and
+`unshare`; a hand-run tick moved what was due with the clock off; `CLAUDE.local.md` and
+`AGENTS.override.md` came in a team's folder.
+
+**Signal to revisit.** Lane 2's `Caller` asks for the door too: `RoutineAsker` then is it. The person
+working in tmux or zellij on the machine itself is refused and told to use a terminal or the Inbox:
+if that is too much, a door the person names in lampd's own state.
+
+**Corrected, 30 Nov.** A terminal window is no door: an agent can open one and run in it before the
+person sees it (lane agents). The doors are a login over the network (sshd, tailscaled) from
+another machine, and the console's `login`. `folder set|remove` join the person's verbs.
+
+**Corrected again, 30 Nov.** A door is the system's own program called as its file is, and it runs
+as root: a link named sshd to another program, or an sshd the account started itself, is none
+(verifier three). A login from any of this machine's own addresses is from here.
+
+## D308 · A first task is started and talked through by the person, on the record
+
+**Decided.** `lampd interview start` is the person's: it makes the chief's first task, a
+conversation of the Registro owned by the chief, an interview in lampd's state, and asks the
+executor for its run with the brief and the person's words; where there is no executor, it says
+the run waits. The role asks its questions once, in one go, with their options (`ask`); the person
+answers each with one of them, or skips them, and that answer is their message on the task, which
+is what the role reads and the gate counts. A proposal's rows say what each is. The person's yes
+is for the latest version and what they chose of it; a change is a no with their words; later
+puts it aside. The stage is worked out from those facts and written by nobody. The same verbs come
+over the Mac's link as `InterviewAction`, and each asks who sent it (D307).
+
+**Why.** Mock 7: the conversation that makes a project, and nothing made before the person's yes.
+
+**Signal to revisit.** The progress of what is made after a yes ("making") is told by the run's
+own items once the run carries them out (lane work).
 
 ## D290 · The Hub's team pages ask over the Mac's link, and an act is the person's by who runs the process
 

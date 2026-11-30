@@ -88,7 +88,7 @@ public enum CostAccounts {
     static func cards(_ tx: StoreTransaction, _ range: CostRange) throws -> [Card] {
         try all(tx).map { account in
             let n = try tx.query("SELECT count(*) AS n FROM costAccountRevisions WHERE account = ?", [.text(account.account)]).first?["n"]?.int ?? 0
-            return Card(account: account, totals: try CostReports(tx).total(range, .init(account: account.account)), revisions: n)
+            return Card(account: account, totals: try CostReports(tx).report(range, by: nil, .init(account: account.account), zone: .current).total, revisions: n)
         }
     }
 

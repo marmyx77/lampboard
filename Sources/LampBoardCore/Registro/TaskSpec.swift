@@ -15,7 +15,7 @@ public struct TaskSpec: Codable, Sendable, Equatable {
     public var tokenBudget: Int?
     /// The account's configuration folder (`CLAUDE_CONFIG_DIR` for Claude Code).
     public var configDir: String?
-    /// For the `command` adapter, and only for it: the absolute path of the
+    /// For `command` and `process`, and only for them: the absolute path of the
     /// executable that runs the task.
     public var command: String?
     /// Seconds it may take, 0 for no end; nil is the executor's hour.
@@ -34,10 +34,15 @@ public struct TaskSpec: Codable, Sendable, Equatable {
     public var steer: Bool?
     /// Where its runs write the plan they make first, in its folder (A-I43).
     public var planFile: String?
+    /// What its agent takes and no other does (`AgentDescriptor.settings`).
+    public var settings: [String: Engine.JSON]?
+    /// Why it was woken and what for, as the agents read it (`WakePayload`).
+    public var wake: WakePayload?
 
     public init(id: String, adapter: TaskAdapter, folder: String, instructions: String, session: String? = nil,
                 maxTurns: Int? = nil, tokenBudget: Int? = nil, configDir: String? = nil, command: String? = nil,
-                timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil, appendSystemPrompt: String? = nil, steer: Bool? = nil, planFile: String? = nil) {
+                timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil,
+                appendSystemPrompt: String? = nil, steer: Bool? = nil, planFile: String? = nil, settings: [String: Engine.JSON]? = nil, wake: WakePayload? = nil) {
         self.id = id
         self.adapter = adapter
         self.folder = folder
@@ -54,10 +59,12 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         self.appendSystemPrompt = appendSystemPrompt
         self.steer = steer
         self.planFile = planFile
+        self.settings = settings
+        self.wake = wake
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command, timeoutSeconds, inactivitySeconds, model, effort, appendSystemPrompt, steer, planFile
+        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command, timeoutSeconds, inactivitySeconds, model, effort, appendSystemPrompt, steer, planFile, settings, wake
     }
 
     /// Every field written, a missing value as `null`: the other adapters read
@@ -80,6 +87,8 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         try c.encodeOrNull(appendSystemPrompt, forKey: .appendSystemPrompt)
         try c.encodeOrNull(steer, forKey: .steer)
         try c.encodeOrNull(planFile, forKey: .planFile)
+        try c.encodeOrNull(settings, forKey: .settings)
+        try c.encodeOrNull(wake, forKey: .wake)
     }
 
     /// Why this task cannot run, or nil.
@@ -90,7 +99,6 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         if let maxTurns, maxTurns < 1 { return "maxTurns must be at least 1" }
         if let tokenBudget, tokenBudget < 1 { return "tokenBudget must be at least 1" }
         if let model, model.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,199}$"#, options: .regularExpression) == nil { return "model is a model's name" }
-        if let effort, !ClaudeModelGate.efforts.contains(effort) { return "effort is one of \(ClaudeModelGate.efforts.joined(separator: ", "))" }
         if let planFile {
             let parts = planFile.split(separator: "/", omittingEmptySubsequences: false)
             if planFile.hasPrefix("/") || planFile.utf8.count > 512 || parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
@@ -106,12 +114,18 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         }
         if let configDir, !configDir.hasPrefix("/") { return "configDir must be an absolute path" }
         if let session, session.trimmingCharacters(in: .whitespaces).isEmpty { return "session is a session id or null" }
+        let takesCommand = adapter == .command || adapter == .process
+        if takesCommand, command?.hasPrefix("/") != true { return "the \(adapter.rawValue) adapter needs command, an absolute path" }
+        if !takesCommand, command != nil { return "command is for the command adapter only" }
+        guard TaskAdapter.isName(adapter.rawValue) else { return "adapter is an agent's name" }
+        // Whether there is an agent by a name of a folder's is the machine's to say.
+        guard let own = AgentRegistry.builtIn.first(where: { $0.type == adapter }) else { return nil }
+        if let problem = own.problem(self) { return problem }
         switch adapter {
-        case .command:
-            guard let command, command.hasPrefix("/") else { return "the command adapter needs command, an absolute path" }
-        case .claude:
-            if command != nil { return "command is for the command adapter only" }
+        case .process: return PlainTaskRun.problem(self)
+        case .http: return HTTPTaskRun.problem(self)
+        case .codex: return CodexInvocation.problem(self)
+        default: return nil
         }
-        return nil
     }
 }

@@ -31,6 +31,11 @@ public struct RoleProbe {
     public var now: () -> Date
     /// The caps and the ledger its hello is looked at by and charged to.
     var spend: HelloCosts?
+    /// The machine's agents, and how an address is asked.
+    public var agents: Agents = .builtIn
+    public var origins: Set<String> = []
+    var curl: String? = CurlRelayTransport.find()
+    var resolve: (String) -> [String] = HTTPAgent.resolve
 
     public init(process: TaskProcess, trusted: [String: String], runtime: ((String) -> String?)? = nil,
                 log: @escaping (ProbeDiagnostic) -> Void = { _ in }, now: @escaping () -> Date = Date.init) {
@@ -45,6 +50,7 @@ public struct RoleProbe {
 
     /// - Parameter hello: false stops before the step that spends.
     public func test(_ config: ProbeConfig, hello: Bool = true) -> EnvironmentTest {
+        if let adapter = config.adapter, let test = own(adapter, config) { return test }
         let name = config.agent.rawValue
         var checks = [EnvironmentCheck("\(name)_environment_target", .info, "Probing on this machine.")]
         let folder = folderCheck(config, name)
@@ -132,8 +138,15 @@ public struct RoleProbe {
             }
         }
         guard hello else { return finish(config, checks, ran: false) }
-        return sayHello(config, checks, run(tool, CodexEnvironmentTest.arguments(model: config.model, effort: config.effort), config,
-                                            input: Probe.prompt, deadline: Self.helloDeadline)) {
+        // The run's own words and variables, made by the run's code; small, over them.
+        let spec = TaskSpec(id: "hello", adapter: .codex, folder: (config.folder as NSString).standardizingPath, instructions: Probe.prompt,
+                            configDir: config.environment["CODEX_HOME"], model: config.model.trimmed.nilIfEmpty, effort: config.effort.trimmed.nilIfEmpty)
+        if let problem = spec.problem {
+            return finish(config, checks + [EnvironmentCheck("codex_configuration_invalid", .error, problem)], ran: false)
+        }
+        var call = CodexAgent.invocation(AgentCall(spec: spec, process: process, environment: tool.environment), codex: tool.path, more: CodexEnvironmentTest.small).invocation
+        call.environment = ProbeEnvironment.overrides(tool.environment, inherited: ProcessInfo.processInfo.environment).merging(call.environment) { $1 }
+        return sayHello(config, checks, run(call, config, deadline: Self.helloDeadline)) {
             CodexEnvironmentTest.outcome($0, version: version)
         }
     }
@@ -157,7 +170,7 @@ public struct RoleProbe {
     /// A command of the person's own: that it is there. It is not started: run
     /// with no task, a program that does not know the word would do its work.
     func commandTest(_ config: ProbeConfig, checks: [EnvironmentCheck]) -> EnvironmentTest {
-        guard let command = config.command, command.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: command) else {
+        guard let command = config.command, command.hasPrefix("/"), TaskRunner.isProgram(command) else {
             return finish(config, checks + [EnvironmentCheck("command_command_unresolvable", .error, "Command is not executable here.",
                                                              detail: config.command)], ran: false)
         }
@@ -169,7 +182,9 @@ public struct RoleProbe {
 
     // MARK: the machine
 
-    func folderCheck(_ config: ProbeConfig, _ name: String) -> EnvironmentCheck {
+    /// - Parameter make: one that is not there is made, as a hello of a local agent's needs; a run of a
+    ///   program never makes it.
+    func folderCheck(_ config: ProbeConfig, _ name: String, make: Bool = true) -> EnvironmentCheck {
         let path = (config.folder as NSString).standardizingPath
         func invalid(_ why: String) -> EnvironmentCheck { EnvironmentCheck("\(name)_cwd_invalid", .error, why, detail: config.folder) }
         guard config.folder.hasPrefix("/") else { return invalid("The working directory must be an absolute path.") }
@@ -182,7 +197,7 @@ public struct RoleProbe {
             guard isDirectory.boolValue else { return invalid("The working directory is not a folder.") }
         } else {
             // opencode wants it there: making it would hide a wrong path.
-            guard config.agent != .opencode else { return invalid("The working directory does not exist.") }
+            guard make, config.agent != .opencode else { return invalid("The working directory does not exist.") }
             do { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true) } catch {
                 return invalid("The working directory could not be made.")
             }
