@@ -219,6 +219,39 @@ final class PocketNodeUITests: LampDNodeCase {
         XCTAssertTrue(element("pocket.button.Stop").exists, "and still going")
     }
 
+    /// E-E19, E-Q18: the log of a run going on is the machine's, live, with its last words.
+    func testTheLogOfARunGoingOnIsTheMachines() throws {
+        try role("quiet-\(device)")
+        XCTAssertTrue(waitFor("pocket.button.Stop", timeout: 45).exists, "the run going on")
+        press("Log")
+        waitFor("pocket.log.state", toSay: "Live.", timeout: 30)
+        XCTAssertFalse(element("pocket.log.failed").exists, "read from the machine")
+        let words = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Example work on the task'")).firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 10), "the run's own words, in its log")
+    }
+
+    /// T-I01, T-L23, T-I02: a role's instructions, last runs and changes are read from its machine.
+    func testInstructionsRunsAndChangesAreTheMachines() throws {
+        try role("cap-\(device)")
+        let open: (String) -> Void = { kind in
+            let row = self.element("pocket.sheet.\(kind)")
+            for _ in 0..<8 where !(row.exists && row.isHittable) { self.element("pocket.scroll").swipeUp(velocity: .slow) }
+            row.tap()
+        }
+        open("instructions")
+        waitFor("pocket.file.text", toSay: "You lead the example API's work.", timeout: 30)
+        waitFor("pocket.sheet.close").tap()
+        waitGone("pocket.sheet.title", timeout: 10)
+        open("runs")
+        let list = waitFor("pocket.entries", timeout: 30)
+        XCTAssertTrue(list.staticTexts.matching(NSPredicate(format: "label == 'succeeded'")).firstMatch.exists, "its first run, ended well")
+        waitFor("pocket.sheet.close").tap()
+        waitGone("pocket.sheet.title", timeout: 10)
+        open("changes")
+        XCTAssertTrue(waitFor("pocket.entries", timeout: 30).exists, "the team's files as they were written, as changes")
+        XCTAssertFalse(element("pocket.entries.none").exists)
+    }
+
     func testTheGoalTakesANewNumberOnTheMachine() {
         ready()
         waitFor("pocket.head.api", timeout: 45).tap()
