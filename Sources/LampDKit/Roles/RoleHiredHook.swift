@@ -9,7 +9,8 @@ import LampBoardCore
 /// it: a failure is said and the role is as ready as it was.
 public struct RoleHiredHook {
 
-    static let deadline: TimeInterval = 30
+    /// Seconds it may take.
+    var deadline: TimeInterval = 30
 
     public let paths: LampDPaths
     public var now: () -> Date
@@ -30,11 +31,10 @@ public struct RoleHiredHook {
         let team = TeamsConfig.load(paths.teamsFile).projects[hire.project]
         guard team?.roles?.contains(hire.role) == true else { return log("hired: \(hire.project)/\(hire.role) is not in the team, nothing is told") }
         guard let program = team?.onHired else { return }
-        let store = RegistroStore(paths: paths)
-        let id = "hired-\(hire.item)-\(hire.tries)"
-        guard store.state()[hire.item]?.thread.contains(where: { $0.message.id == id }) == false else { return }
+        guard !isSaid(hire) else { return }
         let said: String
-        if !program.hasPrefix("/") || !FileManager.default.isExecutableFile(atPath: program) {
+        if !program.hasPrefix("/") || !FileManager.default.isExecutableFile(atPath: program)
+            || (try? FileManager.default.attributesOfItem(atPath: program))?[.type] as? FileAttributeType != .typeRegular {
             said = "Your program for new roles is not executable: nothing was told."
         } else {
             let encoder = JSONEncoder()
@@ -43,16 +43,28 @@ public struct RoleHiredHook {
             let data = (try? encoder.encode(Payload(project: hire.project, role: hire.role, name: hire.proposal.name, item: hire.item, approvedAt: hire.answeredAt))) ?? Data()
             do {
                 let out = try process.run(TaskInvocation(tool: program, arguments: ["hired"], directory: team?.folder ?? "/", environment: [:], input: data),
-                                          deadline: Self.deadline) { _ in false }
+                                          deadline: deadline) { _ in false }
                 // What it printed is its own: the exit code alone is said.
-                said = out.timedOut ? "Your program for new roles did not end in \(Int(Self.deadline)) seconds." : out.status == 0 ? "Your program for new roles was told."
+                said = out.timedOut ? "Your program for new roles did not end in \(Int(deadline)) seconds." : out.status == 0 ? "Your program for new roles was told."
                     : "Your program for new roles failed (exit \(out.status))."
             } catch {
                 said = "Your program for new roles could not be started."
                 log("hired: \(ProbeDiagnostic.errorName(error) ?? "?")")
             }
         }
+        say(said, hire)
+    }
+
+    /// Cut short while it was told: whether it was is not known.
+    func unknown(_ hire: RoleHireDesk.Hire) {
+        guard TeamsConfig.load(paths.teamsFile).projects[hire.project]?.onHired != nil, !isSaid(hire) else { return }
+        say("Your program for new roles was being told when this machine stopped: what came of it is not known, and it is not told again.", hire)
+    }
+
+    private func id(_ hire: RoleHireDesk.Hire) -> String { "hired-\(hire.item)-\(hire.tries)" }
+    private func isSaid(_ hire: RoleHireDesk.Hire) -> Bool { RegistroStore(paths: paths).state()[hire.item]?.thread.contains { $0.message.id == id(hire) } != false }
+    private func say(_ words: String, _ hire: RoleHireDesk.Hire) {
         let at = max(now(), hire.updatedAt)
-        try? store.append(RegistroEvent(at: at, .said(item: hire.item, message: ItemMessage(id: id, by: "agent", name: RoleProposal.maker, text: said, at: at), back: nil)))
+        try? RegistroStore(paths: paths).append(RegistroEvent(at: at, .said(item: hire.item, message: ItemMessage(id: id(hire), by: "agent", name: RoleProposal.maker, text: words, at: at), back: nil)))
     }
 }

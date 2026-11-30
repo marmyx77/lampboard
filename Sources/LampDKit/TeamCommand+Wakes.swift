@@ -33,6 +33,10 @@ extension TeamCommand {
         case .role(let w): who = w
         case .refused(let why): return Output(text: why, code: 2)
         }
+        // One that only checks wakes by the person's word, or a wake asked of it (D382): nothing else.
+        if trigger != .message, RoleAssignDesk(paths: paths).checks("\(project)/\(who)") {
+            return Output(text: "\(who) only checks: it is woken by the person (Run now), or by a wake asked of it, never by \(trigger?.rawValue ?? "a wake of its own")", code: 3)
+        }
         if let why = asker.refusal(project: project, role: who) { return Output(text: "skip not_invokable: \(why); nothing was started", code: 3) }
         // One that is over, or a store that does not open, starts nobody.
         if case .no(let why) = RoleGate(paths: paths).ask(project, who), !RoleGate(paths: paths).mayWait(project, who) {

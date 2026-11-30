@@ -41,7 +41,39 @@ public enum QuotaReset {
     // theirs: server/src/services/provider-quota-reset.ts#parseProviderQuotaClockReset at dadbc495
     public static func parse(_ message: String, now: Date, local: TimeZone = TimeZone(secondsFromGMT: 0)!) -> Date? {
         // Line by line: the word that begins the next is no zone.
-        message.split(whereSeparator: \.isNewline).lazy.compactMap { parse(line: String($0), now: now, local: local) }.first
+        let lines = message.split(whereSeparator: \.isNewline)
+        return lines.lazy.compactMap { parse(line: String($0), now: now, local: local) }.first
+            // Its clock may be on the line after.
+            ?? (lines.count > 1 ? parse(line: lines.joined(separator: " "), now: now, local: local) : nil)
+    }
+
+    /// The next instant after `now` whose wall clock in the zone reads hour:minute, by the zone's
+    /// own rules: an hour the clocks go back over happens twice, and the one still ahead is the
+    /// answer; an hour they skip comes as the moment after the gap.
+    static func next(hour: Int, minute: Int, after now: Date, calendar: Calendar) -> Date? {
+        let zone = calendar.timeZone
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        guard let today = calendar.date(from: calendar.dateComponents([.year, .month, .day], from: now)) else { return nil }
+        for offset in 0..<3 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            let d = calendar.dateComponents([.year, .month, .day], from: day)
+            guard let wall = utc.date(from: DateComponents(year: d.year, month: d.month, day: d.day, hour: hour, minute: minute)) else { continue }
+            let offsets = Set([-86_400.0, 0, 86_400].map { zone.secondsFromGMT(for: wall.addingTimeInterval($0)) })
+            var found: [Date] = []
+            var exists = false
+            for seconds in offsets {
+                let instant = wall.addingTimeInterval(-Double(seconds))
+                let read = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: instant)
+                guard read.year == d.year, read.month == d.month, read.day == d.day, read.hour == hour, read.minute == minute else { continue }
+                exists = true
+                if instant > now { found.append(instant) }
+            }
+            // Skipped by the clocks: the moment they jump to.
+            if !exists, let gap = calendar.date(from: DateComponents(year: d.year, month: d.month, day: d.day, hour: hour, minute: minute)), gap > now { found.append(gap) }
+            if let first = found.min() { return first }
+        }
+        return nil
     }
 
     private static func parse(line message: String, now: Date, local: TimeZone) -> Date? {
@@ -90,8 +122,7 @@ public enum QuotaReset {
             guard let nearest, nearest.timeIntervalSince(now) <= maxDatedAhead else { return nil }
             return nearest
         }
-        guard let sameDay = instant(year, month, dayNow) else { return nil }
-        if sameDay > now { return sameDay }
-        return calendar.date(byAdding: .day, value: 1, to: sameDay)
+        _ = (year, month, dayNow)
+        return next(hour: hour, minute: minute, after: now, calendar: calendar)
     }
 }

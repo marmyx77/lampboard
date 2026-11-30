@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 
@@ -143,7 +143,13 @@ enum WorkSessionSuite {
                 t.expectEqual([run?.session, run?.why], [nil, "its instructions changed"])
                 t.expect(try Store.open(s.p).read { try $0.query("SELECT parts FROM runConfigs").allSatisfy { $0["parts"]?.text?.contains("Be short") == false && $0["parts"]?.text?.contains("one") == false } }, "no words of them kept")
                 // theirs: server/src/__tests__/heartbeat-workspace-session.test.ts › resolveTaskSessionConfigFreshness › resets when effective adapter config changes after model/profile/env resolution
-                run = s.run("a", session: "s6", team: { $0.configDir = s.p.home + "/another" })
+                // Another agent is the person's to let first (D262); let, it begins fresh.
+                var moved = TeamsConfig.load(s.p.teamsFile).projects["shop"]!
+                moved.configDir = s.p.home + "/another"
+                try? FileManager.default.createDirectory(atPath: s.p.home + "/another", withIntermediateDirectories: true)
+                try? TeamsConfig(projects: ["shop": moved]).encoded().write(to: URL(fileURLWithPath: s.p.teamsFile))
+                CheckoutSuite.letRoles(s.p, moved, ["ceo"])
+                run = s.run("a", session: "s6")
                 t.expectEqual([run?.session, run?.why], [nil, "its agent changed"])
             }
         },

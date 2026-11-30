@@ -122,7 +122,7 @@ public enum RegistroDigest {
                 occurrence: "\(entry.deadlineOutcome!.rawValue)@\(WakeKey.stamp(entry.item.deadline!))")
         }
         for entry in answered(state, project: project, since: since) {
-            add(.personAnswered, entry, "The person answered: \(Untrusted.line(entry.item.title)) → \(Untrusted.line(entry.answer ?? ""))", at: entry.closed?.at ?? entry.openedAt)
+            add(.personAnswered, entry, "The person answered: \(Untrusted.line(entry.item.title)) → \(Untrusted.line(entry.agentAnswer ?? ""))", at: entry.closed?.at ?? entry.openedAt)
         }
         return out
     }

@@ -13,13 +13,18 @@ public struct TeamDraft: Sendable, Equatable {
         public var instructions: String
         public var reportsTo: String?
         public var skills: [String]
-        public var settings: RoleSettings
+        /// As the file had them: carried, never set (`RoleSettings`).
+        public internal(set) var settings: RoleSettings
         /// In the team: a role off is not written.
         public var on: Bool
         public var id: String { slug }
 
-        public init(slug: String, name: String, title: String? = nil, instructions: String, reportsTo: String? = nil,
-                    skills: [String] = [], settings: RoleSettings = RoleSettings(), on: Bool = true) {
+        public init(slug: String, name: String, instructions: String, reportsTo: String? = nil) {
+            self.init(slug: slug, name: name, title: nil, instructions: instructions, reportsTo: reportsTo)
+        }
+
+        init(slug: String, name: String, title: String?, instructions: String, reportsTo: String? = nil,
+             skills: [String] = [], settings: RoleSettings = RoleSettings(), on: Bool = true) {
             self.slug = slug
             self.name = name
             self.title = title
@@ -37,16 +42,21 @@ public struct TeamDraft: Sendable, Equatable {
     public var mode: RegistroRouting.Mode
     /// In Org chart, the role at the top: the manager, who filters for the person.
     public var director: String?
-    public var account: String
-    /// Tokens a week for the whole team.
-    public var budget: Int?
+    /// Kept: no control sets it (`TeamStanding`).
+    public internal(set) var account: String
+    /// Tokens a week for the whole team: kept.
+    public internal(set) var budget: Int?
     public var roles: [Role]
     /// The template's own skills and starter tasks, carried as they are.
     public var extra: [String: String]
+    /// The files the team came from, and the team they said: written over, never again
+    /// from nothing (`TeamMerge`).
+    var source: [String: String] = [:]
+    var before: TeamPackage?
 
-    public init(name: String, description: String, summary: String = "", mode: RegistroRouting.Mode = .flat,
-                director: String? = nil, account: String = "default", budget: Int? = nil, roles: [Role],
-                extra: [String: String] = [:]) {
+    init(name: String, description: String, summary: String = "", mode: RegistroRouting.Mode = .flat,
+         director: String? = nil, account: String = "default", budget: Int? = nil, roles: [Role],
+         extra: [String: String] = [:]) {
         self.name = name
         self.description = description
         self.summary = summary
@@ -59,7 +69,8 @@ public struct TeamDraft: Sendable, Equatable {
     }
 
     /// A team read from its folder, or a template's: every role on.
-    public init(_ team: TeamPackage, extra: [String: String] = [:]) {
+    public init(_ team: TeamPackage, files: [String: String] = [:]) {
+        let extra = files.filter { ($0.key.hasPrefix("skills/") || $0.key.hasPrefix("projects/")) && TeamFolder.isText($0.key) }
         self.init(name: team.name, description: team.description, summary: team.summary, mode: team.mode,
                   director: team.mode == .org ? (team.director ?? team.manager) : nil, account: team.account, budget: team.budget,
                   roles: team.roles.map {
@@ -67,13 +78,15 @@ public struct TeamDraft: Sendable, Equatable {
                            skills: $0.skills, settings: $0.settings)
                   },
                   extra: extra)
+        source = files
+        before = files.isEmpty ? nil : team
         // The manager first: the chart reads from the top.
         if let i = roles.firstIndex(where: { $0.slug == team.manager }), i > 0 { roles.insert(roles.remove(at: i), at: 0) }
     }
 
     /// Blank: one lead role, for the person to add to.
-    public static func blank(name: String, account: String = "default") -> TeamDraft {
-        TeamDraft(name: name, description: "The team of \(name).", mode: .flat, account: account,
+    public static func blank(name: String) -> TeamDraft {
+        TeamDraft(name: name, description: "The team of \(name).", mode: .flat,
                   roles: [Role(slug: "lead", name: "Lead", instructions: "You lead the work of \(name): you take each task, do it, and say what you did.")])
     }
 
@@ -98,6 +111,15 @@ public struct TeamDraft: Sendable, Equatable {
         return slug
     }
 
+    /// A proposed role as it was proposed, its agent and cap kept with it.
+    public mutating func add(_ proposal: TeamLive.Proposal) {
+        var settings = RoleSettings()
+        settings.agent = RoleSettings.Agent(rawValue: proposal.agent) ?? .claude
+        settings.tokens = proposal.tokens
+        roles.append(Role(slug: proposal.role, name: proposal.name, title: nil, instructions: proposal.instructions,
+                          reportsTo: proposal.reportsTo, settings: settings))
+    }
+
     /// The team the draft makes. In Flat no role reports to anyone; in Org chart
     /// a role with nobody above it, or whose boss is off, reports to the director.
     public func package(slug: String) -> TeamPackage {
@@ -109,8 +131,11 @@ public struct TeamDraft: Sendable, Equatable {
             if mode == .org, role.slug != top {
                 boss = role.reportsTo.flatMap { slugs.contains($0) && $0 != role.slug ? $0 : nil } ?? top
             }
+            // A consult role runs no tools: it has no permissions, whatever was asked (D224).
+            var settings = role.settings
+            if settings.agent == .consult { settings.permissions = RoleSettings().permissions }
             return TeamRole(slug: role.slug, name: role.name, title: role.title, reportsTo: boss, skills: role.skills,
-                            instructions: role.instructions, settings: role.settings)
+                            instructions: role.instructions, settings: settings)
         }
         return TeamPackage(slug: slug, name: name, description: description, summary: summary, manager: top, roles: roles,
                            mode: mode, director: mode == .org ? top : nil, account: account, budget: budget)
@@ -120,19 +145,31 @@ public struct TeamDraft: Sendable, Equatable {
     public func files(slug: String) -> [String: String] {
         let team = package(slug: slug)
         let slugs = Set(team.roles.map(\.slug))
-        var out = TeamWriter.files(team)
-        // The template's skills and starter work; what a role that is off
-        // owned passes to the manager, as its open items would (P14).
+        var out = before.map { TeamMerge.files(team, old: $0, source: source) } ?? TeamWriter.files(team)
+        // The template's skills and starter work, as they are; what a role that is off
+        // owned passes to the manager, as its open items would (P14): the project's owner
+        // and the task's assignee, the two that name a role. A file's own line
+        // ends stay: Swift reads "\r\n" as one character, which a cut at "\n" never finds.
         for (path, text) in extra where path.hasPrefix("skills/") || path.hasPrefix("projects/") {
+            let file = (path as NSString).lastPathComponent
+            let keys = file == "PROJECT.md" ? ["owner", "leadAgent"] : file == "TASK.md" ? ["assignee"] : []
             let doc = Frontmatter.parse(text)
-            var lines = text.components(separatedBy: "\n")
-            for key in ["assignee", "owner", "leadAgent"] {
-                guard let named = doc.fields[key]?.text, !slugs.contains(named) else { continue }
-                if let i = lines.firstIndex(where: { $0.hasPrefix(key + ":") }) { lines[i] = "\(key): \(team.manager)" }
+            let passed = keys.filter { key in doc.fields[key]?.text.map { !slugs.contains($0) } ?? false }
+            out[path] = passed.isEmpty ? text : TeamMerge.lines(text) { lines in
+                passed.reduce(lines) { lines, key in
+                    guard let i = lines.firstIndex(where: { $0.hasPrefix(key + ":") }) else { return lines }
+                    return Array(lines[..<i]) + ["\(key): \(team.manager)"] + Array(lines[(i + 1)...])
+                }
             }
-            out[path] = lines.joined(separator: "\n")
         }
         return out
+    }
+
+    /// Why its files may not be saved, or nil: written over the files it came from, they
+    /// must read back as the draft, every role nobody edited included (D224).
+    public func refusal(slug: String) -> String? {
+        guard before != nil else { return nil }
+        return TeamMerge.refusal(files(slug: slug), says: package(slug: slug), folder: slug)
     }
 
     /// What the format says of the draft, written into `folder`.
@@ -152,6 +189,7 @@ public struct TeamDraft: Sendable, Equatable {
         if mode == .org, !on.contains(where: { $0.slug == director }) { out.append("An org chart needs its manager: choose one of the roles on.") }
         guard !on.isEmpty else { return out }
         out += check(folder: "team").problems.map(\.message)
+        if out.isEmpty, let before, let why = refusal(slug: before.slug) { out.append(why) }
         return out
     }
 }
@@ -166,21 +204,23 @@ public struct TeamChange: Sendable, Equatable {
     public var gone: [String]
     public var lines: [String]
 
-    public init(project: String, from old: TeamPackage, to new: TeamPackage) {
+    /// - Parameter items: whether the machine keeps a Registro whose items pass on; this
+    ///   Mac keeps none, so a leaving role leaves nothing to anyone there (D220).
+    public init(project: String, from old: TeamPackage, to new: TeamPackage, items: Bool = true) {
         diff = TeamDiff(from: old, to: new)
         heir = diff.heir(in: new)
-        gone = diff.leaving.map { "\(project)/\($0)" }
+        gone = items ? diff.leaving.map { "\(project)/\($0)" } : []
         var lines: [String] = []
         if old.mode != new.mode { lines.append("~ Shape: \(Self.shape(old.mode)) → \(Self.shape(new.mode))") }
         if old.director != new.director, new.mode == .org { lines.append("~ Manager: \(old.director ?? "none") → \(new.director ?? "none")") }
         if old.account != new.account { lines.append("~ Account: \(old.account) → \(new.account)") }
         for slug in diff.entering {
             let role = new.role(slug)!
-            lines.append("+ \(role.name) joins · \(AgentChoice(role.settings.agent).label) · \(Self.wake(role.settings))")
+            lines.append("+ \(role.name) joins")
         }
         for slug in diff.leaving {
             let name = old.role(slug)?.name ?? slug
-            lines.append("− \(name) leaves: its open items go to \(heir == "you" ? "you" : new.role(heir)?.name ?? heir)")
+            lines.append("− \(name) leaves" + (items ? ": its open items go to \(heir == "you" ? "you" : new.role(heir)?.name ?? heir)" : ""))
         }
         for slug in diff.changing {
             guard let a = old.role(slug), let b = new.role(slug) else { continue }

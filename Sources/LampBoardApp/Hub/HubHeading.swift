@@ -14,6 +14,11 @@ struct HubHeading: View {
     let group: ProjectColumn.Group?
     /// Under «No session»: dim, with no fill.
     var isNone = false
+    let project: ProjectColumn.Project
+    /// Kept in Projects, not only seen; its page is at the centre.
+    let isAttached: Bool
+    let isOpenAtCentre: Bool
+    let pageAtCentre: Bool
     let context: HubMockContext
     let actions: RowActions
     let now: Date
@@ -24,6 +29,8 @@ struct HubHeading: View {
     var onDragged: (() -> Void)?
     @Environment(\.hubSelection) private var hubSelection
     @State private var hovering = false
+    /// The pointer on «…»: its menu is written again as it is reached.
+    @State private var reaching = false
 
     /// The last gesture on a heading, for the tests' report.
     static var lastClick: String?
@@ -34,18 +41,11 @@ struct HubHeading: View {
 
     /// Its page is at the centre; or the conversation there is one of the folded ones.
     private var selected: Bool {
-        context.selectedProject == key
-            || (context.selectedProject == nil && group?.folded.contains { $0.id == hubSelection } == true)
-    }
-
-    private var project: ProjectColumn.Project {
-        var project = context.project(ref)
-        project.muted = flags?.isMuted ?? project.muted
-        return project
+        isOpenAtCentre
+            || (!pageAtCentre && group?.folded.contains { $0.id == hubSelection } == true)
     }
 
     var body: some View {
-        let project = self.project
         HStack(spacing: 5) {
             chevron.frame(width: 14, height: 22).drawn("h.chevron:\(name)")
             folder.drawn("h.folder:\(name)").frame(width: 15)
@@ -103,7 +103,7 @@ struct HubHeading: View {
     /// The mock's folder; on hover, filled when the project is kept in Projects, and a
     /// way to its folder on this Mac.
     @ViewBuilder private var folder: some View {
-        let kept = context.isAttached(ref)
+        let kept = isAttached
         let glyph = MockFolder(filled: hovering && kept).foregroundStyle(HubPalette.faint).opacity(isNone ? 0.6 : 1)
         if hovering, ref.host == nil, !isSample {
             Button { FinderReveal.open(ref.root) } label: { glyph.contentShape(Rectangle()) }
@@ -120,7 +120,8 @@ struct HubHeading: View {
             Button { context.newSession(ref) } label: { Text("+").css(11).padding(.horizontal, 2).contentShape(Rectangle()).drawn("fact:plus") }
                 .buttonStyle(.plain)
                 .tooltip("New session here…").accessibilityLabel("New session here").accessibilityIdentifier("hub.project.new.\(ref.name)")
-            Menu { menu } label: { MockDots(size: 12).padding(.horizontal, 2).drawn("fact:dots") }
+            Menu { menu } label: { MockDots(size: 12).padding(.horizontal, 2).opacity(hovering || reaching ? 1 : 0).drawn("fact:dots") }
+                .onHover { reaching = $0 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel("Menu").accessibilityIdentifier("hub.project.menu.\(ref.name)")
         }
@@ -185,6 +186,24 @@ struct HubHeading: View {
         guard let row, !isSample else { return [] }
         return [("Open", { actions.open(row) }), ("Move up", { actions.move(row, -1) }), ("Move down", { actions.move(row, 1) }),
                 ("Show in Finder", { actions.revealInFinder(row) })]
+    }
+}
+
+extension HubHeading: Equatable {
+    nonisolated static func == (a: HubHeading, b: HubHeading) -> Bool {
+        a.ref == b.ref && a.name == b.name && a.group == b.group && a.isNone == b.isNone && a.project == b.project && a.now == b.now
+            && a.isAttached == b.isAttached && a.isOpenAtCentre == b.isOpenAtCentre && a.pageAtCentre == b.pageAtCentre && a.flags == b.flags
+            && a.moves.up == b.moves.up && a.moves.down == b.moves.down
+    }
+
+    /// With what the Hub knows of the project, asked once and passed as values.
+    init(ref: HubProjectRef, name: String, group: ProjectColumn.Group?, isNone: Bool = false, context: HubMockContext, actions: RowActions,
+         now: Date, flags: RowFlags? = nil, moves: (up: Bool, down: Bool) = (false, false), onDragged: (() -> Void)? = nil) {
+        var project = context.project(ref)
+        project.muted = flags?.isMuted ?? project.muted
+        self.init(ref: ref, name: name, group: group, isNone: isNone, project: project, isAttached: context.isAttached(ref),
+                  isOpenAtCentre: context.selectedProject == Workspace(path: ref.root, host: ref.host).key, pageAtCentre: context.selectedProject != nil, context: context, actions: actions,
+                  now: now, flags: flags, moves: moves, onDragged: onDragged)
     }
 }
 

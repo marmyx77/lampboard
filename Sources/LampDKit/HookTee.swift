@@ -43,6 +43,8 @@ public final class HookTee: @unchecked Sendable {
     private var counter = 0
     private var statsValue = Stats()
     private var listener: Int32 = -1
+    /// A call from outside to a routine's address; set once, before serving.
+    public var routines: ((HTTPRequest) -> Data?)?
 
     public init(hooks: NodeHooks, macPort: UInt16, tokenFile: String, log: @escaping (String) -> Void,
                 changed: @escaping (Date) -> Void) {
@@ -130,6 +132,7 @@ public final class HookTee: @unchecked Sendable {
         if let refusal = LoopbackGuard.refusal(host: request.header("Host"), origin: request.header("Origin")) {
             return refuse(request, status: 403, "Forbidden", refusal)
         }
+        if let answer = routines?(request) { return answer }
         guard let route = HookRoutes.route(method: request.method, path: request.path) else {
             return refuse(request, status: 404, "Not Found", "no route \(request.path) on lampd")
         }
@@ -221,11 +224,18 @@ public final class HookTee: @unchecked Sendable {
     /// With nobody listening the answer is an unsigned `ask`: the mod trusts
     /// only a signed one, so the session shows its own dialog — nothing on this
     /// machine answers a permission (R3, R4).
+    ///
+    /// An ask whose mode decides by itself (D208) gets that unsigned `ask` at once:
+    /// the Mac would say the same (D139) a round trip later, with the row amber
+    /// meanwhile. A question of the agent's (`/question`) is a person's in any mode.
     private func observe(_ request: HTTPRequest, route: HookRoutes.Route, on fd: Int32) -> Data? {
         guard request.method == "POST" else { return HTTPRequestParser.response(status: 405, reason: "Method Not Allowed") }
         let now = Date()
         let decoded = route.path == AppConfig.questionPath
             ? QuestionGate.decode(request.body, at: now) : PermissionGate.decode(request.body, at: now)
+        if route.path == AppConfig.checkPath, let decoded, !hooks.asksPerson(decoded.sessionId) {
+            return HTTPRequestParser.response(status: 200, reason: "OK", body: PermissionGate.Verdict.ask.rawValue)
+        }
         let entry = decoded.map { hooks.hold($0, at: now) }
         if let entry {
             changed(now)

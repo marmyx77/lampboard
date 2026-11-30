@@ -142,8 +142,8 @@ public struct Today: Sendable, Equatable {
         let waiting: String?
         if let inbox, inbox.cantCheck {
             waiting = "the Inbox can't check"
-        } else if let inbox, inbox.needsYou + inbox.broken > 0 {
-            waiting = "the Inbox has \(inbox.headline)"
+        } else if let inbox, let words = InboxList.headline(inbox) {
+            waiting = "the Inbox has \(words)"
         } else {
             waiting = nil
         }

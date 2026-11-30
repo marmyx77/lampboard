@@ -2,32 +2,9 @@ import XCTest
 import LampBoardCore
 @testable import LampBoardMobile
 
-/// The tabs at the foot (28/11/2026) and the Inbox's answers under its rows:
-/// the tab list, the badge, the order of the buttons, and what a row says
-/// between the tap and the next read.
+/// The tabs at the foot (28/11/2026), their links and the Inbox's badge (D203).
 @MainActor
 final class InboxTabTests: XCTestCase {
-
-    private func payload(_ json: String) throws -> RegistroInboxJSON.Payload {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(RegistroInboxJSON.Payload.self, from: Data(json.utf8))
-    }
-
-    private func row(_ id: String, _ section: String, phase: String? = nil, options: String? = nil,
-                     kind: String = "question", verified: Bool? = nil) -> String {
-        var fields = [#""id":"m/\#(id)""#, #""section":"\#(section)""#, #""mark":"amber""#, #""title":"\#(id)""#,
-                      #""project":"p""#, #""account":"a""#, #""count":1"#, #""time":"2027-01-15T08:00:00Z""#,
-                      #""maybeAnswered":false"#, #""directorUnseen":false"#, #""kind":"\#(kind)""#]
-        if let phase { fields.append(#""phase":"\#(phase)""#) }
-        if let options { fields.append(#""options":\#(options)"#) }
-        if let verified { fields.append(#""verified":\#(verified)"#) }
-        return "{" + fields.joined(separator: ",") + "}"
-    }
-
-    private func inbox(_ rows: [String], needsYou: Int = 0, broken: Int = 0) throws -> RegistroInboxJSON.Payload {
-        try payload(#"{"headline":"h","needsYou":\#(needsYou),"broken":\#(broken),"cantCheck":false,"heartbeat":"2027-01-15T08:00:00Z","rows":[\#(rows.joined(separator: ","))]}"#)
-    }
 
     // MARK: - The tabs
 
@@ -57,6 +34,14 @@ final class InboxTabTests: XCTestCase {
         XCTAssertEqual(about("Broken · shop · ×2"), .inbox)
         XCTAssertEqual(about("studio", .inbox), .inbox, "what it says wins")
         XCTAssertNil(PushLink.url(sourceId: "m", session: nil, event: "waiting"), "a waiting push names its session")
+        // The item itself, where its machine named it (D203); never an address made of what is not an id.
+        let link = PushLink.url(sourceId: "machine-1", session: nil, event: "summary", about: "inbox", item: "shop-7")
+        XCTAssertEqual(link?.absoluteString, "lampboard://inbox/machine-1/shop-7")
+        XCTAssertEqual(link.flatMap(DeepLink.item), "machine-1/shop-7")
+        XCTAssertNil(link.flatMap(DeepLink.tab), "an item is not a tab")
+        XCTAssertEqual(PushLink.url(sourceId: "m", session: nil, event: "summary", about: "inbox", item: "../x"), PushLink.inbox)
+        XCTAssertNil(DeepLink.item(of: URL(string: "lampboard://inbox/only")!))
+        XCTAssertNil(DeepLink.item(of: URL(string: "lampboard://session/a/b")!))
         let router = SceneRouter()
         router.handle(PushLink.inbox, store: LightsStore(defaults: UserDefaults(suiteName: "tabs.\(UUID())")!,
                                                          launch: LaunchOptions(forceNoDemo: true)), compact: true)
@@ -70,152 +55,50 @@ final class InboxTabTests: XCTestCase {
 
     // MARK: - The badge
 
-    func testTheBadgeCountsNeedsYouAndBrokenRedOnlyWhenBroken() throws {
-        let calm = try inbox([row("q1", "needsYou"), row("q2", "needsYou"), row("f1", "fyi"), row("h1", "history")])
-        XCTAssertEqual(InboxBadge.of(calm), InboxBadge(count: 2, red: false))
-        let broken = try inbox([row("b1", "broken", phase: "broken"), row("b2", "broken", phase: "back"), row("q1", "needsYou")])
-        XCTAssertEqual(InboxBadge.of(broken), InboxBadge(count: 2, red: true), "a problem that is back is not broken")
-        XCTAssertNil(InboxBadge.of(try inbox([row("f1", "fyi")])), "nothing waits: no badge")
-        XCTAssertNil(InboxBadge.of(nil))
-    }
-
-    // MARK: - The buttons
-
-    func testTheDefaultIsFirstAndAnOnlyYouOptionNeverIs() throws {
-        let options = #"[{"id":"pay","label":"Pay","recommended":true,"onlyYou":true},{"id":"no","label":"No","recommended":false,"onlyYou":false},{"id":"yes","label":"Yes","recommended":true,"onlyYou":false}]"#
-        let buttons = InboxButton.buttons(for: try inbox([row("q", "needsYou", options: options)]).rows[0])
-        XCTAssertEqual(buttons.map(\.title), ["Yes (default)", "No", "Pay · only you", "Tomorrow 9:00"])
-        XCTAssertEqual(buttons.filter(\.prominent).map(\.label), ["Yes"], "only the true default is the prominent one")
-        XCTAssertEqual(buttons[0].verb, .answer)
-        XCTAssertEqual(buttons[0].option, "yes")
-        XCTAssertEqual(buttons[0].doneText, "Answered: Yes")
-
-        let alone = #"[{"id":"sign","label":"Sign","recommended":true,"onlyYou":true}]"#
-        let lone = InboxButton.buttons(for: try inbox([row("q", "needsYou", options: alone)]).rows[0])
-        XCTAssertEqual(lone.map(\.title), ["Tomorrow 9:00", "Sign · only you"], "only-you alone: still never first")
-        XCTAssertFalse(lone.contains(where: \.prominent))
-    }
-
-    func testARowWithNoOptionsShowsDoneAndOtherSectionsTheirOwn() throws {
-        let page = try inbox([row("q", "needsYou"), row("b", "broken", phase: "broken"),
-                              row("d", "fyi", kind: "delivered", verified: false), row("c", "fyi", kind: "decided"),
-                              row("h", "history")])
-        XCTAssertEqual(InboxButton.buttons(for: page.rows[0]).map(\.label), ["Tomorrow 9:00", "Done"])
-        XCTAssertEqual(InboxButton.buttons(for: page.rows[1]).map(\.label), [], "never only a way to put it off")
-        XCTAssertEqual(InboxButton.buttons(for: page.rows[2]).map(\.label), ["Accept unverified"])
-        XCTAssertEqual(InboxButton.buttons(for: page.rows[3]).map(\.label), ["Clear"])
-        XCTAssertEqual(InboxButton.buttons(for: page.rows[4]), [], "History takes no answer")
-    }
-
-    // MARK: - Between the tap and the next read
-
-    func testAnAnswerShowsSendingThenTakenThenLeavesForHistory() throws {
-        var board = InboxBoard()
-        board.loaded(try inbox([row("b", "broken", phase: "broken"), row("q", "needsYou"), row("q2", "needsYou")],
-                           needsYou: 2, broken: 1), askedAt: board.moves)
-        XCTAssertEqual(board.badge, InboxBadge(count: 3, red: true))
-        board.sending("m/q")
-        XCTAssertEqual(board.state("m/q"), .sending)
-        board.taken("m/q", "Answered: Yes")
-        XCTAssertEqual(board.state("m/q"), .taken("Answered: Yes"))
-        board.leave("m/q", toHistory: true, now: t0)
-        XCTAssertNil(board.state("m/q"))
-        XCTAssertEqual(board.payload?.rows.first { $0.id == "m/q" }?.section, "history")
-        XCTAssertEqual(board.badge, InboxBadge(count: 2, red: true), "the badge drops at once")
-        XCTAssertEqual(board.payload?.headline, "1 needs you · 1 broken")
-        board.leave("m/b", toHistory: false, now: t0)
-        XCTAssertNil(board.payload?.rows.first { $0.id == "m/b" }, "put off until tomorrow: out of sight")
-        XCTAssertEqual(board.badge, InboxBadge(count: 1, red: false), "nothing broken: no longer red")
-    }
-
-    func testAReadAskedBeforeTheAnswerDoesNotBringTheRowBack() throws {
-        var board = InboxBoard()
-        let before = try inbox([row("q", "needsYou"), row("q2", "needsYou")], needsYou: 2)
-        board.loaded(before, askedAt: board.moves)
-        let asked = board.moves
-        board.leave("m/q", toHistory: true, now: t0)
-        board.loaded(before, askedAt: asked)
-        XCTAssertEqual(board.payload?.rows.first { $0.id == "m/q" }?.section, "history", "a stale read keeps it gone")
-        XCTAssertEqual(board.badge?.count, 1)
-        // A read asked after it is the machine's word.
-        board.loaded(before, askedAt: board.moves)
-        XCTAssertEqual(board.payload?.rows.first { $0.id == "m/q" }?.section, "needsYou")
-    }
-
-    func testARefusalStaysUnderTheRowAndASendingRowKeepsSayingSo() throws {
-        var board = InboxBoard()
-        let page = try inbox([row("q", "needsYou"), row("q2", "needsYou")], needsYou: 2)
-        board.loaded(page, askedAt: board.moves)
-        board.failed("m/q", "the machine did not take it")
-        board.sending("m/q2")
-        board.loaded(page, askedAt: board.moves)
-        XCTAssertEqual(board.state("m/q"), .failed("the machine did not take it"))
-        XCTAssertEqual(board.state("m/q2"), .sending)
-        board.loaded(try inbox([row("q2", "needsYou")], needsYou: 1), askedAt: board.moves)
-        XCTAssertNil(board.state("m/q"), "gone from the machine: its refusal goes with it")
-    }
-
-    // MARK: - Through the store
-
-    func testTheDemoInboxTakesAnAnswerAndTheRowLeaves() async throws {
-        let store = LightsStore(defaults: UserDefaults(suiteName: "tabs.\(UUID())")!,
-                                launch: LaunchOptions(frozenAt: 30, forceDemo: true))
+    private func badge(_ how: Set<String> = [], _ change: (LightsStore) async -> Void = { _ in }) async -> InboxBadge? {
+        var launch = LaunchOptions(frozenAt: 30, forceDemo: true)
+        launch.demoInbox = how
+        let store = LightsStore(defaults: UserDefaults(suiteName: "tabs.\(UUID())")!, launch: launch, inboxStore: .scratch())
         store.start()
         await store.loadInbox()
-        let board = store.inboxBoard
-        let merge = try XCTUnwrap(board.payload?.rows.first { $0.id.hasSuffix("/merge") })
-        XCTAssertTrue(store.takesActions(onItem: merge.id))
-        let before = try XCTUnwrap(board.badge)
-        XCTAssertTrue(before.red, "the demo has a broken row")
-        let yes = try XCTUnwrap(InboxButton.buttons(for: merge).first)
-        XCTAssertEqual(yes.label, "Merge")
-        XCTAssertTrue(yes.prominent)
-        await store.press(yes, on: merge, beat: 0)
-        XCTAssertEqual(store.inboxBoard.payload?.rows.first { $0.id == merge.id }?.section, "history")
-        XCTAssertEqual(store.inboxBoard.badge?.count, before.count - 1)
-        let renew = try XCTUnwrap(store.inboxBoard.payload?.rows.first { $0.id.hasSuffix("/renew") })
-        XCTAssertEqual(InboxButton.buttons(for: renew).first?.label, "Let it lapse", "the only-you option is not first")
+        await change(store)
+        return store.inboxDesk.badge
     }
 
-    func testARefusedAnswerComesBackWithTheMachinesWords() async throws {
-        let source = RefusingSource()
-        let store = LightsStore(defaults: UserDefaults(suiteName: "tabs.\(UUID())")!,
-                                launch: LaunchOptions(frozenAt: 30, forceNoDemo: true), extraSources: [source])
+    /// All of To do, not only questions; red for what is broken with nobody on it.
+    func testTheBadgeIsAllOfToDo() async throws {
+        let all = await badge()
+        XCTAssertEqual(all, InboxBadge(count: 15, red: true))
+        let held = await badge(["quiet"]) { store in
+            guard let row = store.inboxDesk.rows.first(where: { $0.id.hasSuffix("/spend") }) else { return }
+            store.inboxDesk.say(row, .option, "Cap at 60 $", choice: "cap")
+        }
+        XCTAssertEqual(held?.count, 14, "what is said and travels has left To do at once")
+        XCTAssertNil(InboxBadge.of(InboxList(rows: [], looking: .init(), now: t0)), "nothing waits: no badge")
+    }
+
+    /// Opened from a notification: the tab, the item, its own view; a filter hides nothing.
+    func testALinkOpensAnItem() async throws {
+        let store = LightsStore(defaults: UserDefaults(suiteName: "tabs.\(UUID())")!, launch: LaunchOptions(frozenAt: 30, forceDemo: true), inboxStore: .scratch())
         store.start()
-        source.answer = try inbox([row("q", "needsYou")], needsYou: 1)
         await store.loadInbox()
-        let row = try XCTUnwrap(store.inboxBoard.payload?.rows.first)
-        XCTAssertEqual(row.id, "refusing/m/q")
-        await store.press(InboxButton.buttons(for: row)[0], on: row, beat: 0)
-        XCTAssertEqual(store.inboxBoard.state(row.id), .failed("no such item"))
-        XCTAssertEqual(store.inboxBoard.payload?.rows.first?.section, "needsYou", "the row comes back")
-        XCTAssertEqual(source.asked.map(\.verb), [.snooze])
-        XCTAssertEqual(source.asked.first?.item, "m/q", "the item's own id, without its machine")
-    }
-}
-
-/// A machine whose Registro refuses every answer.
-@MainActor
-private final class RefusingSource: LightsSource {
-    let id = "refusing"
-    let displayName = "build.example.com"
-    let kind = SourceKind.node
-    var terminal: TerminalAvailability { .available }
-    var answer: RegistroInboxJSON.Payload?
-    private(set) var asked: [RegistroAction] = []
-
-    func hello() async throws -> SourceHello { SourceHello(protocolVersion: 1, minClient: 1, serverVersion: "test", stateAge: 0) }
-    func snapshot() async throws -> LightsSnapshot {
-        LightsSnapshot(seq: 0, sessions: [], stateAt: t0, reachable: true, unreachableSince: nil)
-    }
-    func events(since seq: UInt64) -> AsyncThrowingStream<LightsEvent, Error> { AsyncThrowingStream { _ in } }
-    func transcript(_ sessionId: String, last: Int) async throws -> TranscriptSlice { TranscriptSlice(messages: [], omitted: 0) }
-    func send(_ command: LightsCommand) async throws {}
-    func makeTerminal(for sessionId: String) -> TerminalTransport? { nil }
-    func inbox() async -> RegistroInboxJSON.Payload? { answer }
-    var takesItemActions: Bool { true }
-    func act(onItem action: RegistroAction) async throws {
-        asked.append(action)
-        throw ActionFailure("no such item")
+        let router = SceneRouter()
+        router.inbox.project = "blog"
+        router.handle(URL(string: "lampboard://inbox/demo-build/feed")!, store: store, compact: true)
+        XCTAssertEqual(router.tab, .inbox)
+        XCTAssertEqual(router.inbox.chosen, "demo-build/feed")
+        XCTAssertEqual(router.inbox.view, .waiting, "an answer that did not arrive waits")
+        let spend = try XCTUnwrap(store.inboxDesk.find("demo-build/spend"))
+        router.choose(spend, in: store.inboxDesk)
+        XCTAssertNil(router.inbox.project)
+        // The way back to it, while its conversation is the one on screen.
+        router.from = InboxFrom(id: spend.id, title: spend.title, session: "demo-api-00002")
+        router.open(.terminal("demo-api-00002"), compact: true)
+        XCTAssertEqual(router.strip(over: .terminal("demo-api-00002"))?.id, spend.id)
+        XCTAssertNil(router.strip(over: .terminal("another")))
+        router.backToInbox()
+        XCTAssertEqual(router.tab, .inbox)
+        XCTAssertEqual(router.inbox.chosen, spend.id)
+        XCTAssertNil(router.from, "back in the Inbox, nothing typed elsewhere is said of it")
     }
 }

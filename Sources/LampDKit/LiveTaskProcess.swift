@@ -26,7 +26,14 @@ public struct LiveTaskProcess: TappedTaskProcess {
     /// Told what is read, before the next read: the run's log.
     public var tap: RunOutputTap?
 
-    public init(signals: RunSignals? = nil) { self.signals = signals }
+    /// The program that stops the run when this process is killed outright; nil
+    /// for none, as in a test of the process alone.
+    public var guardian: String?
+
+    public init(signals: RunSignals? = nil, guardian: String? = nil) {
+        self.signals = signals
+        self.guardian = guardian
+    }
 
     /// What the threads that read and the one that supervises share.
     final class Shared: @unchecked Sendable {
@@ -36,11 +43,13 @@ public struct LiveTaskProcess: TappedTaskProcess {
         private var over = false
         private var ended = false
         private let signals: RunSignals?
+        private let mailbox: RunMailbox?
         private(set) var out: OutputTail
         private(set) var err: OutputTail
 
-        init(tail: Int, signals: RunSignals?) {
+        init(tail: Int, signals: RunSignals?, mailbox: RunMailbox? = nil) {
             self.signals = signals
+            self.mailbox = mailbox
             out = OutputTail(cap: tail)
             err = OutputTail(cap: tail)
         }
@@ -62,6 +71,8 @@ public struct LiveTaskProcess: TappedTaskProcess {
         var isEnded: Bool { with { $0.ended } }
         var wasAsked: Int32? { signals?.asked }
         var hears: Bool { signals != nil }
+        /// A message written to it has not been taken.
+        var hasMail: Bool { (mailbox?.pending ?? 0) > 0 }
         var sawResultAt: Date? { with { $0.resultAt } }
         var lastOutputAt: Date { with { $0.lastOutput } }
         var texts: (out: String, err: String) { with { ($0.out.text, $0.err.text) } }
@@ -78,12 +89,27 @@ public struct LiveTaskProcess: TappedTaskProcess {
         let mark = UUID().uuidString
         let environment = RunEnvironment.child(of: ProcessInfo.processInfo.environment, over: invocation.environment, mark: mark)
         let child: RunSpawn
+        // Opened once, a link at no step: what a look said is what it starts in (verifier three's race).
+        let folder = RunFolder.open(invocation.directory)
+        defer { if let folder { close(folder) } }
+        guard folder != nil || invocation.directory == "/" else {
+            throw RunStartFailure(tool: invocation.tool, code: ENOTDIR, directory: invocation.directory, path: environment["PATH"])
+        }
         do {
-            child = try RunSpawn.start(invocation.tool, invocation.arguments, directory: invocation.directory, environment: environment)
+            child = try RunSpawn.start(invocation.tool, invocation.arguments, directory: invocation.directory, folder: folder, environment: environment)
         } catch let failure as RunSpawn.Failure {
             throw RunStartFailure(tool: invocation.tool, code: failure.code, directory: invocation.directory, path: environment["PATH"])
         }
-        let shared = Shared(tail: limits.outputTail, signals: signals)
+        var held: RunGuard.Held?
+        var notes: [String] = []
+        if let guardian {
+            do { held = try RunGuard.start(guardian, group: child.pid, mark: mark, grace: limits.grace) } catch {
+                notes.append("nobody would stop it if lampd were killed: its guard could not start (\((error as? RunSpawn.Failure).map { String(cString: strerror($0.code)) } ?? "\(error)"))")
+            }
+        }
+        defer { held?.dismiss() }
+        let shared = Shared(tail: limits.outputTail, signals: signals, mailbox: invocation.mailbox)
+        // Its identity is written before it reads a word of its instructions (E2).
         tap?.began(invocation, pid: child.pid)
         let readers = Self.read(child, invocation: invocation, shared: shared, tap: tap, line: line)
         var supervision = RunSupervision(child: child, table: RunProcessTable(group: child.pid, mark: mark), limits: limits,
@@ -105,6 +131,8 @@ public struct LiveTaskProcess: TappedTaskProcess {
         output.inactive = supervision.stop == .inactivity
         if supervision.stop == .asked { output.asked = shared.wasAsked }
         output.cleanup = supervision.cleanup
+        output.notes = notes
+        output.started = invocation
         return output
     }
 
@@ -121,6 +149,7 @@ public struct LiveTaskProcess: TappedTaskProcess {
                 if limits.endsWithResult {
                     if ClaudeStreamReader.isTerminal(text) { shared.sawResult() } else if shared.sawResultAt != nil, ClaudeStreamReader.isTurn(text) { shared.wentOn() }
                 }
+                if let mailbox = invocation.mailbox, let id = RunMail.taken(text) { mailbox.took(id) }
                 if line(text) { shared.passedBudget() }
             }
             RunPipe.read(child.output, until: { shared.isEnded }) { bytes in
@@ -140,7 +169,11 @@ public struct LiveTaskProcess: TappedTaskProcess {
             }
             tap?.ended(.err)
         }
-        thread(group) { RunPipe.write(child.input, invocation.input, until: { shared.isEnded }) }
+        thread(group) {
+            if let mailbox = invocation.mailbox { RunPipe.write(child.input, invocation.input, then: mailbox, shared) } else {
+                RunPipe.write(child.input, invocation.input, until: { shared.isEnded })
+            }
+        }
         return group
     }
 

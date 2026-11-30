@@ -44,9 +44,14 @@ public struct LampDConfig: Equatable, Sendable {
     /// The person's own agents, offered beside the known ones when a session
     /// starts here (r5.3 §21): `"agents": [{"name": "…", "command": "…"}]`.
     public var agents: [SessionAgent]
+    /// The private origins an agent may be asked at (D265), whole:
+    /// `"agentOrigins": ["http://127.0.0.1:3100"]`. Public ones need no leave.
+    public var agentOrigins: Set<String> = []
     /// Whether an item that lacks its kind's format is marked (`warn`) or refused
     /// (`enforce`): a warning, until the person turns it on.
     public var itemFormat: ItemFormat.Mode = .warn
+    /// The hosts of pull requests besides github.com that `gh` is asked of (A-W08).
+    public var pullRequestHosts: [String] = []
 
     public static let defaultName = "Linux"
     public static let defaultProbeInterval: TimeInterval = 5
@@ -111,10 +116,18 @@ public struct LampDConfig: Equatable, Sendable {
                 problems.append("readings")
             }
         }
+        if let origins = object["agentOrigins"] {
+            let given = (origins as? [Any])?.compactMap { $0 as? String }
+            config.agentOrigins = AgentAddress.origins(given ?? [])
+            if given == nil || given?.count != (origins as? [Any])?.count || config.agentOrigins.count != Set(given ?? []).count { problems.append("agentOrigins") }
+        }
         if let agents = object["agents"] {
             let read = Self.agents(agents)
             config.agents = read.agents
             if read.refused { problems.append("agents") }
+        }
+        if let hosts = object["pullRequestHosts"] {
+            if let named = hosts as? [String], named.allSatisfy({ !$0.isEmpty && !$0.contains("/") }) { config.pullRequestHosts = named } else { problems.append("pullRequestHosts") }
         }
         if let mode = object["itemFormat"] {
             if let known = (mode as? String).flatMap(ItemFormat.Mode.init(rawValue:)) { config.itemFormat = known } else { problems.append("itemFormat") }

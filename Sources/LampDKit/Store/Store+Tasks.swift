@@ -139,6 +139,12 @@ extension StoreTransaction {
             row.stopSource = "exec"
             row.stopReason = record.failure?.detail
         }
+        var record = record
+        if record.phase == .finished, let stopBy = row.stopBy, record.evidence != nil, record.evidence?.stoppedBy == nil {
+            // A Stop somebody asked for by name: the row knows who.
+            record.evidence?.stopReason = RunStopReason.infer(outcome: record.outcome, code: record.failure?.code, stopBy: stopBy)
+        }
+        if let liveness = record.evidence?.liveness { row.liveness = liveness.state.rawValue }
         switch record.phase {
         case .launching: break
         case .launched: row.launchedAt = record.at

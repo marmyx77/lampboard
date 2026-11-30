@@ -12,8 +12,20 @@ extension TeamWaker {
         if (try? Store.open(paths).read { try $0.unproven(scope) }) ?? false {
             return .none("the director's last start or run was cut short: lampd task resume")
         }
+        // Which agent runs it, and whether the person let it (D262): asked before anything is queued.
+        let agent: AgentDescriptor
+        switch TeamSpec.agent(team, role: director, registry: executor.agents.registry) {
+        case .success(let found): agent = found
+        case .failure(let error):
+            Self.notAllowed(paths: paths, project: project, role: director, why: error.message, now: now)
+            return .none(error.message)
+        }
+        if let why = AgentGrants(paths: paths).refusal(Self.spec("x", team: team, agent: agent), project: project, role: director) {
+            Self.notAllowed(paths: paths, project: project, role: director, why: why, now: now)
+            return .none(why)
+        }
         do {
-            let role = Self.role(paths, scope, team: team, now: now)
+            let role = Self.role(paths, scope, team: team, agent: agent, now: now)
             let pass = try WakeDesk(paths: paths).pass(role, asked: asked, now: now)
             guard let run = pass.run else { return pass.line == "skip no_work" ? .none("no digest") : .verdict(pass.line) }
             return .started(executor.dispatch(run, now: now))
@@ -23,7 +35,8 @@ extension TeamWaker {
     }
 
     /// What is known of a director now, for the gates and for what it would read.
-    static func role(_ paths: LampDPaths, _ scope: WakeDesk.Scope, team: TeamsConfig.Team, asked: [Engine.Wake] = [], now: Date) -> WakeDesk.Role {
+    static func role(_ paths: LampDPaths, _ scope: WakeDesk.Scope, team: TeamsConfig.Team, agent: AgentDescriptor? = nil, asked: [Engine.Wake] = [], now: Date) -> WakeDesk.Role {
+        let agent = agent ?? (try? TeamSpec.agent(team, role: scope.role, registry: AgentRegistry()).get())
         let desk = WakeDesk(paths: paths)
         // What the engine has told the Registro and a killed process did not write.
         if let store = try? Store.open(paths) { _ = try? store.flush([.registro]) }
@@ -35,25 +48,30 @@ extension TeamWaker {
         // It stands and answers to nobody who does: its wakes wait until it is mended (T-C03).
         let gate = RoleGate(paths: paths)
         if facts.paused == nil, case .no(let why) = gate.ask(scope.project, scope.role), gate.mayWait(scope.project, scope.role) { facts.paused = why }
-        facts.limitUntil = LimitDesk(paths: paths).until(spec("-", team: team), scope: scope, asked: asked, now: now)
-        facts.budget = TaskExecutor.budgetBlocks(paths, project: scope.project, role: scope.role, account: TaskExecutor.accountKey(spec("-", team: team)))
+        facts.limitUntil = LimitDesk(paths: paths).until(spec("-", team: team, agent: agent), scope: scope, asked: asked, now: now)
+        facts.budget = TaskExecutor.budgetBlocks(paths, project: scope.project, role: scope.role, account: TaskExecutor.accountKey(spec("-", team: team, agent: agent)))
         facts.notInvokable = (try? Store.open(paths).read { try $0.notInvokable(scope) }) ?? nil
         let last = ((try? Store.open(paths).read { try $0.lastEnd(scope) }) ?? nil)
         let seen = (try? Store.open(paths).read { try WakeDesk.lastRead($0, scope) }) ?? nil
         let entries = desk.entries(state, scope, since: seen, now: now)
+        // What woke it, for an agent that reads it as data and not in its prompt (E-P6).
+        let wake = WakePayload.of(state, project: scope.project, role: scope.role, since: last, digest: RegistroDigest.lines(entries))
         return WakeDesk.Role(scope: scope, entries: entries, facts: facts,
                              newInput: WakeBrake.newInput(state, project: scope.project, since: last, wakee: scope.role),
                              record: { tx in
                                  let id = try tx.freeId(taskId(project: scope.project, role: scope.role, now: now))
-                                 return TaskRecord(id: id, spec: spec(id, team: team), origin: .auto,
+                                 return TaskRecord(id: id, spec: spec(id, team: team, agent: agent, wake: wake), origin: .auto,
                                                    team: .init(project: scope.project, role: scope.role), status: .ready, at: now)
                              })
     }
 
-    /// What it runs as; what it reads is made when it starts.
-    static func spec(_ id: String, team: TeamsConfig.Team) -> TaskSpec {
+    /// What it runs as; what it reads is made when it starts. With no agent known, the
+    /// adapter `teams.json` names, as before agents were (D262: the exec asks again).
+    static func spec(_ id: String, team: TeamsConfig.Team, agent: AgentDescriptor? = nil, wake: WakePayload? = nil) -> TaskSpec {
+        let instructions = "Written when the run starts, from what woke it."
+        if let agent { return TeamSpec.make(team, agent: agent, id: id, folder: team.folder ?? "/", instructions: instructions, session: nil, wake: wake) }
         let adapter = team.adapter ?? .claude
-        return TaskSpec(id: id, adapter: adapter, folder: team.folder ?? "/", instructions: "Written when the run starts, from what woke it.",
+        return TaskSpec(id: id, adapter: adapter, folder: team.folder ?? "/", instructions: instructions,
                         maxTurns: team.maxTurns, tokenBudget: team.tokens, configDir: team.configDir,
                         command: adapter == .command ? team.command : nil, timeoutSeconds: team.timeoutSeconds, inactivitySeconds: team.inactivitySeconds,
                         model: adapter == .claude ? team.model : nil, effort: adapter == .claude ? team.effort : nil)

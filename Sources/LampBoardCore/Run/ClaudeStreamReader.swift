@@ -17,8 +17,12 @@ public struct ClaudeStreamReader {
     /// The assistant's words kept for a run that writes no result.
     static let textLimit = 1 << 20
     /// Plain lines kept for the diagnosis, the last ones.
+    static let modelLimit = 1 << 18
     static let plainLimit = 200
     static let plainLineLimit = 2000
+    /// Tools that move nothing.
+    static let readingTools: Set<String> = ["Read", "Glob", "Grep", "LS", "NotebookRead", "WebFetch", "WebSearch", "TodoWrite", "TodoRead", "ToolSearch",
+                                            "BashOutput", "TaskOutput", "Skill", "AskUserQuestion", "ExitPlanMode", "EnterPlanMode", "Monitor", "Sleep"]
     static let writingTools = ["Write", "Edit", "MultiEdit", "NotebookEdit"]
 
     public private(set) var session: String?
@@ -34,8 +38,8 @@ public struct ClaudeStreamReader {
     public var limit: ClaudeRateLimit? { limits.last(where: \.rejected) ?? limits.last }
     /// The last word on each kind of window, the latest last.
     private var limits: [ClaudeRateLimit] = []
-    /// The last words of a model on the main line: they are the model's, wherever
-    /// they are said again.
+    /// The words of a model on the main line, the last of them: they are the model's,
+    /// wherever they are said again.
     public private(set) var modelText: String?
     public private(set) var plain: [String] = []
     /// A model answered, or a tool was asked for: the run did something.
@@ -47,10 +51,23 @@ public struct ClaudeStreamReader {
     private var textBytes = 0
     private var counter = TranscriptTokens.Counter()
     private var writes: [(id: String, path: String)] = []
+    /// The tools asked for that are not only for reading, by id.
+    private var acts: [String] = []
     private var failedTools = Set<String>()
+    /// The tools asked for and not answered yet.
+    private var open: [(id: String, name: String, at: Date)] = []
     private let folder: String
+    private let now: @Sendable () -> Date
 
-    public init(folder: String) { self.folder = folder }
+    public init(folder: String, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.folder = folder
+        self.now = now
+    }
+
+    /// What it waited for at a moment: the tools there were by then, the oldest first.
+    public func pending(at stop: Date) -> [PendingTool] {
+        open.filter { $0.at <= stop }.map { PendingTool(name: String($0.name.prefix(80)), seconds: Int(stop.timeIntervalSince($0.at).rounded(.down))) }
+    }
 
     /// A whole output, fed line by line.
     // theirs: packages/adapters/claude-local/src/server/parse.ts#parseClaudeStreamJson at dadbc495
@@ -106,6 +123,9 @@ public struct ClaudeStreamReader {
             for case let block as [String: Any] in content where block["type"] as? String == "tool_result" && block["is_error"] as? Bool == true {
                 if let id = block["tool_use_id"] as? String { failedTools.insert(id) }
             }
+            for case let block as [String: Any] in content where block["type"] as? String == "tool_result" {
+                if let id = block["tool_use_id"] as? String { open.removeAll { $0.id == id } }
+            }
         case "rate_limit_event":
             if let said = ClaudeRateLimit.read(record["rate_limit_info"]) { limits = limits.filter { $0.type != said.type } + [said] }
         case "result":
@@ -124,16 +144,19 @@ public struct ClaudeStreamReader {
             error = failure
             if failure == nil {
                 let text = ClaudeErrorEvidence.texts(record).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty { modelText = text }
+                if !text.isEmpty { modelText = String(((modelText.map { $0 + "\n" } ?? "") + text).suffix(Self.modelLimit)) }
             }
         }
-        if let id = message["id"] as? String, !id.isEmpty { lastMessageId = id }
+        // A sub-agent's message is not the conversation's last word.
+        if let id = message["id"] as? String, !id.isEmpty, !side { lastMessageId = id }
         if failure == nil { worked = true }
         for case let block as [String: Any] in message["content"] as? [Any] ?? [] {
             switch block["type"] as? String {
             case "text":
                 if let text = block["text"] as? String, !text.isEmpty { keep(text) }
             case "tool_use":
+                if let name = block["name"] as? String, let id = block["id"] as? String, !open.contains(where: { $0.id == id }) { open.append((id, name, now())) }
+                if let name = block["name"] as? String, !Self.readingTools.contains(name) { acts.append(block["id"] as? String ?? "") }
                 guard let name = block["name"] as? String, Self.writingTools.contains(name),
                       let input = block["input"] as? [String: Any],
                       let path = (input["file_path"] as? String) ?? (input["notebook_path"] as? String), !path.isEmpty else { continue }
@@ -164,6 +187,9 @@ public struct ClaudeStreamReader {
         var seen = Set<String>()
         return writes.filter { $0.id.isEmpty || !failedTools.contains($0.id) }.map(\.path).filter { seen.insert($0).inserted }
     }
+
+    /// How many tools it used that do something; one that was refused, or failed, did nothing.
+    public var actions: Int { acts.filter { $0.isEmpty || !failedTools.contains($0) }.count }
 
     /// The result's per-model ledger, else its own usage, else the per-message
     /// ledger: the last is a run cut short, and partial.

@@ -11,7 +11,9 @@ extension TaskExecutor {
         result.items.map { original in
             var item = original
             item.id = "\(original.id)-\(record.id)-\(run)"
-            item.idempotencyKey = original.idempotencyKey.map { "\($0)#\(record.id)-\(run)" }
+            // A turn with the provider's id is itself on every road; a command's
+            // answer has none, and each run's is its own.
+            item.idempotencyKey = original.idempotencyKey.map { $0.hasPrefix("said:") ? $0 : "\($0)#\(record.id)-\(run)" }
             guard let team = record.team else { return item }
             item.owner.project = team.project
             item.owner.role = team.role

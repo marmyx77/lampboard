@@ -17,14 +17,35 @@ extension RoleCommand {
     /// `lampd role test` on this machine.
     /// - Parameter draft: settings that are not saved, on standard input.
     public static func test(paths: LampDPaths, project: String, role: String?, hello: Bool, json: Bool, draft: Data? = nil, environment: [String: String]) -> TeamCommand.Output {
-        let surroundings = RunSurroundings.live(paths: paths, environment: environment)
-        let probe = RoleProbe(process: LiveTaskProcess(), trusted: surroundings.environment,
-                              log: { FileHandle.standardError.write(Data("lampd: \($0.line)\n".utf8)) })
+        // What runs a role is asked of the agents this machine has (D262).
+        let (probe, unsure) = RoleProbe.live(paths: paths, config: LampDConfig.load(paths.configFile).config, environment: environment)
         if let draft {
-            return RoleTrial.test(paths: paths, project: project, role: role, data: draft, hello: hello, json: json, probe: probe, unsure: surroundings.unsure,
+            return RoleTrial.test(paths: paths, project: project, role: role, data: draft, hello: hello, json: json, probe: probe, unsure: unsure,
                                   caller: .current(environment: environment))
         }
-        return test(paths: paths, project: project, role: role, hello: hello, json: json, probe: probe, unsure: surroundings.unsure)
+        return test(paths: paths, project: project, role: role, hello: hello, json: json, probe: probe, unsure: unsure)
+    }
+
+    /// `lampd role resume --project p --all`: every role of the team that the person paused —
+    /// one added paused among them — goes on; a hold of its cap, STOP and the project's stop
+    /// stay, and are said. The person's alone.
+    public static func resumeAll(paths: LampDPaths, project: String, environment: [String: String], caller asking: Caller? = nil) -> TeamCommand.Output {
+        let caller = asking ?? Caller.current(environment: environment)
+        if case .agent(let why) = caller { return .init(text: "resuming a team's roles is the person's to ask (\(why))", code: 2) }
+        guard TeamsConfig.load(paths.teamsFile).projects[project] != nil else { return .init(text: "\(project) has no team in teams.json", code: 2) }
+        guard let runs = SystemdRoleRuns(paths: paths, environment: environment) else { return .init(text: "no systemctl on this machine", code: 1) }
+        let keeper = RoleKeeper(paths: paths, runs: runs, log: { FileHandle.standardError.write(Data("lampd: \($0)\n".utf8)) })
+        do {
+            let mine = try keeper.standings(project).filter { $0.holds.contains(.manual) && ($0.state == .paused || $0.state == .pausing) }
+            guard !mine.isEmpty else { return .init(text: "no role of \(project) is paused by you", code: 3) }
+            var lines: [String] = [], failed = false
+            for standing in mine {
+                let out = ask(.resume, project: project, role: standing.role, caller: caller, keeper: keeper)
+                failed = failed || out.code == 1 || out.code == 2
+                lines.append(out.text)
+            }
+            return .init(text: lines.joined(separator: "\n"), code: failed ? 1 : 0)
+        } catch { return .init(text: "\(error)", code: 1) }
     }
 
     /// `lampd role list|pause|resume|terminate|retry` on this machine; nil when the verb

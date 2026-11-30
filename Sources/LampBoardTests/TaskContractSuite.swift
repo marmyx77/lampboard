@@ -49,7 +49,7 @@ enum TaskContractSuite {
             t.expectEqual(short.adapter, .command)
             t.expectEqual(short.command, "/opt/x/run-task")
             let written = (try? JSONSerialization.jsonObject(with: TaskContract.encoder.encode(short))) as? [String: Any] ?? [:]
-            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command", "timeoutSeconds", "inactivitySeconds", "model", "effort", "appendSystemPrompt"])
+            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command", "timeoutSeconds", "inactivitySeconds", "model", "effort", "appendSystemPrompt", "settings", "wake", "steer", "planFile"])
             t.expect(written["session"] is NSNull, "a missing value is written as null")
         },
 
@@ -73,6 +73,9 @@ enum TaskContractSuite {
             t.expectEqual(appended(String(repeating: "é", count: SystemPrompt.maxBytes / 2 + 1)), "appendSystemPrompt is at most 32768 bytes", "bytes, not characters")
             t.expectEqual(appended(" \n "), "appendSystemPrompt is words, or null")
             t.expectEqual(appended("a\u{0}b"), "appendSystemPrompt holds a NUL, which no argument can")
+            func plan(_ path: String) -> String? { TaskSpec(id: "t", adapter: .claude, folder: "/w", instructions: "x", planFile: path).problem }
+            for good in ["PLAN.md", "docs/plans/one.md", ".plan"] { t.expectNil(plan(good), good) }
+            for bad in ["", "/etc/passwd", "../PLAN.md", "a/../../b", "a//b", "./a", "a/", "a\nb", "a\u{0}b", String(repeating: "a", count: 513)] { t.expect(plan(bad) != nil, bad) }
             for bad in ["--dangerously-skip-permissions", "a b", "", "-x"] {
                 t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","model":"\#(bad)"}"#), "model is a model's name", bad)
             }
@@ -80,7 +83,8 @@ enum TaskContractSuite {
             t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","model":"claude-sonnet-5[1m]","effort":"xhigh"}"#))
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","effort":"a lot"}"#), "effort is one of low, medium, high, xhigh, max")
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","configDir":"rel"}"#), "configDir must be an absolute path")
-            t.expectEqual(refused(#"{"id":"t","adapter":"codex","folder":"/w","instructions":"x"}"#), "the spec is not a task: adapter is not one of the values it takes")
+            t.expectNil(refused(#"{"id":"t","adapter":"gemini","folder":"/w","instructions":"x"}"#), "whether there is an agent by that name is the machine's to say")
+            t.expectEqual(refused(#"{"id":"t","adapter":"Gemini!","folder":"/w","instructions":"x"}"#), "adapter is an agent's name")
             t.expectEqual(refused(#"{"id":"t","adapter":"command","folder":"/w","instructions":"x"}"#), "the command adapter needs command, an absolute path")
             t.expectEqual(refused(#"{"id":"t","adapter":"command","command":"run-task","folder":"/w","instructions":"x"}"#), "the command adapter needs command, an absolute path")
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","command":"/opt/x/run-task","folder":"/w","instructions":"x"}"#), "command is for the command adapter only")

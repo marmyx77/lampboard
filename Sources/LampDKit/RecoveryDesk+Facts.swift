@@ -36,16 +36,15 @@ extension RecoveryDesk {
 
     static func director(_ team: TeamsConfig.Team?) -> String? { team?.mode == .org ? team?.director : nil }
 
-    /// The director has been woken here and its last run did not fail, nor was cut short: it
-    /// has what is blocked (D207). One that never ran is no proof that anybody looks: the
-    /// team page's reading of D207, the stricter of p-base's two.
+    /// An Org chart director that lampd starts, and whose last run did not fail nor was cut
+    /// short, has what is blocked (D207's words). One that has not run yet is started with it.
     static func directed(_ tx: StoreTransaction, project: String, director: String?) throws -> Bool {
         guard let director else { return false }
         let scope: [SQLValue] = [.text(project), .text(director)]
         let live = RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")
         if try !tx.query("SELECT 1 FROM runs WHERE project = ? AND role = ? AND state IN (\(live)) LIMIT 1", scope).isEmpty { return true }
         let ended = RunState.ended.map { "'\($0.rawValue)'" }.joined(separator: ", ")
-        guard let last = try tx.query("SELECT state FROM runs WHERE project = ? AND role = ? AND state IN (\(ended)) ORDER BY createdAt DESC, n DESC LIMIT 1", scope).first?["state"]?.text else { return false }
+        guard let last = try tx.query("SELECT state FROM runs WHERE project = ? AND role = ? AND state IN (\(ended)) ORDER BY createdAt DESC, n DESC LIMIT 1", scope).first?["state"]?.text else { return true }
         return last == RunState.succeeded.rawValue
     }
 

@@ -141,7 +141,7 @@ enum TeamWorkSuite {
                 return AssignedWork.check(RegistroState(events: events), project: "shop", facts: .init(now: at(10), director: director, directed: directed)).first?.verdict
             }
             t.expectEqual(verdict(directed: true), .waiting(.review), "in its director's digest")
-            t.expectEqual(verdict(directed: false), .violation(.unknownBlock), "its last run failed, was cut short, or it never ran")
+            t.expectEqual(verdict(directed: false), .violation(.unknownBlock), "its last run failed, or was cut short")
             t.expectEqual(verdict(director: nil, directed: true), .violation(.unknownBlock), "no director")
             t.expectEqual(verdict([RegistroEvent(at: at(2), .directorNote(item: "b", text: "Leave it for Monday."))], directed: false), .waiting(.review), "answered by the director")
             // A reason of its own is judged as E-R2 says, whatever the director.

@@ -20,16 +20,21 @@ enum RetryDesk {
         return try tx.query("SELECT 1 FROM runEvents WHERE run = ? AND by = 'person' LIMIT 1", [.text(run.id)]).isEmpty
     }
 
+    /// The actor of the wakes lampd's own cards cause (part B's `WakeDesk.cardActor`, D329): their runs
+    /// are repairs. The same word; at the merge, the one constant.
+    static let cardActor = WakeDesk.cardActor
     static let repairKind = "work.repair"
     static let automaticKind = "work.automatic"
 
     /// A start made because an earlier one did not end well: retries, and what recovery asks for.
-    static let repairs: [Engine.RetryLane] = [.transient, .quota, .maxTurns, .restart, .preparation]
+    static let repairs: [Engine.RetryLane] = [.transient, .quota, .maxTurns, .restart, .preparation, .storage]
 
     static func isRepair(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
         if let lane = run.lane { return repairs.contains(lane) }
         if try !tx.query("SELECT 1 FROM runEvents WHERE run = ? AND kind = ? LIMIT 1", [.text(run.id), .text(repairKind)]).isEmpty { return true }
-        return try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed, .delivered, .returned]).contains { WakeDesk.reason($0).isRecovery || WakeDesk.reason($0) == .retryFailedRun }
+        return try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed, .delivered, .returned]).contains {
+            WakeDesk.reason($0).isRecovery || WakeDesk.reason($0) == .retryFailedRun || $0.actor == cardActor
+        }
     }
 
     static let cardKind = "work.card"
@@ -53,6 +58,8 @@ enum RetryDesk {
         let since: SQLValue = .text(EngineRowCodec.stamp(now.addingTimeInterval(-RetryAllowance.window)))
         let rows: [Engine.Run]
         if let project = run.project, let role = run.role {
+            // A role's run of no item of its own (a director's, recovery's: what it is about is on its
+            // wakes, which move on to its successor) counts with every such run of the role.
             let item = try tx.get(Engine.Execution.self, run.execution)?.item
             rows = try tx.all(Engine.Run.self, where: "project = ? AND role = ? AND createdAt > ? AND id <> ?", [.text(project), .text(role), since, .text(run.id)])
                 .filter { try tx.get(Engine.Execution.self, $0.execution)?.item == item }

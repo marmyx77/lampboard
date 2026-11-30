@@ -1,4 +1,4 @@
-import LampBoardCore
+@testable import LampBoardCore
 import Foundation
 import TestKit
 
@@ -132,7 +132,7 @@ enum TeamsSuite {
             let c = check(files("front-desk"), folder: "front-desk")
             t.expect(c.isValid, "\(said(c))")
             t.expectEqual(c.notes.map(\.description),
-                          [".lampboard.yaml: roles.front-desk wakes on a timer on the Mac, which sleeps: its wakes wait while the Mac does"])
+                          [".lampboard.yaml: roles.front-desk asks for a timer on the Mac, which sleeps: kept, and nothing starts it yet"])
         },
 
         // MARK: precise errors
@@ -215,7 +215,7 @@ enum TeamsSuite {
         TestCase("Validator: the sidecar's own words — an unknown setting, a mode, an account") { t in
             let f = mutate("front-desk", ".lampboard.yaml") { _ in "mode: tree\naccount: two words\ncolour: blue\n" }
             t.expectEqual(said(check(f, folder: "front-desk")), [
-                ".lampboard.yaml: colour is not a setting here (schema, mode, director, account, budget, roles)",
+                ".lampboard.yaml: colour is not a setting here (schema, mode, director, account, budget, origin, roles)",
                 ".lampboard.yaml: mode must be flat or org",
                 ".lampboard.yaml: account must name the account the roles run on: letters, digits, . _ @ + -",
             ])
@@ -235,7 +235,7 @@ enum TeamsSuite {
                     agent: claude
                 """ }
             t.expectEqual(said(check(f, folder: "front-desk")), [
-                ".lampboard.yaml: roles.front-desk.color is not a setting (agent, wake, every, runs, permissions, tokens, host)",
+                ".lampboard.yaml: roles.front-desk.color is not a setting (agent, wake, every, runs, permissions, tokens, host, check)",
                 ".lampboard.yaml: roles.front-desk: a timer role says how often (every: minutes)",
                 ".lampboard.yaml: roles.front-desk: a role that ends with its terminal cannot wake on a timer",
                 ".lampboard.yaml: roles.ghost is not a role of this team",
@@ -345,6 +345,20 @@ enum TeamsSuite {
             t.expectEqual(stage(.answered(item: "hire", option: "not_now", text: nil, seq: nil, device: "phone")), .notNow)
             t.expectEqual(stage(.answered(item: "hire", option: nil, text: "maybe next month", seq: nil, device: "mac")), .revisionRequested, "words are what to change of it (T-H08)")
             t.expectEqual(stage(.withdrawn(item: "hire", by: "ceo")), .withdrawn)
+        },
+
+        TestCase("P13: a yes is the same from any device, and so is a no: the node makes the role (D234)") { t in
+            let item = proposal.item(id: "p1", project: "core-exec-team", by: "ceo", account: "default", now: at(0))
+            guard let open = RegistroState(events: [RegistroEvent(at: at(0), .created(item))])["p1"] else { return t.fail("not there") }
+            func refused(_ option: String?, _ device: String) -> String? {
+                open.answerRefusal(option: option, text: option == nil ? "no" : nil, seq: nil, device: device, stuck: false, at: at(1))
+            }
+            for device in ["phone", "iphone-1", "d1", "mac"] {
+                t.expectNil(refused("add", device), device)
+                t.expectNil(refused("not_now", device), device)
+                t.expectNil(refused(nil, device), device)
+            }
+            t.expect(item.options.first?.detail?.contains("written into the team on its machine") == true, "and its option says what a yes does: \(item.options.first?.detail ?? "-")")
         },
 
         TestCase("Piece 15: the life of a proposal — only the person approves; the «hello» check decides ready or failed") { t in

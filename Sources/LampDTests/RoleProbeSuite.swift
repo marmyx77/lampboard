@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 
@@ -477,6 +477,9 @@ enum RoleProbeSuite {
                           ["CLAUDE_CODE_OAUTH_TOKEN": "fake-token"], ["HTTPS_PROXY": "http://proxy.example:3128", "NODE_EXTRA_CA_CERTS": "/ca.pem"]] as [[String: String]] {
                 let bench = Bench()
                 defer { bench.remove() }
+                // A run is refused an account's folder that is not there (config_dir_missing).
+                let account = bench.root + "/.claude-work"
+                try? FileManager.default.createDirectory(atPath: account, withIntermediateDirectories: true)
                 bench.fake(stdout: [initLine, hello])
                 // The unit's environment, as `task exec` would have it: this process's, whole.
                 for (key, value) in extra { setenv(key, value, 1) }
@@ -485,17 +488,17 @@ enum RoleProbeSuite {
                 setenv("PATH", bench.bin, 1)
                 defer { for key in extra.keys { unsetenv(key) }; unsetenv("CLAUDECODE"); setenv("PATH", path, 1) }
                 let unit = ProcessInfo.processInfo.environment
-                let spec = TaskSpec(id: "t", adapter: .claude, folder: bench.folder, instructions: Probe.prompt, maxTurns: 7, configDir: "/home/dev/.claude-work")
+                let spec = TaskSpec(id: "t", adapter: .claude, folder: bench.folder, instructions: Probe.prompt, maxTurns: 7, configDir: account)
                 _ = TaskRunner.run(spec, process: LiveTaskProcess(), claude: TaskRunner.locateClaude(environment: unit), home: bench.home)
                 let run = ["env", "args", "pwd", "stdin"].map { bench.read($0).split(separator: "\n").sorted() }
-                t.expect(run[0].contains("CLAUDE_CONFIG_DIR=/home/dev/.claude-work"), "the run ran")
+                t.expect(run[0].contains("CLAUDE_CONFIG_DIR=\(account)"), "the run ran")
                 bench.trusted = unit
                 // Asked from a shell of its own, with less and with more than the unit has.
                 for key in extra.keys { unsetenv(key) }
                 setenv("LAMPBOARD_TEST_SHELL", "1", 1)
                 defer { unsetenv("LAMPBOARD_TEST_SHELL") }
                 for name in ["env", "args", "pwd", "stdin"] { try? FileManager.default.removeItem(atPath: bench.root + "/" + name) }
-                let test = bench.test(model: "", environment: ["CLAUDE_CONFIG_DIR": "/home/dev/.claude-work"], maxTurns: 7)
+                let test = bench.test(model: "", environment: ["CLAUDE_CONFIG_DIR": account], maxTurns: 7)
                 t.expect(test.ran, bench.text(test))
                 let tested = ["env", "args", "pwd", "stdin"].map { bench.read($0).split(separator: "\n").sorted() }
                 // Each process has a mark of its own, and has one.

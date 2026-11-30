@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import TestKit
 
 /// The projects as headings (§22, D195): what speaks under one, what folds, what a

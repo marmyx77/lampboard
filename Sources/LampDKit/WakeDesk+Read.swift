@@ -81,7 +81,8 @@ extension WakeDesk {
         let preamble = record.spec.adapter == .claude ? nil : footing.preamble
         if isDirector, record.item == nil {
             record.spec.instructions = TeamWaker.instructions(project: team.project, director: team.role, wakes: claimed,
-                                                              digest: RegistroDigest.lines(entries), handoff: footing.note, preamble: preamble, goal: footing.goal)
+                                                              digest: RegistroDigest.lines(entries), handoff: footing.note, preamble: preamble, goal: footing.goal,
+                                                              fresh: footing.session == nil)
         } else {
             record.spec.instructions = try Self.words(tx, scope, run: run, item: record.item.flatMap { state[$0] }, wakes: claimed,
                                                       lines: entries.map(\.line), footing: footing, preamble: preamble)
@@ -114,8 +115,8 @@ extension WakeDesk {
         }
         guard run.n > 1 || !claimed.isEmpty else { return }
         record.spec.session = footing.session
-        record.spec.instructions = [footing.note.map { "Your previous session's handoff note:\n\n" + $0 },
-                                    TaskExecutor.resumedInstructions(record, items: claimed.compactMap(\.item), state: state)].compactMap { $0 }.joined(separator: "\n\n")
+        record.spec.instructions = (TeamWaker.freshParts(footing.session == nil, handoff: footing.note, read: "lampd item list --open")
+                                    + [TaskExecutor.resumedInstructions(record, items: claimed.compactMap(\.item), state: state)]).joined(separator: "\n\n")
         record.rotatedFrom = footing.leaving
     }
 

@@ -30,7 +30,12 @@ extension TaskExecutor {
             registro += standing(&after, result: result, created: effects.created, state: effects.state, now: now)
             registro += failureEvents(result, record: after, failed: after.status == .failed, state: effects.state, now: now)
         }
-        if let evidence = result.run { _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) } }
+        // Why it ended, what it moved, and how long it was given (E-E19, E-E26).
+        var evidence = ended(result, record: after, waits: after.status == .deferred, items: effects.created.count,
+                             stopBy: settling.stopRequestedAt != nil ? settling.stopBy ?? "?" : capped != nil ? RunEvidence.budget : nil)
+        // A Stop somebody asked for by name: the row knows who.
+        if let by = settling.stopBy, evidence.stoppedBy == nil { evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: result.failure?.code, stopBy: by) }
+        if !evidence.isEmpty { _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) } }
         let cancellation = event == .cancel || event == .interrupt ? Self.cancellation(settling, result, interrupted: event == .interrupt, now: now) : nil
         if capped != nil { _ = try? Store.open(paths, now: { now }).write { try BudgetBook($0).carriedByWakes(run.id) } }
         let outcome = end(settling, seen: .settling, event: event, by: by, record: after, result: result, registro: registro, now: now) { row in
@@ -43,6 +48,7 @@ extension TaskExecutor {
             row.tokens = result.tokens
             row.costUsd = result.costUsd
             row.items = effects.created
+            row.liveness = evidence.liveness?.state.rawValue
             row.workStarted = row.workStarted ?? (result.session != nil || result.tokens.total > 0 ? true : nil)
             if let capped {
                 row.stopRequestedAt = now
@@ -126,6 +132,8 @@ extension TaskExecutor {
         let created: [String] = events.compactMap {
             guard case .created(let item) = $0.change else { return nil }
             if state[item.id] != nil { return item.id }
+            // The net read this turn first, and the person may have answered it since.
+            if let key = item.idempotencyKey, let written = state.written(under: key) { return written.entry.item.id }
             return state.all.first { $0.isOpen && $0.item.identityKey != nil && $0.item.identityKey == item.identityKey }?.item.id
         }
         return Effects(events: events, created: created, state: state)

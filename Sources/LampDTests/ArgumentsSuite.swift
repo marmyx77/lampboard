@@ -14,7 +14,7 @@ enum ArgumentsSuite {
         ("stop and resume", [["stop"], ["stop", "--project", "shop"], ["resume"], ["resume", "--project", "shop"]]),
         ("away", [["away", "on"], ["away", "off"]]),
         ("guard", [["guard"]]),
-        ("item", [["item", "new", "--kind", "question", "--project", "shop", "--title", "x"],
+        ("item", [["item", "review", "--product", "p"], ["item", "deliver", "--item", "q", "--file", "a"], ["item", "revision", "--item", "q"], ["item", "new", "--kind", "question", "--project", "shop", "--title", "x"],
                   ["item", "--kind", "question", "--project", "shop", "--title", "x"],
                   ["voce", "new", "--kind", "question", "--project", "shop", "--title", "x"],
                   ["item", "probe", "--project", "shop", "--identity", "k", "--fail"],
@@ -23,7 +23,20 @@ enum ArgumentsSuite {
                   ["item", "snooze", "--item", "q1", "--until", "+5m"], ["item", "give", "--item", "q1", "--to", "you"],
                   ["item", "close", "--item", "q1", "--reason", "done"], ["item", "message", "--session", "s1"],
                   ["item", "relink", "--from", "a", "--to", "b"], ["item", "gone", "--owner", "shop/qa"],
-                  ["item", "note", "--item", "q1", "--text", "x"]]),
+                  ["item", "note", "--item", "q1", "--text", "x"], ["item", "respond", "--item", "q1", "--response", "{}"],
+                  ["item", "skip", "--item", "q1"], ["item", "dismiss", "--item", "q1"],
+                  ["item", "product", "add", "--item", "q1", "--type", "branch", "--title", "x"], ["item", "product", "update", "--product", "p1", "--primary"],
+                  ["item", "product", "move", "--product", "p1", "--to", "merged"]]),
+        ("catalog", [["catalog", "check", "/tmp/nowhere", "--write"], ["catalog", "list", "/tmp/nowhere"], ["catalog", "show", "/tmp/nowhere", "--ref", "x"],
+                     ["catalog", "file", "/tmp/nowhere", "--ref", "x", "--path", "y"], ["skill", "audit", "/tmp/nowhere"]]),
+        ("skill", [["skill", "list"], ["skill", "show", "--skill", "x"], ["skill", "file", "--skill", "x", "--path", "y"], ["skill", "add", "/tmp/nowhere"],
+                   ["skill", "update", "--skill", "x"], ["skill", "reset", "--skill", "x"], ["skill", "remove", "--skill", "x"], ["skill", "new", "--name", "x"],
+                   ["skill", "edit", "--skill", "x", "--version", "1"], ["skill", "rename", "--skill", "x", "--name", "y"], ["skill", "fork", "--skill", "x"],
+                   ["skill", "scan", "/tmp/nowhere"], ["team", "inputs", "--folder", "/tmp/nowhere"], ["team", "export", "--folder", "/tmp/nowhere", "--zip", "/tmp/x.zip"],
+                   ["team", "install", "/tmp/x.zip", "--folder", "/tmp/nowhere"], ["team", "chat", "--project", "shop"]]),
+        ("routine", [["routine", "new", "--project", "shop", "--title", "x"], ["routine", "list"], ["routine", "show", "--routine", "x"],
+                     ["routine", "schedule", "--routine", "x", "--cron", "c", "--zone", "z"], ["routine", "on", "--trigger", "x"], ["routine", "run", "--routine", "x"], ["routine", "tick"],
+                     ["routine", "when", "--cron", "c", "--zone", "z"]]),
         ("team", [["team", "apply", "--folder", "/tmp/nowhere", "--files", "-"], ["team", "wake", "--project", "shop"],
                   ["team", "done", "--project", "shop"]]),
         ("task", [["task", "run", "--spec", "/tmp/none.json"], ["task", "start", "--spec", "/tmp/none.json"],
@@ -48,7 +61,7 @@ enum ArgumentsSuite {
                     t.expect(refused(LampDArguments.check(verb + [odd])), "\(said) \(odd)")
                 }
                 // Help right after the verb too, before what it needs.
-                let path = verb.prefix { !$0.hasPrefix("-") }.prefix(verb.count > 1 && ["item", "voce", "team", "task", "devices", "projects"].contains(verb[0]) ? 2 : 1)
+                let path = verb.prefix { !$0.hasPrefix("-") }.prefix(verb.count > 1 && ["item", "voce", "team", "task", "devices", "projects", "catalog", "skill", "routine"].contains(verb[0]) ? 2 : 1)
                 for help in ["--help", "-h"] { t.expect(refused(LampDArguments.check(Array(path) + [help])), "\(path) \(help)") }
             }
         }

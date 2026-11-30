@@ -92,6 +92,12 @@ enum RunInvocationSuite {
             t.expectNil(TaskRunner.installedVersion(folder + "/none"))
         },
 
+        TestCase("E-E6: the long context's mark is no other model") { t in
+            t.expectEqual(ClaudeModelGate.minimum("claude-opus-5-5[1m]"), "2.1.280")
+            t.expectEqual(ClaudeModelGate.minimum("us.anthropic.claude-sonnet-5-5[1m]"), "2.1.284")
+            t.expect(ClaudeModelGate.refusal(model: "claude-opus-5-5[1m]", command: "claude", installed: { "2.1.200" }) != nil, "too old for it too")
+        },
+
         TestCase("E-E13: what was started is on the run: the command, the folder, HOME and the account's folder, the variables by name (claude-local-execute.test.ts:831)") { t in
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › logs HOME, CLAUDE_CONFIG_DIR, and the resolved executable path in invocation metadata
             let p = RunHealSuite.home()
@@ -101,8 +107,13 @@ enum RunInvocationSuite {
             let r = RunHealSuite.exec(p, ex, id: "i1", FakeClaude.say(FakeClaude.result("Done.")), configDir: p.home + "/account")
             let kept = ex.ledger.snapshot().lastRun("i1")?.evidence?.invocation
             t.expectEqual(kept, r?.run?.invocation)
-            t.expectEqual(kept?.tool, p.home + "/claude")
-            t.expectEqual(kept?.arguments, fixed)
+            // Masked wherever bwrap is (lane run): what was started is the command inside the mask.
+            let masked = kept.flatMap { k -> [String]? in
+                guard k.tool.hasSuffix("/bwrap"), let cut = k.arguments.firstIndex(of: "--") else { return nil }
+                return Array(k.arguments[(cut + 1)...])
+            }
+            t.expectEqual(masked?.first ?? kept?.tool, p.home + "/claude")
+            t.expectEqual(masked.map { Array($0.dropFirst()) } ?? kept?.arguments, fixed)
             t.expectEqual(kept?.directory, ExecutorSuite.folder(p))
             t.expectEqual(kept?.configDir, p.home + "/account", ":831")
             t.expectEqual(kept?.home, ProcessInfo.processInfo.environment["HOME"], ":831")

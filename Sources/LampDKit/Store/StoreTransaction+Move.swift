@@ -65,6 +65,8 @@ extension StoreTransaction {
         case .refused(let why): return .refused(row, why)
         case .same: return .same(row)
         case .to(let next):
+            // Work that needs the person's review is not done without it, whoever says so (A-I41).
+            if type == Engine.Work.self, next.rawValue == WorkState.done.rawValue, let why = try RequiredReviewDesk.refusal(key[0], self) { return .refused(row, why) }
             let before = row.version
             row.state = next
             change(&row)

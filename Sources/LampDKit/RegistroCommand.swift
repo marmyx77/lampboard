@@ -11,7 +11,7 @@ import LampBoardCore
 ///                  [--only-you-option id] [--act <json>] [--seq n] [--via v] [--every s]
 ///                  [--waiting reason] [--gesture] [--verified] [--proposal <json>]
 ///                  [--why <why only the person>] [--step <command>] [--check <command, exit 0 when done>]
-///                  [--link <https…>] [--link-title t] [--if-nothing <what happens>]
+///                  [--link <https…>]… [--link-title t]… [--if-nothing <what happens>]
 ///                  (no --session: the conversation it is written from, when that is the project's)
 ///   lampd item probe --identity k --ok|--fail|--error
 ///   lampd item answer --item id [--option o] [--text t] [--seq n] --device d

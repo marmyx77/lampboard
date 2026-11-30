@@ -63,6 +63,7 @@ enum AssignmentWakeSuite {
             t.expectEqual(does(entry("shop/dev")), .none)
             t.expectEqual(does(entry("blog/qa")), .none)
             t.expectEqual(does(entry(nil)), .none)
+            t.expectEqual(does(entry("shop/qa", [.snoozed(item: "i", until: t0.addingTimeInterval(0.5))])), does(entry()), "put off until before it was given, it is not put off")
             t.expectEqual(does(entry("shop/qa", [.snoozed(item: "i", until: t0.addingTimeInterval(600))])), .waits(words: "put off: Morgan is told when it comes back", tells: false))
         },
     ])

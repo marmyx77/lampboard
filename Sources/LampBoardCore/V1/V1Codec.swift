@@ -195,6 +195,8 @@ private struct ClientWire: Codable {
             request = .upload(try c.decode(ItemUpload.self, forKey: .upload))
         case "item.fetch":
             request = .fetch(try ItemFetch(from: decoder))
+        case "item.request":
+            request = .request(try ItemRequestFetch(from: decoder))
         case "run.live":
             request = .runs(try RunsQuery(from: decoder))
         case "run.log":
@@ -240,6 +242,8 @@ private struct ClientWire: Codable {
             // Its own object: a piece has an id of its own.
             try c.encode(upload, forKey: .upload)
         case .fetch(let fetch):
+            try fetch.encode(to: encoder)
+        case .request(let fetch):
             try fetch.encode(to: encoder)
         case .runs(let query):
             try query.encode(to: encoder)

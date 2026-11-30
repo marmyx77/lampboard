@@ -87,6 +87,8 @@ extension RecoverySuite {
             WorkF.with(t) { p in
                 let m = on(p)
                 let old = t0 - 7200
+                // Its director's last run failed: a block that says nothing is nobody's (D207).
+                directorFailed(p, at: old)
                 problem(p, "approval", kind: .blocked, waiting: .approval, at: old); problem(p, "o", kind: .onlyYou, at: old)
                 problem(p, "credential", kind: .blocked, waiting: .credential, at: old)
                 problem(p, "declared", kind: .blocked, at: old)
@@ -106,11 +108,11 @@ extension RecoverySuite {
             }
         },
 
-        TestCase("D207: the director has what is blocked while it runs, or when its last run went well; not before it ever ran, nor after one that failed or was cut short") { t in
+        TestCase("D207: the director has what is blocked while it runs, before it first ran, or when its last run went well; not after one that failed or was cut short") { t in
             WorkF.with(t) { p in
                 let store = try Store.open(p)
                 func directed() throws -> Bool { try store.read { try RecoveryDesk.directed($0, project: "shop", director: "ceo") } }
-                t.expect(try !directed(), "never ran: nothing says anybody looks")
+                t.expect(try directed(), "never ran: started with it")
                 try store.write { tx in
                     try tx.insert(Engine.Execution(id: "d", origin: "auto", status: "done", spec: StoreChild.spec("d"), createdAt: t0, updatedAt: t0))
                     try tx.insert(Engine.Run(execution: "d", n: 1, project: "shop", role: "ceo", state: .succeeded, unit: "u", account: "a", at: t0))
@@ -127,7 +129,7 @@ extension RecoverySuite {
                 t.expect(try !directed(), "cut short")
                 try store.write { try $0.query("UPDATE runs SET state = 'running' WHERE n = 4") }
                 t.expect(try store.read { try RecoveryDesk(paths: p).read($0, project: "shop", state: RegistroState(), limits: [:], director: "ceo", stopped: false, owner: nil, now: t0 + 10).directed }, "the facts every judge reads say it")
-                t.expect(try !store.read { try RecoveryDesk.directed($0, project: "other", director: "ceo") }, "another project's runs are not this one's")
+                t.expect(try store.read { try RecoveryDesk.directed($0, project: "other", director: "ceo") }, "another project's failures are not this one's")
                 t.expect(try !store.read { try RecoveryDesk.directed($0, project: "shop", director: nil) }, "no director")
             }
         },

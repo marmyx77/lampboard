@@ -56,6 +56,12 @@ final class MachineSource: LightsSource {
     /// a `lampd` that predates them refuses the op, and the wait ends at once.
     private var todayWaiters: [(token: UUID, continuation: CheckedContinuation<TodayJSON.Payload?, Never>)] = []
     private var todayRequests: Set<Int> = []
+    /// Pages and pictures of the Inbox asked for, by request: what a request is
+    /// answered with, whatever it is.
+    private var answerWaiters: [Int: CheckedContinuation<V1Client.Event?, Never>] = [:]
+    private var earlyAnswers: [Int: V1Client.Event] = [:]
+    /// Requests being sent: an answer may come before its request is known by its id.
+    private var asking = 0
 
     /// How long a machine has to say `hello` before it is read over ssh instead.
     static let helloWait: TimeInterval = 6
@@ -511,6 +517,10 @@ final class MachineSource: LightsSource {
                 let waiting = inboxWaiters
                 inboxWaiters = []
                 for waiter in waiting { waiter.continuation.resume(returning: inbox) }
+            case .donePage(let re?, _), .piece(let re?, _):
+                answer(re, event)
+            case .refused(let re?, _) where answerWaiters[re] != nil:
+                answer(re, nil)
             case .bye, .reconnect, .incompatible, .refused, .done, .donePage, .piece, .runs, .runLog:
                 break
             }
@@ -661,6 +671,50 @@ final class MachineSource: LightsSource {
         }
     }
 
+    /// One request of the Inbox and what it is answered with; nil when it is
+    /// refused (an older `lampd`), or nothing came in fifteen seconds.
+    private func ask(_ request: V1Request) async -> V1Client.Event? {
+        guard let v1, probe == nil else { return nil }
+        asking += 1
+        let sent = try? await v1.send(request)
+        asking -= 1
+        let early = sent.flatMap { earlyAnswers.removeValue(forKey: $0) }
+        if asking == 0 { earlyAnswers = [:] }
+        guard let id = sent, early == nil else { return early }
+        return await withCheckedContinuation { continuation in
+            answerWaiters[id] = continuation
+            Task {
+                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                self.answer(id, nil)
+            }
+        }
+    }
+
+    private func answer(_ id: Int, _ event: V1Client.Event?) {
+        if let waiter = answerWaiters.removeValue(forKey: id) {
+            waiter.resume(returning: event)
+        } else if let event, asking > 0 {
+            earlyAnswers[id] = event
+        }
+    }
+
+    func inboxPage(_ query: DoneQuery) async -> DonePage? {
+        guard query.problem == nil, case .donePage(_, let page)? = await ask(.done(query)) else { return nil }
+        return page
+    }
+
+    func picture(item: String, file: ItemFile) async -> Data? {
+        var data = Data()
+        while data.count < ItemFile.maxBytes {
+            let fetch = ItemFetch(item: item, file: file.id, offset: data.count)
+            guard fetch.problem == nil, case .piece(_, let piece)? = await ask(.fetch(fetch)), piece.file?.id == file.id,
+                  piece.offset == data.count, let bytes = piece.data.flatMap({ Data(base64Encoded: $0) }), !bytes.isEmpty else { return nil }
+            data.append(bytes)
+            if piece.last == true { return data }
+        }
+        return nil
+    }
+
     private func answerToday(_ today: TodayJSON.Payload?) {
         let waiting = todayWaiters
         todayWaiters = []
@@ -735,6 +789,8 @@ final class MachineSource: LightsSource {
         case .order(let keys):
             let ids = keys.flatMap(sessions)
             return ids.isEmpty ? [] : [V1Command(action: .order, ids: Array(ids.prefix(V1Command.maxIds)))]
+        case .language(let value):
+            return [V1Command(action: .language, name: value)]
         }
     }
 

@@ -17,6 +17,7 @@ enum HubTeamsE2ESuite {
         let shop = "/tmp/lbteams-e2e-\(app.home.lastPathComponent)/shop"
         let domain = "com.lampboard.app.test.\(app.home.lastPathComponent)"
 
+        let growing = (shop as NSString).deletingLastPathComponent + "/grow"
         let sevenFolder = (shop as NSString).deletingLastPathComponent + "/seven"
         let sevenIds = (1...7).map { "7777777\($0)-4444-4444-8444-444444444444" }
         var sleepers: [Process] = []
@@ -36,9 +37,10 @@ enum HubTeamsE2ESuite {
             try? FileManager.default.createDirectory(atPath: home + "/.lampboard", withIntermediateDirectories: true)
             try? FileManager.default.createDirectory(atPath: development, withIntermediateDirectories: true)
             try? FileManager.default.createDirectory(atPath: shop, withIntermediateDirectories: true)
+            try? TeamFolder.write(TeamDraft.blank(name: "grow").files(slug: "grow"), to: growing)
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
-            if let data = try? encoder.encode(TeamsWire([liveShop(folder: shop), seven(folder: (shop as NSString).deletingLastPathComponent + "/seven")])) {
+            if let data = try? encoder.encode(TeamsWire([liveShop(folder: shop), seven(folder: (shop as NSString).deletingLastPathComponent + "/seven"), grow(folder: growing)])) {
                 try? data.write(to: URL(fileURLWithPath: home + "/.lampboard/test-teams.json"))
             }
         }
@@ -85,9 +87,9 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(c["from"] as? String, "test")
                 a.expectEqual(c["header"] as? String, "Team · org chart · live")
                 a.expectEqual(c["roles"] as? [String], [
-                    "CEO [manager · Claude Code] working · Weekly priorities · wakes by task · per task, then ends · cap 400k tokens a week",
-                    "  CTO [opencode] needs you · Which staging host? · wakes by task · kept in tmux · reports to CEO · 1.2 M tokens this week of 1.5 M",
-                    "    QA [Claude Code] resting · every 2 hours · per task, then ends · reports to CTO · cap 600k tokens a week",
+                    "CEO [manager · Claude Code] working · Weekly priorities · lampd wakes it on a class change, if set to · cap 400k tokens a week, not enforced yet",
+                    "  CTO [opencode] needs you · Which staging host? · nothing starts it by itself yet · reports to CEO · 1.2 M tokens this week · cap 1.5 M tokens a week, not enforced yet",
+                    "    QA [Claude Code] resting · nothing starts it by itself yet · reports to CTO · cap 600k tokens a week, not enforced yet",
                 ])
                 a.expectEqual(c["proposals"] as? [String], ["growth"])
                 a.expectEqual(c["absences"] as? [String], ["Release notes (qa): blocked, and nothing says why"])
@@ -99,22 +101,41 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(wish(["teamPage": "newProject"]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "newProject" }, "the page is at the centre: \(teams())")
                 a.expectEqual(wish(["createProject": ["name": "Atlas Shop", "parent": development, "purpose": "The shop's site",
-                                                      "template": "product-engineering", "budget": 2_000_000, "git": true]]), 204)
+                                                      "template": "product-engineering", "git": true, "goal": "Ten shops"]]), 204)
                 let folder = development + "/atlas-shop"
                 a.expect(wait(10) { (teams()["result"] as? String)?.hasPrefix("Created") == true }, "\(teams())")
                 a.expect(teams()["page"] is NSNull, "the page closes")
                 let check = TeamFolder.check(folder: folder)
                 a.expect(check.isValid, "the folder checks: \(check.problems)")
                 a.expectEqual(check.team?.roles.map(\.slug), ["cto", "qa", "senior-coder"])
-                a.expectEqual(check.team?.budget, 2_000_000)
+                a.expectEqual(check.team?.budget, nil, "no control sets one")
                 a.expect(FileManager.default.fileExists(atPath: folder + "/.git"), "a git repository")
                 let md = (try? String(contentsOfFile: folder + "/CLAUDE.md", encoding: .utf8)) ?? ""
                 a.expect(md.hasPrefix("# Atlas Shop\n\n- What it is: The shop's site\n"), md)
+                a.expect(md.contains("\n- Goal: Ten shops\n"), md)
+                // What a template asks for and nothing reads yet stays in its file, word for word (D220).
+                a.expectEqual(check.team?.role("qa")?.settings.every, 120)
+                a.expectEqual(check.team?.role("senior-coder")?.settings.permissions, .skip)
+                a.expectEqual(wish(["projectPage": ["root": folder]]), 204)
+                a.expect(wait(6) { (teams()["project"] as? [String: Any])?["goal"] as? String == "Ten shops" }, "the page shows the goal: \(teams()["project"] ?? "")")
+                a.expectEqual((teams()["project"] as? [String: Any])?["teamHeading"] as? String, "Team · org chart · from its files")
+                a.expectEqual(wish(["teamColumn": ["root": folder]]), 204)
                 a.expectEqual(entry("atlas-shop")["folder"] as? String, folder)
                 a.expectEqual(entry("atlas-shop")["roles"] as? [String], ["cto", "qa", "senior-coder"])
                 a.expect((report()["projects"] as? [String] ?? []).contains("+atlas-shop"), "in Projects: \(report()["projects"] ?? "")")
                 a.expect(wait(6) { (column()["roles"] as? [String])?.count == 3 }, "its column shows its team: \(column())")
+                // A team of this Mac, which no lampd holds: nothing a lampd does is promised.
+                a.expectEqual(wish(["teamHow": ["root": folder]]), 204)
+                a.expect(wait(4) { (teams()["how"] as? [String])?.isEmpty == false }, "\(teams())")
+                let how = teams()["how"] as? [String] ?? []
+                a.expectEqual(how.filter { $0.hasPrefix("[x]") }, [], "no rule is ticked")
+                a.expect(how.first?.hasPrefix("No lampd holds this team") == true, "\(how)")
+                a.expectEqual(wish(["projectPage": ["root": folder]]), 204)
+                a.expect(wait(4) { (teams()["project"] as? [String: Any])?["rules"] != nil }, "\(teams())")
+                let news = ((teams()["project"] as? [String: Any])?["rules"] as? [[String]])?.last ?? []
+                a.expect(news.last?.contains("nothing of it comes to the Inbox") == true, "\(news)")
                 a.expectEqual(column()["from"] as? String, "this Mac")
+                a.expectEqual(wish(["teamPage": "none"]), 204)
             },
 
             TestCase("New project refuses what cannot be made, and writes nothing") { a in
@@ -135,7 +156,7 @@ enum HubTeamsE2ESuite {
                                                   "add": ["Writer"], "directorSession": "conversation-1"]]), 204)
                 a.expect(wait(8) { entry("blog")["mode"] as? String == "org" }, "teams.json: \(entry("blog"))")
                 a.expectEqual(entry("blog")["director"] as? String, "lead")
-                a.expectEqual(entry("blog")["directorSession"] as? String, "conversation-1", "no second manager is born")
+                a.expectEqual(entry("blog")["directorSession"] as? String, "conversation-1", "the conversation the manager's items go to")
                 let team = TeamFolder.check(folder: blog).team
                 a.expectEqual(team?.role("writer")?.reportsTo, "lead")
             },
@@ -144,18 +165,42 @@ enum HubTeamsE2ESuite {
                 guard ready() else { return a.fail("no instance") }
                 let folder = development + "/atlas-shop"
                 guard TeamFolder.hasTeam(folder) else { return a.fail("needs the project New project made") }
+                // Kept values a person wrote by hand: the sheet's write carries them.
+                let sidecar = folder + "/.lampboard.yaml"
+                let before = (try? String(contentsOfFile: sidecar, encoding: .utf8)) ?? ""
+                let mine = "# mine, by hand\n" + before.replacingOccurrences(of: "account: default\n", with: "account: studio\nbudget: 3000000\n")
+                try? mine.write(toFile: sidecar, atomically: true, encoding: .utf8)
+                // A skill with a script to run and a picture, and keys and comments of the person's own (D223).
+                let script = folder + "/skills/till/scripts/ring.sh", logo = folder + "/skills/till/assets/logo.png"
+                for path in [script, logo] {
+                    try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                }
+                let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0xFF, 0xD8])
+                try? png.write(to: URL(fileURLWithPath: logo))
+                try? Data("#!/bin/sh\necho ring\n".utf8).write(to: URL(fileURLWithPath: script))
+                try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+                try? "---\nname: till\ndescription: The till.\nowner: alex\n---\n\nRing it.\n".write(toFile: folder + "/skills/till/SKILL.md", atomically: true, encoding: .utf8)
                 a.expectEqual(wish(["teamPage": ["change": folder]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "changeTeam:" + folder }, "\(teams())")
                 a.expectEqual(wish(["applyTeam": ["root": folder, "off": ["qa"], "add": ["Growth"]]]), 204)
                 a.expect(wait(8) { (entry("atlas-shop")["roles"] as? [String]) == ["cto", "growth", "senior-coder"] }, "\(entry("atlas-shop"))")
                 let t = teams()
-                a.expectEqual(t["diff"] as? [String], ["+ Growth joins · Claude Code · wakes by task", "− QA leaves: its open items go to CTO"])
+                a.expectEqual(t["diff"] as? [String], ["+ Growth joins", "− QA leaves"], "this Mac keeps no items to pass on")
                 a.expectEqual(t["heir"] as? String, "cto")
-                a.expectEqual(t["gone"] as? [String], ["atlas-shop/qa"])
+                a.expectEqual(t["gone"] as? [String], [])
+                a.expectEqual(TeamFolder.check(folder: folder).team?.budget, 3_000_000, "kept")
+                a.expectEqual(TeamFolder.check(folder: folder).team?.account, "studio", "kept")
+                a.expectEqual(TeamFolder.check(folder: folder).team?.role("senior-coder")?.settings.tokens, 2_000_000, "kept")
                 a.expect(!FileManager.default.fileExists(atPath: folder + "/agents/qa"), "qa left the folder")
                 let kept = (try? FileManager.default.contentsOfDirectory(atPath: home + "/.lampboard/removed-roles")) ?? []
                 a.expect(kept.contains { $0.hasPrefix("atlas-shop-qa-") }, "kept aside, not deleted: \(kept)")
                 a.expect(TeamFolder.check(folder: folder).isValid, "\(TeamFolder.check(folder: folder).problems)")
+                a.expectEqual(try? Data(contentsOf: URL(fileURLWithPath: logo)), png, "the picture, byte for byte")
+                a.expectEqual(try? String(contentsOfFile: script, encoding: .utf8), "#!/bin/sh\necho ring\n", "the script")
+                a.expectEqual((try? FileManager.default.attributesOfItem(atPath: script))?[.posixPermissions] as? Int, 0o755, "still one to run")
+                a.expect((try? String(contentsOfFile: folder + "/skills/till/SKILL.md", encoding: .utf8))?.contains("owner: alex\n") == true, "a skill's own key")
+                a.expect((try? String(contentsOfFile: sidecar, encoding: .utf8))?.hasPrefix("# mine, by hand\n") == true, "a comment")
+                a.expect((try? String(contentsOfFile: folder + "/TEAM.md", encoding: .utf8))?.contains("tags:\n") == true, "and the template's own tags")
             },
 
             TestCase("Attach: what LampBoard found in a folder that exists, then attached as it is") { a in
@@ -230,6 +275,7 @@ enum HubTeamsE2ESuite {
                 // «How it works», a role at rest's last run, and the inline «+ Add role».
                 a.expectEqual(wish(["teamHow": ["root": shop]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "teamHow:" + shop }, "\(teams())")
+                a.expectEqual((teams()["how"] as? [String])?.filter { $0.hasPrefix("[x]") }.count, 3, "three rules are so with a lampd: \(teams()["how"] ?? "")")
                 a.expect((teams()["measured"] as? String)?.contains("Measured on shop: nothing yet.") == true, "the measure, the team's own: \(teams()["measured"] ?? "")")
                 a.expectEqual(wish(["roleRun": ["root": shop, "role": "qa"]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "roleRun:" + shop + "#qa" }, "\(teams())")
@@ -241,14 +287,26 @@ enum HubTeamsE2ESuite {
                 a.expect((teams()["result"] as? String)?.contains("test") == true, "said where it went: \(teams())")
                 let atlas = development + "/atlas-shop"
                 if TeamFolder.hasTeam(atlas) {
-                    a.expectEqual(wish(["addRole": ["root": atlas, "name": "Clip editor", "agent": "claude", "every": 60, "tokens": 2_000_000]]), 204)
+                    a.expectEqual(wish(["addRole": ["root": atlas, "name": "Clip editor"]]), 204)
                     a.expect(wait(8) { TeamFolder.check(folder: atlas).team?.role("clip-editor") != nil }, "\(teams())")
                     let added = TeamFolder.check(folder: atlas).team?.role("clip-editor")
                     let team = TeamFolder.check(folder: atlas).team
                     a.expectEqual(added?.reportsTo, team?.director ?? team?.manager, "under the director")
-                    a.expectEqual(added?.settings.every, 60)
+                    a.expectEqual(added?.settings, RoleSettings(), "with a team file's defaults")
+                    a.expectEqual(team?.role("senior-coder")?.settings.permissions, .skip, "the others' settings as they were")
                 }
                 a.expectEqual(wish(["teamPage": "none"]), 204)
+            },
+
+            TestCase("a proposed role: the answer alone goes to its machine, which writes the role; the Mac writes none, and says what did not go (D234)") { a in
+                guard ready() else { return a.fail("no instance") }
+                a.expectEqual(wish(["answerProposal": ["root": growing, "item": "p2", "add": true]]), 204)
+                a.expect(wait(6) { teams()["lastAnswer"] as? String == "p2 add" }, "\(teams())")
+                // Its machine is not connected: said, and no role is in the folder.
+                a.expect((teams()["result"] as? String)?.hasPrefix("Not sent:") == true, "\(teams())")
+                a.expect(TeamFolder.check(folder: growing).team != nil && TeamFolder.check(folder: growing).team?.role("growth") == nil, "\(TeamFolder.check(folder: growing).problems)")
+                a.expectEqual(wish(["answerProposal": ["root": shop, "item": "p1", "add": false]]), 204)
+                a.expect(wait(6) { teams()["lastAnswer"] as? String == "p1 not_now" }, "\(teams())")
             },
 
             TestCase("a project of seven conversations, six at rest: every one is under it, the director first, none behind a cap") { a in
@@ -291,6 +349,15 @@ enum HubTeamsE2ESuite {
                 a.expect(!app.isRunning, "stopped")
             },
         ])
+    }
+
+    /// A flat team with a role proposed.
+    static func grow(folder: String) -> TeamLive {
+        TeamLive(project: "grow", folder: folder, name: "grow", mode: .flat, account: "default",
+                 roles: [.init(slug: "lead", name: "Lead", agent: "claude", how: "wakes by task · per task, then ends")],
+                 proposals: [.init(item: "p2", role: "growth", name: "Growth", why: "Nobody follows up.", tokens: 300_000,
+                                   instructions: "You follow up.", agent: "claude")],
+                 at: Date(timeIntervalSince1970: 1_900_000_000))
     }
 
     /// A team whose director's conversation is the last of seven.

@@ -1,0 +1,80 @@
+import Foundation
+import LampBoardCore
+
+/// What a run's process is told, and what its row says of its end.
+extension TaskExecutor {
+
+    /// The process told who it is and given a temporary folder of its own; one
+    /// that cannot be made is gone without.
+    func told(_ process: TaskProcess, record: TaskRecord, run n: Int, home: String, bundle: RunBundle, now: Date) -> (process: TaskProcess, scratch: RunScratch?) {
+        let id = Engine.Run.id(record.id, n)
+        var process = process
+        // Nearest the spawn: whatever the wrappers above made of it, lampd's secrets are out of its sight.
+        if let bwrap = mask.bwrap() {
+            // The secrets folder is there to be covered.
+            try? LampDPaths.makeDirectory(paths.stateDirectory + "/secrets")
+            process = MaskedProcess(inner: process, bwrap: bwrap, hiding: RunMask.hidden(paths, environment: environment))
+        }
+        if let folder = bundle.folder { process = BundledProcess(inner: process, folder: folder) }
+        if let grant = grant(record) { process = GrantedProcess(inner: process, grant: grant, home: home, privateFolder: paths.stateDirectory + "/run-private") }
+        var variables = RunVariables(run: id, task: record.id, project: Self.project(record), role: record.team?.role, origin: record.origin.rawValue).values
+        let scratch = try? RunScratch.prepare(instance: scratchInstance, run: id, now: now)
+        if let scratch { variables.merge(scratch.variables(over: environment)) { $1 } }
+        return (ToldProcess(inner: process, variables: variables), scratch)
+    }
+
+    /// Whose the messages are that no run took: its role's, else the task's.
+    static func mailOwner(_ record: TaskRecord) -> String { record.team.map { "\($0.project)/\($0.role)" } ?? record.id }
+
+    /// The person speaks to a run that is going. What cannot be the run's is said at
+    /// once, and nothing of it is kept for later.
+    public func say(_ text: String, to id: String, now urgent: Bool, at: Date) -> String {
+        let snapshot = ledger.snapshot()
+        guard let record = snapshot.tasks[id], let run = snapshot.lastRun(id) else { return "no task \(id)" }
+        guard run.phase.isLive else { return "run \(run.run) of \(id) is over: lampd task resume --id \(id)" }
+        guard record.spec.steer == true else { return "\(id) was not started to be spoken to while it goes" }
+        guard mask.bwrap() != nil else { return "\(id) cannot be spoken to here: lampd's secrets cannot be hidden from its run" }
+        switch RunMailbox(paths: paths, task: id, run: run.run).say(RunMail(text: text, at: at, now: urgent)) {
+        case .kept: return urgent ? "said to run \(run.run), now" : "said to run \(run.run), after what it does"
+        case .over: return "run \(run.run) of \(id) is ending: it was not said"
+        case .refused(let why): return why
+        }
+    }
+
+    /// What its role was granted: in `lampd`'s own state and nowhere else.
+    /// None where lampd's secrets cannot be hidden from its run: fail closed.
+    func grant(_ record: TaskRecord) -> RunGrant? {
+        guard mask.bwrap() != nil else { return nil }
+        return record.team.flatMap { RunGrants(paths: paths).of(project: $0.project, role: $0.role) }
+    }
+
+    /// Whose temporary folders these are: another `lampd`'s are another's.
+    var scratchInstance: String { (paths.stateDirectory as NSString).standardizingPath }
+
+    /// The folders that runs killed outright left behind. `from` goes round by the
+    /// minute: a sweep is bounded, and a full folder of kept ones hides nothing.
+    func sweepScratch(now: Date) {
+        let runs = ledger.snapshot().runs
+        var from = Int(now.timeIntervalSince1970 / 60) % 10_000 * RunScratch.maxScan
+        _ = RunScratch.sweep(instance: scratchInstance, from: &from) { id in
+            guard let at = id.lastIndex(of: "#"), let n = Int(id[id.index(after: at)...]), let run = runs[String(id[..<at])]?.first(where: { $0.run == n }) else { return .unknown }
+            return run.phase.isLive ? .active : .ended
+        }
+    }
+
+    /// The evidence of a run that ended: why, in one word, and what it moved.
+    /// - Parameter stopBy: who a Stop written on its row was asked by, when one was.
+    func ended(_ result: TaskResult, record: TaskRecord, waits: Bool, items: Int, stopBy asked: String? = nil) -> RunEvidence {
+        var evidence = result.run ?? RunEvidence()
+        let code = result.failure?.code
+        evidence.timeout = RunTimeoutPolicy.of(record.spec, else: deadline, fired: code == .timeout)
+        let left = evidence.cleanup.map { !$0.afterResult && !$0.stopped.isEmpty } ?? false
+        // A stop the runner made itself leaves nothing «in the background».
+        let stopped = asked != nil || evidence.stoppedBy != nil || evidence.askedBy != nil || code == .timeout || code == .inactivity
+        evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: code, stopBy: asked ?? evidence.stoppedBy, asked: evidence.askedBy != nil, background: left && !stopped)
+        let how: RunLiveness.Ended = result.outcome == .pass ? .succeeded : evidence.askedBy != nil ? .interrupted(code?.rawValue) : .failed(code?.rawValue)
+        evidence.liveness = RunLiveness.classify(ended: how, work: waits ? .blocked : .open, text: result.text, background: left && !stopped,
+                                                 evidence: .init(items: items, files: result.products.count, tools: evidence.actions ?? 0, latestAt: result.endedAt))
+        return evidence
+    }
+}

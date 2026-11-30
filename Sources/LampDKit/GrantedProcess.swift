@@ -1,0 +1,91 @@
+import Foundation
+import LampBoardCore
+
+/// A run's process with what its role was granted: its permissions, its folders, its
+/// MCP servers, its confinement (E-E5, E-E11, E-E31). Around any process.
+struct GrantedProcess: TaskProcess {
+    let inner: TaskProcess
+    let grant: RunGrant
+    let home: String
+    /// Where a run's private files are: one of `lampd`'s own, never the project's.
+    let privateFolder: String
+    var bwrap: () -> String? = GrantedProcess.locate
+
+    static func locate() -> String? {
+        ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
+        var granted = invocation, notes: [String] = []
+        let isClaude = invocation.arguments.contains("stream-json")
+        var mcpFile: String?
+        defer { if let mcpFile { try? FileManager.default.removeItem(atPath: mcpFile) } }
+        if isClaude {
+            granted.arguments = grant.applied(to: granted.arguments)
+            if let names = grant.mcp {
+                let config = (invocation.environment["CLAUDE_CONFIG_DIR"] ?? nil)
+                let (file, missing) = try RunMCP.write(names, account: config, home: home, folder: privateFolder)
+                mcpFile = file
+                granted.arguments += ["--strict-mcp-config", "--mcp-config", file]
+                notes += missing.map { "the MCP server «\($0)» is not one its account has: the run goes on without" }
+            }
+        }
+        if grant.confine == .folder { granted = try confined(granted, isClaude: isClaude, mcpFile: mcpFile) }
+        var output = try inner.run(granted, deadline: deadline, line: line)
+        output.notes = notes + output.notes
+        return output
+    }
+
+    private func confined(_ invocation: TaskInvocation, isClaude: Bool, mcpFile: String?) throws -> TaskInvocation {
+        #if os(Linux)
+        guard let bwrap = bwrap() else { throw RunConfinement.Problem.notHere("its role writes only in its folder, and bubblewrap is not on this machine: it is not started") }
+        var paths = grant.folders.map { RunConfinement.Path($0, writable: true) }
+        if isClaude {
+            // Its account: it signs its requests and keeps its conversation there.
+            if let config = invocation.environment["CLAUDE_CONFIG_DIR"] ?? nil { paths.append(.init(config, writable: true)) } else {
+                paths += [.init(home + "/.claude", writable: true), .init(home + "/.claude.json", writable: true)]
+            }
+            paths += [.init(home + "/.local/share/claude", writable: false), .init(home + "/.local/bin", writable: false), .init(home + "/.gitconfig", writable: false)]
+        }
+        if let mcpFile { paths.append(.init(mcpFile, writable: false)) }
+        if let scratch = invocation.environment[RunVariables.scratch] ?? nil { paths.append(.init(scratch, writable: true)) }
+        let fm = FileManager.default
+        var out = invocation
+        out.tool = bwrap
+        out.arguments = try RunConfinement(folder: invocation.directory, paths: paths)
+            .arguments(tool: invocation.tool, directory: invocation.directory, exists: { fm.fileExists(atPath: $0) }, link: {
+                guard (try? fm.destinationOfSymbolicLink(atPath: $0)) != nil else { return nil }
+                return URL(fileURLWithPath: $0).resolvingSymlinksInPath().path
+            }) + invocation.arguments
+        // Its folder bound from the descriptor opened once, never from its name again (verifier three).
+        let folder = invocation.directory.count > 1 && invocation.directory.hasSuffix("/") ? String(invocation.directory.dropLast()) : invocation.directory
+        if let at = (0..<max(0, out.arguments.count - 2)).first(where: { out.arguments[$0] == "--bind" && out.arguments[$0 + 1] == folder && out.arguments[$0 + 2] == folder }) {
+            out.arguments[at + 1] = "/proc/self/fd/\(RunSpawn.folderDescriptor)"
+        }
+        return out
+        #else
+        throw RunConfinement.Problem.notHere("its role writes only in its folder, and that is kept only on Linux: it is not started")
+        #endif
+    }
+}
+
+/// The MCP servers of one run: a file of its own that nobody else reads.
+enum RunMCP {
+    /// - Returns: the file, and the names its account does not have.
+    static func write(_ names: [String], account: String?, home: String, folder: String) throws -> (file: String, missing: [String]) {
+        let known = servers(account: account, home: home)
+        let chosen = known.filter { names.contains($0.key) }
+        try LampDPaths.makeDirectory(folder)
+        let file = "\(folder)/mcp-\(UUID().uuidString).json"
+        let data = try JSONSerialization.data(withJSONObject: ["mcpServers": chosen], options: [.sortedKeys])
+        guard FileManager.default.createFile(atPath: file, contents: data, attributes: [.posixPermissions: 0o600]) else { throw RunSpawn.Failure(code: 5) }
+        return (file, names.filter { known[$0] == nil })
+    }
+
+    /// What the account has, for every project of it.
+    static func servers(account: String?, home: String) -> [String: Any] {
+        let file = account.map { $0 + "/.claude.json" } ?? home + "/.claude.json"
+        guard let data = FileManager.default.contents(atPath: file), let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [:] }
+        return root["mcpServers"] as? [String: Any] ?? [:]
+    }
+}

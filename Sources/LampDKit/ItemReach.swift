@@ -66,15 +66,21 @@ public struct ItemReach: Sendable {
     /// The Registro's Inbox as this machine answers it, with what each item's
     /// page needs.
     public static func inbox(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInbox {
-        RegistroInbox(state: state, context: context(paths: paths, state: state, now: now, heartbeat: heartbeat))
+        var context = context(paths: paths, state: state, now: now, heartbeat: heartbeat)
+        context.hidden = AttentionRequests.older(paths, state: state)
+        return RegistroInbox(state: state, context: context)
     }
 
     static func context(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInbox.Context {
         let config = LampDConfig.load(paths.configFile).config
         let reach = ItemReach(paths: paths, state: state, config: config)
+        let forms = RequestDesk(paths: paths).forms()
+        let preparing = RequestDesk(paths: paths).preparing()
+        let changed = (try? DecisionDesk(paths: paths).changed()) ?? [:]
         return RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
                                      stopped: RegistroSwitches(paths: paths).stopped, language: LanguageFile.chosen(paths),
-                                     route: { reach.route($0) }, targets: { reach.targets(project: $0) })
+                                     route: { reach.route($0) }, targets: { reach.targets(project: $0) },
+                                     request: { entry in forms[entry.item.id].map { RequestFacts.whole(RequestDesk.settled($0, as: entry), preparing: preparing.contains(entry.item.id), changed: changed[entry.item.id]) } })
     }
 
     /// A page of the done items.
@@ -111,6 +117,23 @@ public struct ItemReach: Sendable {
             return conversation(project: String(target[..<slash]), role: String(target[target.index(after: slash)...]))
         }
         return conversation(project: project, role: target)
+    }
+
+    /// Whether this is a conversation of the project: one that runs there now, one that an
+    /// item of it was filed from, one of its team's.
+    func isConversation(_ session: String, project: String) -> Bool {
+        if let running = live(session) {
+            let home = teams.projects[project]?.folder
+            if ProjectName.of(running.cwd) == project || home.map({ running.cwd == $0 || running.cwd.hasPrefix($0 + "/") }) == true { return true }
+        }
+        return role(of: session, project: project) != nil || state.all.contains { $0.item.owner.project == project && $0.item.owner.chain.contains(session) }
+    }
+
+    /// The role whose conversation this is, or was.
+    func role(of session: String, project: String) -> String? {
+        if let team = teams.projects[project], let director = team.director, let own = team.directorSession, own == session || current(own) == current(session) { return director }
+        if let key = ran.first(where: { $0.key.hasPrefix(project + "/") && ($0.value == session || current($0.value) == current(session)) })?.key { return String(key.dropFirst(project.count + 1)) }
+        return state.all.last { $0.item.owner.project == project && $0.item.owner.role != nil && $0.item.owner.chain.contains(session) }?.item.owner.role
     }
 
     /// Where the person's words about an item go now: its own conversation; with

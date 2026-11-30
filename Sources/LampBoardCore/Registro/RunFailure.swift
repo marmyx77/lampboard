@@ -53,7 +53,7 @@ public struct RunTrace {
     public var signal: Int32?
     /// A model answered: what is on standard error since may be anybody's.
     public var worked: Bool
-    /// The last words of a model on the main line.
+    /// The words of a model on the main line.
     public var modelText: String?
 
     public init(result: [String: Any]?, error: ClaudeErrorEvidence? = nil, limit: ClaudeRateLimit? = nil, plain: [String] = [],
@@ -125,7 +125,7 @@ public enum RunFailure {
         if refused, own.isEmpty { return refusal }
         if var read = byWords(trace, own: own, evidence: evidence, now: now, local: local) {
             read.status = evidence.status
-            read.kind = evidence.kind ?? evidence.code?.rawValue
+            if read.kind == nil { read.kind = evidence.kind ?? evidence.code?.rawValue }
             return read
         }
         if refused { return refusal }
@@ -169,6 +169,14 @@ public enum RunFailure {
         return evidence
     }
 
+    /// A model's own words, whole, or a part of them, or cut.
+    private static func isModel(_ text: String, _ trace: RunTrace) -> Bool {
+        guard let said = trace.modelText else { return false }
+        let cut = text.replacingOccurrences(of: #"\s*(?:…|\.\.\.)$"#, with: "", options: .regularExpression)
+        func flat(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        return !cut.isEmpty && flat(said).contains(flat(cut))
+    }
+
     /// What of a failed result the provider, or Claude Code, said. Not what a
     /// model had said and the result repeats. And of `error_during_execution`'s
     /// errors only Claude Code's own sentences: 2.1.332 puts in them its
@@ -178,10 +186,12 @@ public enum RunFailure {
         guard let result = trace.result else { return [] }
         var out: [String] = []
         let text = string(result["result"]).trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.isEmpty, text != trace.modelText { out.append(text) }
+        if !text.isEmpty, !isModel(text, trace) { out.append(text) }
         let error = string(result["error"]).trimmingCharacters(in: .whitespacesAndNewlines)
         if !error.isEmpty { out.append(error) }
+        // After work, what the conversation ended on is on its own last record.
         let logged = lowered(result, ["subtype"])[0] == "error_during_execution"
+        if logged, trace.worked { return out }
         for entry in (result["errors"] as? [Any]) ?? [] {
             for message in errorMessages(["errors": [entry]]) where !logged || entry is [String: Any] || matches(claudeSentence, message) { out.append(message) }
         }
@@ -213,6 +223,7 @@ public enum RunFailure {
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard !lines.isEmpty else { return nil }
         let whole = lines.joined(separator: "\n")
+        if structured, isToolDefinition(whole) { return RunDiagnosis(.configuration, .text, kind: toolCause) }
         if matches(account, whole) { return RunDiagnosis(.accountAction, .text) }
         // The login prompt anywhere; a token failure only in a failed run's own
         // fields, since a model may write those words as prose.

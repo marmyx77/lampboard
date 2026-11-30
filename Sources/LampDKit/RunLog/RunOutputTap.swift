@@ -18,9 +18,18 @@ public protocol TappedTaskProcess: TaskProcess {
     var tap: RunOutputTap? { get set }
 }
 
+/// A process that changes what another is started with: what is told to it is told inside.
+protocol WrappingTaskProcess: TaskProcess {
+    var inner: TaskProcess { get set }
+}
+
 extension TaskProcess {
     /// The same process, told to `tap` too, when it can be.
     func tapped(by tap: RunOutputTap?) -> TaskProcess {
+        if var outer = self as? WrappingTaskProcess {
+            outer.inner = outer.inner.tapped(by: tap)
+            return outer
+        }
         guard let tap, var process = self as? TappedTaskProcess else { return self }
         process.tap = tap
         tap.attached()

@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import TestKit
 
 /// The rules of wakes: Paperclip's cases at dadbc495, 1:1, and LampBoard's own

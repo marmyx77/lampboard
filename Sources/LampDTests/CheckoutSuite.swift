@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 
@@ -18,7 +18,15 @@ enum CheckoutSuite {
         var team = known ?? .init(mode: .org, director: "ceo")
         team.roles = ["ceo", "cto", "qa"]
         try? TeamsConfig(projects: ["shop": team]).encoded().write(to: URL(fileURLWithPath: p.teamsFile))
+        letRoles(p, team, ["cto", "qa"])
         for id in items { WorkF.item(p, id, at: t0) }
+    }
+
+    /// The person has let these roles be run by the team's agent (D262), as `lampd agents allow` does.
+    static func letRoles(_ p: LampDPaths, _ team: TeamsConfig.Team, _ roles: [String]) {
+        let grants = AgentGrants(paths: p)
+        guard let adapter = team.adapter, let grant = grants.grant(team, adapter: adapter) else { return }
+        for role in roles { try? grants.keep(AgentGrants.subject(project: "shop", role: role), fingerprint: grant.fingerprint, words: grant.words, by: "check", now: t0) }
     }
 
     /// A run of a role, going.

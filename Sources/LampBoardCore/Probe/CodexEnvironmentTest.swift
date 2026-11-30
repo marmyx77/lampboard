@@ -59,30 +59,15 @@ public enum CodexEnvironmentTest {
     }
 
     /// One small answer: no plugins, no project documents, no session kept, nothing written.
-    public static func arguments(model: String, effort: String) -> [String] {
-        var out = ["exec", "--json", "-c", #"sandbox_mode="read-only""#]
-        if !model.isEmpty { out += ["--model", model] }
-        // A word, never a piece of configuration.
-        if !effort.isEmpty, effort.allSatisfy(\.isLetter) { out += ["-c", "model_reasoning_effort=\"\(effort)\""] }
-        return out + ["-c", "features.plugins=false", "-c", "features.remote_plugin=false", "-c", "project_doc_max_bytes=0", "--ephemeral", "-"]
-    }
+    /// Over the run's own words (`CodexInvocation`), which the hello is made with.
+    public static let small = ["-c", #"sandbox_mode="read-only""#, "-c", "features.plugins=false", "-c", "features.remote_plugin=false",
+                               "-c", "project_doc_max_bytes=0", "--ephemeral"]
 
     // theirs: packages/adapters/codex-local/src/server/parse.ts#parseCodexJsonl at dadbc495
-    /// The last message and the last error of `codex exec --json`.
+    /// The last message and the last error, read as a run's are.
     static func read(_ stdout: String) -> (summary: String, error: String?) {
-        var summary = "", error: String?
-        for event in ClaudeStreamReader.records(stdout) {
-            switch event["type"] as? String {
-            case "error": if let m = event["message"] as? String, !m.isEmpty { error = m }
-            case "turn.failed": if let m = (event["error"] as? [String: Any])?["message"] as? String, !m.isEmpty { error = m }
-            case "item.completed":
-                guard let item = event["item"] as? [String: Any], item["type"] as? String == "agent_message",
-                      let text = item["text"] as? String, !text.isEmpty else { continue }
-                summary = text
-            default: break
-            }
-        }
-        return (summary.trimmingCharacters(in: .whitespacesAndNewlines), error)
+        let stream = CodexStreamReader.read(stdout)
+        return (stream.summary, stream.errorMessage)
     }
 
     static let signIn = RunFailure.rx(#"(?:not\s+logged\s+in|login\s+required|authentication\s+required|unauthorized|invalid(?:\s+or\s+missing)?\s+api(?:[_\s-]?key)?|openai[_\s-]?api[_\s-]?key|api[_\s-]?key.*required|please\s+run\s+`?codex\s+login`?)"#)

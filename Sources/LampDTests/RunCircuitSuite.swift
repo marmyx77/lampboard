@@ -25,11 +25,11 @@ enum RunCircuitSuite {
         }
 
         /// `lampd` with these words; its output and its exit.
-        func call(_ words: [String], timeout: TimeInterval = 60) -> (out: String, code: Int32) {
+        func call(_ words: [String], timeout: TimeInterval = 60, environment more: [String: String] = [:]) -> (out: String, code: Int32) {
             let process = Process(), out = Pipe()
             process.executableURL = URL(fileURLWithPath: lampd)
             process.arguments = words
-            process.environment = environment
+            process.environment = environment.merging(more) { $1 }
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = out
             process.standardError = out
@@ -42,10 +42,10 @@ enum RunCircuitSuite {
         var paths: LampDPaths { LampDPaths.current(environment: environment) }
         var state: RegistroState { RegistroStore(paths: paths).state() }
 
-        func start(_ id: String, _ claude: String, timeout: Int? = nil) -> (out: String, code: Int32) {
+        func start(_ id: String, _ claude: String, timeout: Int? = nil, plan: String? = nil) -> (out: String, code: Int32) {
             let script = "#!/bin/sh\necho \"$@\" >> '\(home)/calls'\ncat > '\(home)/stdin'\n" + claude + "\n"
             _ = FileManager.default.createFile(atPath: home + "/bin/claude", contents: Data(script.utf8), attributes: [.posixPermissions: 0o755])
-            let spec = TaskSpec(id: id, adapter: .claude, folder: home + "/work", instructions: "Tidy the notes.", timeoutSeconds: timeout)
+            let spec = TaskSpec(id: id, adapter: .claude, folder: home + "/work", instructions: "Tidy the notes.", timeoutSeconds: timeout, planFile: plan)
             let file = home + "/\(id).json"
             _ = FileManager.default.createFile(atPath: file, contents: try? TaskContract.encoder.encode(spec))
             return call(["task", "start", "--spec", file])
@@ -60,6 +60,13 @@ enum RunCircuitSuite {
                 usleep(50_000)
             } while Date() < until
             return run(id)
+        }
+    }
+
+    /// The guards there are.
+    static func guards() -> [pid_t] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: "/proc")) ?? []).compactMap { pid_t($0) }.filter {
+            FakeClaude.alive($0) && ((try? String(contentsOfFile: "/proc/\($0)/cmdline", encoding: .utf8)) ?? "").contains("\0task\0guard\0")
         }
     }
 
@@ -98,7 +105,10 @@ enum RunCircuitSuite {
             setsid bash -c 'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] && eval "exec $n>&-"; done 2> /dev/null; exec "$@"' unit "$@" > "$HOME/unit.log" 2>&1 < /dev/null &
             echo $! > "$HOME/unit.pid"
             """#)
-        return Machine(home: home, lampd: binary)
+        let machine = Machine(home: home, lampd: binary)
+        // The work folder is a project the person registered: where an agent may ask for a run (D370).
+        _ = try? ProjectsStore(paths: machine.paths).attach(home + "/work")
+        return machine
     }
 
     static let suite = TestSuite("lampd: a run, the whole circuit", [
@@ -106,14 +116,19 @@ enum RunCircuitSuite {
         TestCase("A person starts a task; it succeeds and exits 1, leaving a server behind: the row says pass, and what was stopped") { t in
             guard let m = machine(t) else { return }
             defer { try? FileManager.default.removeItem(atPath: m.home) }
-            let began = m.start("ok", "sleep 300 & echo $! > '\(m.home)/server'\n" + RunProcessSuite.finished + "\nexit 1")
+            let began = m.start("ok", "ls -l /proc/$$/fd > '\(m.home)/fds'\nsleep 300 & echo $! > '\(m.home)/server'\n" + RunProcessSuite.finished + "\nexit 1")
             t.expectEqual(began.code, 0, began.out)
             let run = m.finished("ok")
             t.expectEqual(run?.outcome, .pass, run?.failure?.detail ?? "no run")
             t.expectEqual(run?.evidence?.cleanup?.stopped, ["sleep"])
+            t.expectNil(run?.evidence?.notes, "it had its guard")
+            let fds = (try? String(contentsOfFile: m.home + "/fds", encoding: .utf8)) ?? ""
+            t.expect(fds.contains("pipe:") && !fds.contains(m.paths.stateDirectory), "it holds no lock and no file of lampd's: \(fds)")
+            t.expectEqual(guards().count, 0, "which went with it")
             t.expectEqual(run?.evidence?.model, "claude-opus-4-5")
             t.expect(FakeClaude.pid(m.home + "/server").map { FakeClaude.gone($0, within: 2) } == true, "the server is gone")
-            t.expectEqual(try? String(contentsOfFile: m.home + "/stdin", encoding: .utf8), "Tidy the notes.")
+            // The task's words, and after them the manual's contract, which a fresh run has (D236).
+            t.expect((try? String(contentsOfFile: m.home + "/stdin", encoding: .utf8))?.hasPrefix("Tidy the notes.\n\n---\n## The contract") == true, "its instructions first")
             func left() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: m.paths.stateDirectory + "/task-usage")) ?? [] }
             for _ in 0..<200 where !left().isEmpty { usleep(10_000) }
             let kept = left()
@@ -176,7 +191,46 @@ enum RunCircuitSuite {
             }
         },
 
-        TestCase("E-E21: nothing a run starts holds its lock: with what it left behind alive, its exec gone is seen gone") { t in
+        TestCase("E-E14: stopped before its exec claims it, or never begun: lost within a start's own time, nothing done, and it can be gone on from") { t in
+            guard let m = machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            // systemd-run answered, and its unit was stopped before its first instruction.
+            _ = TaskRunnerSuite.script(in: m.home + "/bin", "systemd-run", "exit 0")
+            _ = m.start("never", "exit 0")
+            t.expectEqual(m.run("never")?.phase, .launched)
+            let ex = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none })
+            t.expectEqual(ex.reap(now: Date() + 80), [], "it may be about to")
+            t.expectEqual(ex.reap(now: Date() + 95), ["never"])
+            t.expectEqual(m.run("never")?.detail, "it was started and never began")
+            t.expectEqual(m.run("never")?.evidence?.stopReason, .processLost)
+            t.expectEqual(FakeClaude.calls(m.home), [], "nothing was done")
+            t.expectNil(ex.exec(id: "never", run: 1, process: LiveTaskProcess(), claude: m.home + "/bin/claude", home: m.home), "one that comes late runs nothing")
+            t.expectEqual(FakeClaude.calls(m.home), [])
+            t.expect(!m.call(["task", "resume", "--id", "never"]).out.contains("running"), "and it can be gone on from")
+        },
+
+        TestCase("E-E14: exec killed outright with no unit: the run is stopped with it, what left its group too; its lock is held until then, and then it is lost") { t in
+            guard let m = machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            // Its streams are read by nobody once exec is dead: it says nothing on them.
+            _ = m.start("orphan", "exec 2> /dev/null\nsetsid sh -c 'echo $$ > \"\(m.home)/left\"; exec sleep 300' > /dev/null 2>&1 < /dev/null &\ntrap 'sleep 2; echo saved > \"\(m.home)/saved\"; exit 0' TERM\n"
+                        + FakeClaude.say(FakeClaude.opening()) + "\necho $$ > '\(m.home)/claude.pid'\nwhile :; do sleep 0.1; done")
+            guard let claude = FakeClaude.pid(m.home + "/claude.pid"), let unit = FakeClaude.pid(m.home + "/unit.pid"), let left = FakeClaude.pid(m.home + "/left") else { return t.fail("not running") }
+            t.expectEqual(guards().count, 1, "one guard beside it")
+            let ex = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none })
+            kill(unit, SIGKILL)
+            t.expect(FakeClaude.gone(unit, within: 2), "exec is gone")
+            t.expectEqual(ex.reap(now: Date()), [], "not yet lost: claude lives, and may be saving")
+            t.expect(FakeClaude.gone(claude, within: 6) && FakeClaude.gone(left, within: 2), "and then nothing of it is left")
+            t.expect(FileManager.default.fileExists(atPath: m.home + "/saved"), "it had its grace")
+            t.expect(free(m, "orphan"), "the guard went too")
+            t.expectEqual(ex.reap(now: Date()), ["orphan"])
+            t.expectEqual(guards().count, 0)
+        },
+
+        TestCase("E-E21: nothing a run starts holds its lock: only its exec and its guard do, and with both gone it is seen gone") { t in
+            // Lane work's case, with the guard of D219: the agent is stopped with its exec, so the lock is
+            // free once it is gone, never while it lives (the other half is E-E14's "exec killed outright").
             guard let m = machine(t) else { return }
             defer { try? FileManager.default.removeItem(atPath: m.home) }
             _ = m.start("held", "ls -l /proc/self/fd > '\(m.home)/fds'; ls -l /proc/$$/fd >> '\(m.home)/fds'\n" + FakeClaude.say(FakeClaude.opening()) + "\necho $$ > '\(m.home)/claude.pid'\nsleep 300")
@@ -186,8 +240,8 @@ enum RunCircuitSuite {
             t.expect(fds.contains("->") && !fds.contains(".lock"), fds)
             t.expect(!free(m, "held", within: 0.1), "its exec holds it")
             kill(unit, SIGKILL)
-            t.expect(free(m, "held"), "and nothing it started does")
-            t.expect(kill(claude, 0) == 0, "while its agent lives")
+            t.expect(FakeClaude.gone(claude, within: 8), "its agent is stopped with it")
+            t.expect(free(m, "held"), "and then nothing holds it")
         },
 
         TestCase("E-E21: everything killed outright at half: the row has the tokens so far, said incomplete, and the caps count them") { t in

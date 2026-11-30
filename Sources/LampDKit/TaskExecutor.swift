@@ -26,6 +26,15 @@ public struct TaskExecutor {
     /// What the unit's process gets of this one's environment.
     public var environment: [String: String]
     public var deadline: TimeInterval
+    /// Who asks about the plan a run leaves.
+    /// What a run never sees of lampd: bubblewrap, or no grant and no steering (E-E5, E-X5).
+    public var mask = RunMask.live
+    public var plan = RunPlan.none
+    /// What is left of a conversation, for a fresh one to start from; nil for none.
+    public var history: ((String) -> String?)?
+    /// The skills a task's runs have, from where the person keeps them; injected,
+    /// since who gives a role its skills is not who runs it.
+    public var skills: (TaskRecord) -> [RunBundle.Skill] = { _ in [] }
     /// The grace, the inactivity limit and the rest of a run's process.
     public var limits = RunLimits()
     /// Looks at a run's unit and stops it.
@@ -52,6 +61,9 @@ public struct TaskExecutor {
     package var brakes = RetrySwitch.built
     /// The dice of a retry's delay.
     package var dice: () -> Double = { Double.random(in: 0...1) }
+    /// The agents it can run, and the private origins they may be asked at.
+    public var agents: Agents = .builtIn
+    public var origins: Set<String> = []
 
     public init(paths: LampDPaths, launcher: UnitLauncher, selfPath: String, settings: ExecutorCaps.Settings = .init(),
                 windows: @escaping (TaskSpec) -> ExecutorCaps.Windows, environment: [String: String] = [:],
@@ -108,12 +120,15 @@ public struct TaskExecutor {
 
     /// Whose spending a task's runs are: the adapter and its account.
     public static func accountKey(_ spec: TaskSpec) -> String {
+        // The folder and the name: adapters are often each a `run` in a folder of their own.
+        func executable() -> String { (spec.command ?? "").split(separator: "/").suffix(2).joined(separator: "/") }
         switch spec.adapter {
         case .claude: return CostAccounts.claude(spec.configDir)
-        case .command:
-            // The folder and the name: adapters are often each a `run` in a folder of their own.
-            let parts = (spec.command ?? "").split(separator: "/").suffix(2)
-            return "command:" + parts.joined(separator: "/")
+        case .command, .process: return "\(spec.adapter.rawValue):" + executable()
+        case .http:
+            guard case .success(let endpoint) = AgentAddress.endpoint(spec.text("url")) else { return "http:" }
+            return "http:" + endpoint.origin
+        default: return "\(spec.adapter.rawValue):" + TaskRunner.account(spec)
         }
     }
 

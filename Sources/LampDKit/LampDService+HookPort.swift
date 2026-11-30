@@ -42,6 +42,7 @@ extension LampDService {
         }
         let tee = HookTee(hooks: source.hooks, macPort: MacNodeLink.secondaryPort(of: bound.port), tokenFile: paths.hookTokenFile,
                           log: { [log] in log.write($0) }, changed: { [source] in source.changed(at: $0) })
+        tee.routines = { [paths] in RoutineCalls.answer($0, paths: paths) }
         self.tee = tee
         hookPort = bound.port
         hookPortProblem = nil

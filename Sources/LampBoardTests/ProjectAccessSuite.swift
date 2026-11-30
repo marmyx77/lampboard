@@ -17,7 +17,7 @@ enum ProjectAccessSuite {
         let feed = Pipe()
         process.standardInput = feed
         guard (try? process.run()) != nil else { return (-1, "") }
-        feed.fileHandleForWriting.write(input ?? Data())
+        try? feed.fileHandleForWriting.write(contentsOf: input ?? Data())
         try? feed.fileHandleForWriting.close()
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
@@ -116,6 +116,7 @@ enum ProjectAccessSuite {
             let exclude = (try? String(contentsOfFile: root + "/.git/info/exclude", encoding: .utf8)) ?? ""
             t.expectEqual(exclude.components(separatedBy: "\n").filter { $0 == ".lampboard/" }.count, 1, "once: \(exclude)")
             t.expect(sh(script, input: Data("again".utf8)).status != 0, "a name already there is not overwritten")
+            t.expectEqual(sh("exit 7", input: Data(count: 1 << 20)).status, 7, "a script that ends without reading ends nobody else")
             t.expectEqual(sh(RemoteProject.attachments(root: root)).output.split(separator: "\n").sorted(), ["b.png", "shot.png"])
             t.expectNil(RemoteProject.attach(root: root, name: "../x.png"), "only a plain name")
 

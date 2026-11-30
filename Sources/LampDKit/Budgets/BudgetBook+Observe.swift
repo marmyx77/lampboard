@@ -18,7 +18,7 @@ extension BudgetBook {
     // theirs: server/src/services/budget-exposure.ts#readObservedSpends at dadbc495
     public func observe(_ policy: BudgetPolicy) throws -> BudgetObserved {
         if policy.metric == .percent { return try percent(policy) }
-        let span = policy.window.span(at: tx.at, zone: policy.timeZone)
+        let span = policy.window.counted(at: tx.at, zone: policy.timeZone)
         let (scope, values) = Self.condition(policy.scope, "costEvents")
         let sum: String
         switch policy.metric {
@@ -35,7 +35,7 @@ extension BudgetBook {
         WHERE \(CostLedger.current) AND \(scope) AND occurredAt >= ? AND occurredAt < ?
         """, values + [.text(EngineRowCodec.stamp(span.start)), .text(EngineRowCodec.stamp(span.end))]).first
         let going = try exposure(policy)
-        return BudgetObserved(ledger: row?["total"]?.int ?? 0, live: going.live, held: going.held, unpriced: row?["unpriced"]?.int ?? 0,
+        return BudgetObserved(ledger: row?["total"]?.int ?? 0, live: going.live, held: going.held + (try hellosHeld(policy)), unpriced: row?["unpriced"]?.int ?? 0,
                               uncounted: try uncounted(policy, span), liveUnpriced: going.unpriced, windowStart: span.start, windowEnd: span.end)
     }
 
@@ -50,6 +50,14 @@ extension BudgetBook {
         let held = try incidents(policy.id).last { $0.threshold == .hard && $0.state != .resolved && $0.windowEnd > tx.at }
         if let held { return BudgetObserved(ledger: held.observed, windowStart: held.windowStart, windowEnd: held.windowEnd) }
         return BudgetObserved(ledger: 0, known: false, windowStart: tx.at, windowEnd: tx.at)
+    }
+
+    /// What the hellos that are being said hold: one past its deadline, killed, holds nothing.
+    private func hellosHeld(_ policy: BudgetPolicy) throws -> Int {
+        let since = EngineRowCodec.stamp(tx.at.addingTimeInterval(-(RoleProbe.helloDeadline + 120)))
+        return try tx.query("""
+        SELECT coalesce(sum(h.amount), 0) AS n FROM costHelloHolds h JOIN costHellos c ON c.id = h.hello WHERE c.state = 'waiting' AND h.policy = ? AND c.at >= ?
+        """, [.text(policy.id), .text(since)]).first?["n"]?.int ?? 0
     }
 
     /// What goes on and is in no event: each run once, by the larger of what is
@@ -71,6 +79,7 @@ extension BudgetBook {
                     coalesce((SELECT \(sum) FROM costEvents e WHERE e.run = r.id AND NOT EXISTS (SELECT 1 FROM costEvents later WHERE later.supersedes = e.id)), 0) AS charged
                 FROM runs r LEFT JOIN budgetLive l ON l.run = r.id LEFT JOIN budgetReservations h ON h.run = r.id AND h.policy = ?
                 WHERE \(scope) AND (l.run IS NOT NULL OR h.run IS NOT NULL)
+                    AND NOT (r.state = 'unknown' AND r.launchedAt IS NULL AND r.startedAt IS NULL AND l.run IS NULL)
                     AND (r.state IN (\(open)) OR (NOT EXISTS (SELECT 1 FROM costRuns c WHERE c.run = r.id) AND NOT EXISTS (SELECT 1 FROM costEvents e WHERE e.run = r.id)))
             )
         )
@@ -111,7 +120,8 @@ extension BudgetBook {
             return Block(policy: policy, reason: why, incident: try openIncident(policy))
         }
         for policy in over where policy.isActive && policy.amount > 0 && policy.metric != .percent {
-            let reserve = Self.reserve(policy, budget)
+            // Nothing of its own to hold: its share of what is left, before it spends (D258).
+            let reserve = Self.reserve(policy, budget) > 0 ? Self.reserve(policy, budget) : policy.hardStop ? try firstSlice(policy, run: run) : 0
             guard reserve > 0 else { continue }
             try tx.query("INSERT INTO budgetReservations (run, policy, amount, at) VALUES (?, ?, ?, ?) ON CONFLICT (run, policy) DO NOTHING",
                          [.text(run), .text(policy.id), .int(Int64(reserve)), .text(at)])
@@ -122,9 +132,10 @@ extension BudgetBook {
     /// Looked at again before the process starts: what was admitted goes on
     /// unless its cap was reached meanwhile (E-B1's final handoff).
     // theirs: server/src/services/budgets.ts#recheckAdmittedRunBudgetReadOnly at dadbc495
-    public func recheck(_ work: BudgetWork) throws -> Block? {
+    /// - Parameter admitted: false for what was never admitted: what the runs that go on hold is not its to take.
+    public func recheck(_ work: BudgetWork, admitted: Bool = true) throws -> Block? {
         for policy in try policies(over: work) where policy.isActive {
-            guard let why = policy.refusal(try observe(policy), admitted: true) else { continue }
+            guard let why = policy.refusal(try observe(policy), admitted: admitted) else { continue }
             try evaluate([policy])
             return Block(policy: policy, reason: why, incident: try openIncident(policy))
         }

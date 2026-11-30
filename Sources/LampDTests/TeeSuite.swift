@@ -200,6 +200,47 @@ enum TeeSuite {
             t.expect(rig.source.currentRows.first?.extras.heldByMac != true, "released when the Mac answered")
         },
 
+        TestCase("In Auto an ask is the classifier's: answered at once, nothing amber, the Mac not asked (D208)") { t in
+            let rig = rig()
+            defer { rig.tee.stop(); rig.mac.stop(); F.remove(rig.paths) }
+            rig.mac.delay = 1.5
+            rig.mac.body = "allow.signed"
+            rig.source.absorb(F.look([F.record(F.a, pid: 10, status: "busy")]))
+            let check = #"{"v":1,"session":"\#(F.a)","id":"toolu_01","tool":"Bash","detail":"ls"}"#
+            func ask(_ path: String, _ body: String) -> (body: String?, seconds: TimeInterval, amber: Bool) {
+                final class Box: @unchecked Sendable { var reply: Reply? }
+                let box = Box(), done = DispatchSemaphore(value: 0), start = Date()
+                Thread.detachNewThread { box.reply = send(rig.port, "POST", path, body: body); done.signal() }
+                Thread.sleep(forTimeInterval: 0.4)
+                let amber = !rig.tee.hooks.heldQuestions.isEmpty
+                _ = done.wait(timeout: .now() + 10)
+                return (box.reply?.body, Date().timeIntervalSince(start), amber)
+            }
+            func mode(_ mode: String, _ session: String = F.a) {
+                _ = send(rig.port, "POST", AppConfig.signalPath, headers: tokenHeader,
+                         body: hook("PostToolUse", session, extra: #","tool_name":"Bash","permission_mode":"\#(mode)""#))
+            }
+            for quiet in ["auto", "dontAsk", "bypassPermissions"] {
+                mode(quiet)
+                _ = rig.mac.taken()
+                let reply = ask(AppConfig.checkPath, check)
+                t.expectEqual(reply.body, "ask", "\(quiet): its own decider decides")
+                t.expect(reply.seconds < 1.2, "\(quiet): without the Mac's round trip, \(reply.seconds)")
+                t.expect(!reply.amber, "\(quiet): nobody is being waited for")
+                t.expect(!rig.mac.taken().contains { $0.path == AppConfig.checkPath }, "\(quiet): the Mac is not asked")
+                t.expect(rig.source.currentRows.first?.session.pendingAsk == nil, "\(quiet): no question on the row")
+            }
+            let question = #"{"v":1,"session":"\#(F.a)","id":"toolu_02","question":"Which one?","options":["A","B"]}"#
+            t.expect(QuestionGate.decode(Data(question.utf8), at: Date()) != nil, "the question is one")
+            t.expect(ask(AppConfig.questionPath, question).amber, "a question of the agent's is the person's, in bypass too")
+            mode("default")
+            let reply = ask(AppConfig.checkPath, check)
+            t.expect(reply.amber, "back in the mode that asks: amber")
+            t.expectEqual(reply.body, "allow.signed", "and the Mac's answer")
+            mode("auto", F.b)
+            t.expect(ask(AppConfig.checkPath, check).amber, "another session's mode is not this one's")
+        },
+
         TestCase("With nobody on the Mac's port a question gets an unsigned ask: the session's own dialog") { t in
             let stub = StubMac()
             stub.stop()

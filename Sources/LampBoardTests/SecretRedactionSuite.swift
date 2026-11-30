@@ -112,7 +112,8 @@ enum SecretRedactionSuite {
             t.expectEqual(SecretRedaction.secrets(of: ["FEATURE_FLAG": "1", "WORKER_COUNT": "2", "MODE": "safe", "REGION": "us-east-1", "NODE_ENV": "production",
                                                        "HOME": "/home/dev", "PORT": "3100", "MAX_TOKENS": "4096", "PUBLIC_KEY_PATH": "/workspace/key.pem",
                                                        "KEYBOARD_LAYOUT": "us", "SORT_KEY": "created_at", "CACHE_KEY": "cache-v1", "ROUTING_KEY": "jobs",
-                                                       "PARTITION_KEY": "tenant_id", "IDEMPOTENCY_KEY": "operation-123", "PUBLIC_KEY": "public-material"].filter { $0.key != "MAX_TOKENS" }), [], ":192")
+                                                       "PARTITION_KEY": "tenant_id", "IDEMPOTENCY_KEY": "operation-123", "PUBLIC_KEY": "public-material"]), [], ":192")
+            t.expectEqual(SecretRedaction.secrets(of: ["MAX_TOKENS": "a-token-after-all", "OPENAI_MAX_TOKENS": "8192", "TOKENS": "4096"]), ["a-token-after-all", "4096"], "a count is a number, and only under a count's name")
             for key in ["API_KEY", "KEY", "ACCESS_TOKEN", "AWS_SECRET_ACCESS_KEY", "AWS_ACCESS_KEY_ID", "CLIENT_SECRET", "PASSWORD", "AUTHORIZATION", "PRIVATE_KEY",
                         "API_KEY_PRODUCTION", "AWS_BEARER_TOKEN_BEDROCK"] {
                 t.expectEqual(SecretRedaction.secrets(of: [key: "opaque"]), ["opaque"], ":202 — \(key)")
@@ -192,6 +193,123 @@ enum SecretRedactionSuite {
             let said = SecretRedaction.text(#"x opaque-value-and-more y opaque-value z {"k":"a \"quoted\" one"} https://h.example/?q=p%40ss%20word"#, known: values)
             t.expectEqual(said, #"x \#(mark) y \#(mark) z {"k":"\#(mark)"} https://h.example/?q=\#(mark)"#)
             t.expectEqual(SecretRedaction.text("the 1 and the ab stay", known: ["1", "ab"]), "the 1 and the ab stay", "a value too short to find")
+        },
+
+        TestCase("E-E20, E-E19: a token stuck to a letter of any alphabet, or after the escape of a line in JSON, is a token") { t in
+            let a = String(repeating: "a1B2", count: 8)
+            let tokens = ["ghp_" + a, "github_pat_" + a, "sk-" + a, "sk-ant-api03-" + a, "sk_live_" + a, "xoxb-" + a, "AKIA" + "ABCDEFGH23456789", "AIza" + a, "glpat-" + a, "hf_" + a, "npm_" + a, "dop_v1_" + String(repeating: "0a1b", count: 10),
+                          "SG." + a + "." + a, "eyJhbGciOiJIUzI1NiJ9." + a + "." + a]
+            for token in tokens {
+                for before in ["", " ", "è", "ñ", "字", "я", "«", "\n", "x\\n", "line\\n", "\\t", "\\r\\n", "(", "=", "\""] {
+                    let out = SecretRedaction.text(before + token + " after", known: [])
+                    t.expect(!out.contains(String(token.suffix(20))), "\(before.debugDescription)\(token.prefix(8)): \(out)")
+                    t.expect(out.hasPrefix(before) && out.hasSuffix(" after"), "and nothing else of it: \(out)")
+                }
+                let inside = "{\"type\":\"tool_result\",\"content\":\"one\\n\(token)\\ntwo\"}"
+                t.expect(!SecretRedaction.text(inside, known: []).contains(String(token.suffix(20))), "in a tool's output: \(token.prefix(8))")
+                t.expect(SecretRedaction.text(inside, known: []).contains("two"), "what follows it stays")
+                let word = "my" + token
+                if !token.hasPrefix("SG") && !token.hasPrefix("eyJ") { t.expectEqual(SecretRedaction.text(word, known: []), word, "inside a word of ours it is none") }
+            }
+            for (text, secret) in [("AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfi", "wJalrXUtnFEMIK7MDENGbPxRfi"), ("postgres://app:hunter2pass@db.example.com/x", "hunter2pass"), ("x-api-key: abcdef123456", "abcdef123456"),
+                                   ("Cookie: session=abcdef123456; other=1", "abcdef123456"), ("curl -s -u app:hunter2pass https://example.com", "hunter2pass"), ("curl --user 'app:hunter2pass' x", "hunter2pass"), ("one\\nAuthorization: Basic YWxhZGRpbjpvcGVu", "YWxhZGRpbjpvcGVu"),
+                                   ("password: hunter2!", "hunter2!"), ("set-cookie: a=bcdefgh123; Path=/", "bcdefgh123")] {
+                let out = SecretRedaction.text(text, known: [])
+                t.expect(!out.contains(secret) && out.contains(SecretRedaction.redacted), "\(text) -> \(out)")
+            }
+            for plain in ["password: required", "The cookie: a biscuit", "https://example.com:8080/a@b", "git@github.com:acme/shop.git", "mailto:a@b.example", "curl -s https://example.com", "x-api-key: none", "npm_config_x", "a/b/c_v1_x", "The token: 12 were used"] {
+                t.expectEqual(SecretRedaction.text(plain, known: []), plain)
+            }
+            let value = "pàss/wörd-42é"
+            for form in [#"pàss\/wörd-42é"#, #"p\u00e0ss/w\u00f6rd-42\u00e9"#, #"p\u00E0ss/w\u00F6rd-42\u00E9"#, #"p\u00e0ss\/w\u00f6rd-42\u00e9"#] {
+                t.expectEqual(SecretRedaction.text("is \(form).", known: [value]), "is \(SecretRedaction.redacted).", form)
+            }
+        },
+
+        TestCase("E-E13: what is kept of a command line holds no secret, in any argument of it") { t in
+            let secret = "sk-ant-api03-" + String(repeating: "a1B2", count: 6)
+            let kept = RunInvocation.kept(["-p", "--allowedTools", "Bash(curl -H 'Authorization: Bearer \(secret)' x:*)", "--model", "m", "--mcp-config", "{\"env\":{\"API_KEY\":\"abcdef123456\"}}", "--append-system-prompt", "Use \(secret)."])
+            t.expect(!kept.joined().contains(secret) && !kept.joined().contains("abcdef123456"), kept.joined(separator: "|"))
+            t.expectEqual(kept.prefix(2), ["-p", "--allowedTools"])
+            t.expectEqual(kept.count, 9)
+        },
+
+        TestCase("E-E20: a longer value the run was given goes before a shorter one inside it, whichever is said first") { t in
+            // theirs: server/src/__tests__/run-secret-redaction.test.ts › registered run secret redaction › replaces longer registered values before overlapping shorter values
+            t.expectEqual(SecretRedaction.text("token-extended token", known: ["token-extended", "token"]), "\(SecretRedaction.redacted) \(SecretRedaction.redacted)")
+            for known in [["short-secret", "short-secret-long"], ["short-secret-long", "short-secret"]] {
+                t.expectEqual(SecretRedaction.text("a short-secret-long b short-secret c", known: known), "a \(SecretRedaction.redacted) b \(SecretRedaction.redacted) c")
+            }
+        },
+
+        TestCase("E-E20: white space is Unicode's, as JavaScript's \\s is; a name's escaped quote before its colon is the name's") { t in
+            let m = SecretRedaction.redacted
+            for space in ["\u{A0}", "\u{2007}", "\u{202F}", "\u{3000}", "\u{2028}", "\u{FEFF}", "\u{1680}", "\u{205F}", " ", "\t"] {
+                for (name, value) in [("Password", "correct horse battery"), ("SECRET", String(repeating: "ab12", count: 16)), ("private_key", "wJalrXUtnFEMI/K7MDENG"), ("CREDENTIALS", "ghp_" + String(repeating: "a1B2", count: 6))] {
+                    for text in ["\(name)\(space)=\(space)\(value.replacingOccurrences(of: " ", with: space))", "\(name)=\(space)\(value.split(separator: " ").first!)", "--\(name.lowercased())\(space)\(value.split(separator: " ").first!)"] {
+                        let out = SecretRedaction.text(text, known: [])
+                        t.expect(!out.contains(String(value.split(separator: " ").first!.suffix(6))), "\(text.debugDescription) -> \(out.debugDescription)")
+                    }
+                }
+                t.expect(!SecretRedaction.text("x-api-key\(space)=\(space)hunter2hunter2", known: []).contains("hunter2hunter2"), "x-api-key with \(space.debugDescription)")
+            }
+            // Theirs and ours: a word after a no-break space is a word of its own.
+            t.expectEqual(SecretRedaction.text("token\u{A0}count is 3", known: []), "token\u{A0}count is 3")
+            // Theirs, under Node: a bare value ends at a no-break space, and what follows is kept.
+            t.expectEqual(SecretRedaction.text("SECRET=abc123def\u{A0}visible words", known: []), "SECRET=\(m)\u{A0}visible words")
+            t.expectEqual(SecretRedaction.text("--api-key abc123def\u{3000}visible", known: []), "--api-key \(m)\u{3000}visible")
+            for (text, kept) in [(#"{\"api_key\" : \"opaque-value-1\"}"#, "opaque"), (#"\"auth_token\":\"opaque-value-2\""#, "opaque"), (#"x_api_key\":\"opaque-value-3\""#, "opaque"),
+                                 (#"{\"MAX_TOKENS\":\"xoxb-a1B2a1B2a1B2a1B2\"}"#, "xoxb")] {
+                let out = SecretRedaction.text(text, known: [])
+                t.expect(!out.contains(kept) && out.contains(m), "\(text) -> \(out)")
+            }
+            t.expectEqual(SecretRedaction.text(#"{\"MAX_TOKENS\":\"4096\"}"#, known: []), #"{\"MAX_TOKENS\":\"4096\"}"#, "a count stays one")
+            // Theirs (redactSensitiveText, run under Node at dadbc495) keeps this one: a count's name, and an
+            // upper-case Slack shape no rule of theirs reads. Ours keeps it too.
+            t.expectEqual(SecretRedaction.text(#"MAX_TOKENS\":\"XOXB-a1B2a1B2a1B2\""#, known: []), #"MAX_TOKENS\":\"XOXB-a1B2a1B2a1B2\""#)
+            t.expectEqual(SecretRedaction.text(#"api_token\":\"XOXB-a1B2a1B2a1B2\""#, known: []), #"api_token\":\"\#(m)\""#, "theirs: api_token\\\":\\\"***\\\"")
+        },
+
+        TestCase("E-E20: authorization and bearer, at each of their edges") { t in
+            let m = SecretRedaction.redacted
+            func out(_ text: String) -> String { SecretRedaction.text(text, known: []) }
+            t.expect(!out("Authorization:\u{A0}Bearer\u{A0}opaque-a1").contains("opaque"), "theirs keeps it (its inline spaces are space and tab); ours takes it out")
+            t.expectEqual(out("x-authorization-authorization: Basic opaque-b2"), "x-authorization-authorization: \(m)", "the last of the word in it")
+            t.expectEqual(out("x-authorization- Basic opaque-c3"), "x-authorization- Basic opaque-c3", "a dash at its end is not the word's, as theirs")
+            t.expectEqual(out("authorization-header: Basic opaque-c3"), "authorization-header: \(m)", "a word that holds it")
+            t.expectEqual(out("before\\nBearer opaque-d4 after"), "before\\nBearer \(m) after", "after the escape of a line")
+            t.expectEqual(out("xBearer opaque-e5"), "xBearer opaque-e5", "glued to a word, it is no scheme")
+            t.expectEqual(out("Bearer tokens."), "Bearer tokens.")
+            t.expectEqual(out("Bearer authentication-schemes-here"), "Bearer \(m)", "a longer word is no term of the trade")
+        },
+
+        TestCase("E-E20: past theirs, a value under a secret's name in the shapes both sides let through (verifier two)") { t in
+            let m = SecretRedaction.redacted
+            func out(_ text: String) -> String { SecretRedaction.text(text, known: [])}
+            for (text, value) in [(#""apiKey" = "opaque-v1""#, "opaque-v1"), ("token :  opaque-v2x", "opaque-v2x"), ("api_key\t=\topaque-v3", "opaque-v3"),
+                                  ("secret:\topaque-v4x", "opaque-v4x"), (#"{"password" => "opaque v5"}"#, "opaque v5"), (#":api_key => 'opaque-v6'"#, "opaque-v6"),
+                                  ("refresh_token='opaque-v7 more", "opaque-v7"), (#"{\\\"api_key\\\":\\\"opaque-v8\\\"}"#, "opaque-v8"),
+                                  (#"auth_token = \"opaque-v9\""#, "opaque-v9")] {
+                let said = out(text)
+                t.expect(!said.contains(value) && said.contains(m), "\(text) -> \(said)")
+            }
+            // What follows an unclosed quote's first word stays.
+            t.expect(out("refresh_token='opaque-v7 more").hasSuffix(" more"))
+            // Prose is not a secret: a colon and a word.
+            for text in ["token: the next step", "Password: required", "secret: ask them", "token count: 3", "MAX_TOKENS: 4096", "the token: renewed daily"] {
+                t.expectEqual(out(text), text)
+            }
+        },
+
+        TestCase("E-E20: past theirs again: an escaped JSON name with `=`, a cookie by name, full-width `=` and `:` (verifier two, 6ab327d5)") { t in
+            let m = SecretRedaction.redacted
+            for (text, value) in [(#"\"api_key\"=\"opaque-w1\""#, "opaque-w1"), (#"{\"Cookie\"=\"sid=opaque-w2\"}"#, "opaque-w2"), (#""Cookie"="sid=opaque-w3""#, "opaque-w3"),
+                                  ("api_key＝opaque-w4", "opaque-w4"), ("api_key：opaque-w5x", "opaque-w5x"), ("password ： opaque-w6x", "opaque-w6x"),
+                                  (#"{\\\"client_secret\\\"=\\\"opaque-w7\\\"}"#, "opaque-w7")] {
+                let out = SecretRedaction.text(text, known: [])
+                t.expect(!out.contains(value) && out.contains(m), "\(text) -> \(out)")
+            }
+            t.expectEqual(SecretRedaction.text("token：next step", known: []), "token：next step", "a word after a full-width colon is prose")
         },
     ])
 }

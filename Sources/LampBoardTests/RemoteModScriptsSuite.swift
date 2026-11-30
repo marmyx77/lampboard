@@ -33,7 +33,7 @@ enum RemoteModScriptsSuite {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return [:] }
-        input.fileHandleForWriting.write(Data(RemoteModScripts.script(payloadBase64: data.base64EncodedString()).utf8))
+        try? input.fileHandleForWriting.write(contentsOf: Data(RemoteModScripts.script(payloadBase64: data.base64EncodedString()).utf8))
         try? input.fileHandleForWriting.close()
         let printed = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()

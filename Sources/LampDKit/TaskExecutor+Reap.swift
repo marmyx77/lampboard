@@ -23,9 +23,18 @@ extension TaskExecutor {
     }
 
     private func keepLastSeen(_ run: Engine.Run, now: Date) {
-        guard let seen = RunCheckpoints(paths: paths).load(run.execution, run.n) else { return }
-        var evidence = RunEvidence(model: seen.model, usageComplete: seen.complete)
-        if let known = (try? Store.open(paths).read({ try $0.evidence(run.id) })) ?? nil { evidence = known; evidence.model = seen.model; evidence.usageComplete = seen.complete }
+        var evidence = ((try? Store.open(paths).read { try $0.evidence(run.id) }) ?? nil) ?? RunEvidence()
+        if let seen = RunCheckpoints(paths: paths).load(run.execution, run.n) {
+            evidence.model = seen.model
+            evidence.usageComplete = seen.complete
+        }
+        // Nobody asked it to stop, and it wrote no end (p-run's word for it).
+        if run.state != .stopping {
+            evidence.stopReason = .processLost
+            if let spec = ((try? Store.open(paths).read { try $0.record(run.execution) }) ?? nil)?.spec {
+                evidence.timeout = RunTimeoutPolicy.of(spec, else: deadline, fired: false)
+            }
+        }
         _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) }
     }
 
@@ -38,7 +47,9 @@ extension TaskExecutor {
         let live = (try? store.read { tx in
             try tx.all(Engine.Run.self, where: "state IN (\(RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")))", order: "createdAt, n")
         }) ?? []
-        return live.compactMap { settle(live: $0, now: now) ? $0.execution : nil }
+        let ended = live.compactMap { settle(live: $0, now: now) ? $0.execution : nil }
+        sweepScratch(now: now)
+        return ended
     }
 
     /// One live run looked at. True when it was ended or given up.
@@ -49,10 +60,16 @@ extension TaskExecutor {
         switch proof(run) {
         case .dead(let why): return endDead(run, why: why, now: now)
         case .alive: return false
+        // Started and never claimed within a start's own time: it never will be, since a claim
+        // of a run that ended is refused (E-E14).
+        case .none where run.state == .launched && run.startedAt == nil:
+            return now.timeIntervalSince(run.updatedAt) > Self.launchLost && giveUp(run, why: "it was started and never began", now: now)
         case .none:
             let spec = ((try? Store.open(paths).read { try $0.record(run.execution) }) ?? nil)?.spec
-            let limit = run.state == .launching ? Self.launchLost : Self.lostLimit(spec.map { TaskRunner.deadline($0, else: deadline) } ?? deadline)
-            return now.timeIntervalSince(run.updatedAt) > limit && giveUp(run, now: now)
+            // Not claimed by its exec within a start's own time: it never will be, since a claim of
+            // a run that is given up is refused.
+            let limit = run.startedAt == nil ? Self.launchLost : Self.lostLimit(spec.map { TaskRunner.deadline($0, else: deadline) } ?? deadline)
+            return now.timeIntervalSince(run.updatedAt) > limit && giveUp(run, why: run.startedAt == nil ? "it was started and never began" : "never said it ended", now: now)
         }
     }
 
@@ -118,8 +135,24 @@ extension TaskExecutor {
             // Nothing is spawned before the claim.
             if !claimed { $0.workStarted = false }
         }
-        if outcome?.won != nil { forget(run) }
+        if outcome?.won != nil {
+            lost(run, record, claimed: claimed, now: now)
+            forget(run)
+        }
         return outcome?.won != nil
+    }
+
+    /// Killed between the two: whoever proves it gone closes what it opened, and says
+    /// why it ended (E-E26): its process was lost, with the time it was given.
+    private func lost(_ run: Engine.Run, _ record: TaskRecord, claimed: Bool, now: Date) {
+        if claimed { _ = planEnded(record, run: run.n, session: run.session ?? RunCheckpoints(paths: paths).load(run.execution, run.n)?.session, at: now) }
+        _ = RunMailbox(paths: paths, task: record.id, run: run.n).settle(paths, owner: Self.mailOwner(record))
+        _ = try? Store.open(paths, now: { now }).write { tx in
+            var evidence = try tx.evidence(run.id) ?? RunEvidence()
+            evidence.stopReason = run.state == .stopping ? .cancelled : .processLost
+            evidence.timeout = RunTimeoutPolicy.of(record.spec, else: deadline, fired: false)
+            try tx.save(evidence, run: run.id)
+        }
     }
 
     private func forget(_ run: Engine.Run) {
@@ -129,23 +162,26 @@ extension TaskExecutor {
     }
 
     /// No proof either way: said, and left to the person.
-    private func giveUp(_ run: Engine.Run, now: Date) -> Bool {
+    private func giveUp(_ run: Engine.Run, why: String, now: Date) -> Bool {
         keepLastSeen(run, now: now)
         return ((try? ledger.transact(now: now) { tx -> Bool in
             let moved = try tx.move(Engine.Run.self, run.id, seen: run.state, event: .unsure, by: "sweep") {
-                $0.detail = "never said it ended"
+                $0.detail = why
                 lastSeen(run, &$0)
             }
             guard let won = moved.won else { return false }
             try tx.tell(won)
             guard var after = try tx.record(run.execution) else { return true }
             after.status = .unknown
-            after.reason = "its run never said it ended"
+            after.reason = run.startedAt == nil ? "its run never began: nothing was done" : "its run never said it ended"
             after.at = tx.at
             try tx.put(after)
             // Not silent: the person is told, with what it had spent.
-            try tx.post(lostEvent(after, won, why: "It never said it ended", now: now))
+            try tx.post(lostEvent(after, won, why: run.startedAt == nil ? "It was started and never began" : "It never said it ended", now: now))
             return true
-        }) ?? false)
+        }) ?? false) && { () -> Bool in
+            if let record = (try? Store.open(paths).read { try $0.record(run.execution) }) ?? nil { lost(run, record, claimed: run.startedAt != nil, now: now) }
+            return true
+        }()
     }
 }

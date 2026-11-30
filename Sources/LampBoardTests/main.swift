@@ -1,5 +1,13 @@
 import Foundation
 import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+// A script that ends before it reads its input ends nobody else.
+signal(SIGPIPE, SIG_IGN)
 
 // Suite entry point: `swift run LampBoardTests [filter]`.
 // The filter is optional and selects by suite or case name.
@@ -85,6 +93,18 @@ let suites: [TestSuite] = [
     RegistroSuite.suite,
     RegistroTeamSuite.suite,
     InboxModelSuite.suite,
+    InboxPageSuite.suite,
+    ItemStatsSuite.suite,
+    AgentManualSuite.suite,
+    RequestSuite.suite,
+    DecisionSuite.suite,
+    ResolverPolicySuite.suite,
+    ProductSuite.suite,
+    ProductArtSuite.suite,
+    RequiredReviewSuite.suite,
+    SurvivorSuite.suite,
+    RuntimeQuestionSuite.suite,
+    WakeWordsSuite.suite,
     ItemPageSuite.suite,
     TodaySuite.suite,
     TaskContractSuite.suite,
@@ -93,7 +113,12 @@ let suites: [TestSuite] = [
     UntrustedSuite.suite,
     RunErrorTablesSuite.suite,
     SecretRedactionSuite.suite,
+    RedactionRecordedSuite.suite,
     RunStreamSuite.suite,
+    RunLivenessSuite.suite,
+    RunStopSuite.suite,
+    RunGrantSuite.suite,
+    MonitorRulesSuite.suite,
     RunLogSuite.suite,
     RunLogPageSuite.suite,
     RunSilenceSuite.suite,
@@ -102,20 +127,47 @@ let suites: [TestSuite] = [
     LimitRulesSuite.suite,
     RetryRulesSuite.suite,
     RetryAskSuite.suite,
+    AttentionSuite.suite,
+    BlockerAttentionSuite.suite,
     ProbeSafetySuite.suite,
     ProbeTablesSuite.suite,
     RoleProposalSuite.suite,
+    AgentRegistrySuite.suite,
+    AgentRegistrySuite.wake,
+    AgentRegistrySuite.grants,
+    AgentAddressSuite.suite,
+    AgentAddressSuite.program,
+    CodexRunSuite.suite,
+    CodexRunSuite.verdict,
+    CodexRunSuite.log,
+    CodexRunSuite.fallback,
+    CodexQuotaSuite.suite,
+    CodexQuotaSuite.models,
+    CodexQuotaSuite.credentials,
+    RunTokenSuite.suite,
+    RunTokenSuite.inactivity,
     RoleChainSuite.suite,
     RoleEligibilitySuite.suite,
     RoleAssignmentSuite.suite,
     RoleRosterSuite.suite,
-    TeamRevisionSuite.suite,
+    TeamRevisionSuite.suite, CheckRoleSuite.suite,
     AssignmentWakeSuite.suite,
     RoleLifecycleSuite.suite,
     RoleWorkSuite.suite,
     RoleEdgesSuite.suite,
     TeamsSuite.suite,
     EngineSuite.suite,
+    InterviewSuite.suite,
+    YamlSuite.suite,
+    CatalogSuite.suite,
+    ZipSuite.suite,
+    TeamTravelSuite.suite,
+    SkillsSuite.suite,
+    CronSuite.suite,
+    RoutineVariablesSuite.suite,
+    RoutineRulesSuite.suite,
+    TeamInstallSuite.suite,
+    FirstTaskSuite.suite,
     TeamWorkSuite.suite,
     RecoveryCoreSuite.suite,
     RecoveryCoreSuite.pace,
@@ -125,8 +177,12 @@ let suites: [TestSuite] = [
     RecoveryCoreSuite.handoffs,
     WorkGraphSuite.suite,
     TeamSheetsSuite.suite,
+    TeamMergeSuite.suite,
+    TeamMergeFuzzSuite.suite,
+    VerifyProbeSuite.suite,
     ProjectPageSuite.suite,
     TurnCaptureSuite.suite,
+    AnswerOnceSuite.suite,
     LampStyleSuite.suite,
     HoldSuite.suite,
     SpokenAlertSuite.suite,
@@ -261,5 +317,4 @@ let suites: [TestSuite] = [
     QuotaRowSuite.suite,
 ] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites + SessionRulesSuite.suites + [DependencyWakeSuite.suite] + [TimerPolicySuite.suite] + [QueueOrderSuite.suite] + FolderRulesSuite.suites + FolderTurnSuite.suites
 
-let filter = CommandLine.arguments.dropFirst().first
-exit(TestRunner.runAndReport(suites, filter: filter))
+exit(TestRunner.runAndReport(suites, filters: TestRunner.filters(in: Array(CommandLine.arguments.dropFirst()))))

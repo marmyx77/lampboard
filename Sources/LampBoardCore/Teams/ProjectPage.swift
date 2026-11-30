@@ -19,9 +19,10 @@ public enum ProjectPage {
     }
 
     /// The team section's heading, before the mock's uppercase.
-    public static func teamHeading(_ team: TeamLive?) -> String {
+    /// A team of this Mac's disk is read from its files, and nothing runs it.
+    public static func teamHeading(_ team: TeamLive?, place: TeamStanding.Place = .lampd) -> String {
         guard let team else { return "Team · only your conversations · live" }
-        return "Team · " + (team.mode == .org ? "org chart" : "flat") + " · live"
+        return "Team · " + (team.mode == .org ? "org chart" : "flat") + (place == .lampd ? " · live" : " · from its files")
     }
 
     /// The «You» node's line: what waits here, or, with no team, how many conversations.
@@ -74,30 +75,32 @@ public enum ProjectPage {
         public var isDirector: Bool
     }
 
-    public static func nodes(_ team: TeamLive) -> [Node] {
+    public static func nodes(_ team: TeamLive, place: TeamStanding.Place = .lampd) -> [Node] {
         team.roles.map { role in
             let director = team.mode == .org && role.slug == team.director
             return Node(slug: role.slug, level: team.mode == .org ? team.level(role) + 1 : 1, name: role.name,
-                        badge: (director ? "manager · " : "") + role.agentLabel, state: role.state, stateText: state(role),
-                        how: how(role, in: team), cost: role.weekTokens.map { "\(TeamChange.tokens($0)) tokens this week" },
+                        badge: TeamStanding.badge(role, in: team), state: role.state, stateText: state(role),
+                        how: how(role, in: team, place: place), cost: role.weekTokens.map { "\(TeamChange.tokens($0)) tokens this week" },
                         isDirector: director)
         }
     }
 
-    /// «working · Weekly priorities», «resting · wakes when given a task».
+    /// «working · Weekly priorities», «resting».
     public static func state(_ role: TeamLive.Role) -> String {
         switch role.state {
         case .working: return "working" + (role.doing.map { " · \($0)" } ?? "")
         case .needsYou: return "needs you" + (role.doing.map { " · \($0)" } ?? "")
         case .waiting: return "waiting" + (role.doing.map { " · \($0)" } ?? "")
-        // A timer role's cadence is said on the line under it, once.
-        case .resting: return role.how.hasPrefix("wakes by task") ? "resting · wakes when given a task" : "resting"
+        case .resting: return "resting"
         }
     }
 
-    public static func how(_ role: TeamLive.Role, in team: TeamLive) -> String {
+    /// What starts it today, then whom it reports to; what its file says of when and
+    /// how it runs is not repeated as if it were so (D220).
+    public static func how(_ role: TeamLive.Role, in team: TeamLive, place: TeamStanding.Place = .lampd) -> String {
         let boss = role.reportsTo.flatMap { slug in team.roles.first { $0.slug == slug }?.name }
-        return role.how + (boss.map { " · reports to \($0)" } ?? "")
+        let start = team.mode == .org && role.slug == team.director ? TeamStanding.manager(place) : TeamStanding.notStarted
+        return start + (boss.map { " · reports to \($0)" } ?? "")
     }
 
     /// The box under «How it works» (the mock's `.measure`): the shown team's own
@@ -197,15 +200,17 @@ public enum ProjectPage {
         return out
     }
 
-    /// The Rules card, label then value, in the mock's order.
-    public static func rules(team: TeamLive?, charter: Charter) -> [(label: String, value: String)] {
+    /// The Rules card, label then value, in the mock's order; `place` is the project's.
+    public static func rules(team: TeamLive?, charter: Charter, place: TeamStanding.Place) -> [(label: String, value: String)] {
         let account = team?.account ?? charter.account ?? "default"
         return [
-            ("Account", "\(account) · roles inherit it"),
-            ("Agents decide alone", charter.decideAlone ?? "nothing written yet: they ask"),
-            ("Always yours", NewProject.alwaysYours),
-            ("Weekly budget", team?.budget.map { "\(TeamChange.tokens($0)) tokens" } ?? charter.budget ?? "not set"),
-            ("Its news comes", "in the Inbox and on Today"),
+            ("Account", "\(account) · a name, not active yet: \(TeamStanding.Inactive.account.reason(place))"),
+            ("Agents decide alone", charter.decideAlone.map { "\($0) · \(NewProject.instruction)" } ?? "nothing written yet"),
+            ("Always yours", NewProject.alwaysYours + " · " + NewProject.alwaysYoursHow(place)),
+            ("Weekly budget", (team?.budget.map { "\(TeamChange.tokens($0)) tokens" } ?? charter.budget).map {
+                "\($0) · not active yet: \(TeamStanding.Inactive.budget.reason(place))"
+            } ?? "not set"),
+            ("Its news comes", place == .lampd ? "in the Inbox and on Today, where its machine runs lampd" : TeamStanding.ThisMac.news.sentence),
         ]
     }
 }

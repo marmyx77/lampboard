@@ -90,9 +90,12 @@ public struct PushContent: Codable, Equatable, Sendable {
     /// of the Registro, or what waits among the sessions. `nil` from a source
     /// that predates it.
     public let about: PushAbout?
+    /// The Registro's item it is about, so that its tap opens it (D203). `nil`
+    /// from a source that predates it: the tap opens the Inbox.
+    public let item: String?
 
     public init(source: String, journal: String, seq: Int, at: Date, title: String, body: String, session: String?,
-                event: PushEvent? = nil, counts: PushCounts? = nil, quiet: Bool? = nil, about: PushAbout? = nil) {
+                event: PushEvent? = nil, counts: PushCounts? = nil, quiet: Bool? = nil, about: PushAbout? = nil, item: String? = nil) {
         self.v = PushEnvelope.version
         self.source = source
         self.journal = journal
@@ -105,6 +108,7 @@ public struct PushContent: Codable, Equatable, Sendable {
         self.counts = counts
         self.quiet = quiet
         self.about = about
+        self.item = item
     }
 
     /// What it is about: as it says, or, from a source that does not say, the

@@ -16,12 +16,21 @@ public struct StoreTransaction {
     /// The moment of the transaction, for every row it writes.
     public let at: Date
     let paths: LampDPaths
+    /// What is done once the write is the file's, never before: a signal to another process.
+    let after = AfterCommit()
+
+    final class AfterCommit {
+        var work: [() -> Void] = []
+    }
 
     init(_ connection: SQLiteConnection, at: Date, paths: LampDPaths) {
         self.connection = connection
         self.at = at
         self.paths = paths
     }
+
+    /// Done when the transaction is committed; not at all when it is not.
+    func afterCommit(_ body: @escaping () -> Void) { after.work.append(body) }
 
     static func quoted(_ name: String) -> String { "\"\(name)\"" }
     static func matching(_ columns: [String]) -> String { columns.map { quoted($0) + " = ?" }.joined(separator: " AND ") }

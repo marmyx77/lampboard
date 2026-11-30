@@ -24,11 +24,14 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var reportsTo: String?
         /// `RoleSettings.Agent`'s raw value.
         public var agent: String
-        /// How it wakes and how it lives, in words: «every 2 hours · per task, then ends».
+        /// What its file says of how it wakes and lives: «every 2 hours · per task, then
+        /// ends». Kept, and not active yet (`TeamStanding`).
         public var how: String
         public var host: String
         /// The cap, tokens a week.
         public var tokens: Int?
+        /// It only checks (D380): no work is given to it, and it gives none.
+        public var check: Bool?
         /// Spent in the last seven days, the four counters together, when the
         /// machine counted it (`measure`); nil when it has nothing to count.
         public var weekTokens: Int?
@@ -151,6 +154,10 @@ public struct TeamLive: Codable, Sendable, Equatable {
     /// Since when the roles' `measure` counts: seven days before `at`. Nil when
     /// nobody measures (a team read from a Mac's disk, a lampd before this).
     public var measuredSince: Date?
+    /// When the machine last looked at the team's files for what nobody saved (D271).
+    public var filesLookedAt: Date?
+    /// What that look cannot see, as the team's page says it.
+    public static let filesLimit = "The team's files are looked at every two minutes: a change made and undone in between is not seen, nor what a run read meanwhile."
 
     public init(project: String, folder: String, name: String, mode: RegistroRouting.Mode, director: String? = nil,
                 account: String, budget: Int? = nil, roles: [Role], proposals: [Proposal] = [], brake: [String] = [],
@@ -209,6 +216,7 @@ public struct TeamLive: Codable, Sendable, Equatable {
             roles.append(Role(slug: role.slug, name: role.name, title: role.title, reportsTo: role.reportsTo,
                               agent: role.settings.agent.rawValue, how: how(role.settings), host: role.settings.host.rawValue,
                               tokens: role.settings.tokens, state: state, doing: doing))
+            if role.settings.check { roles[roles.count - 1].check = true }
         }
         let proposals = open.compactMap { entry -> Proposal? in
             guard entry.item.kind == .roleProposal, let p = entry.item.proposal else { return nil }

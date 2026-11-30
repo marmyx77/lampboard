@@ -244,6 +244,7 @@ public final class NodeSource: V1Source, @unchecked Sendable {
     public func done(_ query: DoneQuery, at now: Date) -> DonePage? { ItemReach.done(paths: paths, query, now: now) }
     public func upload(_ upload: ItemUpload, at now: Date) -> ItemPiece { ItemFiles(paths: paths).take(upload) }
     public func fetch(_ fetch: ItemFetch) -> ItemPiece { ItemFiles(paths: paths).give(fetch) }
+    public func request(_ fetch: ItemRequestFetch) -> ItemPiece { RequestDesk(paths: paths).give(fetch) }
 
     /// The Registro's alerts on the phones (§4.5): one per item, none rung
     /// while the person is at the Mac.

@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import LampDKit
 import TestKit
 
@@ -60,8 +60,9 @@ enum TaskRunnerSuite {
             let folder = NSTemporaryDirectory() + "lampd-task-\(UUID().uuidString)"
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(atPath: folder) }
+            try? FileManager.default.createDirectory(atPath: folder + "/.claude-work", withIntermediateDirectories: true)
             let spec = TaskSpec(id: "t1", adapter: .claude, folder: folder, instructions: "--write the summary",
-                                session: FakeClaude.session, maxTurns: 8, configDir: "/home/dev/.claude-work")
+                                session: FakeClaude.session, maxTurns: 8, configDir: folder + "/.claude-work")
             let fake = FakeProcess(lines: stream)
             let result = TaskRunner.run(spec, process: fake, claude: "/usr/local/bin/claude", home: "/home/dev")
             guard let call = fake.invocations.first else { return t.fail("nothing was started") }
@@ -71,7 +72,7 @@ enum TaskRunnerSuite {
             t.expect(!call.arguments.contains { $0.contains("dangerously") }, "permissions are never skipped")
             t.expectEqual(String(decoding: call.input, as: UTF8.self), "--write the summary", "the instructions on stdin, never an option")
             t.expectEqual(call.directory, folder)
-            t.expectEqual(call.environment["CLAUDE_CONFIG_DIR"], .some("/home/dev/.claude-work"))
+            t.expectEqual(call.environment["CLAUDE_CONFIG_DIR"], .some(folder + "/.claude-work"))
             t.expectEqual(result.outcome, .pass)
             t.expectEqual(result.session, "s-7")
             t.expectEqual(result.products, [folder + "/out.md"])

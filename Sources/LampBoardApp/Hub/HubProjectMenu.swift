@@ -103,7 +103,7 @@ struct ProjectMenuContext {
     /// The mock's `removeAsk` (§4.7): nothing of the project ends with it, and it says so.
     private func removeAsked() {
         guard AppConfig.isUsingHomeOverride || Alerts.confirm(
-            title: RemoveProjectQuestion.title(ref.name), message: RemoveProjectQuestion.message(hasTeam: teams.team(ref) != nil),
+            title: RemoveProjectQuestion.title(ref.name), message: RemoveProjectQuestion.message(hasTeam: teams.team(ref)?.host != nil),
             confirmTitle: RemoveProjectQuestion.confirm) else { return }
         teams.projects.remove(ProjectList.key(path: ref.root, host: ref.host))
     }

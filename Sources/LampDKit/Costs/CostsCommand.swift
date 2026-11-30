@@ -45,7 +45,13 @@ public enum CostsCommand {
                 return Output(flags.contains("json") ? json(quality) : lines(quality).joined(separator: "\n"))
             }
             if let item = options["item"] {
-                let parents = RegistroStore(paths: paths).state().all.reduce(into: [String: String]()) { $0[$1.item.id] = $1.joinedTo }
+                let state = RegistroStore(paths: paths).state()
+                // An item that is not there has no figure, not a zero.
+                let ran = try store.read { try !$0.query("SELECT 1 FROM executions WHERE item = ? LIMIT 1", [.text(item)]).isEmpty }
+                guard state[item] != nil || ran else {
+                    return Output("no such item: \(item)", code: 2)
+                }
+                let parents = state.all.reduce(into: [String: String]()) { $0[$1.item.id] = $1.joinedTo }
                 let cost = try store.read { try CostReports($0).item(item, parents: parents, now: now) }
                 return Output(flags.contains("json") ? json(cost) : lines(cost, item: item).joined(separator: "\n"))
             }

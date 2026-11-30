@@ -1,0 +1,68 @@
+import Foundation
+import LampBoardCore
+
+/// What a run's life leaves the person to look at, kept true at each look (lane 8, A-A16,
+/// A-A19, A-A21): a failed run's card goes when a newer run of the same work starts; a role
+/// in error has one card, with its reason, and it goes when the error does.
+struct AttentionDesk {
+    let paths: LampDPaths
+
+    static let failedPrefix = "executor:failed:"
+    static let rolePrefix = "attention:role-error:"
+    /// Who closed a failure card: a problem closes only by a rule's recovery (the fold's rule).
+    static let newerRun = "lampd: a newer run of the same work"
+
+    static func retryStep(_ execution: String) -> String { "lampd task retry --id \(execution)" }
+
+    func look(_ store: Store, now: Date) {
+        let registro = RegistroStore(paths: paths)
+        let state = registro.state()
+        var events: [RegistroEvent] = []
+        events += superseded(store, state, now: now)
+        events += roleErrors(store, state, now: now)
+        events += blockers(store, state, now: now)
+        guard !events.isEmpty else { return }
+        try? registro.append(events)
+    }
+
+    /// A failure card whose work has a run started after it: that run is the answer now (A-A16, A-A19).
+    // theirs: server/src/services/attention-source-eligibility.ts#listFailedRunsWithNewerRun at dadbc495
+    func superseded(_ store: Store, _ state: RegistroState, now: Date) -> [RegistroEvent] {
+        let open = state.all.filter { $0.isOpen && $0.item.source.via == ItemSource.executor && ($0.item.identityKey?.hasPrefix(Self.failedPrefix) ?? false) }
+        guard !open.isEmpty else { return [] }
+        return open.compactMap { entry -> RegistroEvent? in
+            guard let key = entry.item.identityKey?.dropFirst(Self.failedPrefix.count) else { return nil }
+            let since: SQLValue = .text(EngineRowCodec.stamp(entry.openedAt))
+            let newer = (try? store.read { tx -> Bool in
+                let condition = key.contains("/") ? "project = ? AND role = ?" : "execution = ?"
+                let values: [SQLValue] = key.contains("/") ? key.split(separator: "/", maxSplits: 1).map { .text(String($0)) } : [.text(String(key))]
+                // Keyless, a task of no team, compares by its own runs: the same as theirs per agent.
+                return try !tx.query("SELECT 1 FROM runs WHERE \(condition) AND startedAt > ? LIMIT 1", values + [since]).isEmpty
+            }) ?? false
+            return newer ? RegistroEvent(at: now, .closed(item: entry.item.id, reason: .recovered, by: Self.newerRun)) : nil
+        }
+    }
+
+    /// A role whose life stopped on an error: one card, the reason its words; gone with the error (A-A21).
+    // theirs: server/src/services/attention.ts#agent_error_alert at dadbc495
+    func roleErrors(_ store: Store, _ state: RegistroState, now: Date) -> [RegistroEvent] {
+        let roles = (try? store.read { try $0.all(Engine.Role.self) }) ?? []
+        let erring = Dictionary(uniqueKeysWithValues: roles.compactMap { role in role.error.map { (Self.rolePrefix + role.id, (role, $0)) } })
+        var out: [RegistroEvent] = []
+        let open = state.all.filter { $0.isOpen && ($0.item.identityKey?.hasPrefix(Self.rolePrefix) ?? false) }
+        for entry in open {
+            guard let key = entry.item.identityKey else { continue }
+            // Its error gone, or another: the card says what is true, or goes.
+            if let still = erring[key], entry.item.detail == still.1 { continue }
+            out.append(RegistroEvent(at: now, .closed(item: entry.item.id, reason: .recovered, by: "lampd")))
+        }
+        for (key, (role, error)) in erring.sorted(by: { $0.key < $1.key }) where !open.contains(where: { $0.item.identityKey == key && $0.item.detail == error }) {
+            var item = RegistroItem(id: "role-error-\(TaskExecutor.slug(role.id))-\(Int(now.timeIntervalSince1970))", kind: .problem,
+                                    title: "\(role.role) of \(role.project) is in error", detail: error, owner: ItemOwner(project: role.project, role: role.role),
+                                    account: "-", author: "lampd", source: ItemSource(text: error, via: ItemSource.executor), createdAt: now, identityKey: key)
+            item.step = "lampd role test --project \(role.project) --role \(role.role)"
+            out.append(RegistroEvent(at: now, .created(item)))
+        }
+        return out
+    }
+}

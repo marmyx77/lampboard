@@ -32,6 +32,10 @@ public final class MacLinkClient: @unchecked Sendable {
     private var ended = false
     /// How what follows from an action runs: apart. The tests run it in place.
     public var follow: (@escaping @Sendable () -> Void) -> Void = { work in Thread.detachNewThread(work) }
+    /// Who is at the other end, asked again at each Stop: the one `Caller`, fail closed (D398).
+    public var caller: () -> Caller = { .current() }
+    /// The person's Stop of a run; nil where no executor can stop one.
+    public var stopRun: ((MacRunStop, Date) -> TaskExecutor.Stopped)?
 
     /// `write` sends one line up (to standard output); `false` ends the link.
     public init(paths: LampDPaths, readingsFolder: String? = nil, write: @escaping (String) -> Bool) {
@@ -214,13 +218,21 @@ public final class MacLinkClient: @unchecked Sendable {
         }
         // The done items and the pictures: read and kept here, answered on the link.
         // Apart, so that a picture never holds a beat.
-        if line.done != nil || line.upload != nil || line.fetch != nil {
+        if line.done != nil || line.upload != nil || line.fetch != nil || line.request != nil {
             let files = ItemFiles(paths: paths)
             var answer = NodeToMac(at: line.at)
             if let query = line.done { answer.done = ItemReach.done(paths: paths, query, now: line.at) }
             if let upload = line.upload { answer.piece = files.take(upload) }
             if let fetch = line.fetch { answer.piece = files.give(fetch) }
+            if let fetch = line.request { answer.piece = RequestDesk(paths: paths).give(fetch) }
             if let text = MacNodeLink.encode(answer) { _ = write(text) } else { tooLarge(line) }
+            return
+        }
+        // A run stopped by the person: theirs only, said back whatever became of it (D398).
+        if let stop = line.stop {
+            let answer = stopped(stop, at: line.at)
+            FileHandle.standardError.write(Data("lampd mac-link: stop \(stop.task): \(answer.words)\n".utf8))
+            if let text = MacNodeLink.encode(NodeToMac(stopped: answer, at: line.at)) { _ = write(text) }
             return
         }
         // A team stopped, resumed or woken from the project page: files, as the command line writes them.
@@ -237,6 +249,38 @@ public final class MacLinkClient: @unchecked Sendable {
         if case .failure(let error) = MacLines.apply(line, paths: paths) {
             FileHandle.standardError.write(Data("lampd mac-link: not kept: \(error)\n".utf8))
         }
+    }
+
+    func stopped(_ stop: MacRunStop, at: Date) -> MacRunStopped {
+        if let why = PersonOnly.refusal(caller(), to: "stop a run") { return MacRunStopped(task: stop.task, outcome: "refused", words: why) }
+        guard let stopRun else { return MacRunStopped(task: stop.task, outcome: "refused", words: "no executor on this machine: nothing was stopped") }
+        let outcome = stopRun(stop, at)
+        let word: String
+        switch outcome {
+        case .done: word = "stopped"
+        case .pending: word = "stopping"
+        case .never: word = "never"
+        case .already, .nothing: word = "nothing"
+        }
+        return MacRunStopped(task: stop.task, outcome: word, words: outcome.line)
+    }
+
+    /// The link `lampd mac-link` runs: up on standard output, with the executor of this
+    /// machine for the person's Stop, and who asks read again at each.
+    public static func live(paths: LampDPaths, config: LampDConfig, environment: [String: String]) -> MacLinkClient {
+        let client = MacLinkClient(paths: paths, readingsFolder: NodeToday.folder(paths: paths, config: config)) { line in
+            UnixSocket.sendAll(1, Array((line + "\n").utf8))
+        }
+        client.caller = { Caller.current(environment: environment) }
+        if let runner = TaskExecutor.live(paths: paths, config: config, environment: environment) {
+            client.stopRun = { stop, at in runner.stop(id: stop.task, request(stop, at: at)) }
+        }
+        return client
+    }
+
+    /// The Stop of the person's Mac: from the operator, named as the Mac.
+    public static func request(_ stop: MacRunStop, at: Date) -> RunCancellation {
+        .requested(by: .user, id: "the Mac", reason: stop.reason?.nilIfEmpty ?? "Stop", at: at)
     }
 
     /// Standard input, a line at a time, at most `MacNodeLink.maxLine` long.

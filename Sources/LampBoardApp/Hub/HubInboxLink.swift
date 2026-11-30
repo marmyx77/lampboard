@@ -1,0 +1,82 @@
+import Combine
+import Foundation
+import LampBoardCore
+
+/// The machines as the Inbox reaches them: what they send, and the lines that go.
+struct HubInboxLink {
+    var inboxes: AnyPublisher<[String: RegistroInboxJSON.Payload], Never>
+    var refusals: AnyPublisher<(host: String, refused: ItemRefusal), Never> = Empty().eraseToAnyPublisher()
+    var pages: AnyPublisher<(host: String, page: DonePage), Never> = Empty().eraseToAnyPublisher()
+    var pieces: AnyPublisher<(host: String, piece: ItemPiece), Never> = Empty().eraseToAnyPublisher()
+    /// One line to a machine; false when no link to it is up and nothing went.
+    var send: (MacToNode, String) -> Bool = { _, _ in false }
+    /// Whether a machine answers now.
+    var isConnected: (String) -> Bool = { _ in true }
+}
+
+/// The machine «test» under a fake home (D191): what it sends is what the tests say
+/// it sends, and what it was sent is kept for them to read. It never runs a thing.
+@MainActor
+final class HubInboxTestMachine {
+    static let host = "test"
+    static let shared = HubInboxTestMachine()
+
+    let payload = CurrentValueSubject<RegistroInboxJSON.Payload?, Never>(nil)
+    let refusals = PassthroughSubject<(host: String, refused: ItemRefusal), Never>()
+    let pages = PassthroughSubject<(host: String, page: DonePage), Never>()
+    let pieces = PassthroughSubject<(host: String, piece: ItemPiece), Never>()
+    var isOnline = true
+    /// The system's own panel opens: only on an instance that may come in front.
+    var choosesForReal = false
+    /// A piece of a picture is not taken, with this reason.
+    var refusesPictures: String?
+    private(set) var actions: [RegistroAction] = []
+    private(set) var asked: [DoneQuery] = []
+    private(set) var uploads: [String: Int] = [:]
+    private var pictures: [String: Data] = [:]
+    private var arriving: [String: Data] = [:]
+
+    static func decode<T: Decodable>(_ type: T.Type, _ object: Any) -> T? {
+        guard let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(type, from: data)
+    }
+
+    func take(_ line: MacToNode) -> Bool {
+        guard isOnline else { return false }
+        if let action = line.item, action.verb != .seen { actions.append(action) }
+        if let query = line.done {
+            asked.append(query)
+            let rows = InboxList.rows(payload.value).filter {
+                $0.view.rawValue == query.view ?? "done" && (query.project == nil || $0.project == query.project)
+                    && InboxList.matches($0, query: query.query ?? "", by: query.by ?? "all")
+            }
+            later { $0.pages.send((Self.host, DonePage(rows: rows, next: nil, total: rows.count))) }
+        }
+        if let upload = line.upload { later { $0.piece(upload) } }
+        if let fetch = line.fetch {
+            later { machine in
+                let data = machine.pictures[fetch.file]
+                machine.pieces.send((Self.host, ItemPiece(item: fetch.item, file: ItemFile(id: fetch.file, name: "", type: "image/png", bytes: data?.count ?? 0),
+                                                          offset: fetch.offset, data: data?.base64EncodedString(), last: true, why: data == nil ? "not here" : nil)))
+            }
+        }
+        return true
+    }
+
+    private func piece(_ upload: ItemUpload) {
+        if let refusesPictures { return pieces.send((Self.host, ItemPiece(id: upload.id, item: upload.item, why: refusesPictures))) }
+        arriving[upload.id, default: Data()].append(Data(base64Encoded: upload.data) ?? Data())
+        guard upload.last else { return pieces.send((Self.host, ItemPiece(id: upload.id, item: upload.item))) }
+        guard let data = arriving.removeValue(forKey: upload.id) else { return }
+        let id = String(upload.id.replacingOccurrences(of: "-", with: "").prefix(32)) + ".png"
+        pictures[id] = data
+        uploads[id] = data.count
+        pieces.send((Self.host, ItemPiece(id: upload.id, item: upload.item, file: ItemFile(id: id, name: upload.name, type: "image/png", bytes: data.count), last: true)))
+    }
+
+    private func later(_ run: @escaping @MainActor (HubInboxTestMachine) -> Void) {
+        DispatchQueue.main.async { MainActor.assumeIsolated { run(self) } }
+    }
+}

@@ -91,9 +91,10 @@ enum SessionSuite {
                 _ = m.executor.resume(id: "c", now: t0 + 10)
                 let claimed = m.executor.claim(id: "c", run: 2, now: t0 + 11)
                 let said = claimed?.1.spec.instructions ?? ""
-                t.expect(said.hasPrefix("Your previous session's handoff note:") && said.contains("Reviewed: two blocked.") && said.hasSuffix("Go on."), said)
+                // E-E12's opening, then what is left, quoted: told once.
+                t.expect(said.hasPrefix(TeamWaker.freshNote) && said.contains("Reviewed: two blocked.") && said.hasSuffix("Go on."), said)
                 t.expectNil(claimed?.1.spec.session)
-                t.expectEqual(said.components(separatedBy: "Your previous session's handoff note").count, 2, "once")
+                t.expectEqual(said.components(separatedBy: "What is left of your conversation before").count, 2, "once")
                 t.expectEqual(ExecutorSuite.task(p, "c")?.spec.instructions, "Go on.", "and not carried")
             }
         },

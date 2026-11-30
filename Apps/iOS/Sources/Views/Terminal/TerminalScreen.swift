@@ -25,6 +25,8 @@ struct TerminalScreen: View {
     /// client stays; what to give back if the window leaves it meanwhile.
     var hidden: (@escaping () -> Void) -> Bool = { _ in false }
     var shown: () -> Void = {}
+    /// A line of the person's own sent here (D199).
+    var spoke: () -> Void = {}
 
     @State private var terminal: TerminalSession?
     /// A Yes on a command that destroys, waiting for the second yes.
@@ -220,6 +222,7 @@ struct TerminalScreen: View {
     private func detach() {
         guard let terminal else { return }
         terminal.onDroppedFiles = nil
+        terminal.onLine = nil
         store.terminals.park(sessionId)
         self.terminal = nil
     }
@@ -230,6 +233,7 @@ struct TerminalScreen: View {
         guard let session = store.terminals.checkout(id, make: { store.makeTerminal(for: id) }) else { return }
         session.recordsScreen = store.launch.showSentBytes
         session.onDroppedFiles = { providers in dropped(providers) }
+        session.onLine = spoke
         terminal = session
         // «Mention in…» waits here for this terminal: put in once, never sent.
         if let text = store.takePaste(for: sessionId) { session.paste(text) }

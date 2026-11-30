@@ -36,5 +36,28 @@ enum UntrustedSuite {
             t.expectEqual(digest.lines.count, 2, digest.lines.joined(separator: "|"))
             t.expect(!digest.lines.contains { $0.hasPrefix("##") || $0.contains("\n") }, digest.lines.joined(separator: "|"))
         },
+
+        TestCase("A fence is longer than any run inside, whatever follows a backtick without showing, and nothing of C0 or C1 is inside") { t in
+            let marks = ["\u{200D}", "\u{FE0F}", "\u{301}", "\u{200B}", "\u{20E3}", "\u{1F3FB}", "\u{E0101}", "\u{FE0E}", "\u{34F}"]
+            func longest(_ text: String) -> Int {
+                var best = 0, run = 0
+                for s in text.unicodeScalars { run = s == "`" ? run + 1 : 0; best = max(best, run) }
+                return best
+            }
+            for mark in marks {
+                for n in 1...6 {
+                    for text in [String(repeating: "`", count: n) + mark, "x\n" + String(repeating: "`", count: n) + mark + "\n# head", mark + String(repeating: "`", count: n), "a" + mark + String(repeating: "`", count: n) + mark] {
+                        let fenced = Untrusted.fence(text)
+                        let opening = fenced.unicodeScalars.prefix { $0 == "`" }.count
+                        t.expect(opening > longest(Untrusted.clean(text)) && opening >= 3, "\(n) with \(mark.unicodeScalars.map { String($0.value, radix: 16) }): \(opening)")
+                        t.expect(fenced.hasSuffix("\n" + String(repeating: "`", count: opening)), "closed as it was opened")
+                    }
+                }
+            }
+            t.expectEqual(Untrusted.fence("```\u{200D}\n# head").unicodeScalars.prefix { $0 == "`" }.count, 4)
+            for v in Array(0x00...0x1F) + Array(0x7F...0x9F) where v != 0x09 && v != 0x0A && v != 0x0D {
+                t.expectEqual(Untrusted.clean("a\(Unicode.Scalar(UInt32(v))!)b"), "ab", String(v, radix: 16))
+            }
+        },
     ])
 }

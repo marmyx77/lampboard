@@ -29,35 +29,55 @@ public struct TeamEdits {
         TeamEdits(paths: paths, now: { now }).settle()
     }
 
-    /// The change since the last look, kept; every change made while a run of the team's was
-    /// going, whoever found it, is asked about once.
+    /// The change since the last look, kept; every change made while a run was going in the
+    /// team's folder, whoever found it, is asked about once.
     func look(_ project: String) throws {
         guard let desk = TeamDesk(paths: paths, project: project, now: now), FileManager.default.fileExists(atPath: desk.folder) else { return }
         try desk.locked { store in
             try desk.adopt(store, desk.disk())
             let written = RegistroStore(paths: paths).state()
-            let found = try store.read { try $0.all(TeamSave.self, where: "project = ? AND source = 'disk' AND state = 'saved' AND run IS NOT NULL AND (item IS NULL OR item != ?)",
+            let found = try store.read { try $0.all(TeamSave.self, where: "project = ? AND source = 'disk' AND state = 'saved' AND (item IS NULL OR item != ?)",
                                                     [.text(project), .text(Self.nothing)], order: "seq") }
-            // Not asked yet, or named and killed before it was written.
-            for save in found where save.item.map({ written[$0] == nil }) ?? true { try ask(store, save) }
+            // Not asked yet, or named and killed before it was written; with no run going, a change
+            // of what a role may do or spend is asked all the same: nobody knows whose it is.
+            for save in found where save.item.map({ written[$0] == nil }) ?? true {
+                if save.run != nil || Self.limits(save.changes) { try ask(store, save) } else if save.item == nil { try store.write { try $0.query("UPDATE teamSaves SET item = ? WHERE project = ? AND seq = ?", [.text(Self.nothing), .text(project), .int(Int64(save.seq))]) } }
+            }
         }
+    }
+
+    /// What a role may do or spend, where it runs and on which account: the person's (D270).
+    static func limits(_ changes: [TeamRevision.Change]) -> Bool {
+        let fields: Set<String> = ["permissions", "tokens", "check", "agent", "runs", "host", "joined", "account", "budget", "manager", "shape"]
+        return changes.contains { !fields.isDisjoint(with: $0.fields) }
+    }
+
+    /// When a team's files were last looked at; nil before the first time.
+    static func lookedAt(_ paths: LampDPaths, _ project: String) -> Date? {
+        guard Store.exists(paths) else { return nil }
+        return (try? Store.open(paths).read { try $0.query("SELECT at FROM teamLooks WHERE project = ?", [.text(project)]).first?["at"]?.text })?.flatMap(EngineRowCodec.date)
     }
 
     /// In the place of an item: a change there is nothing to ask about.
     static let nothing = "-"
 
-    /// The runs of the team's roles that were going at some moment since then.
-    static func runs(_ paths: LampDPaths, _ project: String, since: Date) -> [(id: String, role: String)] {
+    /// The runs that were going at some moment since then, of the team's roles, and any other
+    /// in its folder, under it or above it.
+    static func runs(_ paths: LampDPaths, _ project: String, since: Date) -> [String] {
         let ledger = TaskLedger(paths: paths).snapshot()
-        return ledger.all.flatMap { record -> [(id: String, role: String)] in
-            guard let team = record.team, team.project == project, let last = ledger.runs[record.id]?.last else { return [] }
-            guard last.phase.isLive || last.at >= since else { return [] }
-            return [("\(record.id)#\(last.run)", team.role)]
-        }.sorted { $0.id < $1.id }
+        let home = TeamsConfig.load(paths.teamsFile).projects[project]?.folder.map(RoleGate.real)
+        func inside(_ a: String, _ b: String) -> Bool { a == b || a.hasPrefix(b == "/" ? b : b + "/") }
+        return ledger.all.flatMap { record -> [String] in
+            guard let last = ledger.runs[record.id]?.last, last.phase.isLive || last.at >= since else { return [] }
+            let place = RoleGate.real(record.spec.folder)
+            guard record.team?.project == project || home.map({ inside(place, $0) || inside($0, place) }) == true else { return [] }
+            return ["\(record.id)#\(last.run)"]
+        }.sorted()
     }
 
-    static func role(of run: String, in paths: LampDPaths) -> String? {
-        TaskLedger(paths: paths).snapshot().all.first { run.hasPrefix($0.id + "#") }?.team?.role
+    /// Who a run is of this team; nil for a run of another, or of none.
+    static func role(of run: String, project: String, in paths: LampDPaths) -> String? {
+        TaskLedger(paths: paths).snapshot().all.first { run.hasPrefix($0.id + "#") }.flatMap { $0.team?.project == project ? $0.team?.role : nil }
     }
 
     /// The item: what changed, by whom as far as it is known, and the two answers.
@@ -69,9 +89,10 @@ public struct TeamEdits {
             try store.write { try $0.query("UPDATE teamSaves SET item = ? WHERE project = ? AND seq = ?", [.text(item), .text(save.project), .int(Int64(save.seq))]) }
         }
         guard !mine.isEmpty else { return try name(Self.nothing) }
-        let roles = Set((save.run ?? "").components(separatedBy: ",").map { Self.role(of: $0, in: paths) ?? $0 }).sorted()
-        let who = roles.count == 1 ? roles[0] : "a run of \(roles.joined(separator: " or "))"
-        let own = roles.count == 1 && mine.allSatisfy { $0.path.hasPrefix("agents/\(roles[0])/") }
+        let runs = (save.run ?? "").components(separatedBy: ",").map { ($0, Self.role(of: $0, project: save.project, in: paths)) }
+        let roles = Set(runs.compactMap(\.1)).sorted(), others = runs.filter { $0.1 == nil }.map { "\($0.0) (a run of no role of the team)" }.sorted()
+        let who = runs.isEmpty || save.run == nil ? "somebody" : roles.count == 1 && others.isEmpty ? roles[0] : roles.isEmpty && others.count == 1 ? "a run of no role of the team" : "a run of \((roles + others).joined(separator: " or "))"
+        let own = roles.count == 1 && others.isEmpty && mine.allSatisfy { $0.path.hasPrefix("agents/\(roles[0])/") }
         let team = TeamsConfig.load(paths.teamsFile).projects[save.project]
         let detail = mine.map(Self.lines).joined(separator: "\n\n")
         // Its name said first, and one nobody can guess: an item written under it is this one.
@@ -88,7 +109,20 @@ public struct TeamEdits {
         try RegistroStore(paths: paths).append(RegistroEvent(at: now(), .created(item)))
     }
 
+    /// What cannot be read, in words.
+    static func odd(_ file: TeamDesk.File) -> String {
+        let parts = file.sha.components(separatedBy: ":")
+        switch parts[0] {
+        case "link": return "a link to " + file.sha.dropFirst("link:".count)
+        case "deep": return "a folder too deep to be read"
+        case "closed": return "a folder that cannot be read"
+        case "name": return "a file whose name cannot be read"
+        default: return "it cannot be read"
+        }
+    }
+
     static func lines(_ file: TeamSaveFile) -> String {
+        if let odd = file.afterSha.map({ TeamDesk.File(sha: $0, text: nil, bytes: 0) }), odd.isOdd { return "\(file.path): \(Self.odd(odd))" }
         guard file.beforeText != nil || file.beforeSha == nil, file.afterText != nil || file.afterSha == nil else { return "\(file.path): not text" }
         let (removed, added) = TeamRevision.diff(file.beforeText ?? "", file.afterText ?? "")
         let shown = removed.prefix(12).map { "- " + $0 } + added.prefix(12).map { "+ " + $0 }
@@ -119,7 +153,10 @@ public struct TeamEdits {
         switch entry.answer {
         case Self.keep: settled("Kept as it is")
         case Self.restore:
-            do { try putBack(save); settled("Put back as it was") } catch let refusal as TeamDesk.Refusal {
+            do {
+                let left = try putBack(save)
+                settled("Put back as it was" + (left.isEmpty ? "" : ", but for \(left.joined(separator: ", ")): take it away yourself"))
+            } catch let refusal as TeamDesk.Refusal {
                 back("It could not be put back: \((refusal.problems.isEmpty ? [refusal.description] : refusal.problems).joined(separator: "; ")).")
             } catch { back("It could not be put back.") }
         default:
@@ -127,20 +164,50 @@ public struct TeamEdits {
         }
     }
 
-    func putBack(_ save: TeamSave) throws {
+    /// How those paths are after the changes that came since, as long as every one of them is
+    /// a run's and is still asked; and the items that ask of nothing but them.
+    func later(_ save: TeamSave, _ paths: [String]) throws -> (sha: [String: String?], items: [String]) {
+        let state = RegistroStore(paths: self.paths).state()
+        return try Store.open(self.paths).read { tx in
+            var sha: [String: String?] = [:], items: [String] = [], closed: Set<String> = []
+            for next in try tx.all(TeamSave.self, where: "project = ? AND seq > ? AND state = 'saved'", [.text(save.project), .int(Int64(save.seq))], order: "seq") {
+                let files = try tx.all(TeamSaveFile.self, where: "project = ? AND seq = ?", [.text(next.project), .int(Int64(next.seq))], order: "path")
+                let mine = files.filter { paths.contains($0.path) }
+                guard !mine.isEmpty else { continue }
+                let asked = next.source == "disk" && next.item.map { state[$0]?.isOpen == true } == true
+                for file in mine { if asked, !closed.contains(file.path) { sha[file.path] = file.afterSha } else { closed.insert(file.path); sha[file.path] = nil } }
+                if asked, mine.count == files.count, closed.isDisjoint(with: mine.map(\.path)), let item = next.item { items.append(item) }
+            }
+            return (sha, closed.isEmpty ? items : [])
+        }
+    }
+
+    /// - Returns: what no program here can take away.
+    @discardableResult
+    func putBack(_ save: TeamSave) throws -> [String] {
         guard let desk = TeamDesk(paths: paths, project: save.project, now: now) else { throw TeamDesk.Refusal("\(save.project) has no team here") }
         let files = try desk.save(save.seq).files.filter { !$0.path.hasPrefix("projects/") }
-        if let file = files.first(where: { $0.beforeSha != nil && $0.beforeText == nil }) { throw TeamDesk.Refusal("the content of \(file.path) was not kept") }
-        var edit = TeamDesk.Edit(base: [:])
+        var edit = TeamDesk.Edit()
+        // What runs changed of the same files since, and the person has not kept, goes with it.
+        let since = try later(save, files.map(\.path))
+        edit.was = Dictionary(uniqueKeysWithValues: files.map { ($0.path, since.sha[$0.path] ?? $0.afterSha) })
         for file in files {
-            if let text = file.beforeText { edit.write[file.path] = text } else { edit.delete.append(file.path) }
-            if let text = file.afterText { edit.base?[file.path] = text }
+            switch try Store.open(paths).read({ try desk.content(file.path, file.beforeSha, file.beforeText, in: $0) }) {
+            case .text(let text): edit.write[file.path] = text
+            case .absent: edit.delete.append(file.path)
+            case .kept(let from, let was): edit.copy[file.path] = (from, was)
+            case .unknown: throw TeamDesk.Refusal("the content of \(file.path) was not kept")
+            }
         }
+        let now = desk.disk(), left = edit.delete.filter { now[$0]?.isNameless == true }
         // A role that comes back or leaves by it goes as it goes by Change team.
-        let before = desk.verdict(try desk.disk()).team
+        let before = desk.verdict(desk.disk()).team
         try desk.commit(edit, by: "person", source: "restore", restoredFrom: save.seq, check: { old, new in
             new.isValid || !old.isValid ? nil : .init("the team would have problems", problems: new.problems.map(\.description))
         })
-        if let before, let after = desk.verdict(try desk.disk()).team, before != after { _ = TeamCommand.apply(paths: paths, folder: desk.folder, change: nil, now: now()) }
+        for item in since.items { try? RegistroStore(paths: paths).append(RegistroEvent(at: self.now(), .resolved(item: item, by: RoleProposal.maker, result: "Put back with the change before it"))) }
+        guard let before, let after = desk.verdict(desk.disk()).team, before != after else { return left }
+        _ = TeamCommand.apply(paths: paths, folder: desk.folder, change: nil, only: .of(edit, desk), now: self.now())
+        return left
     }
 }

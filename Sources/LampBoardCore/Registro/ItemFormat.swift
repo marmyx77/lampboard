@@ -11,7 +11,8 @@ public enum ItemFormat {
 
     /// What it lacks, each as a sentence that says what to write. Empty for what
     /// is not for the person to act on, and for what the net or a rule wrote.
-    public static func lacks(_ item: RegistroItem) -> [String] {
+    /// - Parameter form: it asks with a form, which holds its own choices.
+    public static func lacks(_ item: RegistroItem, form: Bool = false) -> [String] {
         guard ["lampd item", "ask_person", "cli"].contains(item.source.via) else { return [] }
         var out: [String] = []
         let words = item.title.split(whereSeparator: \.isWhitespace).count
@@ -22,7 +23,7 @@ public enum ItemFormat {
         }
         switch ItemAsk.of(item) {
         case .decide:
-            if item.options.isEmpty, item.kind != .roleProposal { out.append("No options: give each choice with --option id=label.") }
+            if item.options.isEmpty, !form, item.kind != .roleProposal { out.append("No options: give each choice with --option id=label.") }
         case .do:
             if (item.steps ?? []).isEmpty, (item.slots ?? []).isEmpty, item.step == nil, item.link == nil {
                 out.append("No steps: say what to do with --do, in order, or ask for pictures with --ask-file.")
@@ -144,7 +145,7 @@ public struct DoneQuery: Codable, Sendable, Equatable {
     public var problem: String? {
         if (query ?? "").count > 200 { return "a search is at most 200 characters" }
         if let by, !["all", "you", "others"].contains(by) { return "by is all, you or others" }
-        if let view, !["done", "waiting"].contains(view) { return "view is done or waiting" }
+        if let view, !["done", "waiting", "expired"].contains(view) { return "view is done, waiting or expired" }
         if let before, DonePage.cursor(before) == nil { return "not a cursor" }
         return nil
     }
@@ -193,7 +194,7 @@ public struct DonePage: Codable, Sendable, Equatable {
     static func matches(_ entry: RegistroState.Entry, _ words: [String]) -> Bool {
         guard !words.isEmpty else { return true }
         let parts = [entry.item.title, entry.item.detail ?? "", entry.item.owner.project, entry.item.owner.role ?? "",
-                     entry.answer.map { ItemLog.label($0, entry) } ?? "", entry.result ?? ""] + entry.thread.map(\.message.text)
+                     entry.answer.map { ItemLog.label($0, entry) } ?? "", entry.result ?? ""] + entry.thread.map(\.message.text) + entry.signals.map(\.title)
         let text = parts.joined(separator: "\n").lowercased()
         return words.allSatisfy(text.contains)
     }

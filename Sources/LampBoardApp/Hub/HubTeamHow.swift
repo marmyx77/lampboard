@@ -2,28 +2,17 @@ import LampBoardCore
 import SwiftUI
 
 /// «How it works» (the mock's `teamView`): who reports to whom, what the
-/// director filters, and how the manager wakes. What LampBoard lets the person
-/// set is set here and written into the team; what is how LampBoard always
-/// works is shown, ticked or not, and cannot be changed.
+/// director filters, and how the manager wakes. A ticked line is how LampBoard
+/// works now, an unticked one is not, each with its reason; what the team's file
+/// keeps and nothing reads is drawn not active (D220).
 struct HubTeamHowPage: View {
     @ObservedObject var model: HubModel
     @ObservedObject var teams: HubTeams
     let ref: HubProjectRef
     @State private var director: RoleSettings?
 
-    static let lead = "The manager is the filter. A blocked role writes a \"blocked\" item addressed to the manager, never to your Inbox; "
-        + "a role that tries to write \"only you\" is refused and its item becomes \"blocked\" for the manager. The manager first tries "
-        + "to solve it alone, and only it may write an \"only you\" for you. If the manager does not respond for more than 30 minutes "
-        + "you get one Broken item, «Director not responding since …», with the count of blocked items waiting: never the roles' "
-        + "questions in its place. In Flat mode there is no manager, so a role's \"only you\" comes straight to you."
-
-    /// The team digest, as the manager's timer: every 30 or 60 minutes, twice a day, or off.
-    static let digests: [(label: String, every: Int?)] = [
-        ("Every 30 min, only on a class change", 30), ("Every 60 min, only on a class change", 60), ("Twice a day", 720), ("Off", nil),
-    ]
-
     var body: some View {
-        let live = teams.team(ref)?.live
+        let live = teams.team(ref)?.live, place = teams.place(ref)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text("\(ref.name) · Team").css(13, .semibold)
@@ -39,10 +28,10 @@ struct HubTeamHowPage: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Who reports to whom").css(18, .bold)
-                    Text(Self.lead).css(12.5, lines: nil).foregroundStyle(HubPalette.muted).frame(maxWidth: 640, alignment: .leading)
+                    Text(TeamStanding.lead(place)).css(12.5, lines: nil).foregroundStyle(HubPalette.muted).frame(maxWidth: 640, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 4).padding(.bottom, 14)
-                    if let live { tree(live).padding(.bottom, 16) }
-                    policy(live).padding(.bottom, 12)
+                    if let live { tree(live, place: place).padding(.bottom, 16) }
+                    policy(live, place: place).padding(.bottom, 12)
                     if let live { measure(ProjectPage.measured(live)).id("measure") }
                 }
                 .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 40)
@@ -67,10 +56,10 @@ struct HubTeamHowPage: View {
     }
 
     /// `.tree` of `.node`s: you, the manager, the roles under it.
-    private func tree(_ live: TeamLive) -> some View {
+    private func tree(_ live: TeamLive, place: TeamStanding.Place) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            node(level: 0, you: true, lamp: nil, name: "You", right: "board", sub: "Needs you, Broken and FYI come to your Inbox", hot: false)
-            ForEach(ProjectPage.nodes(live), id: \.slug) { n in
+            node(level: 0, you: true, lamp: nil, name: "You", right: "board", sub: TeamStanding.you(place), hot: false)
+            ForEach(ProjectPage.nodes(live, place: place), id: \.slug) { n in
                 node(level: min(n.level, 2), you: false, lamp: HubTeamText.lamp(n.state), name: n.name + (n.isDirector ? " · manager" : ""),
                      right: cost(n, live), sub: n.badge.replacingOccurrences(of: "manager · ", with: "") + " · " + n.how, hot: n.isDirector)
             }
@@ -119,38 +108,26 @@ struct HubTeamHowPage: View {
         .padding(.leading, CGFloat(level) * 28)
     }
 
-    private func policy(_ live: TeamLive?) -> some View {
+    private func policy(_ live: TeamLive?, place: TeamStanding.Place) -> some View {
         let org = live?.mode == .org
-        let digest = director.map { $0.wake == .timer ? $0.every : nil }
+        let kept = director.map { TeamStanding.kept($0) } ?? []
         return VStack(alignment: .leading, spacing: 8) {
             Text("How the manager works without waste, in Org chart mode").css(12.5, .semibold)
-            check("Wakes when you write to it", on: true, note: nil)
-            check("Wakes when a role is blocked and goes up to it", on: true, note: nil)
-            field("Team digest", hint: (org ? "" : DisabledReason.flatTeam + " ") + "A class change is a block, a failure, a delivery or a deadline. Progress rows never wake it."
-                  + (live?.roles.first { $0.slug == live?.director }.map { " Now: \($0.how)." } ?? "")) {
-                let locked = !org || director == nil || teams.busy
-                Menu {
-                    ForEach(Self.digests, id: \.label) { d in
-                        Button(d.label) { Task { await teams.setDirector(ref, digestEvery: .some(d.every), freshEachWake: nil); await load() } }
-                    }
-                } label: { select(Self.digests.first { $0.every == (digest ?? nil) }?.label ?? "Every \((digest ?? nil) ?? 0) min") }
-                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(locked)
+            if !org { Text(DisabledReason.flatTeam).css(11.5, lines: nil).foregroundStyle(HubPalette.faint) }
+            rule(.write, place)
+            rule(.blocked, place)
+            field("Team digest", hint: TeamStanding.digestHint(place)) {
+                HubInactive(.digest, label: "Team digest", value: kept.first { $0.setting == .when }?.value ?? "none kept", place: place)
                     .accessibilityIdentifier("hub.team.how.digest")
             }
-            check("Wakes on every message from a role", on: false, note: "LampBoard's brake reads a role's message with the next digest, never one wake each")
-            let locked = !org || director == nil || teams.busy
-            Button {
-                let on = director?.runs != .task
-                Task { await teams.setDirector(ref, digestEvery: nil, freshEachWake: on); await load() }
-            } label: { box("Each wake starts from the project brief plus what changed since the last one", on: director?.runs == .task, locked: locked, note: org ? nil : DisabledReason.flatTeam) }
-                .buttonStyle(.plain).disabled(locked).accessibilityIdentifier("hub.team.how.fresh")
-            field("New session with a handoff past", hint: "Not a setting in LampBoard yet: a manager that keeps running compacts as Claude Code does.") {
-                select("never").opacity(0.7)
+            rule(.everyMessage, place)
+            rule(.fresh, place)
+            field("New session with a handoff past", hint: TeamStanding.handoff(place).hint) {
+                Text(TeamStanding.handoff(place).value).font(.system(size: 12.5)).foregroundStyle(HubPalette.muted)
             }
-            check("One mailbox: you, the digest and the roles write to it in one queue with receipts; a wake reads the whole queue in one turn",
-                  on: true, note: nil)
-            check("Roles report progress into the Registro, not into the manager's chat", on: true, note: nil)
-            check("The manager and roles may propose new roles", on: true, note: "each proposal comes to Needs you with its cost; nothing is added without you")
+            rule(.reads, place)
+            rule(.progress, place)
+            rule(.propose, place)
             if let result = teams.result { Text(result).css(11.5, lines: nil).foregroundStyle(HubPalette.muted) }
         }
         .padding(.horizontal, 15).padding(.vertical, 11)
@@ -170,7 +147,9 @@ struct HubTeamHowPage: View {
     }
 
     /// A rule of how LampBoard works: shown as it is, not a switch, in the mock's own grey.
-    private func check(_ text: String, on: Bool, note: String?) -> some View { box(text, on: on, locked: true, note: note) }
+    private func rule(_ rule: TeamStanding.Rule, _ place: TeamStanding.Place) -> some View {
+        box(rule.text, on: rule.isSo(place), locked: true, note: rule.note(place))
+    }
 
     /// `.chk`: a 13-point box, the text 28 in.
     private func box(_ text: String, on: Bool, locked: Bool, note: String?) -> some View {
@@ -201,27 +180,15 @@ struct HubTeamHowPage: View {
                 Text(label).css(12.5, lines: nil).foregroundStyle(HubPalette.muted).fixedSize(horizontal: false, vertical: true)
                     .frame(width: 150, alignment: .leading)
                 control()
+                Spacer(minLength: 0)
             }
             Text(hint).css(11.5, lines: nil).foregroundStyle(HubPalette.faint).fixedSize(horizontal: false, vertical: true).padding(.leading, 160)
         }
     }
-
-    /// `.fld select`.
-    private func select(_ text: String) -> some View {
-        HStack {
-            Text(text).font(.system(size: 12.5)).foregroundStyle(HubPalette.ink)
-            Spacer(minLength: 4)
-            MockChevron(open: true).foregroundStyle(HubPalette.ink).scaleEffect(0.85)
-        }
-        .padding(.leading, 12).padding(.trailing, 0).frame(height: 30).frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 6).fill(HubPalette.window))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(HubPalette.line2, lineWidth: 1))
-        .contentShape(Rectangle())
-    }
 }
 
 /// A role at rest, on a click (the mock's `runView`): what is known of it, read
-/// only, and «Run now», which asks the role's machine to wake it.
+/// only, and «Run now», which leaves the manager a wake on its machine.
 struct HubRoleRunPage: View {
     @ObservedObject var model: HubModel
     @ObservedObject var teams: HubTeams
@@ -229,31 +196,31 @@ struct HubRoleRunPage: View {
     let slug: String
 
     var body: some View {
-        let live = teams.team(ref)?.live
+        let live = teams.team(ref)?.live, place = teams.place(ref)
         let role = live?.roles.first { $0.slug == slug }
         let director = live?.director == slug && live?.mode == .org
+        // STOP and an unreachable machine hold it; a role that is not the manager is not started by anything.
+        let now = DisabledReason.runNow(stopped: live?.projectStopped == true, reach: teams.reach(ref), running: role?.state == .working, isManager: director)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
                     MockLamp(status: role.map { HubTeamText.lamp($0.state) } ?? .idle)
                     Text(role?.name ?? slug).css(13, .semibold)
                 }
-                Text("\(ref.name) · \(director ? "manager · " : "")last run, read only").css(12).foregroundStyle(HubPalette.muted)
+                Text("\(ref.name) · \(director ? "manager · " : "")at rest, read only").css(12).foregroundStyle(HubPalette.muted)
                 Spacer(minLength: 8)
-                // Through lampd's brake (`team wake`): STOP holds it, the caps bound it.
-                let now = DisabledReason.runNow(stopped: live?.projectStopped == true, reach: teams.reach(ref), running: role?.state == .working, isManager: director)
+                // A wake left in the manager's ledger: the round's waker takes it through the brake.
                 Button(role?.state == .working ? "Running…" : "Run now") {
-                    // The role's cap is written in its file and shown; nothing enforces it yet. What holds a
-                    // run is STOP and lampd's own limits on tasks.
-                    let cap = role?.tokens.map { "Its cap, \(TeamChange.tokens($0)) tokens a week, is not enforced yet" } ?? "It has no cap"
+                    let machine = teams.team(ref)?.host ?? "its machine"
                     guard AppConfig.isUsingHomeOverride || Alerts.confirm(
-                        title: "Run \(role?.name ?? slug) now?",
-                        message: "It runs one task on \(teams.team(ref)?.host ?? "its machine"). \(cap); lampd's own limits on tasks and STOP hold it.",
+                        title: "Wake \(role?.name ?? slug)?",
+                        message: "The wake waits for the next round of lampd on \(machine), which takes it where its config.json has `executor` on and names "
+                            + "this project in `teams`; elsewhere it waits there and nothing runs. lampd's own limits on tasks and STOP hold the run.",
                         confirmTitle: "Run now") else { return }
                     teams.act(TeamAction(verb: .wake, project: ref.name, role: director ? nil : slug), ref: ref)
                 }
                 .buttonStyle(MockButtonStyle(kind: .primary))
-                // lampd's round runs a woken director; another role runs from its own trigger only.
+                // lampd's round runs a woken director; nothing starts another role yet.
                 .disabled(!now.enabled)
                 .tooltip(now.words)
                 .accessibilityIdentifier("hub.role.runNow")
@@ -263,7 +230,7 @@ struct HubRoleRunPage: View {
             Rectangle().fill(HubPalette.line).frame(height: 1)
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(Self.lines(role: role, live: live), id: \.self) { line in
+                    ForEach(Self.lines(role: role, live: live, place: place) + (now.enabled ? [] : [now.words + "."]), id: \.self) { line in
                         Text("⏺ " + line).font(.system(size: 12, design: .monospaced)).foregroundStyle(HubPalette.faint)
                             .lineSpacing(12 * 0.55 - 2).fixedSize(horizontal: false, vertical: true)
                     }
@@ -272,7 +239,7 @@ struct HubRoleRunPage: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .background(Color(hub: 0x101418))
-            Text("Read only: a role at rest has no live session. Next: \(role?.how ?? "when its trigger comes").")
+            Text("Read only: a role at rest has no live session. \(director ? "Next: \(TeamStanding.manager(place))" : "Next: \(TeamStanding.notStarted)").")
                 .font(.system(size: 12.5, design: .monospaced)).foregroundStyle(HubPalette.muted)
                 .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 9).fill(Color(hub: 0x101418)))
@@ -288,12 +255,13 @@ struct HubRoleRunPage: View {
     }
 
     /// What the machine said of the role: who it is, its state, the wakes its brake skipped.
-    static func lines(role: TeamLive.Role?, live: TeamLive?) -> [String] {
+    static func lines(role: TeamLive.Role?, live: TeamLive?, place: TeamStanding.Place) -> [String] {
         guard let role, let live else { return ["This role is not in the team any more."] }
-        var out = ["\(role.name) · \(role.agentLabel) · \(ProjectPage.how(role, in: live))", "State: \(ProjectPage.state(role))"]
+        var out = ["\(role.name) · \(role.agentLabel) · \(ProjectPage.how(role, in: live, place: place))", "State: \(ProjectPage.state(role))"]
         if let spent = role.weekTokens { out.append("\(TeamChange.tokens(spent)) tokens this week") }
         let skips = live.brake.filter { $0.contains(" · \(role.slug) · ") }
-        out += skips.isEmpty ? ["No run of it is reported to this Mac yet: lampd sends the team's state, not its runs' transcripts."] : skips
+        guard place == .lampd else { return out + ["Nothing runs a team of this Mac."] }
+        out += skips.isEmpty ? ["Its runs are not shown here yet: lampd sends the team's state, not its runs. `lampd task list` has them on its machine."] : skips
         return out
     }
 }

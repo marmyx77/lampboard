@@ -17,6 +17,7 @@ extension RetrySuite {
 
     static let brakes = TestSuite("lampd: the brakes on what starts by itself", [
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module database wiring › a lasting outage gets at most the task's hourly cap of automatic attempts across the sweep and the transient lane
         TestCase("E-T9: a role that always fails starts by itself six times in an hour, whatever asks; the seventh waits for the oldest to leave") { t in
             WorkF.with(t) { p in
                 let m = machine(p)
@@ -46,6 +47,7 @@ extension RetrySuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › records exhaustion before escalating a plan-resume failure
         TestCase("E-T8: while it counts down nobody is told; tried enough, one card that says how often; it closes when it works") { t in
             WorkF.with(t) { p in
                 let m = woken(p)
@@ -64,6 +66,7 @@ extension RetrySuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › interrupted preparation retry schedule › retries a preparation a restart interrupted at once, and backs off only if it keeps being interrupted
         TestCase("E-T12: refused by systemd twice: tried at once, then at thirty seconds, and the third goes; never by the switch off's own road") { t in
             WorkF.with(t) { p in
                 let m = machine(p)
@@ -79,14 +82,28 @@ extension RetrySuite {
             }
         },
 
-        TestCase("E-T7: what waiting does not change is said and not tried again: a full disk, a start too long, an account, a payload") { t in
-            for detail in ["the run could not start: No space left on device", "the run could not start: Argument list too long (E2BIG)", "the run could not start: EROFS"] {
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › does not schedule provider work for a quota that needs account repair
+        TestCase("E-T7: what waiting does not change is said and not tried again: a start too long, an account, a payload; a full disk waits in a lane of its own (E-T18)") { t in
+            for detail in ["the run could not start: Argument list too long (E2BIG)"] {
                 var f = TaskFailure(category: .other, detail: detail)
                 f.code = .couldNotStart
                 var result = ended
                 result.failure = f
                 guard case .needsAction = TaskExecutor.ending(.fail, result, now: t0) else { t.fail(detail); continue }
             }
+            // theirs: server/src/services/heartbeat/retries.ts (storage-unavailable lane) at dadbc495: uncharged, a lane of its own
+            for (detail, cause) in [("the run could not start: No space left on device", nil), ("the run could not start: EROFS", nil), ("the run could not start: x", "ENOSPC"),
+                                    ("the store: database or disk is full", nil), ("write: Disk quota exceeded", nil)] as [(String, String?)] {
+                var f = TaskFailure(category: .other, detail: detail)
+                f.code = .couldNotStart
+                f.cause = cause
+                var result = ended
+                result.failure = f
+                t.expectEqual(TaskExecutor.ending(.fail, result, now: t0), .storage, detail)
+                let verdict = RetryPlan.after(TaskExecutor.ending(.fail, result, now: t0), chain: [.init(lane: .transient, attempt: 2, at: t0)], now: t0, sample: 0.5)
+                t.expectEqual(verdict, .retry(lane: .storage, attempt: 1, max: RetryPlan.storageMax, at: t0 + RetryPlan.storageDelay), "a spent failure budget does not hold it: \(detail)")
+            }
+            t.expect(RetryDesk.repairs.contains(.storage), "the hour's and the machine's brakes count it (T9, R19)")
             for code in [RunErrorClass.loginRequired, .accountAction, .quotaAction, .modelQuota, .networkAction, .modelNotFound, .maxBudget, .refusal, .denied, .invalidRequest, .configuration, .overBudget] {
                 var f = TaskFailure(category: code.category, detail: "no")
                 f.code = code
@@ -114,20 +131,31 @@ extension RetrySuite {
 
         TestCase("E-R19: what cannot start is started twelve times and no more, but for one a minute; the person's is tried all the same; it heals by itself") { t in
             WorkF.with(t) { p in
-                LimitSuite.two(p)
+                LimitSuite.two(p, others: ["yard", "mill"])
                 let m = Machine(p)
                 m.launcher.outcome = .failed("no bus")
-                for (n, project) in ["shop", "yard", "shop", "yard"].enumerated() { LimitSuite.item(p, "i\(n)", project: project, at: t0) }
-                for s in stride(from: 1.0, to: 400, by: 10) { LimitSuite.look(m, t0 + s) }
+                for project in ["shop", "yard", "mill"] { LimitSuite.item(p, "i-\(project)", project: project, at: t0) }
+                for s in stride(from: 1.0, to: 250, by: 10) { LimitSuite.look(m, t0 + s) }
                 let tried = m.launcher.units.count
-                t.expect(tried >= 12, "\(tried)")
+                t.expect(tried >= 12 && tried <= 15, "\(tried): without it, eighteen")
                 let brake = try Store.open(p).read { try RetryDesk.brake($0) }
                 t.expectEqual(brake.state, .open)
                 t.expect(RetryBrake.line(brake)?.contains("failed before they started") == true)
                 // A person's own start is tried whatever the brake says.
-                _ = m.executor.start(RunSuite.spec(p, "mine"), origin: .person, now: t0 + 401)
-                t.expectEqual(m.launcher.units.last?.name, "lampboard-task-mine")
+                for (n, id) in ["mine", "mine2", "mine3"].enumerated() {
+                    let before = m.launcher.units.count
+                    _ = m.executor.start(RunSuite.spec(p, id), origin: .person, now: t0 + 401 + Double(n))
+                    t.expectEqual(m.launcher.units.count, before + 1, "\(id): the person's is never held")
+                }
                 t.expectEqual(m.runs().last { $0.execution == "mine" }?.state, .failed, "tried, and not held")
+                // What was broken is mended: nobody says so, and it lets go by itself.
+                m.launcher.outcome = .launched
+                for s in stride(from: 410.0, to: 5000, by: 20) {
+                    LimitSuite.look(m, t0 + s)
+                    if m.runs().contains(where: { $0.state == .launched }) { _ = m.run(t0 + s) }
+                }
+                t.expectEqual(try Store.open(p).read { try RetryDesk.brake($0) }.state, .closed)
+                t.expectEqual(Set(m.wakes().map(\.state)), [.delivered], "\(m.said())")
             }
         },
 
@@ -196,6 +224,7 @@ extension RetrySuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module database wiring › binds retry-now to the requested issue and persists its actor before promotion
         TestCase("E-T14: what counts down goes now at the person's word, once, with what it carried; two taps are one run") { t in
             WorkF.with(t) { p in
                 let m = machine(p)
@@ -245,6 +274,7 @@ extension RetrySuite {
             t.expectNil(RetryCommand.execution("0::/user.slice/session-2.scope\n"))
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › leaves a %s cancellation race winner alone
         TestCase("E-X6: a cancel and a promotion at the same moment have one winner; a Stop whose process died before it asked the unit is asked again") { t in
             for n in 0..<20 {
                 WorkF.with(t) { p in

@@ -127,11 +127,11 @@ extension TaskExecutor {
             guard let entry = state[id] else { continue }
             if let answer = entry.answer {
                 let said = entry.item.options.first { $0.id == answer }?.label ?? answer
-                lines.append("- \(entry.item.title) → the person answered: \(said)")
+                lines.append("- \(Untrusted.line(entry.item.title)) → the person answered: \(said)")
             } else if entry.isOpen {
-                lines.append("- \(entry.item.title) → not answered yet")
+                lines.append("- \(Untrusted.line(entry.item.title)) → not answered yet")
             } else {
-                lines.append("- \(entry.item.title) → closed (\(entry.closed?.reason.rawValue ?? "?"))")
+                lines.append("- \(Untrusted.line(entry.item.title)) → closed (\(entry.closed?.reason.rawValue ?? "?"))")
             }
         }
         let head = lines.isEmpty ? "You were stopped and are started again." : "Since you stopped:\n" + lines.joined(separator: "\n")

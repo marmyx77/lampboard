@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 
@@ -18,6 +18,8 @@ extension RecoverySuite {
         RecoveryDesk.allowance = hourly
         // And its roles, not only its director, are run by lampd (D333).
         _ = try? Store.open(p).write { try $0.set(RoleSwitch.name, to: RoleSwitch.on, by: "check") }
+        // And the person has let them be run by the team's agent (D262).
+        if let team = TeamsConfig.load(p.teamsFile).projects["shop"] { CheckoutSuite.letRoles(p, team, ["qa", "cto"]) }
         return m
     }
     /// The brake of these checks, in lane A's place: six in an hour, and 2, 4, 8, 15 minutes between two.
@@ -40,6 +42,13 @@ extension RecoverySuite {
         let item = RegistroItem(id: id, kind: kind, title: id, owner: ItemOwner(project: "shop", role: role), account: "default", author: author ?? role,
                                 source: ItemSource(text: id, via: "lampd item"), createdAt: at, waiting: waiting)
         try? RegistroStore(paths: p).append([RegistroEvent(at: at, .created(item))])
+    }
+    /// The director's last run failed: what is blocked with no reason of its own is nobody's (D207).
+    static func directorFailed(_ p: LampDPaths, at: Date) {
+        _ = try? Store.open(p).write { tx in
+            try tx.insert(Engine.Execution(id: "ceo-failed", origin: "auto", status: "failed", spec: StoreChild.spec("ceo-failed"), createdAt: at, updatedAt: at))
+            try tx.insert(Engine.Run(execution: "ceo-failed", n: 1, project: "shop", role: "ceo", state: .failed, unit: "u", account: "a", at: at))
+        }
     }
     static func close(_ p: LampDPaths, _ id: String, at: Date) { try? RegistroStore(paths: p).append([RegistroEvent(at: at, .closed(item: id, reason: .recovered, by: "lampd"))]) }
     static func claims(_ m: Machine) -> [String] {
@@ -65,6 +74,7 @@ extension RecoverySuite {
                 let m = off(p)
                 problem(p, "p1", at: t0 - 600)
                 problem(p, "b1", kind: .blocked, at: t0 - 600)
+                directorFailed(p, at: t0 - 700)
                 for s in stride(from: 0.0, through: 7200, by: 300) { round(m, t0 + s) }
                 t.expectEqual(mine(m), [])
                 t.expectEqual(claims(m), [])
@@ -230,6 +240,7 @@ extension RecoverySuite {
             WorkF.with(t) { p in
                 let m = on(p)
                 problem(p, "old", kind: .blocked, at: t0 - 8 * 86_400)
+                directorFailed(p, at: t0 - 8 * 86_400)
                 problem(p, "held", at: t0 - 7200)
                 try Store.open(p).write { tx in
                     try RecoveryDesk.upsert(tx, RecoveryAction(id: "ra-1", project: "shop", item: "held", role: "qa", cause: .stranded, fingerprint: "f", owner: .person, nextAction: "look", maxAttempts: 1, at: t0))

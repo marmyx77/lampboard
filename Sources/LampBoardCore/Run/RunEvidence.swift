@@ -51,11 +51,30 @@ public struct RunEvidence: Codable, Sendable, Equatable {
     /// by itself past its budget was stopped by nobody.
     public var stoppedBy: String?
     public static let budget = "budget"
+    /// Why it ended, and how long it was given.
+    public var stopReason: RunStopReason?
+    public var timeout: RunTimeoutPolicy?
+    /// What it was waiting for when it was stopped.
+    public var pending: [PendingTool]?
+    /// The person's messages it took while it went, and those nobody took.
+    public var heard: Int?
+    public var unheard: Int?
+    /// The signal its runner was asked to stop by.
+    public var askedBy: String?
+    /// The tools it used that do something, and answered.
+    public var actions: Int?
+    /// What it moved.
+    public var liveness: RunLiveness?
     /// What each model took, when every one of them says it; who it is owed to.
     public var receipts: [RunReceipt]?
     public var billing: RunBilling?
     /// The fingerprint of the text added to the system prompt of its session.
     public var systemPrompt: String?
+    /// The skills it had, and the key of what is in them.
+    public var skills: [String]?
+    public var bundle: String?
+    /// What its role was granted, in a line; nil when nothing was.
+    public var granted: String?
     /// What was started, as it was (E13).
     public var invocation: RunInvocation?
     /// What the runner did of its own accord, a line each.

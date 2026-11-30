@@ -1,4 +1,5 @@
 import Foundation
+import LampBoardCore
 #if canImport(Glibc)
 import Glibc
 #elseif canImport(Musl)
@@ -33,7 +34,12 @@ struct RunSpawn {
         return (ends[0], ends[1])
     }
 
-    static func start(_ tool: String, _ arguments: [String], directory: String, environment: [String: String]) throws -> RunSpawn {
+    /// Where a run's folder, opened once, is in its process: the first after the three.
+    static let folderDescriptor: Int32 = 3
+
+    /// - Parameter folder: its folder, opened once (`RunFolder.open`): it starts there by the
+    ///   descriptor, never by a path that can be changed between a look and the start.
+    static func start(_ tool: String, _ arguments: [String], directory: String, folder: Int32? = nil, environment: [String: String], keep: [Int32] = []) throws -> RunSpawn {
         let input = try pipe(), output = try pipe(), errors = try pipe()
         var actions = fileActions()
         posix_spawn_file_actions_init(&actions)
@@ -41,7 +47,10 @@ struct RunSpawn {
         posix_spawn_file_actions_adddup2(&actions, input.read, 0)
         posix_spawn_file_actions_adddup2(&actions, output.write, 1)
         posix_spawn_file_actions_adddup2(&actions, errors.write, 2)
-        posix_spawn_file_actions_addchdir_np(&actions, directory)
+        // Every other descriptor is closed at its start.
+        let kept = (folder.map { [$0] } ?? []) + keep
+        for (i, fd) in kept.enumerated() { posix_spawn_file_actions_adddup2(&actions, fd, 3 + Int32(i)) }
+        if folder != nil { posix_spawn_file_actions_addfchdir_np(&actions, folderDescriptor) } else { posix_spawn_file_actions_addchdir_np(&actions, directory) }
         var attributes = spawnAttributes()
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
@@ -141,22 +150,48 @@ enum RunPipe {
     /// process that reads nothing holds nobody.
     static func write(_ fd: Int32, _ data: Data, until stopped: () -> Bool) {
         defer { close(fd) }
+        _ = put(fd, data, until: stopped)
+    }
+
+    /// Writes what it reads at first, then what is said to it, until its last word
+    /// with nothing said after it: then its input is closed, and it ends.
+    static func write(_ fd: Int32, _ data: Data, then mailbox: RunMailbox, _ shared: LiveTaskProcess.Shared) {
+        defer {
+            _ = mailbox.close(force: true)
+            close(fd)
+        }
+        func stopped() -> Bool { shared.isEnded || shared.wasAsked != nil }
+        guard put(fd, data, until: stopped) else { return }
+        while !stopped() {
+            for mail in mailbox.next() {
+                guard put(fd, mail.line, until: stopped) else { return }
+                if mail.now, !put(fd, RunMail.interrupt(id: mail.id), until: stopped) { return }
+            }
+            // Its turn is over, and nothing written waits to be taken by it.
+            if shared.sawResultAt != nil, mailbox.pending == 0, mailbox.close() { return }
+            usleep(100_000)
+        }
+    }
+
+    /// - Returns: whether all of it was written.
+    private static func put(_ fd: Int32, _ data: Data, until stopped: () -> Bool) -> Bool {
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
         let bytes = [UInt8](data)
         var offset = 0
         while offset < bytes.count {
             var watched = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
             let ready = poll(&watched, 1, 100)
-            if ready < 0, errno != EINTR { return }
+            if ready < 0, errno != EINTR { return false }
             if ready <= 0 {
-                if stopped() { return }
+                if stopped() { return false }
                 continue
             }
             let count = bytes.withUnsafeBytes { posixWrite(fd, $0.baseAddress! + offset, bytes.count - offset) }
             if count < 0, errno == EINTR || errno == EAGAIN { continue }
-            if count <= 0 { return }
+            if count <= 0 { return false }
             offset += count
         }
+        return true
     }
 }
 

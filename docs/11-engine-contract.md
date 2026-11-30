@@ -40,7 +40,9 @@ Only what a lane writes is a behaviour. What is here and live today is said unde
 `~/.local/state/lampd/engine.db` (D210): SQLite 3.54.1, in `lampd` alone
 (`Vendor/SQLite`). WAL; `synchronous=FULL`, so the journal is synced before a commit is
 told; foreign keys on; `BEGIN IMMEDIATE` for a write, so that there is one writer at a time
-and it knows it before it reads; a writer waits ten seconds for another. Mode `0600`, and
+and it knows it before it reads; a writer waits ten seconds for another,
+looking every millisecond or so (SQLite's own waits grow to a tenth of a second, and a writer
+that takes the file again sooner kept another out for the ten seconds: 3 in 120 races, measured). Mode `0600`, and
 its two companions with it.
 
 - **Opening.** The service opens it before it says it is ready, reads it whole
@@ -74,6 +76,8 @@ its two companions with it.
 | 50–59 | 5 schedules | `Store/StoreMigrations+Schedules.swift` |
 | 60–69 | 6 requests and products | `Store/StoreMigrations+Requests.swift` |
 | 70–79 | D folders | `Store/StoreMigrations+Folders.swift` |
+| 80–84 | the agents | `Store/StoreMigrations+Agents.swift` |
+| 85–89 | 8 attention | `Store/StoreMigrations+Attention.swift` |
 
 ### The files of before, and going back
 
@@ -256,6 +260,13 @@ The engine's side of an item that asks. `payload` is what the kind adds (A-I02 t
 | `result` `resolvedBy` `resolvedAt` | the person's answer (lane 6) |
 | `createdAt` `updatedAt` | the store |
 
+Step 61 adds `bound`: what the request is about at the version it was asked of, written by
+`item new --request`, and by what finds it moved (lane 6). Step 62 adds `decisions`,
+`decisionEffects` and `itemLinks`, lane 6's own (D275); step 64 the reviews of a delivered text (`reviews`,
+`reviewRevisions`, `reviewNotes`), its own; step 63 `planRuns`, its own too (nothing calls it
+yet: it asks `TaskSpec` which file is a task's plan). Their effects write `work` (a row made, its
+state by `move`, its `role`) and an execution's `status` and `waitingOn`, which are lane 2's.
+
 ### `products`
 
 | columns | who |
@@ -329,6 +340,8 @@ Its events: `retry.scheduled`, `retry.off`, `retry.exhausted`, `retry.never`, `r
 what its folder was when it was given (`given`), and what it left (`report`, `leftHead`, `leftChanges`, `leftBy`), read
 before its end is written. `folderWaits` (`run`, `askedAt`): who waits for a folder; a line counts while its run is
 `queued`. Event: `folder.changed`. Part D writes them, with `FolderFault` for the checks; no other table.
+Lane 8's (steps 85–89): `quotaCards` (the key of an account's limit card: `key`, `account`,
+`resetsAt`, `openedAt`, `closedAt`), claimed in the write that makes it (D369).
 
 A writer of one column beside a state (lane 1's recorder) names that column alone. A `move`
 writes the whole row from the one it has just read in its own transaction, never from an older
@@ -613,7 +626,8 @@ false)`) and let go only when the retries are on; a run it starts is a repair un
 read in the digest all the same. A role's own card wakes its director, never itself, and is kept
 while the role's newest run of that item failed; the starts it causes count under the same cap
 (`RetryDesk.isCardStart`, `work.card`). A block that says nothing (no reason of its own) waits for an
-Org chart director that has run here and whose last run neither failed nor was cut short, or
+Org chart director that lampd starts (one that has not run yet is started with it) and whose last
+run neither failed nor was cut short, or
 that wrote its note on it (D207, `AssignedWork.Facts.directed`, read by `RecoveryDesk.directed`);
 otherwise it is an absence. A reason of its own is judged as E-R2 says. A project's absences are
 one signal (`AssignedWork.key`, D207): the first three named, «and N more»; a card of one item from
@@ -644,7 +658,8 @@ before passes; with none left the signal passes and closes.
   `none`, `debt`), `costDetails` (what an event says besides its columns), `costTranscripts`
   and `costMessages` (how far each transcript was read; headless messages kept aside),
   `costAccounts` and `costAccountRevisions`. Step 41: `budgetPolicies`, `budgetIncidents`,
-  `budgetReservations`, `budgetLive`, `budgetStops`, `budgetLog`.
+  `budgetReservations`, `budgetLive`, `budgetStops`, `budgetLog`. Step 42: `costHellos` (a hello
+  of a role's test, from before it to its figure).
 - **Gives** lane 2 the cost events of a run, to put in `RunEnd.costs`: they are in the run's
   own transaction (`RunCosts.forEnd`). Not given, the run is settled after its end
   (`RunCosts.settle`), by the same keys: both is as one. **Reads** lane 1's kept files:
@@ -668,6 +683,15 @@ before passes; with none left the signal passes and closes.
 
 - **Files**: new ones: the cron in the Core, the tick and `lampd routine` in the kit.
 - **Writes**: `routines`, `routineTriggers`, `routineRuns`, and revisions of its own (50–59).
+  Step 50: `routineRevisions` (kept, never changed), `routineDetails`, `routineTriggerDetails`
+  (put away, standing, the address of a call, its test, its last call; never its key),
+  `routineCalls` (the calls that made no run), `routineTestReceipts`, `routineRunDetails` (what a
+  run was of), `routineSwitches` (the clock, off), `roleTimers`, `routineOffers`.
+  Step 51: `interviews`, `interviewProposals` (a first task's plan and what the person said).
+  Step 52: `routineRunDetails.passedAt`. Step 53: `interviews.way` and `words`, `interviewQuestions`
+  (what the role asked, and the person's answers).
+- **Reads**: `wakes`, `runs`, `work`, to say whether a run's item is live or over; `roles`, to say
+  whether a role may be given work; `costEvents`, for the day's cap of a role's timer.
 - **Makes** an item in the Registro with `post`, and a wake through lane 2's admission.
 - **Not**: a timer of its own that starts anything before lane 2's brakes are in; `runs`.
 

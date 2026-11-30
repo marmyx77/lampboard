@@ -51,6 +51,14 @@ final class SQLiteConnection {
 
     private let db: OpaquePointer
     private var statements: [String: OpaquePointer] = [:]
+    private var waiting: Unmanaged<Waiting>?
+
+    /// How long a write waits for the file, and since when this wait.
+    final class Waiting {
+        let limit: TimeInterval
+        var since = Date()
+        init(_ limit: TimeInterval) { self.limit = limit }
+    }
 
     init(path: String, create: Bool) throws {
         var handle: OpaquePointer?
@@ -67,9 +75,26 @@ final class SQLiteConnection {
     deinit {
         for statement in statements.values { sqlite3_finalize(statement) }
         sqlite3_close_v2(db)
+        waiting?.release()
     }
 
-    func busyTimeout(_ milliseconds: Int32) { sqlite3_busy_timeout(db, milliseconds) }
+    /// Waits for the file a millisecond or so at a time, up to `milliseconds`. SQLite's own
+    /// waits grow to a tenth of a second: a writer that takes the file again within that
+    /// tenth is never seen gone, and another process waited ten seconds and was refused
+    /// (measured, 29 November 2026: 3 in 120 races at load 45).
+    func busyTimeout(_ milliseconds: Int32) {
+        waiting?.release()
+        let box = Unmanaged.passRetained(Waiting(Double(milliseconds) / 1000))
+        waiting = box
+        sqlite3_busy_handler(db, { context, count in
+            guard let context else { return 0 }
+            let wait = Unmanaged<Waiting>.fromOpaque(context).takeUnretainedValue()
+            if count == 0 { wait.since = Date() }
+            guard Date().timeIntervalSince(wait.since) < wait.limit else { return 0 }
+            usleep(useconds_t(UInt32.random(in: 300...1500)))
+            return 1
+        }, box.toOpaque())
+    }
 
     var changes: Int { Int(sqlite3_changes64(db)) }
     var inTransaction: Bool { sqlite3_get_autocommit(db) == 0 }

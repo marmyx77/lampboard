@@ -149,17 +149,33 @@ extension CheckoutDesk {
 
     // MARK: E-X4
 
-    /// A run stopped while it waited: nothing works on its item any more, and it is to be
-    /// done. Another run of it, or another's, is left as it is.
+    /// A run stopped while it waited: nothing works on what it was for any more, and it is to
+    /// be done again. What it was for is its own item and its wakes' (lane run's E-X4 case);
+    /// another run of it, or another's that is alive and about it, is left as it is.
+    // theirs: server/src/services/heartbeat/stopped-waiting-task.ts#returnStoppedWaitingTaskToTodo at dadbc495
     static func stoppedWaiting(_ tx: StoreTransaction, _ run: Engine.Run) throws {
-        guard run.startedAt == nil, let item = try tx.get(Engine.Execution.self, run.execution)?.item, let row = try tx.get(Engine.Work.self, item),
-              row.state == .inProgress, row.role == run.role, row.run == nil || row.run == run.id else { return }
-        let others = try tx.all(Engine.Run.self, where: "id <> ? AND execution IN (SELECT id FROM executions WHERE item = ?)", [.text(run.id), .text(item)])
-        guard !others.contains(where: { $0.state.isOpen }) else { return }
-        _ = try tx.move(Engine.Work.self, item, seen: row.state, version: row.version, event: .release, by: "stop") {
-            $0.run = nil
-            $0.lockedAt = nil
+        guard run.startedAt == nil, let role = run.role else { return }
+        for (item, _) in try about(tx, run) {
+            guard let row = try tx.get(Engine.Work.self, item), row.state == .inProgress, row.project == run.project, row.role == role,
+                  row.run == nil || row.run == run.id else { continue }
+            let others = try tx.all(Engine.Run.self, where: "id <> ? AND execution IN (SELECT id FROM executions WHERE item = ?)", [.text(run.id), .text(item)])
+            guard !others.contains(where: { $0.state.isOpen }), try !wantedByAnother(tx, item, not: run) else { continue }
+            let moved = try tx.move(Engine.Work.self, item, seen: row.state, version: row.version, event: .release, by: "stop") {
+                $0.run = nil
+                $0.lockedAt = nil
+            }
+            guard moved.won != nil else { continue }
+            try tx.note(run: run.id, kind: "work.release", by: "stop", payload: .object([
+                "item": .string(item), "previous": .string(row.state.rawValue), "reason": .string("stopped_while_waiting")]))
         }
+    }
+
+    /// Another run that is alive is about the item: its own, or by a wake.
+    private static func wantedByAnother(_ tx: StoreTransaction, _ item: String, not run: Engine.Run) throws -> Bool {
+        let live = RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+        for other in try tx.all(Engine.Run.self, where: "state IN (\(live)) AND id != ?", [.text(run.id)], order: "createdAt, n")
+        where try about(tx, other).contains(where: { $0.item == item }) { return true }
+        return false
     }
 
     // MARK: E-W15

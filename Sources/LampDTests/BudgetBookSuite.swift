@@ -62,9 +62,9 @@ enum BudgetBookSuite {
             try CostLedgerSuite.seed(store, id, state: state, project: project, role: role, ended: nil, n: n)
         }
 
-        func end(_ id: String, _ state: RunState = .failed, by: String? = nil) throws {
+        func end(_ id: String, _ state: RunState = .failed, by: String? = nil, run n: Int = 1) throws {
             try store.write { tx in
-                guard var run = try tx.get(Engine.Run.self, id + "#1") else { return }
+                guard var run = try tx.get(Engine.Run.self, id + "#\(n)") else { return }
                 run.state = state; run.endedAt = clock.now; run.updatedAt = clock.now
                 if let by { run.stopRequestedAt = clock.now; run.stopBy = by }
                 try tx.save(run)
@@ -121,15 +121,16 @@ enum BudgetBookSuite {
                     let policy = BudgetPolicy(id: "x", scope: scope, metric: metric, window: window, zone: "UTC", amount: 1)
                     return try b.see { try $0.observe(policy).total }
                 }
-                t.expectEqual(try sees(role), 10 + 80 + 160 + 1)
+                // What is dated up to one window after now is in it: a clock went back (D256).
+                t.expectEqual(try sees(role), 10 + 80 + 160 + 1 + 4000)
                 t.expectEqual(try sees(.role("shop", "cto")), 20)
-                t.expectEqual(try sees(.project("shop")), 271)
+                t.expectEqual(try sees(.project("shop")), 4271)
                 t.expectEqual(try sees(.account("claude:work")), 80)
-                t.expectEqual(try sees(.machine), 311)
+                t.expectEqual(try sees(.machine), 4311)
                 t.expectEqual(try sees(.machine, .owed), 15_000_000, "what a plan includes is not owed")
                 t.expectEqual(try sees(.machine, .worth), 31_000_000, "and is worth what it is")
                 t.expectEqual(try sees(.machine, .tokens, .lifetime), 311 + 10_000 + 2000 + 4000)
-                t.expectEqual(try sees(role, .tokens, .fiveHours), 250 + 4000, "what is dated after now is in it: a clock went back")
+                t.expectEqual(try sees(role, .tokens, .fiveHours), 250, "a week ahead is past five hours ahead: a clock that was far ahead holds nothing for long")
             }
         },
         TestCase("a run that goes on counts as it spends, once by the larger of its hold and its spending, and its event takes the place of both (:89 :103 :166)") { t in

@@ -146,7 +146,8 @@ enum RecoveryCoreSuite {
             t.expect(ContinuationClass.of(nil) == .plain, "no word")
             // Every class of ours is in one of the lists, or plain on purpose.
             t.expectEqual(RunErrorClass.allCases.filter { ContinuationClass.of($0.rawValue) == .plain }.map(\.rawValue).sorted(),
-                          ["empty_result", "max_turns", "model_output", "no_result", "poisoned_session", "unclassified", "unknown_session"])
+                          ["empty_result", "harness_crash", "max_turns", "model_output", "no_result", "poisoned_session", "unclassified", "unknown_session"])
+            // harness_crash (a harness that died under its run, lane run) is plain on purpose: one more try.
         },
 
         TestCase("E-R18: a repair of a state that changed, or that something else takes up, is superseded") { t in
