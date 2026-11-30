@@ -56,7 +56,7 @@ extension Caller {
     public static func door(me: Hop, above: [Hop], own: Set<String> = []) -> Door {
         // A login server that runs as root, as the system's program: its privileged half (verify3:
         // a link named sshd to root's python, run by the person's account, is none).
-        guard let at = above.firstIndex(where: isLogin) else {
+        guard let at = above.firstIndex(where: { isLogin($0) }) else {
             return .none("no login of the system's ssh server is above it")
         }
         // Where it came from is what the shell it started was told.
@@ -70,22 +70,32 @@ extension Caller {
     /// Where a process's chain of parents ends: at the machine's first process or the user's
     /// manager (orphaned), and whether a login of the system's own is on the way.
     static func origin(of pid: Int32, read: (String) -> Data? = { FileManager.default.contents(atPath: $0) },
-                       owner: (String) -> (uid: UInt32, mode: UInt16)? = Caller.owner) -> (orphaned: Bool, login: Bool) {
-        var current = pid, orphaned = false, login = false
-        for _ in 0..<64 {
-            guard let up = parent(of: current, read: read) else { break }
-            if up == 1 { orphaned = true; break }
-            guard up > 1, let hop = hop(up, read: read, owner: owner) else { break }
+                       owner: (String) -> (uid: UInt32, mode: UInt16)? = Caller.owner) -> (orphaned: Bool, login: Bool, unknown: Bool) {
+        var current = pid, login = false
+        // A walk that runs out of hops, or meets one it cannot read, says nothing: unknown (verify3: seventy waiting shells).
+        for _ in 0..<originLimit {
+            guard let up = parent(of: current, read: read) else { return (false, login, true) }
+            if up == 0 { return (false, login, false) }
+            if up == 1 { return (true, login, false) }
+            guard let hop = hop(up, read: read, owner: owner) else { return (false, login, true) }
             if isLogin(hop) { login = true }
-            if hop.name == "systemd" { orphaned = true; break }
+            if hop.name == "systemd" { return (true, login, false) }
             current = up
         }
-        return (orphaned, login)
+        return (false, login, true)
     }
 
+    static let originLimit = 512
+
     /// A login server of the system's: by its name, its path, root's, run as root.
-    static func isLogin(_ hop: Hop) -> Bool {
-        logins.contains(hop.name) && hop.systemProgram && hop.root && hop.exe.map(loginPrograms.contains) == true
+    static func isLogin(_ hop: Hop, owner: (String) -> (uid: UInt32, mode: UInt16)? = Caller.owner) -> Bool {
+        guard logins.contains(hop.name), hop.root else { return false }
+        if let exe = hop.exe { return hop.systemProgram && loginPrograms.contains(exe) }
+        // Root's program cannot be read by its link from an unprivileged process (verify3: OpenSSH 9.6):
+        // a process that runs as root under that name, and the system's file by that name is root's.
+        return loginPrograms.contains { path in
+            (path as NSString).lastPathComponent == hop.name && owner(path).map { $0.uid == 0 && $0.mode & 0o022 == 0 } == true
+        }
     }
 
     static func isLoopback(_ address: String) -> Bool {
