@@ -1018,6 +1018,27 @@ s = open(p).read()
 open(p, "w").write(s.replace('        if orphaned, !login { return', '        if orphaned, !login, ancestors.contains("never") { return', 1))
 PY
 
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "seventy shells hiding an agent from a short walk" "seventy waiting shells do not hide the agent" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        for _ in 0..<originLimit {\n            guard let stat = read("/proc/\\(current)/stat")', '        for _ in 0..<64 {\n            guard let stat = read("/proc/\\(current)/stat")', 1))
+PY
+
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "a user namespace with its own /proc taken for the machine's" "unshare -Upf --mount-proc" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        _ = (own, first)\n        return true', '        return own == nil || first == nil || own != first', 1))
+PY
+
+protect Sources/LampDKit/Caller+Door.swift
+attack_platform Scripts/test-lampd.sh "the person's ssh login refused when root's link cannot be read" "OpenSSH 9.6" <<'PY'
+p = "Sources/LampDKit/Caller+Door.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            (path as NSString).lastPathComponent == hop.name && owner(path)', '            hop.name.isEmpty && (path as NSString).lastPathComponent == hop.name && owner(path)', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
