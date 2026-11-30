@@ -1039,6 +1039,20 @@ s = open(p).read()
 open(p, "w").write(s.replace('            (path as NSString).lastPathComponent == hop.name && owner(path)', '            hop.name.isEmpty && (path as NSString).lastPathComponent == hop.name && owner(path)', 1))
 PY
 
+protect Sources/LampDKit/Caller+Door.swift
+attack_platform Scripts/test-lampd.sh "a chain that changed while it was read taken as read" "a hop gone: killed after it was read" <<'PY'
+p = "Sources/LampDKit/Caller+Door.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            return pinned.allSatisfy { hop in Caller.started(hop.pid, read: read) == hop.start }', '            return pinned.allSatisfy { hop in Caller.started(hop.pid, read: read) == hop.start || hop.pid > 0 }', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Start.swift
+attack_platform Scripts/test-lampd.sh "an agent's task left unmarked" "the agent's never in ~/.ssh" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Start.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            if let startedBy { try tx.set(', '            if let startedBy, startedBy.isEmpty { try tx.set(', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
