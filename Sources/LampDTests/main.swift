@@ -32,7 +32,7 @@ let suites: [TestSuite] = [
     RoleKillSuite.suite,
     RoleHireSuite.suite,
     RoleFilesSuite.suite,
-    TeamDeskSuite.suite, TeamLossSuite.suite,
+    TeamDeskSuite.suite, TeamLossSuite.suite, CallerSuite.suite, PersonVerbsSuite.suite,
     RoleWorkGivenSuite.suite,
     TeamEditsSuite.suite,
     RoleSetupSuite.suite,
