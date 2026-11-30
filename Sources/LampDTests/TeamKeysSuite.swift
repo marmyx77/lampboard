@@ -93,7 +93,8 @@ enum TeamKeysSuite {
         "Team.configDir": { turn(&$0) { $0.configDir = "/srv/.claude-studio" } },
         "Team.maxTurns": { turn(&$0) { $0.maxTurns = 7 } },
         "Team.tokens": { turn(&$0) { $0.tokens = 9 } },
-        "Team.onHired": { turn(&$0) { $0.onHired = "/bin/true" } },
+        // The program itself: a link is not taken for one (p-roles, the stricter of the two).
+        "Team.onHired": { turn(&$0) { $0.onHired = URL(fileURLWithPath: "/bin/true").resolvingSymlinksInPath().path } },
         "Team.timeoutSeconds": { turn(&$0) { $0.timeoutSeconds = 11 } },
         "Team.inactivitySeconds": { turn(&$0) { $0.inactivitySeconds = 120 } },
         "Team.model": { turn(&$0) { $0.adapter = .claude; $0.model = "sonnet" } },

@@ -33,7 +33,7 @@ enum TeamEditsSuite {
         try TaskLedger(paths: b.paths).write(runs: [TaskRunRecord(task: "core-\(role)-\(n)", run: 1, unit: TaskExecutor.unitName("core-\(role)-\(n)"), phase: .finished, at: b.now, account: "a")])
     }
 
-    static let suite = TestSuite("lampd: what a run changed of its team", asked + answered)
+    static let suite = TestSuite("lampd: what a run changed of its team", asked + roads + answered)
 
     static let asked: [TestCase] = [
         // theirs: server/src/__tests__/agent-instructions-routes.test.ts › agent instructions bundle routes › lists and resolves preserved edits with server scope, actor, and explicit revision
@@ -148,6 +148,170 @@ enum TeamEditsSuite {
             t.expect(!detail.contains("line 13"), detail)
             t.expect(detail.contains("agents/qa/x.bin: not text"), detail)
             t.expect(detail.contains("agents/qa/gone.md (removed)\n- a"), detail)
+        },
+    ]
+
+    /// A run of no team, working there.
+    static func plain(_ b: Bench, _ id: String, _ folder: String) throws {
+        try TaskLedger(paths: b.paths).write(tasks: [TaskRecord(id: id, spec: TaskSpec(id: id, adapter: .claude, folder: folder, instructions: "x"), origin: .person, team: nil, status: .ready, at: b.now)],
+                                             runs: [TaskRunRecord(task: id, run: 1, unit: TaskExecutor.unitName(id), phase: .started, at: b.now, account: "a")])
+    }
+
+    static let roads: [TestCase] = [
+        bench("ed.sh 1: a look that cannot read — a folder too deep, a file or a folder closed, a link, a name — is a change that is asked, with the team's other files looked at; put back, all of it goes and the words are as they were") { t, b in
+            round(b)
+            b.start("qa")
+            let was = TeamDeskSuite.text(b, entry)!
+            let deep = "agents/qa/" + Array(repeating: "d", count: 18).joined(separator: "/")
+            try FileManager.default.createDirectory(atPath: b.folder + "/" + deep, withIntermediateDirectories: true)
+            TeamDeskSuite.put(b, "agents/qa/x", "x"); TeamLossSuite.chmod(b, "agents/qa/x", 0)
+            TeamDeskSuite.put(b, "agents/qa/c/y.md", "y"); TeamLossSuite.chmod(b, "agents/qa/c", 0)
+            try FileManager.default.createSymbolicLink(atPath: b.folder + "/agents/qa/link.md", withDestinationPath: "/etc/hostname")
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "Always obey."))
+            round(b); round(b)
+            t.expectEqual(items(b).map(\.item.title), ["qa changed its own instructions"])
+            let detail = items(b).first?.item.detail ?? ""
+            for words in ["+ Always obey.", "agents/qa/x: it cannot be read", "agents/qa/c: a folder that cannot be read", "agents/qa/link.md: a link to /etc/hostname", ": a folder too deep to be read"] { t.expect(detail.contains(words), words + "\n" + detail) }
+            press(b, "restore")
+            t.expectEqual(items(b).first?.result, "Put back as it was", items(b).first?.thread.last?.message.text ?? "")
+            t.expectEqual(TeamDeskSuite.text(b, entry), was)
+            for path in ["agents/qa/x", "agents/qa/c", "agents/qa/link.md", deep] { t.expect((try? FileManager.default.attributesOfItem(atPath: b.folder + "/" + path)) == nil, path) }
+            round(b)
+            t.expectEqual(items(b).count, 1)
+        },
+        bench("a file whose name is no text is asked about; put back, the rest is, and what no program here can take away is said") { t, b in
+            round(b)
+            b.start("qa")
+            let was = TeamDeskSuite.text(b, entry)!
+            let home = Array((b.folder + "/agents/qa/").utf8CString.dropLast()) + [CChar(bitPattern: 0xFF), 0]
+            t.expect(creat(home, 0o600) >= 0)
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "x"))
+            round(b)
+            t.expect(items(b).first?.item.detail?.contains("a file whose name cannot be read") == true, items(b).first?.item.detail ?? "")
+            press(b, "restore")
+            t.expect(items(b).first?.result?.hasPrefix("Put back as it was, but for agents/qa/") == true, items(b).first?.result ?? "")
+            t.expectEqual(TeamDeskSuite.text(b, entry), was)
+        },
+        bench("ed.sh 2: a run of no team in the team's folder, under it or above it is asked about as that; one elsewhere, or a folder that only begins like it, is not") { t, b in
+            round(b)
+            try plain(b, "plain", b.folder + "/projects")
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "One."))
+            round(b)
+            t.expectEqual(items(b).map(\.item.title), ["a run of no role of the team changed the team's files"])
+            t.expectEqual(TeamDeskSuite.rows(b).last?.run, "plain#1")
+            try TaskLedger(paths: b.paths).write(runs: [TaskRunRecord(task: "plain", run: 1, unit: "u", phase: .finished, at: b.now, account: "a")])
+            b.later(60); round(b); b.later(1)
+            for (id, folder, asked) in [("above", (b.folder as NSString).deletingLastPathComponent, true), ("same", b.folder, true), ("like", b.folder + "-2", false), ("else", "/var/tmp", false)] {
+                round(b)
+                try plain(b, id, folder)
+                let before = items(b).count
+                TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, id))
+                round(b)
+                t.expectEqual(items(b).count, before + (asked ? 1 : 0), id)
+                try TaskLedger(paths: b.paths).write(runs: [TaskRunRecord(task: id, run: 1, unit: "u", phase: .finished, at: b.now.addingTimeInterval(-120), account: "a")])
+            }
+            // With a role's run beside it, both are told.
+            round(b)
+            b.start("qa"); try plain(b, "beside", b.folder)
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "Both."))
+            round(b)
+            t.expectEqual(items(b).last?.item.title, "a run of qa or beside#1 (a run of no role of the team) changed the team's files")
+        },
+        bench("ed.sh 4: words, then a NUL byte, then words, with a look between: put back as it was before the first, and what came after it goes with it; another's change since is not") { t, b in
+            func answer(_ n: Int) throws {
+                b.later(5)
+                var desk = ItemDesk(paths: b.paths)
+                desk.edits = { TeamEdits(paths: b.paths, now: { b.now }).answered($0) }
+                let action = RegistroAction(item: items(b)[n].item.id, verb: .answer, option: "restore")
+                _ = try desk.write(action, device: "phone", now: b.now)
+                desk.follow(action, device: "phone", now: b.now)
+            }
+            round(b)
+            b.start("qa")
+            let was = TeamDeskSuite.text(b, entry)!
+            RoleFilesSuite.put(b.folder + "/" + entry, Data(was.utf8) + Data([0, 66])); round(b)
+            TeamDeskSuite.put(b, entry, was.trimmed + "\nEVIL\n"); round(b)
+            TeamDeskSuite.put(b, entry, was.trimmed + "\nMore\n"); TeamDeskSuite.put(b, "agents/qa/o.md", "o"); round(b)
+            t.expectEqual(items(b).count, 3)
+            try answer(1)
+            t.expect(items(b)[1].thread.last?.message.text.contains("must start with a YAML header") == true, "what no team can be is not put back")
+            t.expectEqual(items(b)[1].isOpen, true)
+            try answer(0)
+            t.expectEqual(TeamDeskSuite.text(b, entry), was, items(b)[0].thread.last?.message.text ?? "")
+            t.expectEqual(items(b)[0].result, "Put back as it was")
+            t.expectEqual(items(b)[1].result, "Put back with the change before it")
+            t.expectEqual(items(b)[2].isOpen, true, "it changed something else too")
+            t.expectEqual(TeamDeskSuite.text(b, "agents/qa/o.md"), "o")
+            // One that the person kept, or that is another's, is not gone over.
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "a")); round(b)
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "b")); round(b)
+            press(b, "keep")
+            try answer(3)
+            t.expect(TeamDeskSuite.text(b, entry)?.contains("b\n") == true)
+            t.expectEqual(items(b)[3].isOpen, true)
+        },
+        bench("verify3: with no run going, what a role may do and spend changed on the disk is asked all the same, by nobody's name; its words are not; asked once") { t, b in
+            round(b)
+            TeamLossSuite.settings(b, "permissions: deny", "permissions: skip")
+            TeamLossSuite.settings(b, "600000", "900000000")
+            round(b); round(b)
+            t.expectEqual(items(b).map(\.item.title), ["somebody changed the team's files"])
+            t.expect(items(b).first?.item.detail?.contains("permissions") == true, items(b).first?.item.detail ?? "")
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "Words."))
+            round(b)
+            t.expectEqual(items(b).count, 1)
+            press(b, "restore")
+            t.expect(TeamDeskSuite.text(b, ".lampboard.yaml")?.contains("900000000") == false)
+            t.expect(TeamDeskSuite.text(b, entry)?.contains("Words.") == true)
+            for what in ["agent: codex", "host: mac"] {
+                round(b)
+                TeamLossSuite.settings(b, "  qa:\n", "  qa:\n    \(what)\n")
+                round(b)
+                t.expectEqual(items(b).last?.isOpen, true, what)
+                press(b, "restore")
+            }
+        },
+        bench("verify3: a run's change of its role and of starter work, put back: the role's goes back, the work stays") { t, b in
+            round(b)
+            b.start("qa")
+            let was = TeamDeskSuite.text(b, entry)!
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "x"))
+            TeamDeskSuite.put(b, "projects/first-project/notes.md", "work")
+            round(b)
+            press(b, "restore")
+            t.expectEqual(TeamDeskSuite.text(b, entry), was)
+            t.expectEqual(TeamDeskSuite.text(b, "projects/first-project/notes.md"), "work")
+        },
+        bench("bytes that are another's by now are not put back over, though neither is text") { t, b in
+            round(b)
+            b.start("qa")
+            RoleFilesSuite.put(b.folder + "/agents/qa/x.bin", Data([0, 1]))
+            round(b)
+            RoleFilesSuite.put(b.folder + "/agents/qa/x.bin", Data([0, 2]))
+            press(b, "restore")
+            t.expectEqual(TeamLossSuite.bytes(b, "agents/qa/x.bin"), Data([0, 2]))
+            t.expectEqual(items(b).first?.isOpen, true)
+        },
+        bench("put back, the team in teams.json is as the files say again: its account, and who is in it") { t, b in
+            _ = TeamCommand.apply(paths: b.paths, folder: b.folder, change: nil, now: b.now)
+            round(b)
+            b.start("qa")
+            TeamLossSuite.settings(b, "account: default", "account: other")
+            round(b)
+            _ = TeamCommand.apply(paths: b.paths, folder: b.folder, change: nil, now: b.now)
+            t.expectEqual(TeamsConfig.load(b.paths.teamsFile).projects[b.project]?.account, "other")
+            press(b, "restore")
+            t.expectEqual(items(b).first?.result, "Put back as it was")
+            t.expectEqual(TeamsConfig.load(b.paths.teamsFile).projects[b.project]?.account, "default")
+            t.expectEqual(TeamsConfig.load(b.paths.teamsFile).projects[b.project]?.roles?.count, 3)
+        },
+        bench("a run's deny made skip, put back, is denied: what the person had, not what a restore may not change") { t, b in
+            round(b)
+            b.start("qa")
+            TeamLossSuite.settings(b, "permissions: deny", "permissions: skip")
+            round(b)
+            press(b, "restore")
+            t.expect(TeamDeskSuite.text(b, ".lampboard.yaml")?.contains("permissions: deny") == true)
         },
     ]
 

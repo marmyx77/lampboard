@@ -1,4 +1,9 @@
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+// Linux: the same API, from swift-crypto (Package.swift).
 import Crypto
+#endif
 import Foundation
 
 /// The agents' manual as a skill: `SKILL.md`, its references, and the twelve lines

@@ -4,7 +4,12 @@
 // `renderPaperclipWakePrompt` they own. MIT, Copyright (c) 2025 Paperclip AI. Changed:
 // LampBoard's words; a task, its words and its items instead of an issue and its thread.
 // See Ported/PAPERCLIP.md.
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+// Linux: the same API, from swift-crypto (Package.swift).
 import Crypto
+#endif
 import Foundation
 
 /// What a wake has to say, before anything is chosen of it.

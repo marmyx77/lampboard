@@ -29,6 +29,9 @@ enum BudgetAttackCircuitSuite {
             CostCircuitSuite.with(t) { c in
                 let cap = 1000, runs = 10, line = 50
                 BudgetCircuitSuite.config(c)
+                // Ten roles of the team: a role the team has not is never started (p-roles).
+                try? TeamsConfig(projects: ["shop": .init(mode: .org, director: "ceo", folder: c.folder, roles: ["ceo"] + (0..<runs).map { "w\($0)" })]).encoded()
+                    .write(to: URL(fileURLWithPath: c.paths.teamsFile))
                 _ = c.lampd(["budget", "set", "--scope", "project:shop", "--amount", "\(cap)", "--window", "lifetime"])
                 // A call takes longer than a look and a stop do: three seconds, as short calls are.
                 c.claude((0..<60).map { CostCircuit.spent("mx-\($0)", line) + "; sleep 3" }.joined(separator: "\n") + "\n" + CostCircuit.ended(3000))

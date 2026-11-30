@@ -238,14 +238,15 @@ case "item", "voce":
         }
         exit(0)
     }
-    // A role proposal is not an agent's to answer, nor a role's to write that may not (D232).
-    let actor = RoleAssignDesk.current(paths: paths, environment: environment)
-    if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment), actor: actor, session: environment["CLAUDE_CODE_SESSION_ID"]) { fail(why, code: 1) }
-    // Another's item, or work for another role: what the person allows it (D272).
-    if let why = RoleAssignDesk(paths: paths).refusal(arguments, by: actor) { fail(why, code: 1) }
-    // A cap's card is the person's alone: its answer raises the cap.
+    // A cap's card is the person's alone: its answer raises the cap. Said first, as the most
+    // particular of the refusals that follow.
     if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
        let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
+    // A role proposal is not an agent's to answer, nor a role's to write that may not (D232).
+    let actor = RoleAssignDesk.current(paths: paths, environment: environment)
+    if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment), actor: actor, session: Caller.session(environment: environment)) { fail(why, code: 1) }
+    // Another's item, or work for another role: what the person allows it (D272).
+    if let why = RoleAssignDesk(paths: paths).refusal(arguments, by: actor) { fail(why, code: 1) }
     let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), asker: asker, now: Date(),

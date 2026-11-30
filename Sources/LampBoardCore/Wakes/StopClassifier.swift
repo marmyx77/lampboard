@@ -3,7 +3,12 @@
 // Copyright (c) 2025 Paperclip AI. Changed: no companies; a tree of a project's work, whose
 // waits are items of the Registro; the fingerprint is written as theirs, byte for byte, so
 // that their recorded incident proves it. See Ported/PAPERCLIP.md.
+#if canImport(CryptoKit)
+import CryptoKit
+#else
+// Linux: the same API, from swift-crypto (Package.swift).
 import Crypto
+#endif
 import Foundation
 
 /// Whether a whole piece of work has stopped: nothing of it runs, waits for a run, or is
