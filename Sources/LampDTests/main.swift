@@ -141,6 +141,7 @@ let suites: [TestSuite] = [
     MonitorSuite.suite,
     RunHealSuite.suite,
     AgentRunSuite.suite,
+    AgentMarkSuite.suite,
     CodexAgentSuite.suite,
     CodexAgentSuite.activity,
     CodexQuotaProbeSuite.suite,

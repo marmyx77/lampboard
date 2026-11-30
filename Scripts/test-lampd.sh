@@ -49,6 +49,12 @@
 #   LAMPBOARD_LAMPD_GATE_CACHE  where the copy, the builds and the keys live
 #                               (default ~/.cache/lampboard/lampd-gate)
 #   LAMPBOARD_LAMPD_N1          the commit of the app one version behind
+#   LAMPD_SUITES                lampd's suites to run, one name a line (bite.sh names
+#                               the one that catches its attack); «-» runs none, for an
+#                               attack the checks over ssh catch; unset, all of them
+#   LAMPBOARD_LAMPD_SUITE_LIMIT seconds the suite may take: 7200 for all of it (one
+#                               process, 1888 cases, took 5078 s at a load of 5 to 10
+#                               on 30 November 2026), 1800 for the named ones
 
 set -uo pipefail
 
@@ -90,7 +96,7 @@ for _ in $(seq 1 240); do
 done
 [ "$(cat "$LOCK/pid" 2>/dev/null)" = $$ ] || failed "another run holds $LOCK and never let go"
 cleanup() {
-    docker rm -f "$NODE" "$NAME-build" "$NAME-check" >/dev/null 2>&1
+    docker rm -f "$NODE" "$NAME-build" "$NAME-check" "$NAME-suite" "$NAME-mac" >/dev/null 2>&1
     docker network rm "$NET" >/dev/null 2>&1
     rm -rf "$CACHE/keys" "$LOCK"
 }
@@ -184,17 +190,60 @@ Scripts/check-lampd-routes.sh "$CACHE/routes.json" || failed "a route of the hoo
 
 echo
 echo "▸ lampd's own suite"
-in_builder bash -c "trap '' PIPE; LAMPD_BIN=/opt/lampd/lampd timeout -k 5 600 .build/debug/LampDTests < /dev/null" || failed "lampd's suite failed"
+# All of it no longer fits in 600 s (1888 cases): killed there, it said nothing, and a bite
+# red for its own words looked like a gate that never spoke. A kill now says so; lines are
+# written as they come, though the runner's report itself comes only at the end.
+ONLY="${LAMPD_SUITES-}"
+printf '%s\n' "$ONLY" | sed '/^$/d' > "$SRC/.lampd-suites"
+if [ "$ONLY" = "-" ]; then
+    echo "    none run: what is attacked is caught by the checks below"
+else
+    if [ -s "$SRC/.lampd-suites" ]; then
+        SUITE_LIMIT="${LAMPBOARD_LAMPD_SUITE_LIMIT:-1800}"
+        echo "    only: $(paste -sd ';' "$SRC/.lampd-suites")"
+    else
+        SUITE_LIMIT="${LAMPBOARD_LAMPD_SUITE_LIMIT:-7200}"
+    fi
+    # As every run of the whole suite elsewhere (Scripts/test-linux.sh's image, the same Swift):
+    # a container that stays, its first process an init, the suite started into it. Started as
+    # the container's own first process, the suite's parents end at a shell that is pid 1, and
+    # lampd, which asks who started a person's verb by its parents (D267, D370), rightly finds
+    # nobody's login. And this gate's own image has systemd-run, brought by OpenSSH's server,
+    # with no user bus behind it: a machine that is neither one with systemd nor one without.
+    SUITE_IMAGE="lampboard-linux-gate:$(printf '%s' "$BASE python3 nodejs tmux perl procps jq" | shasum | cut -c1-12)"
+    if ! docker image inspect "$SUITE_IMAGE" >/dev/null 2>&1; then
+        echo "▸ Preparing $SUITE_IMAGE"
+        docker build -q -t "$SUITE_IMAGE" - > "$CACHE/suite-image.log" 2>&1 <<EOF || could_not_look "the suite's image could not be prepared (see $CACHE/suite-image.log)"
+FROM $BASE
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        python3 nodejs tmux perl procps jq && rm -rf /var/lib/apt/lists/*
+EOF
+    fi
+    docker run -d --init --name "$NAME-suite" --user "$(id -u):$(id -g)" -e HOME=/tmp/h --cpus 8 --memory 8g \
+        -v "$SRC:/src" -v "$CACHE/build:/src/.build" -v "$CACHE/home:/tmp/h" -v "$CACHE/bin:/opt/lampd:ro" -w /src \
+        "$SUITE_IMAGE" sleep infinity > /dev/null || failed "the suite's container could not be started"
+    docker exec -e LAMPD_BIN=/opt/lampd/lampd "$NAME-suite" bash -c "trap '' PIPE; mapfile -t only < /src/.lampd-suites
+        timeout -k 5 $SUITE_LIMIT stdbuf -oL -eL .build/debug/LampDTests \"\${only[@]}\" < /dev/null"
+    case $? in
+        0) ;;
+        124|137) failed "lampd's suite was still running after $SUITE_LIMIT seconds" ;;
+        *) failed "lampd's suite failed" ;;
+    esac
+    docker rm -f "$NAME-suite" > /dev/null 2>&1
+fi
 
 # ── The node ────────────────────────────────────────────────────────────────
 for prefix in "" far- lost- house-; do
     in_builder .build/debug/NodeLinkCheck keys /keys "$prefix" || failed "the keys could not be made"
 done
 pub() { tr -d '\n' < "$CACHE/keys/$1.pub"; }
+# The Mac's own key: the Mac reaches mac-link over ssh, by a login of the system's (D267).
+in_builder ssh-keygen -q -t ed25519 -N "" -C "the Mac" -f /keys/mac || failed "the Mac's key could not be made"
 # The house: lines that are not LampBoard's, which must come out as they went in.
 cat > "$CACHE/keys/house.txt" <<EOF
 # the house's own keys
 $(pub house-action) house
+$(pub mac)
 from="192.0.2.0/24" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample build-box
 EOF
 
@@ -347,7 +396,19 @@ TEE="python3 /opt/fixture/tee.py"
 tee_check() { if eval "$2"; then echo "    ✓ $1"; else echo "    ✗ $1"; TEE_FAIL=1; fi; }
 row() { as_dev "$TEE row $1"; }
 alerts() { as_dev "$TEE alerts /tmp/relay.log"; }
-presence() { as_dev "echo '{\"at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"presence\":\"$1\"}' > /tmp/link.in"; }
+# The Mac, as it is: on its own machine, reaching mac-link over ssh with its key, so lampd
+# sees a login of the system's above it. Started with setsid on the node, mac-link is
+# rightly refused (who started it cannot be told) and nothing read the fifo: the gate hung.
+mac() { docker exec "$NAME-mac" bash -c "$1"; }
+# A line to the Mac's mac-link: written within five seconds, or the gate says why. A dead
+# reader is a red with its words, never a gate that waits for ever.
+presence() {
+    local line="{\"at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"presence\":\"$1\"}"
+    if ! docker exec -e LINE="$line" "$NAME-mac" timeout 5 bash -c 'printf "%s\n" "$LINE" > /tmp/link.in'; then
+        echo "    ✗ mac-link is not reading: «$1» could not be written to it ($(mac "tail -n 1 /tmp/link.err" 2>/dev/null))"
+        TEE_FAIL=1
+    fi
+}
 IDLE=a1000000-0000-4000-8000-000000000005
 BUSY=a1000000-0000-4000-8000-000000000001
 
@@ -404,13 +465,20 @@ tee_check "/health is lampd's own" '[ "$(as_dev "$TEE post $HOOKS /health")" = "
 
 # Q8, and «no double notification»: with the Mac at the desk an amber of this
 # machine does not ring the phone (the Mac's banner does); away, it does.
-as_dev "rm -f /tmp/link.in; mkfifo /tmp/link.in; setsid nohup sleep 900 > /tmp/link.in 2>/dev/null < /dev/null & echo \$! > /tmp/link-writer.pid; setsid nohup lampd mac-link < /tmp/link.in > /tmp/link.out 2> /tmp/link.err & echo \$! > /tmp/link.pid"
+docker run -d --init --name "$NAME-mac" --network "$NET" -v "$CACHE/keys:/keys:ro" "$IMAGE" sleep infinity > /dev/null \
+    || failed "the Mac's container could not be started"
+mac "printf '[node]:2222 %s\n' \"\$(cat /keys/host.pub)\" > /tmp/known_hosts && rm -f /tmp/link.in && mkfifo /tmp/link.in
+     (setsid nohup sleep 900 > /tmp/link.in 2>/dev/null < /dev/null &)
+     setsid nohup ssh -T -i /keys/mac -p 2222 -o UserKnownHostsFile=/tmp/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes \
+         dev@node /home/dev/.local/bin/lampd mac-link < /tmp/link.in > /tmp/link.out 2> /tmp/link.err & echo \$! > /tmp/link.pid"
+sleep 3
+mac "kill -0 \$(cat /tmp/link.pid)" 2>/dev/null || { echo "    ✗ mac-link did not stay: $(mac "tail -n 2 /tmp/link.err" 2>/dev/null)"; TEE_FAIL=1; }
 presence here
 sleep 2
 tee_check "mac-link beats that lampd is serving, and sends the choices once" \
-    '[ "$(as_dev "grep -c \"serving\\\":true\" /tmp/link.out")" -gt 2 ] && as_dev "grep -q \"preferences\" /tmp/link.out"'
+    '[ "$(mac "grep -c \"serving\\\":true\" /tmp/link.out")" -gt 2 ] && mac "grep -q \"preferences\" /tmp/link.out"'
 tee_check "and that it holds the hooks' port, so the Mac's tunnel may go next to it" \
-    'as_dev "tail -n 1 /tmp/link.out" | grep -q "\"hooks\":true"'
+    'mac "tail -n 1 /tmp/link.out" | grep -q "\"hooks\":true"'
 tee_check "status says the Mac is at the desk" 'as_dev "lampd status" | grep -q "at the Mac: the phone stays quiet"'
 BEFORE="$(alerts)"
 as_dev "python3 /opt/fixture/fixture.py ask 2 > /dev/null"
@@ -451,8 +519,8 @@ sys.exit(0 if sent == got else 1)"'
 tee_check "lampd release gives the port back to the Mac" \
     'as_dev "lampd release" > /dev/null; sleep 0.5; [ -z "$(as_dev "$TEE listening $HOOKS")" ] && as_dev "lampd status" | grep -q "released with lampd release"'
 tee_check "and mac-link says so at once: still serving, no longer the hooks' port, so the Mac takes it back" \
-    'sleep 1; as_dev "tail -n 1 /tmp/link.out" | grep -q "\"serving\":true" && ! as_dev "tail -n 1 /tmp/link.out" | grep -q "\"hooks\":true"'
-as_dev 'kill "$(cat /tmp/link.pid)" "$(cat /tmp/link-writer.pid)" 2>/dev/null; true'
+    'sleep 1; mac "tail -n 1 /tmp/link.out" | grep -q "\"serving\":true" && ! mac "tail -n 1 /tmp/link.out" | grep -q "\"hooks\":true"'
+docker rm -f "$NAME-mac" > /dev/null 2>&1
 if [ "$TEE_FAIL" != 0 ]; then
     echo "    lampd's log on the node, last lines:"
     as_dev "tail -15 /tmp/lampd-tee.log" | sed 's/^/      /'
