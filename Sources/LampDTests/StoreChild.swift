@@ -122,6 +122,23 @@ enum StoreChild {
                     default: say("odd \(i) \(out)")
                     }
                 }
+            case "spend":
+                // spend <home> <run> <largest line>: lines until its caps stop it; what it read.
+                let largest = n(3)
+                var fed = 0, k = 0
+                let process = BudgetedProcess(BudgetAttackCircuitSuite.Feeder { line in
+                    // Its first slice is taken: all of them begin together.
+                    _ = FileManager.default.createFile(atPath: home + "/ready-" + args[2], contents: nil)
+                    for _ in 0..<6000 where !FileManager.default.fileExists(atPath: home + "/go") { usleep(10_000) }
+                    while k < 100_000 {
+                        let size = Int.random(in: 1...largest)
+                        fed += size; k += 1
+                        if line(String(CostCircuit.spent("m-\(args[2])-\(k)", size).dropFirst("printf '%s\\n' '".count).dropLast())) { return }
+                    }
+                }, paths: p, run: args[2], windows: { _, _ in nil }, every: 3600, patience: 2)
+                let out = try process.run(TaskInvocation(tool: "x", arguments: [], directory: "/", environment: [:], input: Data()), deadline: 0) { _ in false }
+                if out.stdout.isEmpty, !out.stderr.isEmpty, k == 0 { say("refused \(out.stderr)") }
+                say("fed \(fed) lines \(k)")
             case "full":
                 // full <home> <prefix> <bytes>: this process may not write past them.
                 var limit = rlimit(rlim_cur: rlim_t(n(3)), rlim_max: rlim_t(n(3)))

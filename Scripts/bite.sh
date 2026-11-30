@@ -3814,10 +3814,24 @@ open(p, "w").write(s.replace("if stopping { return true }", "if stopping { retur
 PY
 
 protect Sources/LampDKit/Budgets/BudgetedProcess.swift
-attack_platform Scripts/test-lampd.sh "a run looked at now and then under a cap" "the bound of N runs under a cap of A" <<'PY'
+attack_platform Scripts/test-lampd.sh "a run that reads past its slice" "the bound of N runs under a cap of A" <<'PY'
 p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("guard due || (grew && capped)", "guard due || (grew && capped && written == 0)", 1))
+open(p, "w").write(s.replace("if n > slice.granted { wait = true }", "if n > slice.granted * 4 { wait = true }", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetedProcess.swift
+attack_platform Scripts/test-lampd.sh "a cap that cannot be looked at let pass" "the store cannot be written" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("} catch { return \"the caps cannot be looked at: \\(error)\" }", "} catch { return nil }", 1))
+PY
+
+protect Sources/LampDKit/Budgets/BudgetBook+Slices.swift
+attack_platform Scripts/test-lampd.sh "a slice of all that is left" "each was given room" <<'PY'
+p = "Sources/LampDKit/Budgets/BudgetBook+Slices.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("(free - using) / (try going(policy) + 1)", "(free - using)", 1))
 PY
 
 protect Sources/LampDKit/Costs/HelloCosts.swift

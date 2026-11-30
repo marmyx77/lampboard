@@ -48,6 +48,7 @@ public struct RunAccount: Sendable, Equatable {
         return out
     }
 
+
     /// With no whole one, the one that saw the most: a lower bound, not a total.
     private static func partial(_ receipts: [KeptReceipt]) -> RunAccount {
         var out = RunAccount()

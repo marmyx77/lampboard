@@ -407,8 +407,12 @@ enum AgentRunSuite {
                 }
             }
             t.expect(!FileManager.default.fileExists(atPath: m.home + "/argv"), "nothing was started")
-            t.expectEqual(start("codex", #","settings":{"readOnly":true}"#, verb: "run").code, 0)
-            t.expect(FakeCodex.read(m.home, "argv").contains("--sandbox read-only"), FakeCodex.read(m.home, "argv"))
+            // What its spec may carry is let (the list), and still an agent's `task run` starts nothing: it has no
+            // row for its caps to stop (p-hire, D258, the stricter); its road is `task start`, as its role.
+            let readOnly = TaskSpec(id: "c-ro", adapter: .codex, folder: m.home + "/work", instructions: "x", settings: ["readOnly": .bool(true)])
+            t.expect((try? SpecGate.checked(readOnly, caller: .agent("x"), paths: m.paths).get()) != nil, "the list lets it")
+            t.expectEqual(start("codex", #","settings":{"readOnly":true}"#, verb: "run").code, 1, "an agent's task run, refused")
+            t.expect(!FileManager.default.fileExists(atPath: m.home + "/argv"), "and nothing ran")
             t.expectEqual(start("codex", #","settings":{"bypassSandbox":true}"#, agent: false, verb: "run").code, 0, "the person's own hands")
             t.expect(FakeCodex.read(m.home, "argv").contains("--dangerously-bypass-approvals-and-sandbox"))
         },
@@ -438,9 +442,14 @@ enum AgentRunSuite {
             t.expect(!FileManager.default.fileExists(atPath: h + "/ran"), "nothing was started: \(FakeCodex.read(h, "ran"))")
             t.expect(m.call(["projects", "attach", "--", h + "/.ssh"], environment: ["CLAUDECODE": "1"]).code == 1, "an agent registers no project")
             t.expect(start("codex", h + "/.ssh").code != 0, "and so it is still no project's")
-            t.expectEqual(start("codex", h + "/work/deep").code, 0, "under a project's")
-            t.expectEqual(start("claude", h + "/work").code, 0, "a project's")
-            t.expectEqual(FakeCodex.read(h, "ran").split(separator: "\n").map(String.init), [h + "/work/deep", h + "/work"].map { SpecGate.real($0) ?? $0 })
+            // Under a project's and a project's: the folder rule lets them; an agent's `task run` is refused all the
+            // same (p-hire, D258), so nothing ran.
+            for (adapter, folder) in [(TaskAdapter.codex, h + "/work/deep"), (.claude, h + "/work")] {
+                let spec = TaskSpec(id: "f-ok", adapter: adapter, folder: folder, instructions: "x")
+                t.expectEqual((try? SpecGate.checked(spec, caller: .agent("x"), paths: m.paths).get())?.folder, SpecGate.real(folder) ?? folder, folder)
+                t.expectEqual(start(adapter.rawValue, folder).code, 1, "an agent's task run in \(folder), refused")
+            }
+            t.expect(!FileManager.default.fileExists(atPath: h + "/ran"), "nothing ran")
             t.expectEqual(start("codex", h + "/.config", agent: false).code, 0, "the person's own hands go where they say")
         },
         TestCase("an agent gives itself an agent: its folder, its role's file, teams.json: its role is not run by it until the person says, and one item asks them (verify2, V/ld2.sh)") { t in

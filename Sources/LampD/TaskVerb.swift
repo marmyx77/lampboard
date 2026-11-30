@@ -19,13 +19,17 @@ func taskVerb() {
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
         RunSignals.shared.listen()
-        let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(signals: .shared, guardian: RunGuard.here), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
+        let spec = readSpec()
+        if let why = TaskRoads.runRefusal(spec, paths: paths, environment: environment) { fail(why, code: 1) }
+        let result = TaskRunner.run(spec, process: SkilledProcess(LiveTaskProcess(signals: .shared, guardian: RunGuard.here), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
                                     home: environment["HOME"] ?? paths.home, agents: AgentFolders.load(paths), origins: config.agentOrigins)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
     case "start":
         // The task as a transient unit (D179): its row first, then systemd-run.
-        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") || Caller.current(environment: environment) != .person ? .auto : .person, now: Date())
+        let road = TaskRoads.start(paths: paths, environment: environment, scope: bound?.scope)
+        if let why = road.refusal { fail(why, code: 1) }
+        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") || Caller.current(environment: environment) != .person ? .auto : .person, team: road.team, now: Date())
         print(outcome.line)
         exit(outcome.exitCode)
     case "resume":

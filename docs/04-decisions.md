@@ -9029,16 +9029,28 @@ take away its own `budget` hold (`RoleGate.budget`), so that the role pauses and
 by it: what starts work reads the cap, not the hold. `keep` leaves it stopped and closes the card; the same cap in the same
 window does not ask again.
 
-**How far past it, by construction.** Under a cap every line of a run that spends is looked at, in
-a write of its own, before the next is read: at any moment a run has one line at most that no look
-has seen, and the look that finds the cap reached stops every other at its next line. So what is
-seen of N runs in flight under a cap of A is **less than A + N × the largest line** (a line is a
-model call's usage), in tokens and in dollars alike. What a process spends while a look is made and
-until its stop lands is past that: less than **A + 2 × N × the largest call** where a look and a
-stop take less than a call, and the machine's time otherwise. A look that could not be written is
-made again at the next line. Before 29 November a run was looked at every half second or at its
-share of what was left, and ten of them reached 1850 of 1000. An account's percent has no such
-bound: it is read, not counted.
+**How far past it, by construction.** Before it spends, a run is given a slice of each cap over
+it in tokens or dollars (`budgetReservations`): what it used and its share of what is left, never
+more than is left, in one write. It counts what it spends itself, line by line, and stops at the
+line that passes its slice unless the store gave it another; a new slice is asked for by another
+thread when half of one is used, and only the store gives it. What all slices hold together is
+never past the cap, and a run passes its own by one line at most, so N runs under a cap of A read
+**less than A + N × the largest line**, at any load, in tokens and in dollars (a line is a model
+call's usage; what a process prints while its stop lands is past that, and is its own). A run whose
+slice is used while the others hold what is left waits for them a while (ten seconds), and stops if
+they do not use it. Dollars nobody can price under a cap in dollars stop the run at that line,
+unless the person let unpriced usage pass. A cap that cannot be looked at stops what it is over
+(fail closed): a store that cannot be written gives no slice. A cap written while runs go is seen
+at their next line, by a file that changes once the write is committed. A hello holds its share
+as a run's first slice does; work admitted with nothing of its own holds at least a twentieth of
+the cap. An account's percent has no such bound: it is read, not counted. Before 30 November a run
+was looked at line by line by store writes, and the store was slower than the lines: ten real runs
+reached 4150 to 7450 of 1000.
+
+**Every road that starts an agent passes the caps, or is refused.** `lampd task start` of an
+agent's is its own role's, under that role's and its project's caps; an agent whose role is not
+known starts nothing. `lampd task run`, which keeps no row and no ledger, is the person's only, and
+only where no cap counts.
 
 **What is a fence.** A cap is changed by the person's verb, by the answer of its card, and by
 nothing else of `lampd`'s: the verb, the desk (from a terminal, the Mac's link or a phone's
@@ -9070,8 +9082,9 @@ never one in tokens.
 A cap is over what the machine knows: a project, a role or an account it has never seen is
 refused. A figure nobody knows is said «not known», and is null in JSON; a part of the whole is
 «at least». What was read of an account and reached its cap stands until its own reset when it
-can no longer be read. Rolling windows count what is dated after now: a clock that went back
-frees nothing. A live run billed nobody knows how counts as owed, at the list price.
+can no longer be read. What a cap counts is its window and what is dated up to one window after
+now: a clock that went back frees nothing, and one a month ahead holds a five-hour cap five hours,
+not a month. A report of a window (`--period`, the team's page) counts the same: one figure. A live run billed nobody knows how counts as owed, at the list price.
 
 **Why.** Paperclip's caps are in billed cents and count nothing on a subscription.
 

@@ -40,10 +40,15 @@ public struct HelloCosts {
     func begin(_ config: ProbeConfig) -> Begun {
         do {
             return try open(paths).write { tx in
-                if let block = try BudgetBook(tx, windows: windows).recheck(Self.work(config), admitted: false) { return .refused(block.reason) }
+                let book = BudgetBook(tx, windows: windows)
+                if let block = try book.recheck(Self.work(config), admitted: false) { return .refused(block.reason) }
                 let id = "hello-\(newId())"
                 try tx.query("INSERT INTO costHellos (id, project, role, account, state, at) VALUES (?, ?, ?, ?, 'waiting', ?)",
                              [.text(id), .text(config.project ?? ""), config.role.map { .text($0) } ?? .null, .text(Self.account(config)), .text(EngineRowCodec.stamp(tx.at))])
+                // Its share of what is left held while it says hello, as a run's first slice (D258).
+                for policy in try book.sliced(Self.work(config)) {
+                    try tx.query("INSERT INTO costHelloHolds (hello, policy, amount) VALUES (?, ?, ?)", [.text(id), .text(policy.id), .int(Int64(try book.firstSlice(policy, run: id)))])
+                }
                 return .begun(id)
             }
         } catch { return .refused("its cost could not be kept: \(error)") }
@@ -59,7 +64,10 @@ public struct HelloCosts {
             let account = Self.account(config)
             let read = Self.read(output, config, billing: try CostAccounts.billing(tx, account: account), at: tx.at)
             try tx.query("UPDATE costHellos SET session = ?, endedAt = ? WHERE id = ?", [read.session.map { .text($0) } ?? .null, .text(at), .text(id)])
-            guard let receipt = read.receipt.map(RunCosts.valued) else { return }
+            // Over, and nothing said of what it took: not known, and it holds nothing more.
+            guard let receipt = read.receipt.map(RunCosts.valued) else {
+                return _ = try tx.query("UPDATE costHellos SET state = 'unseen' WHERE id = ?", [.text(id)])
+            }
             let scope = CostLedger.Scope(project: config.project, role: config.role, account: account, kind: .hello, session: read.session, source: "hello")
             for (n, share) in receipt.shares.enumerated() {
                 _ = try CostLedger(tx: tx).insert(CostLedger.event(share, of: receipt, scope: scope, key: "\(id)/\(n)", supersedes: nil, occurredAt: tx.at, at: tx.at),
