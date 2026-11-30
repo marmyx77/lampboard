@@ -92,7 +92,7 @@ struct HubRoleNow: View {
             if let cap = role.cap, role.holds.contains(.budget) {
                 HStack(spacing: 6) {
                     Button("Raise the cap and resume") { model.openCaps(context.ref, incident: cap.incident) }.crew(.plain, .acts).disabled(!context.canAct)
-                    if let back = cap.back { Text("or it comes back \(CrewWords.Clock().next(back, now: Date()))").css(12).foregroundStyle(HubPalette.muted) }
+                    if let back = cap.back { Text("or it comes back \(CrewWords.Clock().next(back, now: HubClock.now()))").css(12).foregroundStyle(HubPalette.muted) }
                 }
                 .padding(.top, 8)
             }
@@ -118,7 +118,7 @@ struct HubRoleNow: View {
 
     @ViewBuilder private var run: some View {
         if let run = role.run {
-            card(run, CrewPage.card(run, now: Date(), machine: context.machine, reachable: context.canAct, askedTwice: look.stoppedTwice))
+            card(run, CrewPage.card(run, now: HubClock.now(), machine: context.machine, reachable: context.canAct, askedTwice: look.stoppedTwice))
         } else if let page = context.page, let last = CrewPage.justStopped(page) {
             card(last, CrewPage.ended(last))
         }
@@ -150,7 +150,7 @@ struct HubRoleNow: View {
             ForEach(card.lines, id: \.self) { Text($0).crewWords(12.5).foregroundStyle(HubPalette.muted).padding(.top, 5) }
             if card.isQuiet {
                 HStack(spacing: 6) {
-                    Button("Wait 30 min") { act(.init(.quiet, project: project, role: slug, run: run.run, minutes: 30), "Looked at again at \(CrewWords.Clock().hm(Date() + 1800))") }.crew(.plain, .acts)
+                    Button("Wait 30 min") { act(.init(.quiet, project: project, role: slug, run: run.run, minutes: 30), "Looked at again at \(CrewWords.Clock().hm(HubClock.now() + 1800))") }.crew(.plain, .acts)
                     Button("Not a problem") { act(.init(.quiet, project: project, role: slug, run: run.run), "Noted. Not raised again for this run") }.crew(.plain, .acts)
                     Button("Stop it") { stop(run) }.crew(.danger, .acts)
                 }

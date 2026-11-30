@@ -118,7 +118,7 @@ struct HubUsageOverview: View {
     @State private var all = false
 
     var body: some View {
-        let asking = spend.cards.filter { SpendPage.card($0.card, now: Date()).asks }
+        let asking = spend.cards.filter { SpendPage.card($0.card, now: HubClock.now()).asks }
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) { ForEach(asking, id: \.card.id) { asked($0.host, $0.card) } }
             period.padding(.top, asking.isEmpty ? 0 : 10)
@@ -138,7 +138,7 @@ struct HubUsageOverview: View {
     }
 
     private func asked(_ host: String, _ card: SpendCaps.Card) -> some View {
-        let shown = SpendPage.card(card, now: Date())
+        let shown = SpendPage.card(card, now: HubClock.now())
         return VStack(alignment: .leading, spacing: 0) {
             Text("\(shown.name) reached its cap and stopped").css(13, .semibold)
             (Text(shown.spent).font(.system(size: 12, weight: .semibold)).foregroundColor(HubPalette.inkSoft) + Text(" " + shown.of)).css(12).foregroundStyle(HubPalette.muted).padding(.top, 8)
@@ -406,7 +406,7 @@ struct HubUsageAccounts: View {
                         Text(one.label).css(13)
                         Spacer(minLength: 8)
                         Text("\(one.percent)%").css(13, .semibold).monospacedDigit()
-                        Text(one.resetsAt.map { "starts again \(CrewWords.Clock().next($0, now: Date()))" } ?? "").css(12).foregroundStyle(HubPalette.muted)
+                        Text(one.resetsAt.map { "starts again \(CrewWords.Clock().next($0, now: HubClock.now()))" } ?? "").css(12).foregroundStyle(HubPalette.muted)
                     }
                     CrewMeter(fill: Double(one.percent) / 100, look: one.percent >= 80 ? .near : .plain).padding(.top, 7)
                 }
@@ -478,7 +478,7 @@ struct HubUsageGaps: View {
     @State private var counting = false
 
     var body: some View {
-        let lines = spend.gaps.keys.sorted().flatMap { host in SpendPage.gaps(spend.gaps[host] ?? .init(events: [], runs: [], moreEvents: false, moreRuns: false), now: Date()).map { (host, $0) } }
+        let lines = spend.gaps.keys.sorted().flatMap { host in SpendPage.gaps(spend.gaps[host] ?? .init(events: [], runs: [], moreEvents: false, moreRuns: false), now: HubClock.now()).map { (host, $0) } }
         VStack(alignment: .leading, spacing: 0) {
             if spend.gaps.isEmpty, spend.loading { CrewSkeleton(rows: 4) }
             else if lines.isEmpty { Text("Every run is counted.").css(12.5).foregroundStyle(HubPalette.muted).padding(.vertical, 10) }

@@ -10,8 +10,8 @@ final class HubSpend: ObservableObject {
     struct Wish: Equatable {
         var tab = SpendPage.Tab.overview
         var period = SpendPage.Period.days7
-        var from = Date().addingTimeInterval(-5 * 86_400)
-        var to = Date()
+        var from = HubClock.now().addingTimeInterval(-5 * 86_400)
+        var to = HubClock.now()
         var by = CostGrouping.role
         var project: String?
     }

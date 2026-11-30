@@ -79,6 +79,10 @@ enum HubCrewE2ESuite {
             _ = wish(["crew": ["team": json(team), "pages": pages.map { json($0) }, "offline": false, "refuse": "", "silent": [String]()] as [String: Any]])
         }
         func page(_ id: String, _ more: [String: Any] = [:]) { _ = wish(["rolePage": ["root": shop, "id": id].merging(more) { _, b in b }]) }
+        func held() -> Int {
+            let body = app.raw(method: "GET", path: AppConfig.hubPath).body
+            return (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])?["mainLongestMs"] as? Int ?? 9_999
+        }
 
         return TestSuite("Hub: the team pages and Usage", [
 
@@ -137,6 +141,32 @@ enum HubCrewE2ESuite {
                 _ = wish(["capAct": ["verb": "raise", "incident": "i9", "amount": "1"]])
                 a.expect(wait(6) { usage()["refused"] as? String == "less than what is spent" }, "\(usage())")
                 _ = wish(["crew": ["refuse": ""]])
+            },
+
+            // hub-stress's budget (D161): no step of real use holds the main thread past 400 ms.
+            TestCase("each team page and each tab of Usage answers within the Hub's budget, step by step") { a in
+                guard ready() else { return a.fail("no instance") }
+                give()
+                _ = wish(["spend": ["caps": json(caps)]])
+                let steps: [(String, [String: Any])] = [
+                    ("the team", ["projectPage": ["root": shop]]),
+                    ("coder", ["rolePage": ["root": shop, "id": "coder"]]),
+                    ("coder's log", ["rolePage": ["root": shop, "id": "coder", "tab": "log"]]),
+                    ("coder's settings", ["rolePage": ["root": shop, "id": "coder", "tab": "settings"]]),
+                    ("coder's history", ["rolePage": ["root": shop, "id": "coder", "tab": "history"]]),
+                    ("qa", ["rolePage": ["root": shop, "id": "qa"]]),
+                    ("Usage", ["usagePage": ["tab": "overview"]]),
+                    ("caps", ["usagePage": ["tab": "caps"]]),
+                    ("accounts", ["usagePage": ["tab": "accounts"]]),
+                    ("not counted", ["usagePage": ["tab": "gaps"]]),
+                    ("the team again", ["projectPage": ["root": shop]]),
+                ]
+                for (what, step) in steps {
+                    a.expectEqual(wish(["resetWatch": true]), 204)
+                    a.expectEqual(wish(step), 204, what)
+                    Thread.sleep(forTimeInterval: 1.5)
+                    a.expect(held() < 400, "\(what): main thread held \(held()) ms")
+                }
             },
 
             TestCase("a proposed role, a role being set up, the team as a picture") { a in

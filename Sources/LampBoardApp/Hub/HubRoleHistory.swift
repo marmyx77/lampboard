@@ -42,7 +42,7 @@ struct HubRoleHistory: View {
         CrewBox {
             CrewBoxHead(title: "Changes") { EmptyView() }
             ForEach(Array(revisions.enumerated()), id: \.element.seq) { index, one in
-                CrewRow(title: one.summary, small: one.who(clock: .init(), now: Date()), first: index == 0) {
+                CrewRow(title: one.summary, small: one.who(clock: .init(), now: HubClock.now()), first: index == 0) {
                     Button("See") { look.revision = look.revision == one.seq ? nil : one.seq }.crew(look.revision == one.seq ? .on : .ghost, .small)
                     if index == 0 { CrewTag(text: "now") } else {
                         Button("Restore") {}.crew(.plain, .small).disabled(true).help(CrewAsk.noRestore)

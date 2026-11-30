@@ -226,7 +226,7 @@ struct HubRolePage: View {
 
     private func pauseQuestion(_ c: HubRoleContext, _ run: CrewRun) -> some View {
         CrewBox {
-            CrewBoxHead(title: "\(c.role.name) is working: \(run.title), \(CrewPage.minutes(run.startedAt, Date())) min in") { EmptyView() }
+            CrewBoxHead(title: "\(c.role.name) is working: \(run.title), \(CrewPage.minutes(run.startedAt, HubClock.now())) min in") { EmptyView() }
             HStack(spacing: 8) {
                 Text("Pausing stops this run. What is in line is kept and starts when you resume.").crewWords(12.5).foregroundStyle(HubPalette.muted)
                 Spacer(minLength: 8)

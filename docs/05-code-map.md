@@ -6,9 +6,9 @@ it exists, and **what you would break** by touching it.
 ```
 Sources/
   LampBoardCore/  57,094 lines · 384 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    43,936 lines · 221 files   shell: AppKit, network, windows
+  LampBoardApp/    43,958 lines · 222 files   shell: AppKit, network, windows
   LampBoardTests/  35,611 lines · 206 files   2337 cases, instantaneous
-  LampBoardE2E/    7,500 lines · 30 files   250 cases, the real binary
+  LampBoardE2E/    7,530 lines · 30 files   251 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -3250,6 +3250,10 @@ and the caps of a project.
 The machine «test» of those pages under a fake home, the window drawn by itself, and
 the team's chart as a picture.
 
+### `HubClock.swift`
+Those pages' now: the real one, or under a fake home the moment a test set, so that a
+picture is drawn at the mock's morning whatever day it runs.
+
 ### `HubMockStyle.swift`
 The approved mock's measures for the views drawn to match it: its line height of 1.4
 (SwiftUI's own line measured once), its buttons, links, lamps, chevron, machine chip
@@ -3883,7 +3887,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 250 cases
+## `LampBoardE2E/` — 251 cases
 
 | Suite | Covers |
 |---|---|

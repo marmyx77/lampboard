@@ -81,6 +81,7 @@ final class HubCrewTestMachine {
     /// `{"rolePage": {"root", "host", "id", "tab", "open": […], "summary", "revision"}}`.
     static func apply(_ wish: [String: Any], teams: HubTeams, ref: ([String: Any]) -> HubProjectRef?, window: NSWindow?) {
         let machine = shared
+        if let at = wish["clock"] as? String { HubClock.set(ISO8601DateFormatter().date(from: at)) }
         // The window drawn by itself, where nobody may photograph the screen (over ssh).
         if let o = wish["picture"] as? [String: Any], let path = o["path"] as? String, let view = window?.contentView?.superview ?? window?.contentView {
             if let w = o["width"] as? Double, let h = o["height"] as? Double { window?.setContentSize(NSSize(width: w, height: h)); window?.layoutIfNeeded() }
@@ -167,7 +168,7 @@ final class HubCrewTestMachine {
         if let spend = teams.spend {
             out["usage"] = ["tab": spend.wish.tab.rawValue, "link": SpendPage.link(spend.cards.map(\.card)).text,
                             "cards": SpendPage.ordered(spend.cards.map(\.card)).map { card -> String in
-                                let c = SpendPage.card(card, now: Date())
+                                let c = SpendPage.card(card, now: HubClock.now())
                                 return "\(c.name) | \(c.tag) | \(c.spent) \(c.of)"
                             },
                             "lines": spend.total.map { SpendPage.lines($0, by: spend.wish.by).map { "\($0.name) | \($0.tokens)" } } ?? [],

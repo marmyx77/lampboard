@@ -77,7 +77,7 @@ struct HubRaiseForm: View {
 
     private func keep() {
         guard let incident = card.incident else { return }
-        Task { await spend.act(.init(.keep, incident: incident), host: host, said: "Kept paused" + (card.policy.window.rolls ? "" : " until \(CrewWords.Clock().again(card.observed.windowEnd, window: card.policy.window, now: Date()))")) }
+        Task { await spend.act(.init(.keep, incident: incident), host: host, said: "Kept paused" + (card.policy.window.rolls ? "" : " until \(CrewWords.Clock().again(card.observed.windowEnd, window: card.policy.window, now: HubClock.now()))")) }
     }
 }
 
@@ -90,7 +90,7 @@ struct HubCapCard: View {
     var machine: String?
 
     var body: some View {
-        let shown = SpendPage.card(card, now: Date())
+        let shown = SpendPage.card(card, now: HubClock.now())
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(shown.name).css(13, .semibold)
