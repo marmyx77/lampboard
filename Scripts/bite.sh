@@ -962,6 +962,20 @@ s = open(p).read()
 open(p, "w").write(s.replace('"LAMPBOARD_RUN_ID",\n                            "LAMPBOARD_RUN_PROJECT", ', '\n                            ', 1))
 PY
 
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "a unit of the user's manager taken for the person" "a unit of the user's manager that lampd did not make" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if leaf.hasSuffix(".service") || (leaf.hasPrefix("run-") && leaf.hasSuffix(".scope")) { return leaf }', 'if leaf.isEmpty { return leaf }', 1))
+PY
+
+protect Sources/LampDKit/Costs/PersonOnly.swift
+attack_platform Scripts/test-lampd.sh "an agent answering with a device" "a device's answer from an agent" <<'PY'
+p = "Sources/LampDKit/Costs/PersonOnly.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if case .agent(let why) = caller() { return "--device', 'if case .agent(let why) = caller(), why.isEmpty { return "--device', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
