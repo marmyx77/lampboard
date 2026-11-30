@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""The fake node's systemd-run (Apps/iOS/Scripts/lampd-node.sh): no systemd runs in
+its container, so a transient unit is a process started here, in a session of its
+own, and written down in ~/.lampd-fixture/units/<unit>.json for the fake
+systemctl beside it to look at and stop. Only what lampd asks of systemd-run is
+read: --unit, --working-directory=, --setenv=, then the command after --.
+
+Never on a real machine: it refuses where the home has no ~/.lampd-fixture.
+"""
+import json, os, subprocess, sys, uuid
+
+HOME = os.path.expanduser("~")
+UNITS = os.path.join(HOME, ".lampd-fixture", "units")
+
+
+def proc_start(pid):
+    with open("/proc/%d/stat" % pid) as stat:
+        return stat.read().rsplit(")", 1)[1].split()[19]
+
+
+def alive(record):
+    try:
+        return proc_start(record["pid"]) == record["start"]
+    except OSError:
+        return False
+
+
+def main(args):
+    if not os.path.isdir(os.path.join(HOME, ".lampd-fixture")):
+        sys.exit("systemd-run (fake): this home has no ~/.lampd-fixture: not a fake node")
+    unit, folder, environment, command = None, HOME, dict(os.environ), []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--":
+            command = args[i + 1:]
+            break
+        if arg in ("--unit", "--description"):
+            if arg == "--unit":
+                unit = args[i + 1]
+            i += 2
+            continue
+        if arg.startswith("--working-directory="):
+            folder = arg.split("=", 1)[1]
+        elif arg.startswith("--setenv="):
+            key, _, value = arg[len("--setenv="):].partition("=")
+            environment[key] = value
+        i += 1
+    if not unit or not command:
+        sys.exit("systemd-run (fake): a unit and a command are needed")
+    os.makedirs(UNITS, exist_ok=True)
+    path = os.path.join(UNITS, unit + ".json")
+    try:
+        known = json.load(open(path))
+        if alive(known):
+            sys.exit("Failed to start transient service unit: Unit %s.service already exists." % unit)
+    except (OSError, ValueError):
+        pass
+    log = open(os.path.join(UNITS, unit + ".log"), "ab")
+    child = subprocess.Popen(command, cwd=folder, env=environment, stdin=subprocess.DEVNULL, stdout=log,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+    record = {"pid": child.pid, "start": proc_start(child.pid), "invocation": uuid.uuid4().hex, "command": command}
+    with open(path + ".tmp", "w") as handle:
+        json.dump(record, handle)
+    os.replace(path + ".tmp", path)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -100,7 +100,9 @@ extension Pocket {
             }
         }
         let live = crew.run.flatMap { run($0, now: now) }
-        let ended = crew.run.flatMap { r -> Ended? in
+        // lampd gives a role no run once it has ended: the last of its runs says how.
+        let last = crew.run ?? (live == nil ? page?.runs.first : nil)
+        let ended = last.flatMap { r -> Ended? in
             guard !r.state.isLive, let end = r.endedAt, r.stopBy != nil else { return nil }
             return Ended("Stopped by \(r.stopBy == "you" || r.stopBy == "mac" || r.stopBy == "phone" ? "you" : r.stopBy ?? "you") at \(Clock().hm(end))", run: r.run)
         }

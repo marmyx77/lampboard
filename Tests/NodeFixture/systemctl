@@ -1,11 +1,80 @@
-#!/bin/sh
-# The fake node's systemctl (Apps/iOS/Scripts/lampd-node.sh): no systemd runs in its
-# container, so no unit is ever there. `show` says so; every other verb has nothing to do.
-case " $* " in
-    *" show "*)
-        case " $* " in
-            *" --value "*) echo inactive ;;
-            *) printf 'LoadState=not-found\nActiveState=inactive\nInvocationID=\n' ;;
-        esac ;;
-esac
-exit 0
+#!/usr/bin/env python3
+"""The fake node's systemctl (Apps/iOS/Scripts/lampd-node.sh): no systemd runs in its
+container. A unit the fake systemd-run beside it started is a process it wrote
+down in ~/.lampd-fixture/units/<unit>.json: `show` says it is active while that
+process lives, `stop` sends it SIGTERM and, as KillMode=mixed with
+TimeoutStopSec=45 does, kills what is left of its session after that. Any other
+unit is not there; any other verb has nothing to do.
+"""
+import json, os, signal, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+UNITS = os.path.join(HOME, ".lampd-fixture", "units")
+STOP_SECONDS = 45
+
+
+def proc_start(pid):
+    with open("/proc/%d/stat" % pid) as stat:
+        return stat.read().rsplit(")", 1)[1].split()[19]
+
+
+def record(unit):
+    name = unit[:-len(".service")] if unit.endswith(".service") else unit
+    try:
+        return json.load(open(os.path.join(UNITS, name + ".json")))
+    except (OSError, ValueError):
+        return None
+
+
+def alive(found):
+    try:
+        if proc_start(found["pid"]) != found["start"]:
+            return False
+        with open("/proc/%d/stat" % found["pid"]) as stat:
+            return stat.read().rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError:
+        return False
+
+
+def show(args):
+    wanted = ["LoadState", "ActiveState", "InvocationID"]
+    value = "--value" in args
+    units = []
+    for arg in args:
+        if arg.startswith("--property="):
+            wanted = arg.split("=", 1)[1].split(",")
+        elif not arg.startswith("-") and arg != "show":
+            units.append(arg)
+    found = record(units[0]) if units else None
+    live = found is not None and alive(found)
+    facts = {"LoadState": "loaded" if found else "not-found", "ActiveState": "active" if live else "inactive",
+             "InvocationID": found["invocation"] if live else "", "MainPID": str(found["pid"]) if live else "0"}
+    for name in wanted:
+        print(facts.get(name, "") if value else "%s=%s" % (name, facts.get(name, "")))
+
+
+def stop(args):
+    units = [arg for arg in args if not arg.startswith("-") and arg != "stop"]
+    found = record(units[0]) if units else None
+    if not found or not alive(found):
+        return
+    try:
+        os.kill(found["pid"], signal.SIGTERM)
+    except OSError:
+        return
+    # What is left of its session goes after the stop's time, whether this waits or not.
+    subprocess.Popen(["/bin/sh", "-c", "sleep %d; kill -KILL -%d 2>/dev/null" % (STOP_SECONDS, found["pid"])],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    if "--no-block" not in args:
+        until = time.time() + STOP_SECONDS
+        while alive(found) and time.time() < until:
+            time.sleep(0.1)
+
+
+if __name__ == "__main__":
+    arguments = sys.argv[1:]
+    if "show" in arguments:
+        show(arguments)
+    elif "stop" in arguments:
+        stop(arguments)
+    sys.exit(0)

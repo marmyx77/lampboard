@@ -26,6 +26,11 @@ gate's container makes.
     fixture.py box-log       the messages that box took, one JSON line each
     fixture.py team          a team (a lead, a helper under it) and a goal in the
                              api project, written by lampd: the project pages
+    fixture.py pocket        before lampd's service: per device, the projects run-,
+                             cap-, keep-, stop- and quiet-<device>, their teams, a
+                             conversation in each, and the executor on for them
+    fixture.py pocket-runs   with the service going: their directors' runs, two caps
+                             reached, three runs going on, work waiting behind one
 """
 import json, os, signal, subprocess, sys, time
 
@@ -247,6 +252,40 @@ if args[:1] == ["--help"]:
     # What LampBoard asks before it says a permission mode (D202).
     print('  --permission-mode <mode>  (choices: "auto", "manual", "plan")', flush=True)
     sys.exit(0)
+if "-p" in args:
+    # A run lampd started (`claude -p --output-format stream-json`): what it does is the
+    # next line of ~/.lampd-fixture/claude-runs, taken off: `finish` (the default) says
+    # a few words with its usage and ends; `live` says them and stays until stopped.
+    import uuid
+    sys.stdin.read()
+    queue = os.path.join(home, ".lampd-fixture", "claude-runs")
+    mode = "finish"
+    try:
+        lines = open(queue).read().splitlines()
+        if lines:
+            mode = lines[0].strip() or "finish"
+            with open(queue, "w") as handle:
+                handle.write("".join(line + "\n" for line in lines[1:]))
+    except OSError:
+        pass
+    session = args[args.index("--resume") + 1] if "--resume" in args else str(uuid.uuid4())
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    def say(record):
+        print(json.dumps(record), flush=True)
+    say({"type": "system", "subtype": "init", "session_id": session, "model": "claude-opus-4-5", "cwd": os.getcwd()})
+    say({"type": "assistant", "session_id": session, "timestamp": now,
+         "message": {"id": "msg_" + uuid.uuid4().hex[:12], "model": "claude-opus-4-5", "role": "assistant",
+                     "content": [{"type": "text", "text": "Example work on the task"}],
+                     "usage": {"input_tokens": 1200, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 41000, "output_tokens": 800}}})
+    if mode == "live":
+        def stopped(*_):
+            sys.exit(143)
+        signal.signal(signal.SIGTERM, stopped)
+        while True:
+            time.sleep(1)
+    say({"type": "result", "subtype": "success", "is_error": False, "result": "Example work done", "session_id": session,
+         "usage": {"input_tokens": 1200, "cache_creation_input_tokens": 3000, "cache_read_input_tokens": 41000, "output_tokens": 800}})
+    sys.exit(0)
 session = None
 for flag in ("--session-id", "--resume"):
     if flag in args and args.index(flag) + 1 < len(args):
@@ -430,6 +469,150 @@ def team():
         sys.exit("fixture.py: lampd goal set: " + (goal.stdout + goal.stderr).decode(errors="replace").strip())
 
 
+# ── The project pages against runs that really go (mock 8) ───────────────────
+#
+# Per device, so that what the iPhone's run uses up the iPad's run still finds:
+#   run-<device>   its director has a run going (the fake claude's `live`) and
+#                  one more piece of work waiting behind it
+#   cap-<device>   its director ran once and spent more than its weekly cap: held
+#   keep-<device>  the same, for the other answer to a cap
+#   stop-<device>  its director has a run going, to be stopped
+#   quiet-<device> the same, saying nothing after its first words: quiet after five minutes
+# Each has a conversation in its folder, so that its name is drawn over a row.
+
+POCKET_KINDS = ("run", "cap", "keep", "stop", "quiet")
+POCKET_LIVE = ("run", "stop", "quiet")
+POCKET_DEVICES = ("iphone", "ipad")
+POCKET_SESSIONS = {"%s-%s" % (kind, device): "e5%06d-0000-4000-8000-%012d" % (k * 10 + d, k * 10 + d)
+                   for k, kind in enumerate(POCKET_KINDS) for d, device in enumerate(POCKET_DEVICES)}
+POCKET_CAP = 20000
+
+
+def pocket_names():
+    return ["%s-%s" % (kind, device) for kind in POCKET_KINDS for device in POCKET_DEVICES]
+
+
+def pocket_team(name):
+    return {
+        "TEAM.md": "---\nname: %s\ndescription: A lead and a helper.\nschema: agentcompanies/v1\nslug: %s\n"
+                   "manager: agents/lead/AGENTS.md\nincludes:\n  - agents/helper/AGENTS.md\n---\n\n# %s\n" % (name, name, name),
+        "agents/lead/AGENTS.md": TEAM_FILES["agents/lead/AGENTS.md"],
+        "agents/helper/AGENTS.md": TEAM_FILES["agents/helper/AGENTS.md"],
+        ".lampboard.yaml": TEAM_FILES[".lampboard.yaml"],
+    }
+
+
+def lampd_path():
+    path = os.path.join(HOME, ".local", "bin", "lampd")
+    return path if os.path.exists(path) else "lampd"
+
+
+def lampd_run(*words, data=None):
+    done = subprocess.run([lampd_path(), *words], input=data, capture_output=True)
+    out = (done.stdout + done.stderr).decode(errors="replace").strip()
+    if done.returncode != 0:
+        sys.exit("fixture.py: lampd %s: %s" % (" ".join(words[:2]), out))
+    return out
+
+
+def pocket():
+    """Before lampd's service starts: the projects, their teams, a conversation in each
+    folder, and the executor on for them (a director's runs are lampd's)."""
+    state = load_state()
+    pids = state.setdefault("pocket", {})
+    for name in pocket_names():
+        folder = os.path.join(HOME, "work", name)
+        os.makedirs(folder, exist_ok=True)
+        lampd_run("team", "apply", "--folder", folder, "--files", "-", data=json.dumps({"files": pocket_team(name)}).encode())
+        old = pids.get(name)
+        if old and alive(old):
+            stop(old)
+        pid = start_process("pocket-" + name, None)
+        pids[name] = pid
+        session = POCKET_SESSIONS[name]
+        os.makedirs(SESSIONS, exist_ok=True)
+        with open(os.path.join(SESSIONS, "%d.json" % pid), "w") as handle:
+            json.dump({"pid": pid, "sessionId": session, "cwd": folder, "entrypoint": "cli", "kind": "interactive",
+                       "status": "idle", "procStart": proc_start(pid)}, handle)
+        transcripts = os.path.join(PROJECTS, encoded(folder))
+        os.makedirs(transcripts, exist_ok=True)
+        with open(os.path.join(transcripts, session + ".jsonl"), "w") as handle:
+            handle.write(transcript_lines({"id": session}))
+    save_state(state)
+    config_path = os.path.join(HOME, ".config", "lampd", "config.json")
+    config = json.load(open(config_path))
+    config["executor"] = True
+    config["teams"] = sorted(set(config.get("teams", [])) | set(pocket_names()))
+    with open(config_path, "w") as handle:
+        json.dump(config, handle)
+    print("pocket: %s" % ", ".join(pocket_names()))
+
+
+def queue_runs(*modes):
+    with open(os.path.join(HOME, ".lampd-fixture", "claude-runs"), "a") as handle:
+        handle.write("".join(mode + "\n" for mode in modes))
+
+
+def tasks(project):
+    """lampd's tasks of a project's director: (id, state, line)."""
+    found = []
+    for line in lampd_run("task", "list").splitlines():
+        words = line.split()
+        if len(words) >= 3 and words[2] == "[%s/lead]" % project:
+            found.append((words[0], words[1], line))
+    return found
+
+
+def give(project, title):
+    item = lampd_run("item", "new", "--kind", "problem", "--project", project, "--title", title, "--if-nothing", "It waits.").splitlines()[-1]
+    lampd_run("item", "give", "--item", item, "--to", project + "/lead")
+    return item
+
+
+def wait(what, check, seconds=120):
+    until = time.time() + seconds
+    while time.time() < until:
+        found = check()
+        if found:
+            return found
+        time.sleep(1)
+    sys.exit("fixture.py: %s did not happen in %d s" % (what, seconds))
+
+
+def pocket_runs():
+    """With lampd's service going: each director's first run, two caps reached, three
+    runs going on and work waiting behind one. A director is woken at most every two
+    minutes (min_interval), so every project goes at once."""
+    names = pocket_names()
+    queue_runs(*["finish"] * len(names))
+    for name in names:
+        give(name, "Earlier work for " + name)
+    for name in names:
+        wait(name + "'s first run", lambda: any(state == "done" for _, state, _ in tasks(name)), seconds=600)
+    for name in names:
+        if name.split("-")[0] in POCKET_LIVE:
+            continue
+        lampd_run("budget", "set", "--scope", "role:%s/lead" % name, "--metric", "tokens", "--window", "week",
+                  "--amount", str(POCKET_CAP), "--hard", "on")
+    running = [name for name in names if name.split("-")[0] in POCKET_LIVE]
+    queue_runs(*["live"] * len(running))
+    for name in running:
+        give(name, "Work going on in " + name)
+    for name in names:
+        if name in running:
+            # `lampd task list` says of a run going on: «<task>  ready  [p/lead]  run 1 started <at>».
+            wait(name + "'s live run", lambda: any(" started " in line for _, _, line in tasks(name)), seconds=600)
+        else:
+            wait(name + "'s cap", lambda: "budget" in json.dumps([r for r in json.loads(lampd_run("role", "list", "--project", name, "--json"))
+                                                                  if r.get("role") == "lead"]), seconds=300)
+    # What the person's Resume starts, once: a run that finishes.
+    waiting = [name for name in running if name.startswith("run-")]
+    queue_runs(*["finish"] * len(waiting))
+    for name in waiting:
+        give(name, "Work waiting in " + name)
+    print("pocket runs: %s" % ", ".join(names))
+
+
 if __name__ == "__main__":
     refuse_unless_fake()
     command = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -445,6 +628,10 @@ if __name__ == "__main__":
         actions()
     elif command == "team":
         team()
+    elif command == "pocket":
+        pocket()
+    elif command == "pocket-runs":
+        pocket_runs()
     elif command == "box" and len(sys.argv) == 5:
         box(sys.argv[2], sys.argv[3], sys.argv[4])
     elif command == "box-log":

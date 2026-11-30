@@ -48,6 +48,25 @@ enum PocketRoadSuite {
             run.state = .succeeded
             t.expectNil(P.run(run, now: now), "an ended run is no run going")
         },
+        TestCase("a run the machine stopped is said stopped from its last runs: lampd gives a role no run once it has ended (E-X1)") { t in
+            // As `lampd ask` answered for a role whose run the phone stopped (node, 30 November).
+            let stopped = CrewRun(run: "w#1", task: "w", title: "Work going on", state: .cancelled, startedAt: now.addingTimeInterval(-300),
+                                  endedAt: now.addingTimeInterval(-60), stopBy: "phone")
+            let earlier = CrewRun(run: "v#1", task: "v", title: "Earlier work", state: .succeeded, startedAt: now.addingTimeInterval(-900),
+                                  endedAt: now.addingTimeInterval(-840))
+            let page = CrewRolePage(project: "shop", at: now, role: CrewRole(slug: "qa"), runs: [stopped, earlier])
+            let role = P.role(page.role, page: page, boss: nil, machine: lab, now: now)
+            t.expectNil(role.run, "nothing going")
+            t.expectEqual(role.ended?.run, "w#1")
+            t.expect(role.ended?.title.hasPrefix("Stopped by you at ") == true, "\(String(describing: role.ended))")
+            // The last run ended by itself: nothing is said stopped.
+            let done = CrewRolePage(project: "shop", at: now, role: CrewRole(slug: "qa"), runs: [earlier, stopped])
+            t.expectNil(P.role(done.role, page: done, boss: nil, machine: lab, now: now).ended)
+            // A run going on is the card, whatever the last runs say.
+            let going = CrewRun(run: "x#1", task: "x", title: "Now", state: .running, startedAt: now)
+            let live = CrewRolePage(project: "shop", at: now, role: CrewRole(slug: "qa", run: going), runs: [going, stopped])
+            t.expectNil(P.role(live.role, page: live, boss: nil, machine: lab, now: now).ended)
+        },
         TestCase("each press becomes the engine's own ask; one with no road is none, and says why") { t in
             let roles = [P.Role("coder", machine: "node-1", run: .init(id: "w#1", task: "w", title: "x"), line: [.init("Price", "next", task: "t2")]),
                          P.Role("qa", machine: "node-1", cap: .init(policy: "p1", limit: 600, spent: 600, reached: true, incident: "i1"))]
