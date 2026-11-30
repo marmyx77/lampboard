@@ -59,9 +59,37 @@ public struct WorkFolder: Sendable {
     }
 
     /// A project's folders on this machine: the ones attached in its list, and its team's.
+    /// The team's folder is attached to the project by its key; an attached folder only by its last
+    /// name, so two of one name are nobody's (verifier four, Q7): another client's `shop` is not this `shop`.
     static func registered(_ project: String, paths: LampDPaths) -> [String] {
-        var out = ProjectsStore(paths: paths).list().map(\.path).filter { ProjectName.of($0) == project }
-        if let folder = TeamsConfig.load(paths.teamsFile).projects[project]?.folder { out.append(folder) }
-        return out.compactMap(TargetReader.real)
+        if let folder = TeamsConfig.load(paths.teamsFile).projects[project]?.folder { return [folder].compactMap(TargetReader.real) }
+        let named = ProjectsStore(paths: paths).list().map(\.path).filter { ProjectName.of($0) == project }
+        return named.count == 1 ? named.compactMap(TargetReader.real) : []
+    }
+
+    /// A name that looks like a key, a password or a token's file.
+    static func isSecret(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        if lower.hasPrefix(".env") || lower == ".netrc" || lower == ".npmrc" || lower == ".pypirc" || lower.hasPrefix("id_rsa") || lower.hasPrefix("id_ed25519") || lower.hasPrefix("id_ecdsa") || lower.hasPrefix("id_dsa") { return true }
+        if [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx"].contains(where: lower.hasSuffix) { return true }
+        return ["secret", "credential", "password", "passwd"].contains(where: lower.contains)
+    }
+
+    /// Why a file of a folder is not an agent's to hand over (verifier four, Q7): a hidden part of its
+    /// path, or a secret's name, below the project's folder. Below a place the person allows, what is
+    /// there is theirs to have said.
+    public func fileRefusal(folder: String, inside: String) -> String? {
+        if asker.isPerson { return nil }
+        let real = TargetReader.real(folder) ?? folder
+        let full = (real as NSString).appendingPathComponent(inside)
+        let rules = AgentRulesFile(paths: paths).load()
+        if rules.folders(home: paths.home).contains(where: { full.hasPrefix($0 + "/") }) { return nil }
+        let base = ([runs()].compactMap { $0 } + Self.registered(project, paths: paths)).compactMap(TargetReader.real).first { real == $0 || real.hasPrefix($0 + "/") } ?? real
+        var below = String(full.dropFirst(base.count)).split(separator: "/").map(String.init)
+        // A project's own worktree is its folder.
+        if below.count > 3, below[0] == ".claude", below[1] == "worktrees" { below.removeFirst(3) }
+        if below.contains(where: { $0.hasPrefix(".") }) { return "\(inside) is hidden in its folder: a file an agent hands over is not one a program keeps for itself" }
+        if let name = below.last, Self.isSecret(name) { return "\(inside) looks like a key or a password: no agent hands it over" }
+        return nil
     }
 }

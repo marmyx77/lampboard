@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         37,710 lines · 304 files   lampd: the Linux machine's service
+  LampDKit/         37,739 lines · 304 files   lampd: the Linux machine's service
   LampD/              979 lines · 4 files   lampd's command line
-  LampDTests/         35,971 lines · 135 files   lampd's suite, on Linux
+  LampDTests/         36,042 lines · 135 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4504,5 +4504,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/carry-teams.py` | the five teams of `Tests/teams` written into `TeamCatalog.swift`, after an edit; `TeamSheetsSuite` compares the two |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits four hundred and forty-two violations and demands four hundred and forty-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits four hundred and forty-seven violations and demands four hundred and forty-seven catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

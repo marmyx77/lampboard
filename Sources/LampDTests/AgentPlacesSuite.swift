@@ -107,3 +107,73 @@ enum AgentPlacesSuite {
         },
     ])
 }
+
+/// Verifier four on A-W12 (Q7, r04) and A-D14 (r06, r07): cases that were missing.
+enum VerifierFourAnswersSuite {
+
+    typealias W = WorkFolderSuite
+    typealias T = RequestTargetSuite
+    typealias Q = RequestCircuitSuite
+
+    static func deliver(_ lampd: RealLampD, from cwd: String, _ file: String) -> RealLampD.Out {
+        W.inside(lampd, "item deliver --item d1 --file '\(file)'", cwd: cwd)
+    }
+    static func put(_ text: String, _ path: String) {
+        try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        T.write(text, path)
+    }
+
+    static let suite = TestSuite("lampd: verifier four on an agent's files and a version sent again", [
+
+        TestCase("Q7, r04: a folder whose name starts as the project's, a hidden file and a secret's name are not handed over; under a place the person allows, they are") { t in
+            guard let (lampd, folder) = W.setUp(t) else { return }
+            put("r", lampd.home + "/shop2/r.md")
+            let longer = deliver(lampd, from: lampd.home + "/shop2", "r.md")
+            t.expect(longer.code == 1, "shop2 is not shop's: \(longer.out)")
+            put("a report", folder + "/report.md")
+            t.expectEqual(deliver(lampd, from: folder, "report.md").code, 0)
+            for (file, text) in [(".env", "TOKEN=x"), (".git/config", "[remote] url=https://x:t@example.com"), ("keys/id_rsa", "k"), ("db-password.txt", "p"), ("tls/server.pem", "k"), ("notes/.hidden/x.md", "x")] {
+                put(text, folder + "/" + file)
+                let out = deliver(lampd, from: folder, file)
+                t.expect(out.code == 1, "\(file): \(out.out)")
+            }
+            put("TOKEN=x", lampd.home + "/_input/drop/.env")
+            t.expectEqual(deliver(lampd, from: lampd.home + "/_input/drop", ".env").code, 0, "a place the person allows")
+        },
+
+        TestCase("Q7: two folders attached with one last name are neither one's; the team's folder is the project's by its key") { t in
+            guard let (lampd, folder) = W.setUp(t) else { return }
+            let other = lampd.home + "/Development/clienti/acme/shop"
+            put("acme's key", other + "/acme.txt")
+            put("ours", folder + "/ours.md")
+            _ = try? ProjectsStore(paths: Q.desk(lampd).paths).attach(other)
+            t.expectEqual(deliver(lampd, from: other, "acme.txt").code, 1, "another client's shop")
+            t.expectEqual(deliver(lampd, from: folder, "ours.md").code, 1, "which shop it is cannot be told")
+            put("", Q.desk(lampd).paths.teamsFile)
+            TeamSuite.teams(Q.desk(lampd).paths, #"{"shop":{"mode":"flat","folder":"\#(folder)","roles":["dev"]}}"#)
+            let ours = deliver(lampd, from: folder, "ours.md")
+            t.expectEqual(ours.code, 0, "the team says which: \(ours.err)")
+            t.expectEqual(deliver(lampd, from: other, "acme.txt").code, 1)
+        },
+
+        // theirs: server/src/services/approvals.ts#resubmit at dadbc495
+        TestCase("r06, r07 (A-D14): a version sent again has its own words and its own author, nothing the old item said beside them") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let old = #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"Approve the long plan?"}}"#
+            let paths = Q.desk(lampd).paths
+            guard let request = ItemRequest.read(Q.json(old)).request else { return t.fail("no request") }
+            // An item as an older lampd wrote it, with words and an author beside the request's.
+            let item = RegistroItem(id: "p", kind: .question, title: "Approve the long plan?", detail: "Old words beside it", owner: ItemOwner(project: "shop", chain: [Q.agent]),
+                                    account: "default", author: "an old author", source: ItemSource(session: Q.agent, text: "t", via: "lampd item"), createdAt: Date(), options: [])
+            let filed = try? Q.desk(lampd).file(request, item: item, events: [RegistroEvent(at: Date(), .created(item))], by: RequestAsker(session: Q.agent), now: Date())
+            t.expectEqual(filed, .written(replaced: []))
+            t.expectEqual(Q.respond(lampd, "p", #"{"decision":"revise","reason":"Shorter"}"#).code, 0)
+            let again = lampd.run(["item", "resubmit", "--item", "p", "--request", #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"Approve the short plan?"}}"#], session: Q.agent)
+            t.expectEqual(again.out.trimmed, "p-v2", again.err)
+            let made = RegistroStore(paths: paths).state()["p-v2"]?.item
+            t.expectEqual(made?.author, "agent", "its own author")
+            t.expectEqual(made?.title, "Approve the short plan?")
+            t.expect(made?.detail?.contains("Old words") != true, "nothing the old item said beside: \(made?.detail ?? "-")")
+        },
+    ])
+}

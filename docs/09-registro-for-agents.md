@@ -203,7 +203,8 @@ look, and `merged`, `closed` or `failed` says how it ended; the verdict is the p
 A file you made goes with `lampd item deliver --item <id> --file report.md`, from the folder it
 is in: summed, kept up to 2 MB, and once for its bytes, so that the same command again is the
 same product. Exit 0 and a receipt: it is there. The folder is your task's, your project's, or a
-place the person allows (`lampd places list`): another's, the home folder and a hard link are refused, here and in a `target`. A CSV's first
+place the person allows (`lampd places list`); a hidden file, or one named as a key or a password, is
+not yours to hand over. Another's, the home folder and a hard link are refused, here and in a `target`. A CSV's first
 rows are `lampd item product preview --product <id>`. A commit given with `--external <id>` and
 `--folder` says how much it changed. `lampd item product list --item <id> --live` says what each
 pull request and each preview of this machine is at now, and changes nothing.

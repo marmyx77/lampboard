@@ -10033,7 +10033,12 @@ adds and removes places (`lampd places add|remove -- <folder>`) and may turn the
 (`lampd places off`). Off, a file may come from any folder but the home folder itself, one above it,
 and the folders programs keep for themselves. The home folder, a folder above it and a hidden folder
 are never places. A rules file that cannot be read is the strictest rule: no places, and every
-request the person's. Only the person changes the setting.
+request the person's. Only the person changes the setting. A project's folder is its team's folder,
+named by the project's key; failing that, the one folder attached with its last name, and none when
+two are (verifier four: another client's folder of the same name is not this project's). Below a
+project's folder, a hidden file or folder, and a name that looks like a key or a password (`.env`,
+`id_rsa`, `*.pem`, `*password*`), are not handed over by an agent; below a place of the person's,
+they are.
 
 **Why.** The owner often asks sessions on another machine to save files for them in a folder of
 theirs. The registered-folder rule refused those files.
