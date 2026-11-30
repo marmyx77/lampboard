@@ -9080,6 +9080,11 @@ Nothing of the mock whose verb no machine has is drawn.
 
 **Signal to revisit.** The engine's side of A-I08.
 
+- A card `lampd` wrote itself with one step (try a run once more, go on, test a role) has that
+  step as its button, in the mock's words: `item step` runs it as the person, by the command
+  line's own functions; the step's words are never a line of shell, and a step of anybody else's
+  stays a command to copy. The run that starts takes the card away, as a newer run always did.
+
 ## D347 · What ended without its answer is not drawn as done
 
 **Decided.** Skipped, withdrawn, replaced, closed with its task, changed under it, expired, set

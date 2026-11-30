@@ -58,6 +58,9 @@ extension HubInboxFeed {
             writeHere()
         case .next: next()
         case .did: if act(id, .did) { checking = item(row).row.facts?.check?.command != nil ? id : nil }
+        case .step:
+            // Asked once: the card goes when its machine says a newer run started.
+            if act(id, .step) { tell("Asked of \(Self.split(id)?.host ?? "its machine"). The card goes when a newer run starts.") }
         case .tick(let step, let on): act(id, .tick, step: step, on: on)
         case .snooze(let until): snooze(until: until)
         case .wake: act(id, .wake)

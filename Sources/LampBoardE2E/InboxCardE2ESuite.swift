@@ -181,6 +181,22 @@ enum InboxCardE2ESuite {
                 a.expectEqual(machine.take().count, 0)
             },
 
+            TestCase("A-A16: a failed run's card of lampd's own: «Try once more» sends its step, once, and nothing to copy") { a in
+                guard fresh(a) else { return }
+                machine.add(InboxFixture.item("failed-t1", .problem, "shop", "Search index failed 3 times", "Out of memory each time.") { item in
+                    item.author = "lampd"
+                    item.source = ItemSource(text: "out of memory", via: ItemSource.executor)
+                    item.step = "lampd task retry --id t1"
+                }, at: Date().addingTimeInterval(-3600))
+                machine.say()
+                choose("failed-t1")
+                a.expect(machine.list("actions").first == "Try once more", "\(machine.list("actions"))")
+                a.expectEqual(machine.list("steps"), [], "not a command to copy")
+                a.expectEqual(machine.press(["press": "step"]), 204)
+                a.expectEqual(machine.receive().map(\.verb), [.step])
+                a.expectEqual(machine.text("sent"), "Asked of test. The card goes when a newer run starts.")
+            },
+
             TestCase("one that cannot be read: alone, its agent asked again in words; skipped and set aside from the dots; an older lampd draws the plain page") { a in
                 guard fresh(a) else { return }
                 choose("bad")

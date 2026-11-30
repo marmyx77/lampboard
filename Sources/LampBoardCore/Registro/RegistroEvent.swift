@@ -133,6 +133,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case spoke
         /// The person's answer to a request, in its shape (D237), or none to it.
         case respond, skip, dismiss
+        /// The one step `lampd` wrote on a card of its own, run by it (`CardStep`).
+        case step
     }
 
     public var item: String
@@ -236,6 +238,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case .say: return nil
         // Written with the request's own row, in one write (`RequestDesk`).
         case .respond, .skip, .dismiss: return nil
+        // What it made is the run's own, or the role's.
+        case .step: return nil
         }
     }
 }

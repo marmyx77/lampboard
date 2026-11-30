@@ -32,7 +32,7 @@ not Done: nothing was decided. It opens again (`reopen`); its page is `inbox.don
 the history carried are at most eighty there, the folded last, and the rest are asked by the
 page (`done` with `view` `waiting`). Conversations are cut to fit a line of the Mac's link. `payload.counts` has `decide`, `do`, `know`, `minutes`,
 `stuck`, `agent`, `check`, `later`; the badge is `decide + do + know`. `payload.can` lists what this
-`lampd` takes: `say`, `files`, `trip`, `done`, `spoke`, `language`, `version`, `request`. A button whose word is not there is not drawn.
+`lampd` takes: `say`, `files`, `trip`, `done`, `spoke`, `language`, `version`, `request`, `step`. A button whose word is not there is not drawn.
 
 | item kind | asks | when |
 |---|---|---|
@@ -200,7 +200,15 @@ the JSON of the same value. `lampd item show` says it too.
 | `skip` | `text`, `cancel` | no answer: told to the agent; `cancel` is for questions only |
 | `dismiss` | `text` | out of To do, still answerable; its agent told once |
 
-They are in `facts.verbs` while the form can be answered. Refused, the words say every reason
+They are in `facts.verbs` while the form can be answered.
+
+**A card's step *(D346)*.** A card `lampd` wrote itself (`source.via` the executor's) whose `step`
+is `lampd task retry --id <task>`, `lampd task resume --id <task>` or `lampd role test --project <p>
+--role <r>` has `step` in `facts.verbs`, and `payload.can` says `step`. The verb `step` carries only
+`item`: `lampd` reads the step back into one of the three and runs it as the person, with the same
+functions as the command line, never as a line of shell (`CardStep`). Refused, the code is
+`invalid` with the run's or the test's words, `closed`, or `not_found`. An app draws the button
+with the step's own words; without the verb it shows the step to copy, as before. Refused, the words say every reason
 and the code is `invalid`, `already_answered` (with `by`, `at` and the answer there) or
 `closed`; the same answer again is taken as said. `pending` verdicts are answered in as many
 sittings as the person likes. The written rules of a form are checked here; an app may check

@@ -64,6 +64,8 @@ public struct ItemDesk {
             }
         case .did:
             guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
+        // Taken before the desk's step (`ItemDesk+Step`).
+        case .step: return nil
         case .undo:
             guard entry.canReopen || (entry.item.kind == .decided && entry.closed?.reason != .undone) else { return no(.nothingToUndo, "nothing to undo in \(action.item)") }
             if let closed = entry.closed, now.timeIntervalSince(closed.at) > ItemFacts.undoWindow { return no(.undoExpired, "its week to undo has passed") }
@@ -123,6 +125,8 @@ public struct ItemDesk {
     /// - Returns: why it was not taken; nil when it is written.
     public func take(_ action: RegistroAction, device: String, now: Date) throws -> ItemRefusal? {
         if Self.requestVerbs.contains(action.verb) { return try take(request: action, device: device, now: now).refused }
+        // Outside the desk's lock: what a step starts writes the Registro itself.
+        if action.verb == .step { return step(action, now: now) }
         try LampDPaths.makeDirectory((RegistroStore(paths: paths).path as NSString).deletingLastPathComponent)
         return try FileLock.with(RegistroStore(paths: paths).path + ".desk.lock") {
             if let refused = refuse(action, device: device, now: now) {
@@ -228,6 +232,7 @@ public struct ItemDesk {
             // A yes to a role proposal makes the role (D234).
             if action.verb == .answer { hire(action.item) }
             return carried
+        case .step: return []
         case .did:
             guard let entry = store.state()[action.item], entry.isOpen, entry.checkAskedAt != nil, let command = entry.item.check else { return [] }
             let ok = check(command)

@@ -1778,6 +1778,22 @@ s = open(p).read()
 open(p, "w").write(s.replace('files: local.say.files, response: local.say.response)', 'files: local.say.files)', 1))
 PY
 
+# A card's step is one of three verbs, never words that might be shell (D346).
+protect Sources/LampBoardCore/Attention/CardStep.swift
+attack_platform Scripts/test-linux.sh "any name taken into a card's step" "anything else is no step" <<'PY'
+p = "Sources/LampBoardCore/Attention/CardStep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('!text.isEmpty && text.count <= 200 && !text.hasPrefix("-")', '!text.isEmpty', 1))
+PY
+
+# A card's step runs as the person, and only the person's word starts it (D346).
+protect Sources/LampDKit/ItemDesk+Step.swift
+attack_platform Scripts/test-lampd.sh "an agent pressing a card's step" "refused: an agent" <<'PY'
+p = "Sources/LampDKit/ItemDesk+Step.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if let why = PersonOnly.refusal(caller(), to: "run a card\'s step") { return no(.invalid, why) }\n', '', 1))
+PY
+
 # A crash in the six seconds sends nothing: a choice held is kept, never held again (D201).
 protect Sources/LampBoardCore/Registro/InboxSay.swift
 attack_platform Scripts/test-linux.sh "a held choice that leaves after a crash" "nothing leaves by itself" <<'PY'

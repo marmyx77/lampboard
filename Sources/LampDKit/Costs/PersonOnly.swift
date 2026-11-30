@@ -20,6 +20,7 @@ public enum PersonOnly {
         case ("v1-stdio", _) where option("role", arguments) == "action": what = "act as a device"
         case ("devices", "add"), ("devices", "revoke"): what = "give or take away a device's key"
         case ("resume", _): what = "lift a STOP"
+        case ("item", "step"): what = "run a card's step"
         case ("away", _): what = "say where they are"
         default: return nil
         }

@@ -121,6 +121,7 @@ public struct InboxItem: Sendable {
             if facts?.intermittent == true, row.count >= 2 { out.append("intermittent, \(row.count)× this week") }
         }
         if facts?.outcome == DeadlineOutcome.toCheck.rawValue { out.append("to check") }
+        if let age { out.append(age.chip) }
         let age = words.age(facts?.openedAt ?? row.time)
         out.append(age == "now" ? "just now" : age + " ago")
         return out
@@ -153,7 +154,7 @@ public struct InboxItem: Sendable {
     public var proposal: ItemFacts.Proposal? { view == .done ? nil : facts?.proposal }
 
     /// Asked again, its owner gone, its manager's word.
-    public var notes: [String] { view == .done ? [] : page.notes }
+    public var notes: [String] { view == .done ? [] : page.notes + (age?.why.map { [$0] } ?? []) }
 
     // MARK: - What is asked
 
@@ -207,8 +208,11 @@ public struct InboxItem: Sendable {
         public var id: Int { index }
     }
 
+    /// A card of `lampd`'s own whose step this machine runs: a button, not a command to copy.
+    public var cardStep: CardStep? { isOpen && new(.step, CardStep.can) ? CardStep.of(facts?.step) : nil }
+
     public var steps: [Step] {
-        guard isOpen else { return [] }
+        guard isOpen, cardStep == nil else { return [] }
         if let steps = facts?.steps, !steps.isEmpty {
             return steps.enumerated().map { index, step in
                 let mine = step.done != nil && step.done != "agent" && step.done?.hasPrefix(ItemActor.agentPrefix) != true
@@ -256,6 +260,7 @@ public struct InboxItem: Sendable {
             out.append(ItemButton(.pictures, "Send \(slots.count) screenshot\(slots.count == 1 ? "" : "s")", style: .primary, enabled: chosen == slots.count))
             if let link { out.append(link) }
         }
+        if let step = cardStep { out.append(ItemButton(.step, step.label, small: step.small, style: .primary)) }
         if has(.did), row.ask == .do || !steps.isEmpty { out.append(did) }
         if row.ask == .know, let to = suggested { out.append(ItemButton(.give(to.id), "Give to \(to.name)", style: .primary)) }
         if here.device == .mac, has(.split) { out.append(ItemButton(.split, "Split: reversible parts keep the deadline")) }

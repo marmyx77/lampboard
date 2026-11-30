@@ -1,0 +1,58 @@
+import Foundation
+
+/// The one step `lampd` writes on a card of its own (D360-D362): try a run once more, go on from a
+/// run nobody can prove ended, try a role again. Read back into one of three verbs and never run as
+/// a line of shell: a step written by anybody else, or in another shape, is nothing here.
+public enum CardStep: Equatable, Sendable {
+    case retry(task: String)
+    case resume(task: String)
+    case roleTest(project: String, role: String)
+
+    /// What a machine says when it runs them (`payload.can`).
+    public static let can = "step"
+
+    /// The card's step, when `lampd` wrote the card and the step is one of the three.
+    public static func of(_ item: RegistroItem) -> CardStep? {
+        guard item.author == "lampd", item.source.via == ItemSource.executor else { return nil }
+        return of(item.step)
+    }
+
+    public static func of(_ step: String?) -> CardStep? {
+        guard let words = step?.split(separator: " ").map(String.init), words.count >= 4, words[0] == "lampd" else { return nil }
+        func value(_ name: String) -> String? {
+            guard let at = words.firstIndex(of: "--" + name), at + 1 < words.count, isName(words[at + 1]) else { return nil }
+            return words[at + 1]
+        }
+        switch (words[1], words[2]) {
+        case ("task", "retry") where words.count == 5: return value("id").map { .retry(task: $0) }
+        case ("task", "resume") where words.count == 5: return value("id").map { .resume(task: $0) }
+        case ("role", "test") where words.count == 7:
+            guard let project = value("project"), let role = value("role") else { return nil }
+            return .roleTest(project: project, role: role)
+        default: return nil
+        }
+    }
+
+    /// Letters, digits and `._-:/@`, as `lampd` names a task, a project or a role.
+    static func isName(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 200 && !text.hasPrefix("-")
+            && text.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) && $0.isASCII || "._-:/@".unicodeScalars.contains($0) }
+    }
+
+    /// The mock's words for its button, and under it.
+    public var label: String {
+        switch self {
+        case .retry: return "Try once more"
+        case .resume: return "Go on from there"
+        case .roleTest: return "Try now"
+        }
+    }
+
+    public var small: String {
+        switch self {
+        case .retry: return "Starts one new run"
+        case .resume: return "Starts it again from where it was"
+        case .roleTest: return "Tests the role now: it spends a little"
+        }
+    }
+}
