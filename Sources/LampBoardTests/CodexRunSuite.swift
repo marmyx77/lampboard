@@ -112,7 +112,9 @@ enum CodexRunSuite {
         // theirs: packages/adapters/codex-local/src/server/codex-args.test.ts › buildCodexExecArgs › honors a disabled execution-target network policy even with an agent override
         TestCase("codex-args.test.ts:280, :286 a network that is denied stays denied, whatever the extra words say") { t in
             let own = CodexInvocation.make(extra: ["-c", "sandbox_workspace_write.network_access=false"]).arguments
-            t.expect(own.lastIndex(of: "sandbox_workspace_write.network_access=false")! > own.firstIndex(of: sandbox[3])!)
+            // Read without forcing: a line with no sandbox in it is a red, never a crash that hides every other case.
+            t.expect((own.lastIndex(of: "sandbox_workspace_write.network_access=false") ?? -1) > (own.firstIndex(of: sandbox[3]) ?? Int.max),
+                     "the denied network after the sandbox's own: \(own)")
             let denied = CodexInvocation.make(network: false, extra: ["-c", "sandbox_workspace_write.network_access=true"]).arguments
             t.expectEqual(Array(denied.suffix(3)), ["-c", "sandbox_workspace_write.network_access=false", "-"])
             t.expectEqual(denied[5], "sandbox_workspace_write.network_access=false", "and is in the sandbox's own words")

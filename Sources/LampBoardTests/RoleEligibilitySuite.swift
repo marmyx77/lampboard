@@ -78,7 +78,7 @@ enum RoleEligibilitySuite {
             t.expect(!e.mayBeAssigned && !e.mayBeWoken && e.endsRuns)
             t.expectEqual(e.assigning, .invalidChain)
             t.expectEqual(e.waking, .invalidChain)
-            t.expectEqual(e.assignmentRefusal(.routine), "QA 2 cannot be given a routine: " + h.repair!)
+            t.expectEqual(e.assignmentRefusal(.routine), "QA 2 cannot be given a routine: " + (h.repair ?? "(no repair)"))
             t.expectEqual(e.wakeRefusal, h.repair)
             // Its own life is said before its chain.
             t.expectEqual(of("q", [m("q", nil, .paused, to: "x")]).waking, .paused)

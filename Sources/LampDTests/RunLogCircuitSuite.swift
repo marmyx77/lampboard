@@ -196,7 +196,8 @@ enum RunLogCircuitSuite {
                 t.expectEqual(m.call(["task", "start", "--spec", m.home + "/t2.json"]).code, 0)
                 let end = m.finished("t2")
                 t.expectEqual(end?.failure?.code, .couldNotStart)
-                for word in [m.home + "/bin/claude", "No such file", m.home + "/work", "PATH " + m.home + "/bin"] {
+                // The PATH is said, and holds the run's folder: lampd named `lampd` puts its own folder first.
+                for word in [m.home + "/bin/claude", "No such file", m.home + "/work", "PATH ", m.home + "/bin:"] {
                     t.expect(end?.failure?.detail.contains(word) == true, "\(word): \(end?.failure?.detail ?? "")")
                 }
                 let second = (try? Store.open(m.paths)).flatMap { store in try? store.read { try $0.get(Engine.Run.self, "t2#1") } } ?? nil
