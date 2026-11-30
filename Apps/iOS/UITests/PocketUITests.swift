@@ -40,11 +40,16 @@ final class PocketUITests: InboxCase {
         }
     }
 
-    /// iPad: the team's roles in the column under the project's name, the project's own rows still under them.
-    func testTheIPadColumnListsTheTeam() throws {
-        guard isPad else { throw XCTSkip("the iPhone's column has no roles: the project's page has them") }
+    /// iPad: the team's roles in the column under the project's name, the project's own rows
+    /// still under them. iPhone: the column has the name alone, its roles are on the page.
+    func testTheColumnListsTheTeamOnlyOnAnIPad() {
         start()
         XCTAssertTrue(waitFor("row.demo-api").exists, "the project's own row is still there")
+        XCTAssertTrue(waitFor("pocket.head.shop").exists)
+        guard isPad else {
+            XCTAssertFalse(element("pocket.column.qa").exists, "no role in an iPhone's column")
+            return
+        }
         waitFor("pocket.column.qa").tap()
         XCTAssertEqual(waitFor("pocket.title").label, "qa")
         XCTAssertTrue(element("pocket.hold.manual").exists)
