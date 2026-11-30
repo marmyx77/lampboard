@@ -220,7 +220,7 @@ enum InboxCardE2ESuite {
                     item.owner = ItemOwner(project: "shop", role: "qa")
                     item.identityKey = "executor:failed:shop/qa"
                 }, at: Date().addingTimeInterval(-3600))
-                machine.add(InboxFixture.item("held-q", .problem, "shop", "Refund test waits for qa", "It goes on when qa runs.") { item in
+                machine.add(InboxFixture.item("held-q", .problem, "shop", "Refund test holds 1 piece of work", "It goes on when qa runs.") { item in
                     item.author = "lampd"
                     item.source = ItemSource(text: "x", via: ItemSource.executor)
                     item.owner = ItemOwner(project: "shop", role: "qa")
@@ -230,7 +230,7 @@ enum InboxCardE2ESuite {
                 choose("failed-q")
                 let comes = machine.list("comes")
                 a.expectEqual(comes.first, "Comes with it · counted once")
-                a.expect(comes.dropFirst().first?.hasPrefix("Refund test waits for qa | Blocked by this run") == true, "\(comes)")
+                a.expect(comes.dropFirst().first?.hasPrefix("Refund test waits for it | Blocker, goes on when it passes") == true, "\(comes)")
                 choose("held-q")
                 a.expectEqual(machine.list("comes"), [], "the one that comes with it says nothing of its own")
             },
