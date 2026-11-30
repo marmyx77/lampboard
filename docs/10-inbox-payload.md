@@ -175,7 +175,7 @@ press there answers the form; words there close the item and are no yes and no n
 | `result` | what was answered; of a `decision`, also `execution` and `effects`, with what came of each; while `pending`, the verdicts so far, or `outcome` `dismissed` |
 | `bound` | what it is about, at the version it was asked of: a list of `place` (`target`, `items.<id>`) and `target` (docs/09) |
 | `bundle` | the visit it is part of: `id`, `title`, `summary` |
-| `changed` | of a `decision`, the items that moved since it was proposed: what is strict about them is not done. In `bound`, `changed` is the same of one thing |
+| `changed` | of a `decision`, the items that moved since it was proposed: what is strict about them is not done. In `bound`, `changed` is the same of one thing, with `now`, the version it is at now (absent when it is gone), and `nowStamp`, its size and time then |
 | `preparing` | `true`: the run that asks is still at work. A yes is refused until it ends; a no is taken |
 | `cut` | `true`: a text was shortened, or the payload is absent: ask for it whole |
 

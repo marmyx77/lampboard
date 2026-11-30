@@ -163,6 +163,22 @@ enum SurvivorCircuitSuite {
     ]
 
     static let more: [TestCase] = [
+        TestCase("U01: what it is about moved: the row says the version it is at now and when, and goes back to nothing when it is as it was") { t in
+            guard let lampd = RealLampD(t) else { return }
+            let folder = RequestTargetSuite.folder(lampd)
+            RequestTargetSuite.write("v1", folder + "/PLAN.md")
+            t.expectEqual(Q.file(lampd, "p", RequestTargetSuite.confirm(RequestTargetSuite.file(folder))).code, 0)
+            RequestTargetSuite.write("v2, longer", folder + "/PLAN.md")
+            lampd.run(["round"])
+            let moved = RequestTargetSuite.bound(lampd, "p")?.whole
+            t.expectEqual([moved?.isChanged == true ? "changed" : "same", moved?.target.revision, moved?.now], ["changed", RequestTargetSuite.sha("v1"), RequestTargetSuite.sha("v2, longer")])
+            t.expect(moved?.nowStamp?.hasPrefix("10 ") == true, moved?.nowStamp ?? "no time")
+            RequestTargetSuite.write("v1", folder + "/PLAN.md")
+            lampd.run(["round"])
+            let back = RequestTargetSuite.bound(lampd, "p")?.whole
+            t.expect(back?.isChanged == false && back?.now == nil && back?.nowStamp == nil, "\(String(describing: back))")
+        },
+
         TestCase("L_500: a service that answers 500 is not healthy") { t in
             guard let fd = LoopbackTCP.listen(port: 0), let port = LoopbackTCP.boundAddress(fd)?.port else { return t.fail("no port") }
             defer { close(fd) }

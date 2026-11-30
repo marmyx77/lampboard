@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  52,622 lines · 351 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  52,725 lines · 352 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,166 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  32,106 lines · 191 files   2138 cases, instantaneous
+  LampBoardTests/  32,182 lines · 192 files   2143 cases, instantaneous
   LampBoardE2E/    7,370 lines · 29 files   246 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         16,025 lines · 145 files   lampd: the Linux machine's service
+  LampDKit/         16,031 lines · 145 files   lampd: the Linux machine's service
   LampD/              796 lines · 1 files   lampd's command line
-  LampDTests/         11,874 lines · 51 files   lampd's suite, on Linux
+  LampDTests/         11,890 lines · 51 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2297,6 +2297,9 @@ The targets of a request at the version it was asked of, as the store keeps them
 ### `RequestFacts.swift`
 A request as an app reads it beside its row, cut to fit, and whole in pieces (docs/10).
 
+### `RuntimeQuestion.swift`
+A session's own question (AskUserQuestion, held by the gate) as the Inbox's card, its answer to the gate while it holds it or else as words, and a request as the runtime that asked reads it back: closed grants nothing, governed or self-approved fails closed (A-I40). No caller yet.
+
 ### `RequiredReview.swift`
 The person's review a task needs (A-I41): its deliverables, what is required as one hash, who may change it, and what is still wanting of the newest card of each.
 
@@ -3505,7 +3508,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2138 cases
+## `LampBoardTests/` — 2143 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
