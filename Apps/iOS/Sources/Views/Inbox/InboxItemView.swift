@@ -395,7 +395,7 @@ struct InboxDetailsView: View {
 }
 
 /// The header is the mock's own, so the system's bar is off: its swipe back stays.
-private struct InboxSwipeBack: UIViewControllerRepresentable {
+struct InboxSwipeBack: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }
     func updateUIViewController(_ controller: Controller, context: Context) {}
 

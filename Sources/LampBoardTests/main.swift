@@ -109,6 +109,7 @@ let suites: [TestSuite] = [
     SurvivorSuite.suite,
     RuntimeQuestionSuite.suite,
     WakeWordsSuite.suite,
+    PocketSuite.suite,
     ItemPageSuite.suite,
     TodaySuite.suite,
     TaskContractSuite.suite,

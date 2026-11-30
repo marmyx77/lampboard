@@ -30,6 +30,8 @@ struct AllowanceLine: Equatable, Sendable {
 @Observable
 final class LightsStore {
     private(set) var sources: [any LightsSource] = []
+    /// A project's team, goal, caps and usage (mock 8), where something serves them.
+    private(set) var pocket: PocketDesk?
     private(set) var states: [String: SourceState] = [:]
     private(set) var prefs = RowPrefs()
     private(set) var now = Date()
@@ -141,8 +143,12 @@ final class LightsStore {
             world.inboxHow = launch.demoInbox
             self.world = world
             sources += DemoMachine.allCases.map { DemoLightsSource(machine: $0, world: world) }
+            // Asked for by a test or a picture alone: no machine answers these pages yet,
+            // and the demo shows nothing the app cannot do.
+            pocket = launch.demoProject.isEmpty ? nil : PocketDesk(source: DemoPocket(day: world.now(), how: launch.demoProject, speed: world.isFrozen ? 4 : 1))
         } else {
             world = nil
+            pocket = nil
         }
         // One source per paired machine: `v1` where it is served, the lights read
         // over ssh where it is not (D176).

@@ -15,6 +15,8 @@ struct LightsScreen: View {
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     var selectedSessionId: String?
+    /// A project's page open beside the column (iPad).
+    var selectedPocket: PocketPlace?
     /// The scale of the panel's measurements: 1.3 on iPhone, 1.1 in the iPad's column.
     var baseScale: CGFloat
     /// The search field stays in view (the iPad's column).
@@ -88,7 +90,7 @@ struct LightsScreen: View {
                 }
             } else {
                 LightsColumn(selectedSessionId: selectedSessionId, query: query, editing: editing, open: open,
-                             showLegend: { sheet = .legend },
+                             showLegend: { sheet = .legend }, wideColumn: !showsJump, selectedPocket: selectedPocket,
                              onScreen: { id, shown in
                                  // Only real changes: a write per cell would redraw the screen as it scrolls.
                                  if shown, !rowsOnScreen.contains(id) { rowsOnScreen.insert(id) }
@@ -151,6 +153,11 @@ struct LightsScreen: View {
                 }
                 .fontWeight(editing ? .semibold : .regular)
                 .accessibilityIdentifier("bar.edit")
+            }
+        }
+        if store.pocket != nil {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Usage") { open(.pocket(.usage(from: nil))) }.accessibilityIdentifier("bar.usage")
             }
         }
         ToolbarItem(placement: .topBarTrailing) { moreMenu }

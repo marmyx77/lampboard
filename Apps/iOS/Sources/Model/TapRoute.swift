@@ -40,12 +40,16 @@ enum Destination: Hashable, Sendable {
     case live(LiveTerminal)
     /// A project of a machine: its sessions, its files, its shell (H1.1-4).
     case project(ProjectPlace)
+    /// A project's team, goal, caps and usage (mock 8).
+    case pocket(PocketPlace)
+
+    var pocket: PocketPlace? { if case .pocket(let place) = self { return place }; return nil }
 
     var sessionId: String? {
         switch self {
         case .reading(let id), .terminal(let id): return id
         case .live(let terminal): return terminal.sessionId
-        case .project: return nil
+        case .project, .pocket: return nil
         }
     }
 }

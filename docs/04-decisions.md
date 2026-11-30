@@ -7905,6 +7905,57 @@ in a wide window. What the phone adds is what a phone needs.
 **Signal to revisit.** A message found twice in a conversation; a held answer lost to a phone
 that was put away; somebody asking where an answer under a row of the list went (a long press).
 
+## D310 · A project's page on the phone has no tab of its own
+
+**Decided.** On the iPhone and the iPad a project's team, goal, caps, usage and recurring work
+are read on a page opened from the project's name in Sessions. The tabs stay three. From there a
+person reads, stops, pauses, runs, raises and answers; a team and its settings are made and changed
+on the Mac (the owner's choice c4, 29 November 2026).
+
+A name is drawn over a project's row in Sessions only where the project has a page; the row under
+it is the same, and opens what it always opened. The row's menu has the way in too.
+
+**Not built yet.** The road: no machine answers these pages. The screens are drawn on an invented
+project that only a test or a picture asks for (`-demo-project`); without it there is no way in,
+in the demo as anywhere.
+
+**Signal to revisit.** A page nobody finds.
+
+## D311 · One set of facts under the phone's pages
+
+**Decided.** What the pages say is made from `Pocket`'s plain facts and from nothing else. The
+machines' answers become those facts in one place, so the phone has no second wire for what the
+Mac already asks, and a page can be checked on Linux without a machine.
+
+**Signal to revisit.** A page that reads a wire by itself.
+
+## D312 · The face is asked each time for what is the person's alone
+
+**Decided.** Raising a cap and adding a role ask Face ID at every press (c7), also inside the five
+minutes the action key is reused; refused, nothing leaves the phone. Nothing else on these pages
+asks it beyond what the action key already does.
+
+**Not measured.** The device's own asking: only the demo's is drawn. What lampd receives is the same either way.
+
+**Signal to revisit.** A machine that must see the yes itself.
+
+## D313 · Pausing a role at work is asked first; Stop is one press
+
+**Decided.** A pause stops the run, so a role with a run is paused after a question (c5). Stop says
+what it does and is not asked twice. The approved page of the phone draws no question: the choice,
+made with it, is followed.
+
+**Signal to revisit.** A run lost to a pause that was pressed for another.
+
+## D314 · On the phone too, what is not known is not nought
+
+**Decided.** A cap whose spending nobody counted has no bar and says so; a limit not read says «not
+known»; runs without a count are listed as unknown, not free; a sum with no price for part of it is
+«at least». A share is never rounded up to 100% before it is there. A time is shown as next only by
+a machine that starts things by itself.
+
+**Signal to revisit.** A nought on screen for something nobody measured.
+
 ## D206 · One question from one turn is one item, and the first answer is its answer
 
 **Decided.** A question reaches the Registro by more than one road: the executor reads it

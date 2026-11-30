@@ -1499,6 +1499,32 @@ duration once it ends (an end without its start adds nothing), each turn with wh
 it alone cost from the mod's running total, the newest sixty kept, a tool's detail
 one line of at most 120 characters; `record` reads a `ModReport` into it. In memory only: a view of now, not a record.
 
+## `Pocket/`
+
+A project on the phone (D310–D314, approved mock 8): what its pages say, made from plain facts.
+
+### `PocketFacts.swift`
+The facts: machines and how they are heard, roles, runs, caps, the goal; how a phone writes dates,
+numbers and thousands of tokens.
+
+### `PocketTeam.swift`
+The team as a list: the chart's order, a lamp and words per role, its cap's line, «You», Pause all.
+
+### `PocketRole.swift`
+A role's page: its buttons and why one is off, holds, the run's card, notes, the cap and its sheet.
+
+### `PocketVerb.swift`
+What a phone may ask of a team, what asks the face, what is asked first, the banner of a silent machine.
+
+### `PocketGoal.swift`
+The goal's card and sheets, and what they refuse.
+
+### `PocketUsage.swift`
+What was spent: the project's card, the figures, the days' chart, limits, runs without a count.
+
+### `PocketRecurring.swift`
+A routine's row and sheet.
+
 ## `Queue/`
 
 ### `WaitingQueue.swift` · 300
