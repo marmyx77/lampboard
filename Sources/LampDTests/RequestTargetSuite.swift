@@ -13,6 +13,8 @@ enum RequestTargetSuite {
     static func folder(_ lampd: RealLampD) -> String {
         let folder = lampd.home + "/shop"
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        // The project's folder, registered as the person's devices register it.
+        _ = try? ProjectsStore(paths: Q.desk(lampd).paths).attach(folder)
         return folder
     }
     static func write(_ text: String, _ path: String) { try? Data(text.utf8).write(to: URL(fileURLWithPath: path)) }
@@ -27,9 +29,9 @@ enum RequestTargetSuite {
     static func bound(_ lampd: RealLampD, _ item: String) -> RequestBound? { RequestBound(Q.row(lampd, item)?.bound) }
 
     /// A run in a state, carrying nothing.
-    static func run(_ lampd: RealLampD, _ id: String, _ state: RunState) {
+    static func run(_ lampd: RealLampD, _ id: String, _ state: RunState, folder: String = "/w/shop") {
         try? Q.store(lampd)?.write { tx in
-            let now = Date(), spec = TaskSpec(id: id, adapter: .claude, folder: "/w/shop", instructions: "x")
+            let now = Date(), spec = TaskSpec(id: id, adapter: .claude, folder: folder, instructions: "x")
             try tx.insert(Engine.Execution(id: id, item: nil, origin: "auto", status: "ready", spec: spec, createdAt: now, updatedAt: now))
             try tx.insert(Engine.Run(execution: id, n: 1, state: state, unit: "u", account: "a", at: now))
         }

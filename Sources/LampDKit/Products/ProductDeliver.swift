@@ -29,10 +29,12 @@ extension ProductDesk {
     /// - Parameters:
     ///   - folder: the run's own: a file outside it, links followed, is not its to deliver.
     ///   - run: which run it is of, when it is known.
-    public func deliver(_ path: String, title: String?, summary: String?, item: String, folder: String, run: String?, now: Date) throws -> Delivered {
+    public func deliver(_ path: String, title: String?, summary: String?, item: String, folder: String, run: String?, by asker: RequestAsker, now: Date) throws -> Delivered {
+        guard let owner = RegistroStore(paths: paths).state()[item]?.item.owner else { return .refused(path: path, why: "no such item: \(item)") }
+        if let why = WorkFolder(paths: paths, asker: asker, project: owner.project).refusal(folder) { return .refused(path: path, why: why) }
         let inside = path.hasPrefix(folder + "/") ? String(path.dropFirst(folder.count + 1)) : path
         if let why = FileRef.problem(inside) { return .refused(path: path, why: why) }
-        guard let data = TargetReader.file(folder, inside) else { return .refused(path: path, why: "is not a file of this folder, or is over \(TargetReader.maxBytes / 1024 / 1024) MB") }
+        guard let data = TargetReader.file(folder, inside) else { return .refused(path: path, why: "is not a file of this folder with one name only, or is over \(TargetReader.maxBytes / 1024 / 1024) MB") }
         let sha = TargetReader.sha256(data), name = (inside as NSString).lastPathComponent
         let isKept = (try? TargetCopies(paths: paths).keep(data)) ?? false
         let type: Engine.ProductType = name.lowercased().hasSuffix(".md") ? .document : .artifact
@@ -65,14 +67,14 @@ extension ProductDesk {
 extension ProductCommand {
     /// Each file by itself: one refused takes none of the others away, and the exit code is 0
     /// only when every one is written.
-    public static func deliver(_ args: [String], desk: ProductDesk, folder: String, run: String?, now: Date) -> (lines: [String], problems: [String]) {
+    public static func deliver(_ args: [String], desk: ProductDesk, folder: String, asker: RequestAsker, now: Date) -> (lines: [String], problems: [String]) {
         let o = Options(args), files = o.values("file")
         guard let item = o.value("item"), !files.isEmpty else { return ([], ["item deliver needs --item and --file"]) }
         if files.count > 1, o.value("title") != nil { return ([], ["--title goes with one --file"]) }
         var lines: [String] = [], problems: [String] = []
         for file in files {
             do {
-                switch try desk.deliver(file, title: o.value("title"), summary: o.value("summary"), item: item, folder: folder, run: run, now: now) {
+                switch try desk.deliver(file, title: o.value("title"), summary: o.value("summary"), item: item, folder: folder, run: asker.scope?.run, by: asker, now: now) {
                 case .written(let receipt): lines.append(receipt.line)
                 case .refused(let path, let why): problems.append("\(path): \(why)")
                 }
@@ -83,6 +85,10 @@ extension ProductCommand {
         return (lines, problems)
     }
 
+    private static func asker(_ environment: [String: String], _ paths: LampDPaths) -> RequestAsker {
+        RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
+    }
+
     /// `item deliver` and `item revision`; nil when it is another verb.
     public static func files(_ arguments: [String], paths: LampDPaths, environment: [String: String], folder: String = FileManager.default.currentDirectoryPath,
                              now: Date = Date()) -> (output: Data, problem: String?)? {
@@ -90,7 +96,7 @@ extension ProductCommand {
         switch arguments.dropFirst().first {
         case "deliver":
             let scope = RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) })
-            let out = deliver(rest, desk: ProductDesk(paths: paths), folder: folder, run: scope?.run, now: now)
+            let out = deliver(rest, desk: ProductDesk(paths: paths), folder: folder, asker: RequestAsker.current(environment: environment, scope: scope), now: now)
             return (Data(out.lines.map { $0 + "\n" }.joined().utf8), out.problems.isEmpty ? nil : out.problems.joined(separator: "\nlampd: "))
         case "revision":
             // What a request was asked of, as it was: never what the file is now.
@@ -100,6 +106,10 @@ extension ProductCommand {
             case .success(.refused(let why)): return (Data(), why)
             case .success(.bytes(let data)): return (data, nil)
             }
+        case "require": return RequiredReviewCommand.run(rest, paths: paths, asker: asker(environment, paths), now: now)
+        case "resolve":
+            guard let why = RequiredReviewCommand.settleRefusal(Options(rest).value("item"), paths: paths, asker: asker(environment, paths)) else { return nil }
+            return (Data(), why)
         case "review": return review(rest, paths: paths, caller: Caller.current(environment: environment), now: now)
         case "withdraw":
             let o = Options(rest)
@@ -120,7 +130,7 @@ extension ProductCommand {
             switch Result(catching: { try desk.resubmit(o.value("item") ?? "", request, by: asker, now: now) }) {
             case .failure(let error): return (Data(), "\(error)")
             case .success(.refused(let why)): return (Data(), why)
-            case .success: return (Data("\(o.value("item") ?? "")\n".utf8), nil)
+            case .success(.sent(let id)): return (Data("\(id)\n".utf8), nil)
             }
         default: return nil
         }

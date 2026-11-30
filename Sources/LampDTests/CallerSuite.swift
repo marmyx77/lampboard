@@ -216,7 +216,8 @@ enum CallerSuite {
             t.expect(PersonOnly.item(["item", "did", "--item", "q"], caller: agent, door: open) != nil)
             t.expect(PersonOnly.item(["voce", "did", "--item", "q"], caller: agent, door: open) != nil, "by its other name")
             t.expectNil(PersonOnly.item(["item", "did", "--item", "q"], caller: person, door: shut), "the person at their terminal, with no device")
-            t.expectNil(PersonOnly.item(["item", "respond", "--item", "q", "--from-word", "w"], caller: agent, door: shut), "an agent's own answer")
+            t.expect(PersonOnly.item(["item", "respond", "--item", "q", "--from-word", "w"], caller: agent, door: shut) != nil, "an agent's answer from the person's word is no answer (A-I22 out)")
+            t.expect(PersonOnly.item(["item", "close", "--item", "q", "--reason", "done"], caller: agent, door: shut) != nil, "closing is the person's (A-D07)")
             t.expectNil(PersonOnly.item(["item", "say", "--item", "q", "--text", "x"], caller: agent, door: shut), "an agent's word on its item")
         },
         TestCase("the real lampd: a device's answer from an agent, and from a run gone out of itself by setsid and env -i is refused (verify2, V/tok3.sh, tok4.sh)") { t in

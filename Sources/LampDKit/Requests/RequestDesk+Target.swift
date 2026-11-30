@@ -23,11 +23,13 @@ extension RequestDesk {
     // theirs: server/src/services/issue-thread-interactions.ts#assertRequestConfirmationTargetIsCurrent at dadbc495
     /// Each target at its version now. One its author read at another version is refused: it
     /// is not what the person would judge.
-    func bind(_ request: ItemRequest) -> Binding {
+    func bind(_ request: ItemRequest, of project: String, by asker: RequestAsker) -> Binding {
+        let place = WorkFolder(paths: paths, asker: asker, project: project)
         var rows: [RequestBound.Row] = []
         for placed in request.targets {
             var target = placed.target
             guard target.isLookedAt else { rows.append(.init(place: placed.place, target: target)); continue }
+            if let why = target.folder.flatMap(place.refusal) { return .refused("\(placed.place): \(why)") }
             // The time first: a file changed while it is read has another one after.
             let stamp = Self.stamp(target)
             switch reader.look(target) {
@@ -142,7 +144,12 @@ extension RequestDesk {
         var out: [String] = []
         for row in try store.read({ try $0.all(Engine.Request.self, where: "state = 'pending' AND bound IS NOT NULL", order: "createdAt, item") }) {
             guard state[row.item]?.isOpen == true, var bound = RequestBound(row.bound), let before = row.bound else { continue }
-            for at in bound.rows.indices { bound.rows[at].isChanged = isMoved(bound.rows[at]) }
+            for at in bound.rows.indices {
+                let (changed, now) = moved(bound.rows[at])
+                bound.rows[at].isChanged = changed
+                bound.rows[at].now = changed ? now : nil
+                bound.rows[at].nowStamp = changed ? Self.stamp(bound.rows[at].target) : nil
+            }
             guard bound.json != before else { continue }
             let won = try? store.write { tx in
                 try tx.claim(Engine.Request.self, row.item, column: "bound", seen: .text(try Self.text(before)), set: ["bound": .text(try Self.text(bound.json))], by: "target moved")
@@ -152,13 +159,14 @@ extension RequestDesk {
         return out
     }
 
-    private func isMoved(_ row: RequestBound.Row) -> Bool {
-        if let stamp = row.stamp, Self.stamp(row.target) == stamp { return false }
+    /// Whether it moved, and the version it is at now.
+    private func moved(_ row: RequestBound.Row) -> (Bool, String?) {
+        if let stamp = row.stamp, Self.stamp(row.target) == stamp { return (false, nil) }
         // One that cannot be looked at is as it was said last.
         switch look(row) {
-        case .same: return false
-        case .moved: return true
-        case .cannotTell: return row.isChanged
+        case .same: return (false, nil)
+        case .moved(let now): return (true, now)
+        case .cannotTell: return (row.isChanged, row.now)
         }
     }
 

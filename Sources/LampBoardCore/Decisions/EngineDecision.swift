@@ -47,6 +47,8 @@ extension Engine {
         public var decidedBy: String?
         public var decidedAt: Date?
         public var reason: String?
+        /// The person's choice, signed by the step that took it: a row written otherwise carries none.
+        public var proof: String?
         public var tellsOrigin: String?
         public var expiresAt: Date
         public var version: Int

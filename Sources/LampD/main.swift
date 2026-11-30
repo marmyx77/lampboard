@@ -246,6 +246,8 @@ case "item", "voce":
     // particular of the refusals that follow.
     if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
        let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
+    // What answers, settles or does in the person's name is not an agent's, inside a run or out (A-D07).
+    if let why = PersonVerbs.refusal(arguments, caller: { Caller.current(environment: environment) }) { fail(why, code: 1) }
     // Whose a run is, read once: what its token is bound to (D267), else what it was told (D239).
     let asker = RequestAsker.current(environment: environment, scope: bound?.scope)
     // What it signs as is its own: said before whose items it may touch, as the more particular.
@@ -263,7 +265,7 @@ case "item", "voce":
         fail(why, code: 1)
     }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
-    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), asker: asker, now: Date(),
+    if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), now: Date(),
                                           input: { FileHandle.standardInput.readDataToEndOfFile() }) {
         switch answer {
         case .failure(let error): fail("\(error)", code: 1)

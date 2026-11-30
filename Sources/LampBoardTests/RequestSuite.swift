@@ -138,11 +138,21 @@ enum RequestSuite {
             refuses(t, confirm(#","prompt":"Go?""#, #","title":"\#(marks)""#), "title: is longer than 240")
             refuses(t, boxes(#","options":[{"id":"x","label":"\#(marks)"}]"#), "label: is longer than 120")
             refuses(t, boxes(#","options":[{"id":"x","label":"X"}],"defaultSelectedOptionIds":["\#(marks)"]"#), "is text of at most 120")
-            // A pair of units is two, in the form too: theirs bounds both its length and its code points.
-            refuses(t, boxes(#","options":[{"id":"x","label":"\#(String(repeating: "\u{1F600}", count: 61))"}]"#), "label: is longer than 120")
+            // Zod's max counts code points: an emoji is one, outside the form (verifier three, zod 4.6.7).
+            t.expect(read(boxes(#","options":[{"id":"x","label":"\#(String(repeating: "\u{1F600}", count: 120))"}]"#)).request != nil, "120 emoji are 120")
+            refuses(t, boxes(#","options":[{"id":"x","label":"\#(String(repeating: "\u{1F600}", count: 121))"}]"#), "label: is longer than 120")
+            t.expect(read(confirm(#","prompt":"Go?""#, #","title":"\#(String(repeating: "\u{1F44D}", count: 240))""#)).request != nil, "240 thumbs up, 480 units")
+            refuses(t, confirm(#","prompt":"Go?""#, #","title":"\#(String(repeating: "\u{1F44D}", count: 241))""#), "title: is longer than 240")
+            t.expect(read(confirm(#","prompt":"\#(String(repeating: "\u{1F44D}", count: 1000))""#)).request != nil, "a prompt of 1000")
+            // The form's own fields are maxStringLength's: its units as well (text.ts).
             t.expect(read(form(#"{"id":"\#(String(repeating: "\u{1F600}", count: 80))","prompt":"P","required":true,"answerMode":"text"}"#)).request != nil, "a form's id, in the same units")
             refuses(t, form(#"{"id":"\#(String(repeating: "\u{1F600}", count: 81))","prompt":"P","required":true,"answerMode":"text"}"#), "id: is longer than 160")
-            refuses(t, confirm(#","prompt":"Go?","detailsMarkdown":"\#(String(repeating: "\u{1F600}", count: 10_001))""#), "detailsMarkdown: is longer than 20000")
+            refuses(t, confirm(#","prompt":"Go?","detailsMarkdown":"\#(String(repeating: "\u{1F600}", count: 20_001))""#), "detailsMarkdown: is longer than 20000")
+            t.expect(read(confirm(#","prompt":"Go?","detailsMarkdown":"\#(String(repeating: "\u{1F600}", count: 20_000))""#)).request != nil, "20000 emoji")
+            for (space, kept) in [("\u{200B}", true), ("\u{0085}", true), ("\u{FEFF}", false)] {
+                let got = read(confirm(#","prompt":"\#(space)Go?\#(space)""#)).request
+                if case .confirmation(let ask)? = got?.payload { t.expectEqual(ask.prompt.unicodeScalars.first == space.unicodeScalars.first, kept, "\(space.unicodeScalars.first!.value)") } else { t.fail("not read") }
+            }
             let bound = form(#"{"id":"v","prompt":"V?","required":true,"answerMode":"text","textValidation":{"maxLength":3}}"#)
             t.expect(why(take(bound, #"{"answers":[{"questionId":"v","otherText":"\#(marks)"}]}"#)).contains("takes at most 3"), "an answer too")
         },

@@ -38,10 +38,30 @@ public struct TargetReader: Sendable {
 
     // MARK: a file
 
-    /// A regular file inside its folder, links followed: nil when it is none, or too large.
+    /// A regular file inside its folder, links followed: nil when it is none, has another name
+    /// (a hard link may be to a file of anywhere), or is too large. What is opened is what is
+    /// judged: nothing put in its place between the two is read.
     static func file(_ folder: String, _ path: String) -> Data? {
-        guard let real = inside(folder, path), let size = size(real), size <= maxBytes else { return nil }
-        return FileManager.default.contents(atPath: real)
+        guard let real = inside(folder, path) else { return nil }
+        let fd = open(real, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var facts = stat()
+        guard fstat(fd, &facts) == 0, facts.st_mode & S_IFMT == S_IFREG, facts.st_nlink == 1, facts.st_size <= maxBytes, isInside(fd, folder) else { return nil }
+        let data = try? handle.read(upToCount: maxBytes + 1) ?? Data()
+        return data.flatMap { $0.count <= maxBytes ? $0 : nil }
+    }
+
+    /// Where what is open really is; where the system does not say, where it was is enough.
+    private static func isInside(_ fd: Int32, _ folder: String) -> Bool {
+        guard let root = real(folder), let at = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\(fd)") else { return true }
+        return at.hasPrefix(root + "/")
+    }
+
+    static func real(_ path: String) -> String? {
+        guard let found = realpath(path, nil) else { return nil }
+        defer { free(found) }
+        return String(cString: found)
     }
 
     private static func fileState(_ folder: String, _ path: String) -> Now {
@@ -49,15 +69,17 @@ public struct TargetReader: Sendable {
         guard (try? FileManager.default.destinationOfSymbolicLink(atPath: whole)) != nil || FileManager.default.fileExists(atPath: whole) else { return .gone }
         guard let real = inside(folder, path) else { return .cannotTell("\(path) is not a file inside its folder") }
         if let size = size(real), size > maxBytes { return .cannotTell("\(path) is over \(maxBytes / 1024 / 1024) MB") }
+        if let facts = try? FileManager.default.attributesOfItem(atPath: real), (facts[.referenceCount] as? NSNumber)?.intValue ?? 1 > 1 {
+            return .cannotTell("\(path) has another name too (a hard link): a copy of it can be asked about")
+        }
         return .cannotTell("\(path) cannot be read")
     }
 
     /// Where a path really is, when it stays inside.
     static func inside(_ folder: String, _ path: String) -> String? {
         guard FileRef.problem(path) == nil else { return nil }
-        let root = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
-        let real = URL(fileURLWithPath: (folder as NSString).appendingPathComponent(path)).resolvingSymlinksInPath().path
-        return real.hasPrefix(root + "/") ? real : nil
+        guard let root = real(folder), let found = real((folder as NSString).appendingPathComponent(path)) else { return nil }
+        return found.hasPrefix(root + "/") ? found : nil
     }
 
     private static func size(_ path: String) -> Int? {

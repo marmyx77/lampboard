@@ -105,7 +105,7 @@ enum ProductReviewSuite {
             t.expectEqual(p.ensure().map { [$0.revision, $0.isNew ? 1 : 0] }, [2, 1])
             p.sql("UPDATE products SET title = 'Renamed' WHERE id = '\(p.product)'")
             t.expectEqual(p.ensure().map { "\($0.revision) \($0.title)" }, "3 Renamed")
-            RequestTargetSuite.run(p.lampd, "r", .succeeded)
+            RequestTargetSuite.run(p.lampd, "r", .succeeded, folder: p.folder)
             p.sql("UPDATE products SET run = 'r#1' WHERE id = '\(p.product)'")
             t.expectEqual(p.ensure()?.revision, 4)
             t.expectEqual(p.ensure().map { [$0.revision, $0.isNew ? 1 : 0] }, [4, 0])
