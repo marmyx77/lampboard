@@ -147,8 +147,9 @@ enum CodexQuotaSuite {
     /// An account's own sign-in file, read by the node's script with a `curl` that only says it
     /// was asked. Every token here is made up.
     /// - Parameter keychain: what a fake `security` says the login keychain holds; nil, no fake. On a
-    ///   Mac the script falls back to the keychain item of `$USER`: an account that cannot exist is
-    ///   used, so a real keychain of the machine running the suite is never read (a test Mac has one).
+    ///   Mac the script falls back to the keychain item of `$USER` and reads the hosted accounts from
+    ///   `ps`: an account that cannot exist and a `ps` that lists nothing, so nothing of the machine
+    ///   running the suite is read (a test Mac has a live sign-in and a running Claude Code).
     static func asked(_ credentials: String?, keychain: String? = nil) -> (error: String?, calls: Int) {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("lampboard-expiry-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
@@ -156,6 +157,10 @@ enum CodexQuotaSuite {
         if let credentials { try? Data(credentials.utf8).write(to: home.appendingPathComponent(".claude/.credentials.json")) }
         let curl = home.appendingPathComponent("bin/curl").path
         _ = FileManager.default.createFile(atPath: curl, contents: Data("#!/bin/sh\ncat > /dev/null\necho x >> '\(home.path)/calls'\nprintf '{}\\n200'\n".utf8), attributes: [.posixPermissions: 0o755])
+        // The Claude application's own accounts are read from the processes of the machine (`ps` on a Mac):
+        // a fake that lists none, so a test Mac's running Claude Code is never asked with.
+        _ = FileManager.default.createFile(atPath: home.appendingPathComponent("bin/ps").path, contents: Data("#!/bin/sh\nexit 0\n".utf8),
+                                           attributes: [.posixPermissions: 0o755])
         if let keychain {
             _ = FileManager.default.createFile(atPath: home.appendingPathComponent("bin/security").path,
                                                contents: Data("#!/bin/sh\ncat <<'KEY'\n\(keychain)\nKEY\n".utf8), attributes: [.posixPermissions: 0o755])
