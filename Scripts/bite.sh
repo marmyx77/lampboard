@@ -3842,13 +3842,22 @@ s = open(p).read()
 open(p, "w").write(s.replace("if option == Self.acceptOption || option == Self.rejectOption {", "if option == nil {\n                response = .object([\"decision\": .string(\"accept\")])\n            } else if option == Self.acceptOption || option == Self.rejectOption {", 1))
 PY
 
-# An agent that answers its own request, from inside its conversation.
-protect Sources/LampDKit/Requests/RequestCommand.swift
+# An agent that answers its own request, from inside its conversation. Three refusals stand on
+# the terminal's road, one after another: PersonVerbs (A-D07), PersonOnly's door (D267), and
+# RequestCommand's own; each alone hid the others' removal, so the three are taken out together.
+protect Sources/LampDKit/Requests/RequestCommand.swift Sources/LampDKit/PersonVerbs.swift Sources/LampDKit/Costs/PersonOnly.swift
 suites "lampd: requests"
-attack_platform Scripts/test-lampd.sh "an agent answering for the person" "nobody answers for the person" <<'PY'
+attack_platform Scripts/test-lampd.sh "an agent answering for the person" "› routes :2750: nobody answers for the person" <<'PY'
+asked = '["respond", "skip", "dismiss"]'
 p = "Sources/LampDKit/Requests/RequestCommand.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if case .agent(let why) = caller { return", "if case .agent(let why) = caller, args.isEmpty { return", 1))
+p = "Sources/LampDKit/PersonVerbs.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return item.contains(verb) ? "item \\(verb)" : nil', 'return item.contains(verb) && !' + asked + '.contains(verb) ? "item \\(verb)" : nil', 1))
+p = "Sources/LampDKit/Costs/PersonOnly.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard itemVerbs.contains(verb) else { return nil }", "guard itemVerbs.contains(verb), !" + asked + ".contains(verb) else { return nil }", 1))
 PY
 
 # A newer request taking the place of another agent's: their question gone unasked.
