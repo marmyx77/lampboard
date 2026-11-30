@@ -8339,8 +8339,10 @@ and not in teams.json is nobody's (D270).
 is not merged), so these refusals have no run to hold yet: they hold for a run of the role once
 lampd starts one, and for a conversation known as the role's. A conversation the person opens
 by hand is not the role's, and is held only by what holds every agent. Which run is which role
-is read from its cgroup's name, which a run can make for itself: a fence, until lane agents' or
-lane run's proof of a run (their token, or systemd's own record) is taken here.
+is read from its cgroup's name, which a run can make for itself: a fence, until lane agents'
+proof of a run (`RunScope.proved`, p-codex 3f6badf3) is given to `RoleAssignDesk.provedRun` at
+the merge. With it, a run is the one its own processes prove; a unit named and not proved is
+nobody's (`.stranger`), and is not taken for its conversation either.
 
 ## D382 · What wakes a role that only checks
 

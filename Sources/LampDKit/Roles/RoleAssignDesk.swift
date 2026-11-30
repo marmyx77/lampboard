@@ -11,9 +11,15 @@ public struct RoleAssignDesk {
 
     /// The role a command is run by: of the run it is in, by its unit; of the conversation
     /// it is in, by what is known of it. Nil for an agent that is no role.
-    public static func actor(paths: LampDPaths, caller: Caller, cgroup: String, session: String?) -> RoleAssignment.Actor {
+    public static func actor(paths: LampDPaths, caller: Caller, cgroup: String, session: String?,
+                             proved: ProvedRun? = RoleAssignDesk.provedRun) -> RoleAssignment.Actor {
         guard case .agent = caller else { return .person }
-        if let unit = unit(in: cgroup) {
+        // A run is proved by its own processes, not by its cgroup's name, which a run can make
+        // (verifier seven): with the proof here, a unit it does not prove is nobody's.
+        if let proved {
+            if let run = proved() { return run.role.map { .agent(role: "\(run.project)/\($0)") } ?? .stranger }
+            if unit(in: cgroup) != nil { return .stranger }
+        } else if let unit = unit(in: cgroup) {
             for record in TaskLedger(paths: paths).snapshot().all where TaskExecutor.unitName(record.id) == unit || unit.hasPrefix(TaskExecutor.unitName(record.id) + "-") {
                 if let team = record.team { return .agent(role: "\(team.project)/\(team.role)") }
             }
@@ -30,6 +36,14 @@ public struct RoleAssignDesk {
         }
         return .agent(role: nil)
     }
+
+    /// The run this process is proved to be in: its project and role. Nil when it cannot be proved.
+    public typealias ProvedRun = () -> (project: String, role: String?)?
+
+    /// Lane agents' proof (`RunScope.proved`, p-codex 3f6badf3), given at the merge:
+    /// `RoleAssignDesk.provedRun = { RunScope.proved(environment: ProcessInfo.processInfo.environment, paths: .current()).map { ($0.project, $0.role) } }`.
+    /// Until then a unit is read by its name, which is a fence (D381).
+    nonisolated(unsafe) public static var provedRun: ProvedRun?
 
     static func unit(in cgroup: String) -> String? {
         guard let from = cgroup.range(of: TaskExecutor.unitPrefix) else { return nil }
