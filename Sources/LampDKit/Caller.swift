@@ -11,23 +11,53 @@ public enum Caller: Equatable, Sendable {
     case agent(String)
 
     /// The variables an agent's program gives what it starts.
-    static let variables = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "LAMPBOARD_RUN_MARK", "CODEX_SANDBOX", "OPENCODE"]
+    /// lampd's own words to a run count as much as its agent's: a person's shell has none of them.
+    static let variables = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "LAMPBOARD_RUN_MARK", "LAMPBOARD_RUN_ID",
+                            "LAMPBOARD_RUN_PROJECT", "LAMPBOARD_RUN_ROLE", "LAMPBOARD_RUN_TOKEN", "CODEX_SANDBOX", "OPENCODE"]
     static let programs: Set<String> = ["claude", "codex", "opencode", "agy"]
 
     /// - Parameters:
     ///   - cgroup: this process's cgroup, empty where there is none.
     ///   - ancestors: the names of the programs above it, nearest first.
-    public static func of(environment: [String: String], cgroup: String, ancestors: [String]) -> Caller {
+    ///   - apart: it is in a user namespace of its own making (`isApart`).
+    ///   - parentCgroup: the cgroup of the process above it, when it can be read.
+    ///   - unreadable: there is a `/proc`, and what it says of this process could not be read.
+    ///
+    /// Fail closed (D267): what cannot be shown to be the person's own hands is an agent's. Not
+    /// seen as a run is never the person.
+    public static func of(environment: [String: String], cgroup: String, ancestors: [String], apart: Bool = false,
+                          parentCgroup: String? = nil, unreadable: Bool = false) -> Caller {
         if let name = variables.first(where: { !(environment[$0] ?? "").isEmpty }) { return .agent("run from an agent's session: \(name) is set") }
         if cgroup.contains(TaskExecutor.unitPrefix) { return .agent("run inside a role's run") }
         if let program = ancestors.first(where: programs.contains) { return .agent("run by \(program)") }
+        if apart { return .agent("run in a user namespace of its own") }
+        if unreadable { return .agent("what /proc says of it cannot be read") }
+        let root = "0::/"
+        if cgroup.trimmingCharacters(in: .whitespacesAndNewlines) == root, let parentCgroup,
+           parentCgroup.trimmingCharacters(in: .whitespacesAndNewlines) != root { return .agent("its cgroup is hidden from it, and not from the process above") }
         return .person
     }
 
     /// This process's.
     public static func current(environment: [String: String] = ProcessInfo.processInfo.environment) -> Caller {
-        let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""
-        return of(environment: environment, cgroup: cgroup, ancestors: ancestors(of: ProcessInfo.processInfo.processIdentifier))
+        let hasProc = FileManager.default.fileExists(atPath: "/proc/self")
+        let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8))
+        let parent = getppid()
+        return of(environment: environment, cgroup: cgroup ?? "", ancestors: ancestors(of: ProcessInfo.processInfo.processIdentifier),
+                  apart: hasProc && isApart(map: try? String(contentsOfFile: "/proc/self/uid_map", encoding: .utf8),
+                                            own: link("/proc/self/ns/user"), first: link("/proc/1/ns/user")),
+                  parentCgroup: parent > 1 ? try? String(contentsOfFile: "/proc/\(parent)/cgroup", encoding: .utf8) : nil,
+                  unreadable: hasProc && cgroup == nil)
+    }
+
+    private static func link(_ path: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: path) }
+
+    /// Not the machine's own user namespace, nor the one its first process is in (a container's):
+    /// one an unprivileged process made itself, where its cgroup and its ancestors can be hidden.
+    static func isApart(map: String?, own: String?, first: String?) -> Bool {
+        guard let map else { return false }
+        if map.split(whereSeparator: \.isWhitespace).map(String.init) == ["0", "0", "4294967295"] { return false }
+        return own == nil || first == nil || own != first
     }
 
     /// The programs above a process, from `/proc`; none where there is no `/proc`.
