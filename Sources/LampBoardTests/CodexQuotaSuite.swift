@@ -146,16 +146,24 @@ enum CodexQuotaSuite {
 
     /// An account's own sign-in file, read by the node's script with a `curl` that only says it
     /// was asked. Every token here is made up.
-    static func asked(_ credentials: String?) -> (error: String?, calls: Int) {
+    /// - Parameter keychain: what a fake `security` says the login keychain holds; nil, no fake. On a
+    ///   Mac the script falls back to the keychain item of `$USER`: an account that cannot exist is
+    ///   used, so a real keychain of the machine running the suite is never read (a test Mac has one).
+    static func asked(_ credentials: String?, keychain: String? = nil) -> (error: String?, calls: Int) {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("lampboard-expiry-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: home) }
         for sub in [".claude", "bin"] { try? FileManager.default.createDirectory(at: home.appendingPathComponent(sub), withIntermediateDirectories: true) }
         if let credentials { try? Data(credentials.utf8).write(to: home.appendingPathComponent(".claude/.credentials.json")) }
         let curl = home.appendingPathComponent("bin/curl").path
         _ = FileManager.default.createFile(atPath: curl, contents: Data("#!/bin/sh\ncat > /dev/null\necho x >> '\(home.path)/calls'\nprintf '{}\\n200'\n".utf8), attributes: [.posixPermissions: 0o755])
-        let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+        if let keychain {
+            _ = FileManager.default.createFile(atPath: home.appendingPathComponent("bin/security").path,
+                                               contents: Data("#!/bin/sh\ncat <<'KEY'\n\(keychain)\nKEY\n".utf8), attributes: [.posixPermissions: 0o755])
+        }
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin", user = ProcessInfo.processInfo.environment["USER"]
         setenv("PATH", home.path + "/bin:" + path, 1)
-        defer { setenv("PATH", path, 1) }
+        setenv("USER", "lampboard-test-nobody", 1)
+        defer { setenv("PATH", path, 1); if let user { setenv("USER", user, 1) } else { unsetenv("USER") } }
         let answer = PythonRunner.object(RemoteAllowanceScript.script(skipping: []), home: home)
         let calls = ((try? String(contentsOf: home.appendingPathComponent("calls"), encoding: .utf8)) ?? "").split(separator: "\n").count
         return (answer?["error"] as? String, calls)
@@ -191,6 +199,15 @@ enum CodexQuotaSuite {
                 let got = asked(credentials)
                 t.expectEqual([got.error, "\(got.calls)"], ["not signed in", "0"], credentials ?? "no file")
             }
+        },
+        TestCase("on a Mac with no file, the login keychain's item is read, and only there; the suite's own machine's never is") { t in
+            let fake = #"{"claudeAiOauth":{"accessToken":"fake","expiresAt":32503680000000}}"#
+            let got = asked(nil, keychain: fake)
+            #if os(macOS)
+            t.expect(got.error == nil && got.calls > 0, "the keychain branch is reached: \(got)")
+            #else
+            t.expectEqual([got.error, "\(got.calls)"], ["not signed in", "0"], "a keychain is a Mac's")
+            #endif
         },
         // theirs: server/src/__tests__/quota-windows.test.ts › toPercent › returns null for null input
         // theirs: server/src/__tests__/quota-windows.test.ts › toPercent › converts 0 to 0
