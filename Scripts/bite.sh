@@ -4306,6 +4306,14 @@ s = open(p).read()
 open(p, "w").write(s.replace("try stay(policy, incident)", "", 1))
 PY
 
+# Which run asks is proved by its processes (D381): the seam lampd's main gives (integrator four, seen red at 278775a9+).
+protect Sources/LampD/main.swift
+attack_platform Scripts/test-lampd.sh "a run taken for what it is told, not for its proof" "verify7 (5), by the real binary" <<'PY'
+p = "Sources/LampD/main.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("\nproveRuns()\n", "\n", 1))
+PY
+
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════

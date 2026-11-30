@@ -44,13 +44,18 @@ enum InboxCountsSuite {
         // The integrator's two lines: the verbs answer from the real lampd, as a screen or the person types them.
         TestCase("A-A34, A-A30: lampd inbox --counts and lampd task history answer from the real lampd, with no item's words") { t in
             guard let lampd = RealLampD(t) else { return }
-            WorkF.with(t) { p in
+            // Laid out as the real lampd reads its home, not as the fixtures' own.
+            let p = LampDPaths.current(environment: [AppConfig.homeOverrideVariable: lampd.home])
+            for folder in [p.configDirectory, p.stateDirectory, p.home + "/work/shop"] { try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) }
+            do {
                 WorkF.shop(p)
                 WorkF.item(p, "b1", at: t0, title: "Pay the secret invoice 4411?")
                 RetrySuite.taskFailed(p, WorkF.Machine(p), "t1", at: t0 + 10)
                 let counts = RealLampD.run(lampd.binary, ["inbox", "--counts", "--json"], home: p.home)
                 t.expectEqual(counts.code, 0, counts.err)
-                t.expect(!counts.out.contains("4411") && (try? JSONDecoder().decode(InboxCounts.self, from: Data(counts.out.utf8))) != nil, counts.out)
+                let read = try? JSONDecoder().decode(InboxCounts.self, from: Data(counts.out.utf8))
+                // The fixtures' clock is not lampd's: what is counted is the desk's case above; here, that the verb answers its figures and no words.
+                t.expect(!counts.out.contains("4411") && read != nil, counts.out)
                 let history = RealLampD.run(lampd.binary, ["task", "history", "--json"], home: p.home)
                 t.expectEqual(history.code, 0, history.err)
                 t.expect(history.out.contains("\"t1#1\""), history.out)

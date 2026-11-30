@@ -228,7 +228,14 @@ enum RequestRoadsSuite {
             while over.all.isEmpty {
                 let fd = open(lock, O_RDWR | O_CREAT, 0o600)
                 let free = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) == 0
-                if fd >= 0 { flock(fd, LOCK_UN); Glibc.close(fd) }
+                if fd >= 0 {
+                    flock(fd, LOCK_UN)
+                    #if canImport(Glibc)
+                    Glibc.close(fd)
+                    #else
+                    Darwin.close(fd)
+                    #endif
+                }
                 if free { heldSince = nil } else { heldSince = heldSince ?? Date(); longest = max(longest, Date().timeIntervalSince(heldSince!)) }
                 usleep(20_000)
             }

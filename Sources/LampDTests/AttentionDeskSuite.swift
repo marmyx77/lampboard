@@ -92,7 +92,13 @@ enum AttentionDeskSuite {
                     }
                 }
                 look(10)
-                t.expect(cards().first?.item.detail?.contains("could not be read") == true, "neither table is here yet: said, not taken for nothing")
+                // Where the store has part C's and lane requests' tables already (p-base), there is nothing to say of them.
+                let there = try store.read { try $0.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('workLinks', 'workWaits')").count }
+                if there < 2 {
+                    t.expect(cards().first?.item.detail?.contains("could not be read") == true, "neither table is here yet: said, not taken for nothing")
+                } else {
+                    t.expect(cards().allSatisfy { $0.item.detail?.contains("could not be read") != true }, "both tables are here: nothing is said of them")
+                }
                 // Part C's step 27 and lane requests' step 66, as they are written there.
                 try store.write { tx in
                     try tx.query("CREATE TABLE IF NOT EXISTS workLinks (item TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('blocked_by', 'child_of')), other TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (item, kind, other), CHECK (item <> other)) STRICT")
