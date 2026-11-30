@@ -62,6 +62,14 @@ enum VerifierFourSuite {
             t.expect(TargetCopies(paths: Q.desk(lampd).paths).read(T.sha("password: x")) == nil, "not a byte")
             T.write("# mine", folder + "/r.md")
             t.expectEqual(WorkFolderSuite.inside(lampd, "item deliver --item d1 --file r.md", cwd: folder).code, 0, "the registered one")
+            // q20: the home folder registered as a project is no project's folder.
+            _ = try? ProjectsStore(paths: Q.desk(lampd).paths).attach(lampd.home)
+            let mine = ((TargetReader.real(lampd.home) ?? lampd.home) as NSString).lastPathComponent
+            try? FileManager.default.createDirectory(atPath: lampd.home + "/Documents", withIntermediateDirectories: true)
+            T.write("private", lampd.home + "/Documents/a.txt")
+            lampd.run(["item", "new", "--project", mine, "--kind", "question", "--title", "Mine", "--id", "m1"])
+            let all = WorkFolderSuite.inside(lampd, "item deliver --item m1 --file a.txt", cwd: lampd.home + "/Documents", project: mine)
+            t.expect(all.code == 1, "the home registered: \(all.out)")
             lampd.run(["item", "new", "--project", "blog", "--kind", "question", "--title", "Blog's", "--id", "b1"])
             let elsewhere = WorkFolderSuite.inside(lampd, "item deliver --item b1 --file r.md", cwd: folder, project: "blog")
             t.expect(elsewhere.code == 1 && elsewhere.err.contains("blog has no folder"), "another project's folder is not this one's: \(elsewhere.err)")

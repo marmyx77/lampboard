@@ -31,7 +31,9 @@ public struct WorkFolder: Sendable {
         }
         // The project's own folder, as this machine registered it (verifier four on A-W12): a part of a
         // path that happens to be named as the project is no folder of it.
-        let roots = Self.registered(project, paths: paths)
+        // A project registered as the home folder, or above it, would be every file of it: none is.
+        let home = TargetReader.real(paths.home)
+        let roots = Self.registered(project, paths: paths).filter { root in home.map { !($0 == root || $0.hasPrefix(root == "/" ? root : root + "/")) } ?? true }
         guard !roots.isEmpty else { return "\(project) has no folder registered here: lampd projects attach -- <its folder>" }
         return roots.contains { real == $0 || real.hasPrefix($0 + "/") } ? nil : "\(folder) is not in \(project)'s folder"
     }
