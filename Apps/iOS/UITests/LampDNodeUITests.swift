@@ -229,4 +229,28 @@ final class LampDNodeUITests: LampDNodeCase {
         XCTAssertTrue(notice.label.contains("does not take this phone's read key"), notice.label)
         shot("lampd-read-key-refused")
     }
+
+    /// Node-run, 30 November, iPhone: right after a machine was added, More opened
+    /// with a keyboard nobody asked for and then took no tap for fifty seconds, so
+    /// neither Settings nor New session came. The machine's form had been left with
+    /// its User field holding the keyboard while the form waited for the host key.
+    /// No waits here beyond the menu's own: the first tap on an item answers.
+    func testMoreAnswersRightAfterAMachineIsAdded() throws {
+        launch()
+        addMachine("Live node", port: node["LIVE_PORT"]!)
+        waitFor("machineDetail.status", toSay: "Connected", timeout: 60)
+        backToLights()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 30), "the node's sessions as rows")
+        waitFor("bar.more").tap()
+        let settings = app.buttons.matching(NSPredicate(format: "identifier == 'gearshape' AND label == 'Settings'")).firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 10), "More opened its menu")
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .allElementsBoundByIndex.map { "\($0.elementType.rawValue):\($0.identifier)" }
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2),
+                       "a keyboard came up with the menu; focus on: \(focused)")
+        usleep(700_000)
+        settings.tap()
+        XCTAssertTrue(element("settings.machine.Live node").waitForExistence(timeout: 10),
+                      "Settings opened from the menu on the first tap")
+    }
 }
