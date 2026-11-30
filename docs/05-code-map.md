@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  63,796 lines · 428 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    43,930 lines · 229 files   shell: AppKit, network, windows
-  LampBoardTests/  38,994 lines · 215 files   2546 cases, instantaneous
+  LampBoardCore/  63,802 lines · 428 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    43,936 lines · 229 files   shell: AppKit, network, windows
+  LampBoardTests/  39,009 lines · 215 files   2546 cases, instantaneous
   LampBoardE2E/    8,915 lines · 35 files   288 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -4270,5 +4270,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits three hundred and eighty-four violations and demands three hundred and eighty-four catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits three hundred and eighty-five violations and demands three hundred and eighty-five catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |
