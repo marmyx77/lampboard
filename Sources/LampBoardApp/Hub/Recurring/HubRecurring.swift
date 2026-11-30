@@ -53,13 +53,16 @@ final class HubRecurring: ObservableObject {
     @Published private(set) var waited = false
     /// The ones «Pause all» paused, kept across launches: «Resume all» is theirs.
     @Published private(set) var pausedByAll: Set<RecurringRef>
+    /// A run the person stopped, while its machine has not said what became of it (HubRecurringStop).
+    @Published var stopping: Set<RecurringRef> = []
+    var stopWaits: [String: RecurringRef] = [:]
     /// What was asked, for the tests' report.
     private(set) var asked: [(host: String, action: RoutineAction)] = []
 
     static let answerWithin: TimeInterval = 8
     private static let pausedKey = "recurring.pausedByAll"
     private let defaults: UserDefaults
-    private let send: (MacToNode, String) -> Bool
+    let send: (MacToNode, String) -> Bool
     private var wires: [String: RoutinesWire] = [:]
     private var healthy: Set<String> = []
     private var waiting: [String: @MainActor (RoutineAnswer) -> Void] = [:]
@@ -67,7 +70,8 @@ final class HubRecurring: ObservableObject {
     private var toastEnd: DispatchWorkItem?
 
     init(wires: AnyPublisher<[String: RoutinesWire], Never>, answers: AnyPublisher<(host: String, answer: RoutineAnswer), Never>,
-         healthy: AnyPublisher<Set<String>, Never>, defaults: UserDefaults = Preferences.sharedDefaults, send: @escaping (MacToNode, String) -> Bool) {
+         healthy: AnyPublisher<Set<String>, Never>, stops: AnyPublisher<(host: String, answer: MacRunStopped), Never> = Empty().eraseToAnyPublisher(),
+         defaults: UserDefaults = Preferences.sharedDefaults, send: @escaping (MacToNode, String) -> Bool) {
         self.send = send
         self.defaults = defaults
         pausedByAll = Set((defaults.stringArray(forKey: Self.pausedKey) ?? []).compactMap { line in
@@ -77,6 +81,7 @@ final class HubRecurring: ObservableObject {
         wires.receive(on: RunLoop.main).sink { [weak self] next in self?.wires = next; self?.settle() }.store(in: &cancellables)
         healthy.receive(on: RunLoop.main).sink { [weak self] next in self?.healthy = next; self?.settle() }.store(in: &cancellables)
         answers.receive(on: RunLoop.main).sink { [weak self] in self?.heard($0.answer) }.store(in: &cancellables)
+        stops.receive(on: RunLoop.main).sink { [weak self] in self?.stopHeard($0.host, $0.answer) }.store(in: &cancellables)
     }
 
     // MARK: - Heard
@@ -154,7 +159,7 @@ final class HubRecurring: ObservableObject {
     }
 
     /// The machine's words as a sentence; a machine's own name stays as it is written.
-    private static func sentence(_ why: String, _ host: String) -> String { why.hasPrefix(host) ? why : RecurringWords.upper(why) }
+    static func sentence(_ why: String, _ host: String) -> String { why.hasPrefix(host) ? why : RecurringWords.upper(why) }
 
     private static func notDone(_ verb: RoutineAction.Verb) -> String {
         switch verb {
@@ -168,6 +173,8 @@ final class HubRecurring: ObservableObject {
     }
 
     func perform(_ ref: RecurringRef, _ verb: RoutineAction.Verb) {
+        // A run's Stop is the run's, not the routine's (HubRecurringStop).
+        if verb == .stop { return stop(ref) }
         guard let r = routine(ref) else { return }
         does(ref, RoutineAction(verb: verb, routine: ref.id), title: Self.notDone(verb)) { [weak self] _ in
             guard let self else { return }
@@ -418,6 +425,7 @@ final class HubRecurring: ObservableObject {
             "asked": asked.map { "\($0.action.verb.rawValue) \($0.host)" + ($0.action.routine.map { " \($0)" } ?? "") },
             "toast": toast?.text ?? NSNull(), "refused": refused.map { "\($0.note.title) | \($0.note.text)" } ?? NSNull(), "tab": tab.rawValue,
             "problems": form?.problems(now: now) ?? [], "cron": form?.cron ?? NSNull(), "allPaused": allPaused,
+            "stopping": stopping.map(\.id), "live": machines.flatMap { $0.wire?.routines.filter { $0.live != nil }.map(\.id) ?? [] },
         ]
     }
 }

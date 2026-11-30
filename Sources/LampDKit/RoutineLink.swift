@@ -19,9 +19,12 @@ public struct RoutineLink {
     let paths: LampDPaths
     let asker: RoutineAsker
     let now: () -> Date
+    /// This machine stops a run the Mac names (`MacToNode.stop`, D334): the screen's «Stop» is on.
+    let stops: Bool
 
-    public init(paths: LampDPaths, asker: RoutineAsker? = nil, now: @escaping () -> Date = Date.init) {
+    public init(paths: LampDPaths, asker: RoutineAsker? = nil, stops: Bool = false, now: @escaping () -> Date = Date.init) {
         self.paths = paths
+        self.stops = stops
         self.asker = asker ?? .current(paths: paths)
         self.now = now
     }
@@ -38,7 +41,7 @@ public struct RoutineLink {
 
     /// The whole, as it is now. A machine whose store was never made has none.
     public func wire() -> RoutinesWire {
-        var out = RoutinesWire(at: now(), can: Self.can.map(\.rawValue) + Self.parts)
+        var out = RoutinesWire(at: now(), can: (Self.can + (stops ? [.stop] : [])).map(\.rawValue) + Self.parts)
         guard Store.exists(paths) else { return out }
         do {
             let desk = try RoutineDesk(paths: paths, now: now)

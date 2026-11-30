@@ -8222,3 +8222,16 @@ doors are off with why. What the chief made after a yes is not listed here yet.
 **Why.** The owner approved the four ways (c6); a conversation that pretends is worse than none.
 
 **Signal to revisit.** The engine says what was made, or the chief's run is seen end to end.
+
+## D299 · Stop on a recurring run is the run's task stopped, and nothing is drawn as stopped before the machine says so
+
+**Decided.** «Stop» on a run going now sends the person's Stop of the run's task over the Mac's link
+(`MacToNode.stop`, lane run's D334) and waits for `NodeToMac.stopped`. «Stopped» (and «it had not
+started») shows the mock's toast; «stopping» shows the machine's own sentence, and the run stays drawn
+as going; a refusal, or silence for eight seconds, is said on the page in the machine's words. The
+button is on only where the machine's recurring work lists `stop` in what it does, which `lampd`
+says only where it can stop a run (`RoutineLink.stops`), and only while the run has a task.
+
+**Why.** A Stop that draws a run gone while its process still works is worse than no button.
+
+**Signal to revisit.** The machine says a stopped run's end on the routine's own history.

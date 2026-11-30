@@ -54,6 +54,7 @@ final class RemoteTunnel {
         case today(TodayJSON.Payload)
         case routines(RoutinesWire)
         case routine(RoutineAnswer)
+        case stopped(MacRunStopped)
         case skills(SkillsWire)
         case skill(SkillAnswer)
         case interview(InterviewAnswer)
@@ -178,6 +179,7 @@ final class RemoteTunnel {
         if let answer = line.skill { onLink(.skill(answer)) }
         if let answer = line.interview { onLink(.interview(answer)) }
         if let answer = line.routine { onLink(.routine(answer)) }
+        if let stopped = line.stopped { onLink(.stopped(stopped)) }
         follow(at: now)
     }
 

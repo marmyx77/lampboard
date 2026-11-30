@@ -141,8 +141,11 @@ public final class MacLinkClient: @unchecked Sendable {
 
     /// The recurring work when the engine's store changed, at most every three
     /// seconds, or a minute has passed.
+    /// Whether this lampd stops a run the Mac names; p-run's merge makes it `stopRun != nil`.
+    static let stopsRuns = false
+
     func routinesDue(at now: Date) -> String? {
-        let link = RoutineLink(paths: paths, now: { now })
+        let link = RoutineLink(paths: paths, stops: Self.stopsRuns, now: { now })
         let signature = link.signature()
         let due = lock.withLock { () -> Bool in
             guard let last = lastRoutines else { return true }
@@ -228,6 +231,12 @@ public final class MacLinkClient: @unchecked Sendable {
         }
         if let problem = line.problem {
             FileHandle.standardError.write(Data("lampd mac-link: refused: \(problem)\n".utf8))
+            return
+        }
+        // A run stopped by the person (D334) is lane run's: this lampd says so, and stops nothing.
+        if let stop = line.stop {
+            let answer = MacRunStopped(task: stop.task, outcome: "refused", words: "lampd here does not stop a run yet: nothing was stopped")
+            if let text = MacNodeLink.encode(NodeToMac(stopped: answer, at: line.at)) { _ = write(text) }
             return
         }
         // The Registro is a file of appends under its own lock: written here,

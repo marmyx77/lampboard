@@ -315,7 +315,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             teams: fleet.$teams.eraseToAnyPublisher(),
                             todays: HubTodayFeed.withLocal(fleet.$todays.eraseToAnyPublisher()),
                             recurring: HubRecurring.make(wires: fleet.$routines.eraseToAnyPublisher(), answers: fleet.routineAnswers.eraseToAnyPublisher(),
-                                                         healthy: fleet.$lampdHealthy.eraseToAnyPublisher()) { [weak self] message, host in
+                                                         healthy: fleet.$lampdHealthy.eraseToAnyPublisher(),
+                                                         stops: fleet.stopAnswers.eraseToAnyPublisher()) { [weak self] message, host in
                                 guard let fleet = self?.fleet, fleet.lampdHealthy.contains(host) else { return false }
                                 fleet.send(message, to: host)
                                 return true

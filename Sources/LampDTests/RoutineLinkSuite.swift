@@ -220,6 +220,17 @@ enum RoutineLinkSuite {
             t.expectEqual(link.next { $0.routines != nil }?.routines?.routines.count, 1, "the whole, said again without a change")
             link.say(MacToNode(routine: ask(.stop, made.routine, name: "no"), at: Date()))
             t.expectEqual(link.next { $0.routine?.ask == "no" }?.routine?.why, "lampd on this machine does not do this yet")
+            // A run's Stop (D334) is lane run's: here it is answered, by its task, as nothing stopped, and the screen's Stop is off.
+            link.say(MacToNode(stop: MacRunStop(task: "task-1", reason: "Stop"), at: Date()))
+            let stopped = link.next { $0.stopped != nil }?.stopped
+            t.expectEqual(stopped?.task, "task-1")
+            t.expectEqual(stopped?.outcome, "refused")
+            t.expect(stopped?.words.contains("nothing was stopped") == true, stopped?.words ?? "no answer")
+        },
+        TestCase("A machine that stops runs says so in what it does, and only then") { t in
+            let p = TeamSuite.home()
+            t.expect(!link(p).wire().can.contains("stop"), "off by default")
+            t.expect(RoutineLink(paths: p, asker: .person, stops: true).wire().can.contains("stop"), "on where lampd stops a run")
         },
         TestCase("An edit is words and time in one change, against what was read; a stale one writes nothing, and going back is a new change") { t in
             let p = TeamSuite.home()

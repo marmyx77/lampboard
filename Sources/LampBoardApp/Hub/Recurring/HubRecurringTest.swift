@@ -21,6 +21,9 @@ final class HubRecurringTestMachine {
     let wire = CurrentValueSubject<RoutinesWire?, Never>(nil)
     let healthy = CurrentValueSubject<Set<String>, Never>([])
     let answers = PassthroughSubject<(host: String, answer: RoutineAnswer), Never>()
+    let stops = PassthroughSubject<(host: String, answer: MacRunStopped), Never>()
+    /// What the next Stop comes to: `stopped`, `stopping`, `never`, `nothing`, `refused`.
+    var stopAs = "stopped"
     private var file: File?
     /// Says no to the next question, with these words; says nothing at all.
     var refuses: String?
@@ -51,6 +54,26 @@ final class HubRecurringTestMachine {
         refuses = nil
         let out = answer
         DispatchQueue.main.async { [weak self] in self?.answers.send((Self.host, out)) }
+        return true
+    }
+
+    /// A Stop as `lampd` answers it (D334): only the run that goes, and said back.
+    func stop(_ stop: MacRunStop) -> Bool {
+        guard healthy.value.contains(Self.host), wire.value != nil else { return false }
+        if silent { return true }
+        let outcome = refuses != nil ? "refused" : stopAs
+        let words = refuses ?? (outcome == "stopped" ? "stopped \(stop.task): nothing of it is alive" : outcome == "stopping" ? "asked \(stop.task) to stop: not proven yet" : "no run of \(stop.task) is open")
+        refuses = nil
+        if outcome == "stopped" || outcome == "never" {
+            let id = wire.value?.routines.first { $0.live?.item == stop.task }?.id
+            change(id ?? "-") { r in
+                guard var run = r.live else { return }
+                run.state = .skipped; run.ended = Date(); run.why = "Stopped by you"
+                r.live = nil; r.last = run
+            }
+        }
+        let out = MacRunStopped(task: stop.task, outcome: outcome, words: words)
+        DispatchQueue.main.async { [weak self] in self?.stops.send((Self.host, out)) }
         return true
     }
 
@@ -118,15 +141,17 @@ final class HubRecurringTestMachine {
 extension HubRecurring {
     /// The machines', and the tests' own under a fake home.
     static func make(wires: AnyPublisher<[String: RoutinesWire], Never>, answers: AnyPublisher<(host: String, answer: RoutineAnswer), Never>,
-                     healthy: AnyPublisher<Set<String>, Never>, send: @escaping (MacToNode, String) -> Bool) -> HubRecurring {
-        guard AppConfig.isUsingHomeOverride else { return HubRecurring(wires: wires, answers: answers, healthy: healthy, send: send) }
+                     healthy: AnyPublisher<Set<String>, Never>, stops: AnyPublisher<(host: String, answer: MacRunStopped), Never>,
+                     send: @escaping (MacToNode, String) -> Bool) -> HubRecurring {
+        guard AppConfig.isUsingHomeOverride else { return HubRecurring(wires: wires, answers: answers, healthy: healthy, stops: stops, send: send) }
         let test = HubRecurringTestMachine.shared
         test.load()
         return HubRecurring(
             wires: wires.combineLatest(test.wire).map { mine, fixed in fixed.map { mine.merging([HubRecurringTestMachine.host: $0]) { a, _ in a } } ?? mine }.eraseToAnyPublisher(),
             answers: answers.merge(with: test.answers).eraseToAnyPublisher(),
-            healthy: healthy.combineLatest(test.healthy).map { $0.union($1) }.eraseToAnyPublisher()) { message, host in
-                if host == HubRecurringTestMachine.host { return message.routine.map(test.send) ?? false }
+            healthy: healthy.combineLatest(test.healthy).map { $0.union($1) }.eraseToAnyPublisher(),
+            stops: stops.merge(with: test.stops).eraseToAnyPublisher()) { message, host in
+                if host == HubRecurringTestMachine.host { return message.stop.map(test.stop) ?? message.routine.map(test.send) ?? false }
                 return send(message, host)
             }
     }
@@ -142,6 +167,7 @@ extension HubRecurring {
         if let offline = wish["offline"] as? Bool { test.healthy.value = offline ? [] : [HubRecurringTestMachine.host] }
         if let why = wish["refuse"] as? String { test.refuses = why }
         if let silent = wish["silent"] as? Bool { test.silent = silent }
+        if let outcome = wish["stopAs"] as? String { test.stopAs = outcome }
         if let age = wish["age"] as? Double, var wire = test.wire.value { wire.at = Date().addingTimeInterval(-age); test.wire.value = wire }
         if let tab = (wish["tab"] as? String).flatMap(RecurringPage.Tab.init(rawValue:)) { self.tab = tab }
         if let page = wish["page"] as? String {

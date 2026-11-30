@@ -58,6 +58,8 @@ final class RemoteFleet: ObservableObject {
     let skillAnswers = PassthroughSubject<(host: String, answer: SkillAnswer), Never>()
     let interviewAnswers = PassthroughSubject<(host: String, answer: InterviewAnswer), Never>()
     let routineAnswers = PassthroughSubject<(host: String, answer: RoutineAnswer), Never>()
+    /// What became of a run the person stopped (D334).
+    let stopAnswers = PassthroughSubject<(host: String, answer: MacRunStopped), Never>()
     /// Each node's readings for the Today page, as its `lampd` last sent them (D4).
     @Published private(set) var todays: [String: TodayJSON.Payload] = [:]
     /// A node's link answered on a new connection: the app sends what only it
@@ -305,6 +307,8 @@ final class RemoteFleet: ObservableObject {
             interviewAnswers.send((host, answer))
         case .routine(let answer):
             routineAnswers.send((host, answer))
+        case .stopped(let answer):
+            stopAnswers.send((host, answer))
         }
     }
 

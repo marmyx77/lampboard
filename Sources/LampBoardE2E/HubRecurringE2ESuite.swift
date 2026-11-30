@@ -158,6 +158,36 @@ enum HubRecurringE2ESuite {
                 a.expect(rows().contains { $0.contains("| Spelling | Every Monday at 09:00 · docs | paused |") }, "\(rows())")
                 again()
             },
+            TestCase("Stop on a run going now: its task's Stop, done only when the machine says so; refused, in its words; a machine that does not stop is asked nothing") { a in
+                guard ready() else { return a.fail("the instance did not come up") }
+                var going = routine(1, "Check every link")
+                going.live = RoutineRunWire(id: "run-1", state: .running, at: Date().addingTimeInterval(-60), item: "task-1")
+                let stops = ["list", "history", "pause", "resume", "archive", "restore", "run", "edit", "stop"]
+                // This machine's lampd does not stop runs: off, and nothing goes.
+                _ = wish(["payload": payload(can: Array(stops.dropLast()), [going]), "offline": false, "toast": false, "page": id(1)])
+                a.expect(wait(4) { shown()["live"] as? [String] == [id(1)] }, "\(shown())")
+                _ = wish(["routine": id(1), "press": "stop"])
+                Thread.sleep(forTimeInterval: 1)
+                a.expect(shown()["toast"] is NSNull && shown()["refused"] is NSNull, "nothing asked: \(shown())")
+                a.expectEqual(shown()["live"] as? [String], [id(1)], "still going")
+                // Refused (not the person): the machine's words, and it still goes.
+                _ = wish(["payload": payload(can: stops, [going])])
+                Thread.sleep(forTimeInterval: 0.5) // the machine's new word reaches the page
+                _ = wish(["refuse": "only the person stops a run", "routine": id(1), "press": "stop"])
+                a.expect(wait(4) { (shown()["refused"] as? String) == "Not stopped | Only the person stops a run" }, "\(shown())")
+                a.expectEqual(shown()["live"] as? [String], [id(1)])
+                a.expectEqual(shown()["stopping"] as? [String], [])
+                // Asked, not yet proven: said in its words, and it is not drawn as stopped.
+                _ = wish(["stopAs": "stopping", "routine": id(1), "press": "stop"])
+                a.expect(wait(4) { (shown()["toast"] as? String)?.hasPrefix("Asked task-1 to stop") == true }, "\(shown())")
+                a.expectEqual(shown()["live"] as? [String], [id(1)])
+                // Stopped: the toast of the mock, and the run is no longer going.
+                _ = wish(["stopAs": "stopped", "toast": false, "routine": id(1), "press": "stop"])
+                a.expect(said("Stopped"), "\(shown())")
+                a.expect(wait(4) { shown()["live"] as? [String] == [] }, "\(shown())")
+                again()
+            },
+
             TestCase("five hundred routines, searched and scrolled through, hold the main thread for no longer than the Hub's own pages") { a in
                 guard ready() else { return a.fail("no instance") }
                 _ = wish(["page": "list", "payload": payload((1...500).map { routine($0, "Work \($0)", project: "p\($0 % 7)") })])

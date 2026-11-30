@@ -5,19 +5,19 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  54,008 lines · 354 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    44,596 lines · 221 files   shell: AppKit, network, windows
+  LampBoardCore/  54,037 lines · 354 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    44,678 lines · 222 files   shell: AppKit, network, windows
   LampBoardTests/  31,713 lines · 186 files   2180 cases, instantaneous
-  LampBoardE2E/    7,686 lines · 31 files   265 cases, the real binary
+  LampBoardE2E/    7,716 lines · 31 files   266 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         15,519 lines · 131 files   lampd: the Linux machine's service
+  LampDKit/         15,531 lines · 131 files   lampd: the Linux machine's service
   LampD/              738 lines · 1 files   lampd's command line
-  LampDTests/         9,152 lines · 36 files   lampd's suite, on Linux
+  LampDTests/         9,163 lines · 36 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3086,6 +3086,9 @@ the band.
 ### `HubRecurring.swift`, `HubRecurringTest.swift`
 Recurring work in the Hub: what each machine said, what was asked and what came back; the tests' machine.
 
+### `HubRecurringStop.swift`
+«Stop» on a run going now: the run's task stopped over the Mac's link (D334, D299), said only when the machine says what became of it.
+
 ### `RecurStyle.swift`, `RecurParts.swift`
 The parity mock's colours, icons, buttons, notes, fields, tabs, toast and bare keys.
 
@@ -3742,7 +3745,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 265 cases
+## `LampBoardE2E/` — 266 cases
 
 | Suite | Covers |
 |---|---|

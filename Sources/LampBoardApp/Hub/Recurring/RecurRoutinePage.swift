@@ -181,8 +181,9 @@ struct RecurNow: View {
                     RecHint(live.since)
                     Spacer(minLength: 8)
                     Button("Open") { openRun?() }.buttonStyle(RecButtonStyle(size: .small)).why(openRun == nil ? "No team here has this role" : nil)
-                    Button("Stop") { recurring.perform(ref, .stop) }.buttonStyle(RecButtonStyle(kind: .danger, size: .small))
-                        .why(RecurringPage.why(machine, .stop, now: recurring.now))
+                    Button("Stop") { recurring.stop(ref) }.buttonStyle(RecButtonStyle(kind: .danger, size: .small))
+                        .why(RecurringPage.why(machine, .stop, now: recurring.now) ?? (recurring.liveTask(ref) == nil ? "Its task is not made yet" : nil))
+                        .disabled(recurring.stopping.contains(ref)).accessibilityIdentifier("hub.routine.stop")
                 }
                 Text(live.words).wraps(12.5).foregroundStyle(HubPalette.muted)
             }
