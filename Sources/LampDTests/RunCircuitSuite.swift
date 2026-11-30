@@ -25,11 +25,11 @@ enum RunCircuitSuite {
         }
 
         /// `lampd` with these words; its output and its exit.
-        func call(_ words: [String], timeout: TimeInterval = 60) -> (out: String, code: Int32) {
+        func call(_ words: [String], timeout: TimeInterval = 60, environment more: [String: String] = [:]) -> (out: String, code: Int32) {
             let process = Process(), out = Pipe()
             process.executableURL = URL(fileURLWithPath: lampd)
             process.arguments = words
-            process.environment = environment
+            process.environment = environment.merging(more) { $1 }
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = out
             process.standardError = out
@@ -105,7 +105,10 @@ enum RunCircuitSuite {
             setsid bash -c 'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] && eval "exec $n>&-"; done 2> /dev/null; exec "$@"' unit "$@" > "$HOME/unit.log" 2>&1 < /dev/null &
             echo $! > "$HOME/unit.pid"
             """#)
-        return Machine(home: home, lampd: binary)
+        let machine = Machine(home: home, lampd: binary)
+        // The work folder is a project the person registered: where an agent may ask for a run (D370).
+        _ = try? ProjectsStore(paths: machine.paths).attach(home + "/work")
+        return machine
     }
 
     static let suite = TestSuite("lampd: a run, the whole circuit", [

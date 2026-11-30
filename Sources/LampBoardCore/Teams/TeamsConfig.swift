@@ -29,6 +29,8 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
         /// The model its runs are started with, and how hard it thinks.
         public internal(set) var model: String?
         public internal(set) var effort: String?
+        /// What its agent takes and no other does (`AgentDescriptor.settings`).
+        public internal(set) var settings: [String: Engine.JSON]?
         /// A program of the person's, told of every role that becomes ready by their yes (T-H14).
         public internal(set) var onHired: String?
         /// The same on the folder of its account, as the machine found it.
@@ -40,7 +42,8 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
 
         public init(mode: RegistroRouting.Mode, director: String?, directorSession: String? = nil, account: String? = nil,
                     folder: String? = nil, roles: [String]? = nil, adapter: TaskAdapter? = nil, command: String? = nil,
-                    configDir: String? = nil, maxTurns: Int? = nil, tokens: Int? = nil, timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil) {
+                    configDir: String? = nil, maxTurns: Int? = nil, tokens: Int? = nil, timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil,
+                    settings: [String: Engine.JSON]? = nil) {
             self.mode = mode
             self.director = director
             self.directorSession = directorSession
@@ -56,6 +59,7 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
             self.inactivitySeconds = inactivitySeconds
             self.model = model
             self.effort = effort
+            self.settings = settings
         }
     }
     public var projects: [String: Team]
@@ -83,7 +87,8 @@ extension TeamsConfig {
         var entry = Team(mode: team.mode, director: team.director, directorSession: previous?.directorSession,
                          account: team.account, folder: folder, roles: team.roles.map(\.slug), adapter: previous?.adapter,
                          command: previous?.command, configDir: previous?.configDir, maxTurns: previous?.maxTurns,
-                         tokens: previous?.tokens, timeoutSeconds: previous?.timeoutSeconds, inactivitySeconds: previous?.inactivitySeconds, model: previous?.model, effort: previous?.effort)
+                         tokens: previous?.tokens, timeoutSeconds: previous?.timeoutSeconds, inactivitySeconds: previous?.inactivitySeconds, model: previous?.model, effort: previous?.effort,
+                         settings: previous?.settings)
         entry.onHired = previous?.onHired
         if previous?.director != team.director { entry.directorSession = nil }
         return entry

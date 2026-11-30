@@ -1,7 +1,11 @@
 // Ported from Paperclip (github.com/paperclipai/paperclip),
 // server/src/services/decision-signing.ts at dadbc495. MIT, Copyright (c) 2025 Paperclip AI.
 // Changed: the key is in lampd's own state folder. See Ported/PAPERCLIP.md.
+#if canImport(CryptoKit)
+import CryptoKit
+#else
 import Crypto
+#endif
 import Foundation
 import LampBoardCore
 #if canImport(Glibc)

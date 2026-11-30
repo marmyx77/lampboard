@@ -35,15 +35,32 @@ extension TaskExecutor {
         let bundle = RunBundle.prepare(instructions: record.spec.appendSystemPrompt, skills: record.spec.adapter == .claude ? skills(record) : [],
                                        in: paths.stateDirectory + "/run-bundles")
         let (heard, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
-        let spec = placed(heard, run)
+        var spec = placed(heard, run)
+        // A Codex retry after a passing failure goes down its ladder (E-T10).
+        let fallback = CodexFallback.of(adapter: spec.adapter, lane: run.lane, attempt: run.attempt)
+        spec = fallback?.applied(spec) ?? spec
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
-                                   plain: spec.adapter == .command)
+                                   plain: agents.find(spec.adapter)?.descriptor.streams != true)
         recorder.start()
         let unplanned = planBegan(record, run: n)
-        let (told, scratch) = told(placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), record: record, run: n, home: home, bundle: bundle, now: run.startedAt ?? now())
-        var result = TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
-                                    checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
-                                    mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history, now: now)
+        // Its own token, for what it writes; without one it is refused nothing (D267).
+        let name = RunName(execution: id, n: n), startedAt = run.startedAt ?? now()
+        let token = try? RunTokens(paths: paths).issue(name, project: Self.project(record), role: record.team?.role, now: startedAt)
+        // Asked again where it starts: a spec, a file or a grant may have changed since (D262).
+        var barred: String?
+        if let team = record.team {
+            switch AgentGrants(paths: paths).pinned(spec, project: team.project, role: team.role) {
+            case .run(let pinned): spec = pinned
+            case .refused(let why): barred = why
+            }
+        }
+        let (told, scratch) = told(TokenedProcess(inner: placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), token: token),
+                                   record: record, run: n, home: home, bundle: bundle, now: startedAt)
+        var result = barred.map { TaskRunner.unrun(spec, $0, cause: Self.notAllowed, started: startedAt, now: now()) }
+            ?? TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
+                              checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
+                              mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history,
+                              agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
         // Nothing of it lives: its supervision saw to it, or says what it left.
         scratch?.clean()
         // Closed before anything says the run ended: its last words are in it.
@@ -53,6 +70,7 @@ extension TaskExecutor {
         [unplanned, planEnded(record, run: n, session: result.session, at: now())].forEach { why in why.map { evidence.note($0) } }
         if !bundle.skills.isEmpty { (evidence.skills, evidence.bundle) = (bundle.skills, bundle.key) }
         evidence.granted = grant(record)?.line
+        fallback.map { evidence.note($0.note) }
         if let left {
             evidence.replacedSession = left
             evidence.note("«\(left)» was given another system prompt, or other skills: a fresh session")
@@ -78,6 +96,9 @@ extension TaskExecutor {
         nextInFolder(run, now: now())
         return result
     }
+
+    /// The cause of a run its grant did not let start.
+    static let notAllowed = "agent_not_allowed"
 
     /// The whole result, where `task list --json` and a person find it, and where
     /// the sweep reads it when the process that had it was killed.

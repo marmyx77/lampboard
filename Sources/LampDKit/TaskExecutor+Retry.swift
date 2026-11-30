@@ -205,6 +205,8 @@ extension TaskExecutor {
         if failure.code == .couldNotStart, let no = noUse.first(where: { failure.detail.contains($0) || failure.cause == $0 }) { return .needsAction("\(failure.detail) (\(no))") }
         // A window that nobody said the reset of comes back all the same (E-L3).
         if case .resets(let at, _) = AccountLimit.read(failure, observedAt: now) { return .quota(resetsAt: at) }
+        // What the person did not let run waits for their word, never for a clock (D262).
+        if failure.cause == TaskExecutor.notAllowed { return .needsAction(failure.detail) }
         switch failure.code {
         // Nothing was asked of the provider: it spends no failure.
         case .connection where workNeverStarted: return .neverStarted

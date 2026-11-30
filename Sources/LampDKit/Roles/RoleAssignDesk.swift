@@ -41,10 +41,10 @@ public struct RoleAssignDesk {
     }
 
     /// This process's.
-    public static func current(paths: LampDPaths, environment: [String: String]) -> RoleAssignment.Actor {
+    /// - Parameter scope: the run this process is in, as `lampd` read it once (its token's binding).
+    public static func current(paths: LampDPaths, environment: [String: String], scope: RunScope?) -> RoleAssignment.Actor {
         actor(paths: paths, caller: .current(environment: environment), cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? "",
-              session: Caller.session(environment: environment),
-              scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
+              session: Caller.session(environment: environment), scope: scope)
     }
 
     // MARK: what is asked

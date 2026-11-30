@@ -118,6 +118,8 @@ public struct RunScope: Sendable, Equatable {
             return "\(name) is not a run's: it is the person's, or the machine's"
         }
         let o = Options(rest), what = verb.path.dropFirst().first ?? ""
+        // Words with a device are the person's, written in their name.
+        if o.value("device") != nil { return "a device is the person's: \(name) takes none in a run" }
         if Self.byProduct.contains(what) {
             let item = o.value("item") ?? o.value("product").flatMap(product)
             return item.flatMap { refusal(item: $0, state()) }

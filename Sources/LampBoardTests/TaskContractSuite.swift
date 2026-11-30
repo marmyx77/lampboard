@@ -49,7 +49,7 @@ enum TaskContractSuite {
             t.expectEqual(short.adapter, .command)
             t.expectEqual(short.command, "/opt/x/run-task")
             let written = (try? JSONSerialization.jsonObject(with: TaskContract.encoder.encode(short))) as? [String: Any] ?? [:]
-            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command", "timeoutSeconds", "inactivitySeconds", "model", "effort", "appendSystemPrompt", "steer", "planFile"])
+            t.expectEqual(Set(written.keys), ["id", "adapter", "folder", "instructions", "session", "maxTurns", "tokenBudget", "configDir", "command", "timeoutSeconds", "inactivitySeconds", "model", "effort", "appendSystemPrompt", "settings", "wake", "steer", "planFile"])
             t.expect(written["session"] is NSNull, "a missing value is written as null")
         },
 
@@ -83,7 +83,8 @@ enum TaskContractSuite {
             t.expectNil(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","model":"claude-sonnet-5[1m]","effort":"xhigh"}"#))
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","effort":"a lot"}"#), "effort is one of low, medium, high, xhigh, max")
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","folder":"/w","instructions":"x","configDir":"rel"}"#), "configDir must be an absolute path")
-            t.expectEqual(refused(#"{"id":"t","adapter":"codex","folder":"/w","instructions":"x"}"#), "the spec is not a task: adapter is not one of the values it takes")
+            t.expectNil(refused(#"{"id":"t","adapter":"gemini","folder":"/w","instructions":"x"}"#), "whether there is an agent by that name is the machine's to say")
+            t.expectEqual(refused(#"{"id":"t","adapter":"Gemini!","folder":"/w","instructions":"x"}"#), "adapter is an agent's name")
             t.expectEqual(refused(#"{"id":"t","adapter":"command","folder":"/w","instructions":"x"}"#), "the command adapter needs command, an absolute path")
             t.expectEqual(refused(#"{"id":"t","adapter":"command","command":"run-task","folder":"/w","instructions":"x"}"#), "the command adapter needs command, an absolute path")
             t.expectEqual(refused(#"{"id":"t","adapter":"claude","command":"/opt/x/run-task","folder":"/w","instructions":"x"}"#), "command is for the command adapter only")

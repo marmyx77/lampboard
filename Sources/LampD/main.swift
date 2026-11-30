@@ -87,7 +87,7 @@ import Darwin
 //   lampd stop | resume --project p   the same for one team: its wakes, its tasks' resumes, its deadlines and its guard;
 //                                     the others go on, and a turn already running is not interrupted
 //   lampd away on|off                 the person is away: destructive commands wait (D116)
-//   lampd agents                      the agents a session started here can run: the known ones installed, the configured ones (JSON)
+//   lampd agents [--runs [--json]] | test --spec f | allow | disallow   the agents a session here can run (JSON); the executor's; a spec tried; what you let a role be run by
 //   lampd version
 
 signal(SIGPIPE, SIG_IGN)
@@ -140,11 +140,9 @@ if case .refused(let why, let code) = LampDArguments.check(arguments) {
 // Inside a run the executor started: its own project's items, and nothing of the person's.
 // `task exec` is the unit's own command, not the run's.
 if arguments.prefix(2) == ["task", "exec"], let why = RunScope.execRefusal(task: option("id")) { fail(why, code: 1) }
-if arguments.prefix(2) != ["task", "exec"],
-   let scope = RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }),
-   let why = scope.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }) {
-    fail(why, code: 1)
-}
+let bound = arguments.prefix(2) == ["task", "exec"] ? nil : RunScope.current(arguments, environment: environment, paths: paths)
+if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) })
+    ?? bound.refusal { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
 
 switch arguments.first {
@@ -242,12 +240,22 @@ case "item", "voce":
     // particular of the refusals that follow.
     if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
        let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
+    // Whose a run is, read once: what its token is bound to (D267), else what it was told (D239).
+    let asker = RequestAsker.current(environment: environment, scope: bound?.scope)
+    // What it signs as is its own: said before whose items it may touch, as the more particular.
+    if RequestAsker.signing.contains(arguments.dropFirst().first ?? ""),
+       let why = asker.refusal(session: option("session"), role: option("role"), author: option("author") ?? option("by")) { fail(why, code: 1) }
     // A role proposal is not an agent's to answer, nor a role's to write that may not (D232).
-    let actor = RoleAssignDesk.current(paths: paths, environment: environment)
+    let actor = RoleAssignDesk.current(paths: paths, environment: environment, scope: bound?.scope)
     if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment), actor: actor, session: Caller.session(environment: environment)) { fail(why, code: 1) }
     // Another's item, or work for another role: what the person allows it (D272).
     if let why = RoleAssignDesk(paths: paths).refusal(arguments, by: actor) { fail(why, code: 1) }
-    let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
+    // The person's verbs, and a device's word, through their door (D267).
+    if let why = PersonOnly.item(arguments, caller: { .current(environment: environment) }, door: { Caller.currentDoor() }) {
+        // The iPhone reads what this prints, and nothing of the other stream.
+        if arguments.contains(NodeAction.device) { print(why) }
+        fail(why, code: 1)
+    }
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), asker: asker, now: Date(),
                                           input: { FileHandle.standardInput.readDataToEndOfFile() }) {
@@ -284,14 +292,14 @@ case "item", "voce":
         }
         exit(0)
     }
-    if RequestAsker.signing.contains(arguments.dropFirst().first ?? ""),
-       let why = asker.refusal(session: option("session"), role: option("role"), author: option("author") ?? option("by")) { fail(why, code: 1) }
     let teams = TeamsConfig.load(paths.teamsFile)
     let store = RegistroStore(paths: paths)
     let filer: (String, String?) -> String? = { project, role in
         mine.flatMap { ItemReach(paths: paths, state: store.state()).filer(session: $0, project: project, role: role) }
     }
     var words = Array(arguments.dropFirst())
+    // A run's item is its role's, said or not.
+    if words.first == "new" || words.first?.hasPrefix("--") == true, option("role") == nil, let role = asker.scope?.role { words += ["--role", role] }
     var asked: ItemRequest?
     func made(_ words: [String]) -> RegistroCommand.Outcome {
         RegistroCommand.voce(words, now: Date(), teams: teams, inSession: inSession, state: store.state(),
@@ -690,6 +698,10 @@ case "projects":
     let store = ProjectsStore(paths: paths)
     let rest = Array(arguments.dropFirst())
     let folder = rest.firstIndex(of: "--").flatMap { $0 + 1 < rest.count ? rest[$0 + 1] : nil }
+    // Which folders are projects is where an agent's runs may be (D370): the person's to say.
+    if rest.first != "list", case .agent(let how) = Caller.current(environment: environment) {
+        fail("which folders are projects is the person's to say (\(how))", code: 1)
+    }
     do {
         switch rest.first {
         case "list": break
@@ -736,11 +748,7 @@ case "move":
     _ = LampDStatus.ask(paths.socket, line: "look", timeout: 25)
 
 case "agents":
-    // What the Mac and the phone ask before a session starts here (r5.3 §21):
-    // one JSON line. A configuration with an agent written wrong says so on
-    // standard error, and the rest still answer.
-    if let configProblem { FileHandle.standardError.write(Data("lampd: \(configProblem)\n".utf8)) }
-    print(AgentRoster.json(config.offeredAgents(path: environment["PATH"], home: paths.home)))
+    agentsVerb()
 
 case "version", "--version":
     print("lampd \(version)")

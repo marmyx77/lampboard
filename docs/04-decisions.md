@@ -1850,7 +1850,6 @@ panel is gone whenever you look away, and getting to a row is two gestures rathe
 than none. That is the trade somebody makes by choosing it, and the footer button
 makes it one click to change their mind.
 
-
 ## D41 · A home you cannot be brought back from is not a home
 
 **Decided.** The panel may live in the menu bar only while something can open it,
@@ -1895,7 +1894,6 @@ changes through the day. Falling back silently: see above. A command-line escape
 hatch (`lampboard panel floating`): a real door, and a poor primary one — somebody
 who thinks the app will not start does not open a terminal. Worth adding beside
 these, not instead of them.
-
 
 ## D42 · The published address does not carry a version
 
@@ -1967,7 +1965,6 @@ session around it, and one that wrote into a home directory it guessed would be
 writing into the wrong one on any Mac with two accounts. The application asks on
 first launch, which is where somebody is there to answer.
 
-
 ## D43 · The panel is dark on a Mac set to either
 
 **Decided.** The panel and its card are drawn in the dark appearance whatever the
@@ -2005,7 +2002,6 @@ since the first day, and the README's pictures have never shown anything else.
 Settings and the legend are ordinary windows full of ordinary controls, built from
 semantic colours and system materials, and a person's Mac should decide how those
 look. The menu on the lamp is a menu bar menu and follows the menu bar.
-
 
 ## D44 · A row stands for a conversation, not for a process
 
@@ -3498,7 +3494,6 @@ characters. A conversation whose transcript Claude Code cleaned up is pruned. Th
 index is excluded from backups — it is a second copy of every conversation — its
 folder is created `0700`, and `lampboard search --reset` takes it away.
 
-
 ## D89 · `who_knows` also remembers, without the words
 
 **Decided.** The `who_knows` lookup a session asks through the `lampmaster` MCP
@@ -3710,6 +3705,117 @@ it off again at the next round. A kind the person switched off themselves is lef
 one kind into a fake home's record; at the next round the real binary switches that
 kind off and writes why.
 
+## D96 · LampMaster's Plancia shows what it did, saw and cost
+
+**Decided.** LampMaster's Plancia (D97) keeps its cards and has three sheets beside
+them, as the plan's Plancia of LampMaster asks: *Today*, the day's suggestions with
+what became of each; *Frame*, what the last round was given — each session with its
+project, machine, state, signals and the precedents found for it, and the allowance
+as the round saw it — so a suggestion can be trusted or a wrong one understood;
+*Cost*, the day's rounds that ran, were skipped or failed, the tokens against the
+ceiling and the cost, the last ten rounds with their model, and each kind of
+suggestion on or off with how many were taken up over two weeks and, for one that
+switched itself off, why (D95).
+
+**Where it comes from.** The files LampMaster already keeps — its rounds, its
+suggestions with their outcomes, the last two hundred frames — read when a sheet is
+drawn. Nothing new is recorded, nothing is spent, nothing leaves the Mac.
+
+**Measured on the test Mac.** After one round against a fake `claude` on two
+invented conversations each sheet was opened with `--lampmaster today`, `frame` and
+`cost` and photographed: the open suggestion, the two sessions, one round of 5,632
+tokens and the five kinds on. Released in 0.7.0 in LampMaster's own window; D97 moves
+it into the panel.
+
+## D97 · LampMaster is the panel's first row, with a Plancia of its own
+
+**Decided.** As the interface plan asks — more in the panel, no separate windows —
+LampMaster is the first row of the wide panel, fixed, with its teal star where a lamp
+would be and what the last round found on its second line; it never blinks. A click
+opens its Plancia beside the list, like a session's: its cards, Today, Frame and Cost
+(D96), pinned or closing by itself like any Plancia. The window of its own (D61) is
+gone; the narrow panel keeps its one line. `--lampmaster <sheet>` opens that Plancia.
+
+**What changes from D61.** D61 put the cards in a window because a sentence of any
+length cannot live in a panel whose height is a formula. The Plancia has a height of
+its own and scrolls, so that reason holds there no longer; the row itself is a
+measured height, counted with the gap under it.
+
+**Measured on the test Mac.** On the trial's panel: LampMaster the first row under
+"Waiting for you", one suggestion counted, the last row still whole above the
+allowance; its Plancia open on Suggestions with the card, its evidence and actions,
+and on Today. Photographed, invented sessions only. The person chose to finish 0.7
+first and realign after it (question 17, answer (b)); this opens 0.8.
+
+## D98 · The Plancia says which session it is, where, and what can be done
+
+**Decided.** Above every tab of a session's Plancia, as the interface plan's §5 asks:
+its lamp, its name, and on one line what a person wants to know before acting on it —
+the machine, the surface and the agent, the model by its name ("Opus 5.5", not an id),
+how full its context is ("121k of 1.0M"), what it has cost. What is not known is left
+out, never guessed. Under it, what can be done from here, each the row's own action:
+*Go* raises its window, *Hand over* opens the bar on `/handoff @this @` for the person to
+name who takes over (D91), *Mute* silences its project's notifications. The thread's
+own title is not repeated under it. *Resume* waits for closed conversations in the
+Plancia, *Focus* for the governor (0.8).
+
+**Measured on the test Mac.** On the trial's panel, the Plancia open on "events":
+"this Mac · editor · Claude Code · Opus 5.5 · 121k of 1.0M" and the three buttons.
+Photographed, invented sessions only. Like D97, it waits for the person's question 17.
+
+## D99 · Two sessions on one file show it on their rows
+
+**Decided.** When two live sessions have written the same file of the same checkout
+in the last two hours, both rows carry a red ⚠ beside the name, and its tooltip says
+which file and which session: "Two sessions on the same file: routes.ts also written
+by events". Today that is found at the merge; the interface plan's row (§4) wants it
+while it happens. It comes from what the companion mods already report — each
+`Edit`, `Write`, `MultiEdit` or `NotebookEdit` with its absolute path — so a session
+without the mod is not seen, and two worktrees of one repository are two checkouts,
+not a conflict. Nothing is stopped: the ⚠ says; the preventive radar that holds the
+second write is 0.8's (§4.4).
+
+**What waits.** The plan's other badges need data the panel does not have yet: the
+prompt cache's remaining minutes want a measurement of its lifetime on the test Mac,
+not a guess (R3b); unread messages in a session's thread need a count kept per
+session (R3c). The row's second line already says the machine and what the session
+is doing; the agent is the letter in its ring.
+
+**Measured on the test Mac.** On the trial's panel, two invented sessions reported
+an `Edit` of the same path through `/mod` as their mods would: both rows showed the
+⚠, the others none. Photographed. Like D97, it waits for the person's question 17.
+
+## D100 · A waiting row says how long its prompt cache stays warm
+
+**Decided.** While a session waits for the person — an answer to read, a question, a
+failed turn, an idle prompt — its row shows the prompt cache's minutes, "⟳43m": answered
+before they run out, the next reply reads the conversation back cheaply; after, it is
+written again in full and the account pays for it. Nothing is guessed: each reply's
+usage in the transcript says how its cache was written, `ephemeral_1h` or
+`ephemeral_5m`, and a reply that only read it keeps that lifetime, refreshed; the clock
+starts at the last reply. Where no write is in sight, or once it has gone cold, nothing
+is shown. A count the mod reported (D65) is still not replaced by the transcript's, but
+takes its cache clock.
+
+**Measured.** This machine's own transcripts write the cache for an hour
+(`ephemeral_1h_input_tokens`), the reason the plan's measurement was not needed. On the
+trial's panel, whose transcripts now carry the same field, the waiting rows showed
+"⟳60m" and the working ones nothing. Writing the test found that the context reader
+could not parse Claude Code's millisecond timestamps (traps): fixed with it.
+
+## D101 · A session's Plancia carries its waiting card at the top
+
+**Decided.** When the session in a Plancia is waiting for something — a permission, a
+question, an answer to read — its card from "Waiting for you" is pinned under the
+header, as the interface plan's §5 asks: the same card, with the same buttons armed
+after the same delay, answered from here as from the queue. A session that waits for
+nothing shows nothing there.
+
+**Measured on the test Mac.** On the trial's panel, its Plancia opened on the session
+waiting for an answer through the band's own door (`/mod/band/open`, D84), the card
+showed under the header. Photographed, invented sessions only. Like D97, it waits for
+the person's question 17.
+
 ## D102 · LampMaster's test bench replays its saved rounds
 
 **Decided.** `lampboard lampmaster bench` replays LampMaster's last saved rounds — five,
@@ -3897,28 +4003,6 @@ place there is; where the board shows itself otherwise follows the interface
 realignment that opens 0.8 (the person's answer to question 17). They were not
 photographed: a context menu needs a right click, which ssh cannot give.
 
-## D96 · LampMaster's Plancia shows what it did, saw and cost
-
-**Decided.** LampMaster's Plancia (D97) keeps its cards and has three sheets beside
-them, as the plan's Plancia of LampMaster asks: *Today*, the day's suggestions with
-what became of each; *Frame*, what the last round was given — each session with its
-project, machine, state, signals and the precedents found for it, and the allowance
-as the round saw it — so a suggestion can be trusted or a wrong one understood;
-*Cost*, the day's rounds that ran, were skipped or failed, the tokens against the
-ceiling and the cost, the last ten rounds with their model, and each kind of
-suggestion on or off with how many were taken up over two weeks and, for one that
-switched itself off, why (D95).
-
-**Where it comes from.** The files LampMaster already keeps — its rounds, its
-suggestions with their outcomes, the last two hundred frames — read when a sheet is
-drawn. Nothing new is recorded, nothing is spent, nothing leaves the Mac.
-
-**Measured on the test Mac.** After one round against a fake `claude` on two
-invented conversations each sheet was opened with `--lampmaster today`, `frame` and
-`cost` and photographed: the open suggestion, the two sessions, one round of 5,632
-tokens and the five kinds on. Released in 0.7.0 in LampMaster's own window; D97 moves
-it into the panel.
-
 ## D106 · Releases are signed on the test Mac, in a keychain of their own
 
 **Decided.** The person travels, and the MacBook that held the Developer ID identities
@@ -4011,95 +4095,6 @@ is now resolved before it is listed.
 **Not done.** `claude://code/new?q=…&folder=…` starts a conversation, but it stops on
 the app's trust dialog for the folder, and nothing outside the app can answer that
 dialog, so the panel does not use it.
-
-## D97 · LampMaster is the panel's first row, with a Plancia of its own
-
-**Decided.** As the interface plan asks — more in the panel, no separate windows —
-LampMaster is the first row of the wide panel, fixed, with its teal star where a lamp
-would be and what the last round found on its second line; it never blinks. A click
-opens its Plancia beside the list, like a session's: its cards, Today, Frame and Cost
-(D96), pinned or closing by itself like any Plancia. The window of its own (D61) is
-gone; the narrow panel keeps its one line. `--lampmaster <sheet>` opens that Plancia.
-
-**What changes from D61.** D61 put the cards in a window because a sentence of any
-length cannot live in a panel whose height is a formula. The Plancia has a height of
-its own and scrolls, so that reason holds there no longer; the row itself is a
-measured height, counted with the gap under it.
-
-**Measured on the test Mac.** On the trial's panel: LampMaster the first row under
-"Waiting for you", one suggestion counted, the last row still whole above the
-allowance; its Plancia open on Suggestions with the card, its evidence and actions,
-and on Today. Photographed, invented sessions only. The person chose to finish 0.7
-first and realign after it (question 17, answer (b)); this opens 0.8.
-
-## D98 · The Plancia says which session it is, where, and what can be done
-
-**Decided.** Above every tab of a session's Plancia, as the interface plan's §5 asks:
-its lamp, its name, and on one line what a person wants to know before acting on it —
-the machine, the surface and the agent, the model by its name ("Opus 5.5", not an id),
-how full its context is ("121k of 1.0M"), what it has cost. What is not known is left
-out, never guessed. Under it, what can be done from here, each the row's own action:
-*Go* raises its window, *Hand over* opens the bar on `/handoff @this @` for the person to
-name who takes over (D91), *Mute* silences its project's notifications. The thread's
-own title is not repeated under it. *Resume* waits for closed conversations in the
-Plancia, *Focus* for the governor (0.8).
-
-**Measured on the test Mac.** On the trial's panel, the Plancia open on "events":
-"this Mac · editor · Claude Code · Opus 5.5 · 121k of 1.0M" and the three buttons.
-Photographed, invented sessions only. Like D97, it waits for the person's question 17.
-
-## D99 · Two sessions on one file show it on their rows
-
-**Decided.** When two live sessions have written the same file of the same checkout
-in the last two hours, both rows carry a red ⚠ beside the name, and its tooltip says
-which file and which session: "Two sessions on the same file: routes.ts also written
-by events". Today that is found at the merge; the interface plan's row (§4) wants it
-while it happens. It comes from what the companion mods already report — each
-`Edit`, `Write`, `MultiEdit` or `NotebookEdit` with its absolute path — so a session
-without the mod is not seen, and two worktrees of one repository are two checkouts,
-not a conflict. Nothing is stopped: the ⚠ says; the preventive radar that holds the
-second write is 0.8's (§4.4).
-
-**What waits.** The plan's other badges need data the panel does not have yet: the
-prompt cache's remaining minutes want a measurement of its lifetime on the test Mac,
-not a guess (R3b); unread messages in a session's thread need a count kept per
-session (R3c). The row's second line already says the machine and what the session
-is doing; the agent is the letter in its ring.
-
-**Measured on the test Mac.** On the trial's panel, two invented sessions reported
-an `Edit` of the same path through `/mod` as their mods would: both rows showed the
-⚠, the others none. Photographed. Like D97, it waits for the person's question 17.
-
-## D100 · A waiting row says how long its prompt cache stays warm
-
-**Decided.** While a session waits for the person — an answer to read, a question, a
-failed turn, an idle prompt — its row shows the prompt cache's minutes, "⟳43m": answered
-before they run out, the next reply reads the conversation back cheaply; after, it is
-written again in full and the account pays for it. Nothing is guessed: each reply's
-usage in the transcript says how its cache was written, `ephemeral_1h` or
-`ephemeral_5m`, and a reply that only read it keeps that lifetime, refreshed; the clock
-starts at the last reply. Where no write is in sight, or once it has gone cold, nothing
-is shown. A count the mod reported (D65) is still not replaced by the transcript's, but
-takes its cache clock.
-
-**Measured.** This machine's own transcripts write the cache for an hour
-(`ephemeral_1h_input_tokens`), the reason the plan's measurement was not needed. On the
-trial's panel, whose transcripts now carry the same field, the waiting rows showed
-"⟳60m" and the working ones nothing. Writing the test found that the context reader
-could not parse Claude Code's millisecond timestamps (traps): fixed with it.
-
-## D101 · A session's Plancia carries its waiting card at the top
-
-**Decided.** When the session in a Plancia is waiting for something — a permission, a
-question, an answer to read — its card from "Waiting for you" is pinned under the
-header, as the interface plan's §5 asks: the same card, with the same buttons armed
-after the same delay, answered from here as from the queue. A session that waits for
-nothing shows nothing there.
-
-**Measured on the test Mac.** On the trial's panel, its Plancia opened on the session
-waiting for an answer through the band's own door (`/mod/band/open`, D84), the card
-showed under the header. Photographed, invented sessions only. Like D97, it waits for
-the person's question 17.
 
 ## D108 · A row counts the answers nobody has read
 
@@ -4839,7 +4834,6 @@ proposed, applied to the interface and the README.
   decisions project rules** (*Add a project rule for “repo”…*, *Project rules*).
 - **LampMaster keeps its name**, with «the reviewer» beside it where it is
   introduced: its star's tooltip, Settings and the catalogue.
-
 
 ## D129 · A terminal of our own, vendored
 
@@ -7420,6 +7414,7 @@ good lost.
 
 **Signal to revisit:** an entry looked for where it is not, or a second name for an
 action in a table of `ActionNamesSuite`.
+
 ## D194 · LampBoard is an app, the Hub is its window, the lights are what it minimises into
 
 **Decided.** LampBoard is a regular Mac app. It is in the Dock and in ⌘Tab from its
@@ -7578,6 +7573,7 @@ landing under the accent line, the order the same after a relaunch.
 
 **Signal to revisit:** a conversation that is not silent with no line; a project with a
 living session under «No session»; a project that a drag does not move.
+
 ## D196 · The person's words go where the page says, and what did not arrive is said
 
 **Decided.** Where the words about an item go is one function, `ItemReach.route`, asked
@@ -8022,6 +8018,129 @@ whose notification turns the row amber.
 **Signal to revisit:** an ask a person should have seen in the panel, sent to its terminal
 because the mode kept was old.
 
+## D215 · Why a run failed is read from what Claude Code says in fields, then in words, and otherwise not at all
+
+**Decided.** A failed run has one class of a closed list, and the family it belongs to, kept
+apart. The structured fields decide first (the assistant record's `error`, `api_error`,
+`api_error_status` and `api_error_code`, the rejected window of `rate_limit_event`, the
+result's own), the words second, and a failure neither names is `unclassified`: a class of
+its own, one problem of its account with the evidence, taken back by the next run that passes.
+
+- **A result that says success is a success**, whatever the process exits with or is killed
+  by after it. Paperclip's rule empties the error and still wants exit 0.
+- **The words are the provider's.** Not what a model said, where the result repeats it; nor
+  what `error_during_execution` carries but Claude Code's own sentences: 2.1.332 puts in its
+  `errors` a diagnostic and every error logged while it ran, tools' and MCP servers' included
+  (read in the binary). Standard error and plain output are read only of a run that had done
+  nothing, ended by itself and whose records say nothing. Paperclip reads them all. A real
+  class missed this way is `unclassified` and surfaces; a tool's «401» signs nobody out.
+- A window that only warns takes back no refusal of another. A result with no text is the
+  assistant's words, as in Paperclip. A clock with no zone beside it is the machine's own.
+- **A 429 alone is neither a throttle nor a limit**; the window's refusal, or the words, say.
+- **The order** is not Paperclip's, which has login before all: the result's own stop (turns,
+  dollars, shape, start-up) and the conversation's errors come first, because they are the
+  result's and a login is read in words. The cause puts the provider's status before the family.
+- A run its cap stopped says who asked on its row (`stopBy` is `budget`), in the write of its
+  end; one a person asked to stop first keeps theirs, and one that ended by itself past its budget
+  was stopped by nobody. A signal with no name is nobody's either.
+- A success past its token budget is still «over budget»: the budget is the person's, and it is
+  no exit.
+- A limit that names its reset is waited for. One that does not is the person's, as Paperclip
+  has it: one item an account (`executor:account:`), with a link, and nothing is tried again.
+- **No failed task is silent.** One that holds nothing leaves one problem, of its role or of the
+  task, with its class and its cause, taken back by the next run of it that passes.
+- A signed-out account's item has the address to open, on the provider's own site over https
+  and nowhere else, or the command. Paperclip takes any address the process printed.
+- The category of 2.6 stays as it was for whoever reads it; `code`, `family`, `source` and
+  `cause` (a closed token, never a message's words) are beside it. A value of a later version
+  reads as `unclassified`, never as a line lost.
+
+**Why.** Of 78 real errors of one machine both this and Paperclip named 18. All 78 have their
+class now; the fields alone decide 77, the words alone 78.
+
+**Signal to revisit.** An `unclassified` that a person can name at sight; a class that the live
+capture of Claude Code's failures (not made: it costs tokens) shows printed another way.
+
+## D216 · A run's process leads a group, and the run is over when nothing of it is left
+
+**Decided.** A run is started at the head of its own process group, with a mark in its
+environment; what it starts is found by either, so a tool's shell in a session of its own is
+found too. It is stopped whole: the reason is written first, then SIGTERM, twenty seconds,
+SIGKILL.
+
+- Five seconds after the stream's last record, or after the process's own end, what is left is
+  stopped, and the row names it. A turn that begins after a last record takes it back.
+  Paperclip waits for a pipe a child holds, with no end; here a run whose process is gone is
+  over, since nobody is left to say a result.
+- Thirty minutes with no output and no work of its own (CPU, disk, processes) is inactivity,
+  for every adapter. Paperclip has it for one, and a run that waits on something elsewhere (a
+  long sleep, a check on another machine) is stopped by it: a task, or a team, that waits so says
+  `inactivitySeconds`, 0 for never.
+- A task, or a team's wake, may say how long it takes (`timeoutSeconds`); 0 is no end. The
+  hour stays when nothing is said: Paperclip's is none, and here nobody watches a run.
+- Its own process is reaped last, when nothing of it is left: until then its number, and its
+  group's, are nobody else's to be signalled by mistake.
+- SIGTERM to `lampd task exec` stops the run and writes its end, from before the run is claimed:
+  by a signal handler, since a dispatch source is registered later and what came meanwhile is lost.
+  A stop of the unit is asked of it alone, and what is left when it is gone goes at once
+  (`KillMode=mixed`). A run's own process dead of SIGTERM, with nobody here having sent it, waits
+  half a second to hear whether the same was asked of `exec`.
+- Whoever runs a run holds a lock that the kernel lets go when it dies: a run that says «started»
+  and whose lock is free is lost, at the next reap and before a resume, with one problem that
+  says so. One with no lock (an older `lampd`) waits for its time, as before.
+- A `lampd task run` left in the background by a run carries its mark, and is stopped with it.
+- Output is read as it comes and not kept: four megabytes of each stream, a line of sixteen
+  dropped whole. What a run has spent is written beside it as it goes, so that a run killed
+  outright still counts.
+
+**Signal to revisit.** A process that clears its environment and leaves its group; `exec` killed
+outright where no unit holds it, which leaves its run alive (no parent-death signal); a run whose
+work is done by a process elsewhere and looks idle.
+
+## D217 · A dead session is replaced inside the run, once, and only when nothing was done
+
+**Decided.** A run that was to go on from a session which does not exist, which the provider
+refuses for ever, or which holds an image it cannot read, starts again by itself on a fresh one:
+the same task, whole, told it remembers nothing, with the time that was left. Once; and not when
+a model had answered, because then there is work to repeat. It is one run, and its row says
+which session it replaced.
+
+- It is not a retry: the first start did nothing, and no later run, wake or lane is spent.
+  Nothing else starts again by itself.
+- The session of a run that ended at its turn limit, or on a dead or poisoned session, is not
+  resumed by the next; a fresh one starts, from its handoff where there is a transcript.
+- The text added to the system prompt (`appendSystemPrompt`, 32 KB at most, refused and never
+  cut) is given at every start, a resume too, and a session given another is left for a fresh
+  one. Claude Code 2.1.332 records it at the first request and sends the record whatever a later
+  start passes, until it compacts (read in the binary, not run). Paperclip does not pass it on a
+  resume: after a compaction it would be gone.
+- An id that is not Claude Code's (a UUID) never reaches `--resume`: a title would be searched for.
+
+**Signal to revisit.** A fresh start that repeated work; a session dropped that was sound.
+
+## D218 · What a run cost is said with who it is owed to
+
+**Decided.** A run's row has a receipt for each model when every one of them says its price, the
+model's name («mixed» for more than one), whether the count is the whole, and who is owed: the
+person's own key, a cloud's meter, or the plan. Under a plan the dollars are the list price of
+what the plan includes, and are said so. The key Claude Code says it signs with wins over what
+is in the environment. A counter that is no number makes the count partial, never a zero.
+
+**Signal to revisit.** A plan's dollars read by anybody as money spent.
+
+## D219 · Credentials are out of a run's words before anything keeps, cuts or shows them
+
+**Decided.** A run's text, its failure, the items of its words and of a turn's, and a handoff go
+through `SecretRedaction.text` first, and are cut after. Out go the values the process was given
+under a name that says secret, in every form they are written; what a name says is a secret; what
+is one by its shape. A link signed for one operation stays usable.
+
+- Not every value under a name nobody knows, as Paperclip has it for diagnostics sent away: here
+  they are the folders and settings of the person's own machine, and what is kept stays on it.
+- Home folders are not masked: they are the person's, and a path that is masked does not open.
+
+**Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.
+
 ## D220 · A control that does nothing is drawn not active, with its reason, or is taken out
 
 **Decided.** No control, sentence, menu, `--help` line or document promises an effect that
@@ -8147,13 +8266,11 @@ node writing the role itself, when every device's yes can be taken.
 **Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
 to ask for: the line is missing from its table.
 
-## D215 · Why a run failed is read from what Claude Code says in fields, then in words, and otherwise not at all
+## D230 · A role has a life and several holds; STOP is a hold that is read, never kept
 
-**Decided.** A failed run has one class of a closed list, and the family it belongs to, kept
-apart. The structured fields decide first (the assistant record's `error`, `api_error`,
-`api_error_status` and `api_error_code`, the rejected window of `rate_limit_event`, the
-result's own), the words second, and a failure neither names is `unclassified`: a class of
-its own, one problem of its account with the evidence, taken back by the next run that passes.
+**Decided.** A role is asked for, prepared, tried, ready, paused and back, ended
+(`RoleLifecycle`, Paperclip's table). It can be held for several reasons at once: each is
+lifted by whoever put it, and the role goes on only when none is left.
 
 - **A result that says success is a success**, whatever the process exits with or is killed
   by after it. Paperclip's rule empties the error and still wants exit 0.
@@ -8192,55 +8309,42 @@ its own, one problem of its account with the evidence, taken back by the next ru
   `cause` (a closed token, never a message's words) are beside it. A value of a later version
   reads as `unclassified`, never as a line lost.
 
-**Why.** Of 78 real errors of one machine both this and Paperclip named 18. All 78 have their
-class now; the fields alone decide 77, the words alone 78.
+**Why.** A stored copy of STOP can be late, and a late STOP is the defect STOP exists to
+prevent.
 
-**Signal to revisit.** An `unclassified` that a person can name at sight; a class that the live
-capture of Claude Code's failures (not made: it costs tokens) shows printed another way.
+**Signal to revisit.** A role that starts under STOP, or stays still after it with no hold
+shown.
 
-## D216 · A run's process leads a group, and the run is over when nothing of it is left
+## D231 · A role's environment is tested by what its run would be, and copies nothing
 
-**Decided.** A run is started at the head of its own process group, with a mark in its
-environment; what it starts is found by either, so a tool's shell in a session of its own is
-found too. It is stopped whole: the reason is written first, then SIGTERM, twenty seconds,
-SIGKILL.
+**Decided.** `lampd role test` looks at the role's folder, its agent's program, its version
+and the names of the sign-in variables, then asks the agent to say hello.
 
-- Five seconds after the stream's last record, or after the process's own end, what is left is
-  stopped, and the row names it. A turn that begins after a last record takes it back.
-  Paperclip waits for a pipe a child holds, with no end; here a run whose process is gone is
-  over, since nobody is left to say a result.
-- Thirty minutes with no output and no work of its own (CPU, disk, processes) is inactivity,
-  for every adapter. Paperclip has it for one, and a run that waits on something elsewhere (a
-  long sleep, a check on another machine) is stopped by it: a task, or a team, that waits so says
-  `inactivitySeconds`, 0 for never.
-- A task, or a team's wake, may say how long it takes (`timeoutSeconds`); 0 is no end. The
-  hour stays when nothing is said: Paperclip's is none, and here nobody watches a run.
-- Its own process is reaped last, when nothing of it is left: until then its number, and its
-  group's, are nobody else's to be signalled by mistake.
-- SIGTERM to `lampd task exec` stops the run and writes its end, from before the run is claimed:
-  by a signal handler, since a dispatch source is registered later and what came meanwhile is lost.
-  A stop of the unit is asked of it alone, and what is left when it is gone goes at once
-  (`KillMode=mixed`). A run's own process dead of SIGTERM, with nobody here having sent it, waits
-  half a second to hear whether the same was asked of `exec`.
-- Whoever runs a run holds a lock that the kernel lets go when it dies: a run that says «started»
-  and whose lock is free is lost, at the next reap and before a resume, with one problem that
-  says so. One with no lock (an older `lampd`) waits for its time, as before.
-- A `lampd task run` left in the background by a run carries its mark, and is stopped with it.
-- Output is read as it comes and not kept: four megabytes of each stream, a line of sixteen
-  dropped whole. What a run has spent is written beside it as it goes, so that a run killed
-  outright still counts.
+- The hello is the run's own: its environment (systemd's for the user, and over it what the
+  executor sets, taken from the running service and not from the shell that asks), its
+  folder, its account, and for Claude Code its command line, made by the run's code. What is
+  said of the sign-in is what that agent was given. What could not be had as a run has it is
+  said, and the test is then no pass. Its first form told of a key and of Bedrock the agent
+  never received (29 November 2026).
+- The program is found as the run finds it; the role's settings choose neither it nor its
+  loader, shell start-up or proxy. A relative folder of the PATH is skipped.
+- A check and a log hold fixed words, an exit code and an error's type: never what the agent
+  printed, which can be a key. Paperclip copies the first line of Codex's and opencode's
+  output into their checks; here it does not.
+- **No credential file is opened**: Codex's `auth.json` is looked for by its size, and no key
+  is written to a file for a test. An agent whose configuration holds its keys beside its
+  model is not read for it.
+- Antigravity's hello is skipped and said so: how it answers without a terminal is not known.
+- A person's own command is looked for and not started: started with no task, it would do its
+  work.
+- The hello spends, so STOP holds it and `--no-hello` leaves it out.
 
-**Signal to revisit.** A process that clears its environment and leaves its group; `exec` killed
-outright where no unit holds it, which leaves its run alive (no parent-death signal); a run whose
-work is done by a process elsewhere and looks idle.
+**Why.** A role found broken at its first wake costs a wake and an item; a test that leaks a
+key costs the account.
 
-## D217 · A dead session is replaced inside the run, once, and only when nothing was done
+**Signal to revisit.** A test that passes for a role whose first run cannot sign in.
 
-**Decided.** A run that was to go on from a session which does not exist, which the provider
-refuses for ever, or which holds an image it cannot read, starts again by itself on a fresh one:
-the same task, whole, told it remembers nothing, with the time that was left. Once; and not when
-a model had answered, because then there is work to repeat. It is one run, and its row says
-which session it replaced.
+## D232 · Who asks of a role is the person, and that is read, not declared
 
 - It is not a retry: the first start did nothing, and no later run, wake or lane is spent.
   Nothing else starts again by itself.
@@ -8255,28 +8359,29 @@ which session it replaced.
   `lampd`'s trash, and kept. Paperclip deletes it. A link is left alone.
 - An id that is not Claude Code's (a UUID) never reaches `--resume`: a title would be searched for.
 
-**Signal to revisit.** A fresh start that repeated work; a session dropped that was sound.
+- Nothing is granted: Paperclip lets an agent with a grant resume another; here none.
+- It is a fence, not a wall: a program of the same account can write the same files, or ask
+  systemd to start it elsewhere. What it stops is an agent lifting its own hold in passing.
 
-## D218 · What a run cost is said with who it is owed to
+**Why.** An option that says «I am the person» is one an agent can write.
 
-**Decided.** A run's row has a receipt for each model when every one of them says its price, the
-model's name («mixed» for more than one), whether the count is the whole, and who is owed: the
-person's own key, a cloud's meter, or the plan. Under a plan the dollars are the list price of
-what the plan includes, and are said so. The key Claude Code says it signs with wins over what
-is in the environment. A counter that is no number makes the count partial, never a zero.
+**Signal to revisit.** A hold lifted, or a role approved, that the person did not ask.
 
-**Signal to revisit.** A plan's dollars read by anybody as money spent.
+## D233 · A run is over when systemd says its unit has no process
 
-## D219 · Credentials are out of a run's words before anything keeps, cuts or shows them
+**Decided.** Pausing and ending a role asks systemd to stop each run's unit, writes down
+first why (`roleStops`: the run, the holds the pause began with), and goes on only when the
+unit is said inactive. What systemd does not say is not an end: the role stays pausing, with
+the reason, and the round asks again, 2 s doubling to 60.
 
-**Decided.** A run's text, its failure, the items of its words and of a turn's, and a handoff go
-through `SecretRedaction.text` first, and are cut after. Out go the values the process was given
-under a name that says secret, in every form they are written; what a name says is a secret; what
-is one by its shape. A link signed for one operation stays usable.
+- A pause stops its role's runs alone, never those below it. An end also stops those of the
+  roles it leaves with nobody to answer to; they are not ended.
+- A start whose launch timed out, and a run given up for lost, are asked too.
+- A role that leaves by «Change team» is ended after the change is written. Its folder is
+  moved, as before, never deleted.
 
-- Not every value under a name nobody knows, as Paperclip has it for diagnostics sent away: here
-  they are the folders and settings of the person's own machine, and what is kept stays on it.
-- Home folders are not masked: they are the person's, and a path that is masked does not open.
+**Why.** A role removed while its process went on working was the defect: the process had
+nobody above it and nobody saw it.
 
 - A token begins at a letter of ours and after the escape of a line in JSON, whose letter is not
   its own: a run's output is kept for thirty days. A header's value, the password of an address and
@@ -8293,6 +8398,42 @@ is one by its shape. A link signed for one operation stays usable.
   address. Nothing rewrites it; it goes at its thirty days.
 
 **Signal to revisit.** A credential of a shape that is not on the list; a report nobody can read.
+## D234 · A yes to a role proposal is carried out by the node, once, as it was asked
+
+**Decided.** «Add», from the Mac, a phone or `lampd role approve`, is one answer in the
+Registro. The node that keeps it makes the role: the hire is a row (`roleHires`) taken with
+the proposal as it was when the yes came, then the role's files, its life, its name in
+`teams.json`, one hello, ready. Each step found done is not done again; a hello that was
+begun and cut short is not begun again by itself.
+
+- **Only the role's own `AGENTS.md` and the sidecar are written**, the sidecar added to as it
+  stands, and only when the team read back is the old one with that role and no other change.
+- The role's life begins before its name is in `teams.json`: a role nobody tried never stands
+  as one of before.
+- **A failure opens the item again with the reason**, and the next yes is another try. A role
+  whose test failed stays in the team, not startable.
+- In an org chart a role's proposal waits for its director, and is not the person's; the
+  director's, word for word the same, is another item, and only a yes to that one makes a role.
+- STOP holds a yes before anything is written; the round carries it when STOP is lifted. The
+  hello is spent on the person's yes, once.
+- **An agent answers no proposal**, by any verb or road (`ItemDesk` asks who it is, as the
+  command does), and adds no role to a team that is there
+  (`team apply`). Paperclip lets an agent with a grant hire without approval; here none.
+- **The same words are one proposal** whoever says them, where Paperclip makes «Sam 2» for
+  another run: one person reads both. Other words for the same role are refused while the
+  first is open, and are another item afterwards: a new proposal never takes the place of the
+  words the person read.
+- A yes said before this machine first looked is not carried: it was the Mac's to write.
+- **A passed test is worth the same again** (`roleProofs`) while everything it used is as it
+  was: environment, program, account, its sign-in file by time and size, folder, words, under
+  a key of the machine's. A credential that cannot be named makes no proof.
+- **A role's end closes its caps in the same write** (T-L18). A life begun again under its name
+  finds them open and off: Paperclip's next agent has another id, here the name is the id.
+
+**Why.** The Mac answered first and wrote after, so a phone's yes added nothing and a refused
+write lost the proposal.
+
+**Signal to revisit.** A role written twice, or one ready that never said hello.
 
 ## D235 · What is asked and how it left is counted, without its words
 
@@ -8640,15 +8781,6 @@ because the unit may be writing its end.
 
 **Signal to revisit.** E-Q1 and E-Q15 in: the round calls `RunFold.scan`.
 
-## D254 · The runs travel over v1 as three more requests, and old apps see nothing
-
-**Decided.** `run.live` and `run.log` with either key, `run.quiet` with the action key; the Mac
-runs `lampd task live`, `log` and `quiet` and reads the same JSON. No message that existed
-changed. A source that predates them answers `unknownOp`; an app that predates them never asks,
-and passes over a reply it does not know. A state, a kind or a level that a newer `lampd` adds
-reads as one that says nothing.
-
-**Signal to revisit.** A reader that polls more than it should: there is no push of a log.
 ## D240 · A cause is a wake, and a digest is only what it reads
 
 **Decided.** Each thing of class in the Registro — a blocked item, a problem broken or back,
@@ -8812,128 +8944,15 @@ asked would be lost for the raise.
 
 **Signal to revisit.** A role that should run two things at once.
 
-## D230 · A role has a life and several holds; STOP is a hold that is read, never kept
+## D254 · The runs travel over v1 as three more requests, and old apps see nothing
 
-**Decided.** A role is asked for, prepared, tried, ready, paused and back, ended
-(`RoleLifecycle`, Paperclip's table). It can be held for several reasons at once: each is
-lifted by whoever put it, and the role goes on only when none is left.
+**Decided.** `run.live` and `run.log` with either key, `run.quiet` with the action key; the Mac
+runs `lampd task live`, `log` and `quiet` and reads the same JSON. No message that existed
+changed. A source that predates them answers `unknownOp`; an app that predates them never asks,
+and passes over a reply it does not know. A state, a kind or a level that a newer `lampd` adds
+reads as one that says nothing.
 
-- `manual` and `budget` are stored with the role. **STOP and a project's stop are not**: they
-  are holds read from the switches themselves at every question, so there is no moment in
-  which the switch is on and the hold is not. Paperclip projects a company's pause into each
-  agent's row and blocks on the company meanwhile; here the switch alone is the fact.
-- While a switch is on, no phase begins but a stopping and an end. A turn already running is
-  not interrupted by STOP, as it never was; a pause of the role is what stops its runs.
-- The person's *Resume* on a role lifts `manual` alone.
-- A role that was working before roles had a life is ready, never tried, and nothing is
-  started for it.
-- A phase that spends (the test) is taken only by a pass a person asked for: the round's own
-  pass takes the others. No retry that spends starts by itself until its brakes ship with it.
-
-**Why.** A stored copy of STOP can be late, and a late STOP is the defect STOP exists to
-prevent.
-
-**Signal to revisit.** A role that starts under STOP, or stays still after it with no hold
-shown.
-
-## D231 · A role's environment is tested by what its run would be, and copies nothing
-
-**Decided.** `lampd role test` looks at the role's folder, its agent's program, its version
-and the names of the sign-in variables, then asks the agent to say hello.
-
-- The hello is the run's own: its environment (systemd's for the user, and over it what the
-  executor sets, taken from the running service and not from the shell that asks), its
-  folder, its account, and for Claude Code its command line, made by the run's code. What is
-  said of the sign-in is what that agent was given. What could not be had as a run has it is
-  said, and the test is then no pass. Its first form told of a key and of Bedrock the agent
-  never received (29 November 2026).
-- The program is found as the run finds it; the role's settings choose neither it nor its
-  loader, shell start-up or proxy. A relative folder of the PATH is skipped.
-- A check and a log hold fixed words, an exit code and an error's type: never what the agent
-  printed, which can be a key. Paperclip copies the first line of Codex's and opencode's
-  output into their checks; here it does not.
-- **No credential file is opened**: Codex's `auth.json` is looked for by its size, and no key
-  is written to a file for a test. An agent whose configuration holds its keys beside its
-  model is not read for it.
-- Antigravity's hello is skipped and said so: how it answers without a terminal is not known.
-- A person's own command is looked for and not started: started with no task, it would do its
-  work.
-- The hello spends, so STOP holds it and `--no-hello` leaves it out.
-
-**Why.** A role found broken at its first wake costs a wake and an item; a test that leaks a
-key costs the account.
-
-**Signal to revisit.** A test that passes for a role whose first run cannot sign in.
-
-## D232 · Who asks of a role is the person, and that is read, not declared
-
-**Decided.** Pause, resume, end, retry, approve and reject of a role, and its project's goal,
-are the person's. `lampd` reads who runs it (`Caller`): the variables an agent's program
-gives its children, the unit of a run in the cgroup, the programs above it. Any one is an
-agent. An agent may say where a goal's measure stands, and no more.
-
-- Nothing is granted: Paperclip lets an agent with a grant resume another; here none.
-- It is a fence, not a wall: a program of the same account can write the same files, or ask
-  systemd to start it elsewhere. What it stops is an agent lifting its own hold in passing.
-
-**Why.** An option that says «I am the person» is one an agent can write.
-
-**Signal to revisit.** A hold lifted, or a role approved, that the person did not ask.
-
-## D233 · A run is over when systemd says its unit has no process
-
-**Decided.** Pausing and ending a role asks systemd to stop each run's unit, writes down
-first why (`roleStops`: the run, the holds the pause began with), and goes on only when the
-unit is said inactive. What systemd does not say is not an end: the role stays pausing, with
-the reason, and the round asks again, 2 s doubling to 60.
-
-- A pause stops its role's runs alone, never those below it. An end also stops those of the
-  roles it leaves with nobody to answer to; they are not ended.
-- A start whose launch timed out, and a run given up for lost, are asked too.
-- A role that leaves by «Change team» is ended after the change is written. Its folder is
-  moved, as before, never deleted.
-
-**Why.** A role removed while its process went on working was the defect: the process had
-nobody above it and nobody saw it.
-
-**Signal to revisit.** A role that stays pausing with no process of its own.
-
-## D234 · A yes to a role proposal is carried out by the node, once, as it was asked
-
-**Decided.** «Add», from the Mac, a phone or `lampd role approve`, is one answer in the
-Registro. The node that keeps it makes the role: the hire is a row (`roleHires`) taken with
-the proposal as it was when the yes came, then the role's files, its life, its name in
-`teams.json`, one hello, ready. Each step found done is not done again; a hello that was
-begun and cut short is not begun again by itself.
-
-- **Only the role's own `AGENTS.md` and the sidecar are written**, the sidecar added to as it
-  stands, and only when the team read back is the old one with that role and no other change.
-- The role's life begins before its name is in `teams.json`: a role nobody tried never stands
-  as one of before.
-- **A failure opens the item again with the reason**, and the next yes is another try. A role
-  whose test failed stays in the team, not startable.
-- In an org chart a role's proposal waits for its director, and is not the person's; the
-  director's, word for word the same, is another item, and only a yes to that one makes a role.
-- STOP holds a yes before anything is written; the round carries it when STOP is lifted. The
-  hello is spent on the person's yes, once.
-- **An agent answers no proposal**, by any verb or road (`ItemDesk` asks who it is, as the
-  command does), and adds no role to a team that is there
-  (`team apply`). Paperclip lets an agent with a grant hire without approval; here none.
-- **The same words are one proposal** whoever says them, where Paperclip makes «Sam 2» for
-  another run: one person reads both. Other words for the same role are refused while the
-  first is open, and are another item afterwards: a new proposal never takes the place of the
-  words the person read.
-- A yes said before this machine first looked is not carried: it was the Mac's to write.
-- **A passed test is worth the same again** (`roleProofs`) while everything it used is as it
-  was: environment, program, account, its sign-in file by time and size, folder, words, under
-  a key of the machine's. A credential that cannot be named makes no proof.
-- **A role's end closes its caps in the same write** (T-L18). A life begun again under its name
-  finds them open and off: Paperclip's next agent has another id, here the name is the id.
-
-**Why.** The Mac answered first and wrote after, so a phone's yes added nothing and a refused
-write lost the proposal.
-
-**Signal to revisit.** A role written twice, or one ready that never said hello.
+**Signal to revisit.** A reader that polls more than it should: there is no push of a log.
 
 ## D255 · Every receipt of a run is kept, and what is charged is read from all of them
 
@@ -9095,6 +9114,167 @@ An account is its folder's name in the home, and its name with where it is outsi
 folders of one name are two accounts and two files.
 
 **Signal to revisit.** A provider with no such endpoint.
+
+## D262 · An agent is one entry of the registry, and what it does not take is refused
+
+**Decided.** The executor runs the agents of one list (`AgentRegistry`, `Agents.builtIn`):
+Claude Code, a command that speaks the contract, a program, an address, Codex. Each says what a
+spec may ask of it, its settings, its session's shape, how it is tested; another is one entry and
+one runner. A folder of the person's, `~/.config/lampd/agents/<type>/agent.json`, adds one that
+speaks the contract, and never takes a name of `lampd`'s own.
+
+- What an agent does not take (Codex has no turn limit, a program no session) is refused by its
+  field's name, before anything starts. Only a team's wake, which says the same to whichever agent
+  its role has, leaves it out.
+- **Which agent runs a role, and a folder's agent, are the person's to let** (`lampd agents allow`),
+  kept in the engine's store and not in a file an agent writes: the role's file and `teams.json` say
+  what is wanted, and what is wanted and not let is not run. A grant is of the agent, the executable
+  and what is in it, its settings and its account; a folder's is of every file in it, links refused.
+  What changes after is not run, neither at the wake nor where the unit starts it, and one item asks
+  the person. Which model, how many turns and tokens, are not of a grant.
+- With no grant a role is run by Claude Code, whose tools are the same short list as ever. A role let
+  to Codex is not run by Claude Code because its file says so.
+- The directors `teams.json` had an adapter for at the first round after this came are let as they
+  were. What is written there later is asked.
+- A director's own file is read when `teams.json` says no adapter. Before, a director of opencode's
+  was run by Claude Code and nobody was told.
+- A session is gone on from only by the agent whose it is. A folder's label is nobody else's name.
+- An adapter's name nobody knows is read and kept in a row, and refused where it would run. An older
+  `lampd` counts such a row as a line it cannot read.
+- A link is read once where it leads: the file found there, by its device, inode, size and time
+  before and after its digest, is the one compared with the grant and the one started, never the link
+  again (a link flipped between the check and the start ran the other file, 22 runs of 40).
+- **What a grant does not cover**, said where it is given: what the program reads when it runs from
+  outside what was let, a file it sources by its path or a program it calls, runs as it is then.
+- It is a fence, as D232's: a program of the same account can write the store's file.
+
+**Why.** The first form held a folder's `agent.json` as trusted as `teams.json`; a verifier's agent
+wrote itself one, named it in its own project's file, and was run outside its sandbox (29 November
+2026).
+
+**Signal to revisit.** A capability refused that the agent has come to have.
+
+## D263 · Codex is run in its sandbox, with the person's own sign-in, and judged by its events
+
+**Decided.** `codex exec --json`, the instructions on standard input, `workspace-write` with the
+network unless the settings say otherwise. Paperclip leaves the sandbox out by default; here it is
+left out only when the person asks (`bypassSandbox`).
+
+- **What a spec carries is a closed list**: five settings, each true or false, a model's name, an
+  effort of its table, a UUID. No word of a spec's own reaches the command line. The first form had a
+  list of what was refused (`extraArgs` with three words in it), and seven of nine went around it: a
+  TOML escape, `writable_roots`, `--add-dir`, a profile, an MCP server, `notify`, and any program.
+- **An agent starts Claude Code, or Codex with no setting that widens it and no account of its own.**
+  A command, a program, an address and a folder's agent are the person's to start (`SpecGate`).
+
+- **A turn Codex says is completed, with a last message, is a pass**, whatever the process exits
+  with after it (D215's rule; Paperclip wants exit 0). An error it went on from is no failure.
+- Its error is read from its own `error` and `turn.failed`; its standard error and its plain words
+  only when it said none, except a lost sign-in. What the agent wrote is never read for a reason, nor
+  a line about a tool or an MCP server for the account's sign-in.
+- A process that dies in the middle of a turn is `harness_crash`, transient, its thread kept. A run
+  that stood still or ran out of time leaves no thread to go on from.
+- Only a UUID is resumed: Codex takes a name too, and would search for it. A thread that is no more
+  is replaced once, in the run, when none had begun.
+- **Its home is the person's own** (`CODEX_HOME` when the account has a folder). Nothing copies
+  `auth.json`, and no run opens it. Two runs that spend one refresh token end in one item for the
+  account, with `codex login`.
+- Its shell is given variables by name, secrets left out but the run's own token.
+- Codex 0.153.2's sentences are in the tables, read in the binary; no real run has been made here:
+  the account is not subscribed.
+
+**Signal to revisit.** The first real run: a class that is `unclassified`, a flag refused.
+
+## D264 · A program is judged by its exit, an address by the contract
+
+**Decided.** `process` runs any program: its exit is all it says, so 0 is a pass even in silence, and
+what it printed is the run's text. `http` sends one request and reads the contract in the answer; an
+endpoint that only takes the work says so in its settings (`answer: accepted`), and then 2xx is the
+pass: it answers later by an item of its own, from where it is. Anything outside 2xx is a failure.
+
+- A setting that would be a secret is refused, since a spec is kept in plain text: a program's comes
+  from where it runs, a header's from a file (`headerFiles`), read at the request.
+
+**Signal to revisit.** A 2xx that did nothing.
+
+## D265 · An agent's address is resolved once, and only what was approved is dialled
+
+**Decided.** Public addresses need no leave. A private one is asked only when the person named its
+whole origin (`agentOrigins`), and a link-local one never. The name is resolved once, every address
+it has must be allowed, and `curl` is given those (`--resolve`): no second resolution, no redirect,
+no proxy, none of the person's `.curlrc`. Whoever answered must be one of them.
+
+- Nor where a cloud keeps a machine's credentials on no link-local network, whoever named it. A
+  header that says where the request ends, or to whom it is, is not a setting's.
+- An address two readers could read two ways (a user, a backslash, a percent in the host) is refused.
+
+**Signal to revisit.** A `curl` that follows something it was told not to.
+
+## D266 · A wake is data too
+
+**Decided.** The spec of a woken role carries `wake`: a version, the project, the role, the items
+with why each is there, the digest. Every agent reads the same; the words are still in
+`instructions`. A reader takes what it knows, and an entry it cannot read is left out.
+
+**Signal to revisit.** An adapter that parses the words.
+
+## D267 · A run's token is of its run: the unit's, or of what is below its process
+
+**Decided.** What a run may call, and for whom, is D239's list. A token says besides that a write
+comes from inside the run it names. The unit makes it as its run starts, random, told to the run's
+process alone (`LAMPBOARD_RUN_TOKEN`); the store keeps its digest, whose it is and the process that
+made it, and it ends with the run or in two days. A write of `lampd item` in a run carries it, and it
+is taken only in that run's unit or below that process: one lifted from another run's environment, or
+used anywhere else, is refused, and so is a write without one where one was given.
+
+- Where the cgroup does not say which unit it is, the run is the live one whose process is above, by
+  its number and its start, before anything the environment says. In a user's namespace of somebody's
+  own making, with neither to be read, nothing is its own.
+- A device is the person's: no verb of a run takes one, nor an agent's anywhere. From the command line,
+  `--device` is to be taken only through a door, until devices sign what they ask (written, and **not yet
+  required**: it waits for the person's word on a terminal with no door, a tmux pane, and for a door the
+  suites can show with the real binary): a login of the system's own ssh server (OpenSSH's,
+  owned by root and written by nobody else, or Tailscale SSH's) whose shell says it came from another
+  machine, never from loopback. That is the phone's road (`lampd item … --device phone` over ssh). The
+  person's item verbs (answer, respond, skip, dismiss, did, undo, change, settle, run, split, retry,
+  tick, reopen, join, spoke) are never an agent's, by any road (`item respond --from-word` is an
+  agent's own answer). **The door is a fence, not a wall**: an agent that can read the person's ssh key
+  can log in to this machine's own address on the network and come through it. The wall is the phone's
+  signature. No variable opens it, in any build: a suite shows the door by the
+  process tree it is handed, and the real binary's refusal.
+- Who speaks is one `Caller`, fail closed: an agent's variable or lampd's own words to a run
+  (`LAMPBOARD_RUN_ID`, `_PROJECT`, `_ROLE`, `_TOKEN`, `_MARK`), a run's unit, an agent's program above,
+  a user namespace of its own, a cgroup hidden from it, a `/proc` that cannot be read: each alone is an
+  agent.
+- Paperclip signs a token with the server's key. Here the agent is of the same account and could read
+  the key; a random token leaves nothing to read.
+- **What stays a fence**, as D232's: a program of the same account can write the same files, ask
+  systemd to start it in a unit of its own, or put files of its own over `/proc` in a namespace it
+  made. What is stopped is a run that writes as another, or as the person, through `lampd`.
+- A setting never sets it, and it is out of every text that is kept. A run whose token could not be
+  made runs without, and is refused nothing for it.
+
+**Why.** The first form took a token wherever it was, and held what a command signed against it but
+not the person's verbs: a run answered its own question as the person (29 November 2026).
+
+**Signal to revisit.** A run refused for a token it was not given.
+
+## D268 · What an agent has left, and whether it works, is asked of the agent itself
+
+**Decided.** Codex's windows come from `codex app-server` (`account/rateLimits/read`), which starts no
+turn; they are kept ten minutes, a file an account, and the executor's caps read them as Claude's.
+Paperclip falls back to the web with the sign-in's token: that file is not opened here, so what the
+app-server does not say is unknown, and both cumulative caps apply.
+
+- **A spec is tried before it is used**: `lampd agents test --spec f` looks at its folder, its program
+  or its address, and says hello with the run's own words, made by the run's code. A program, an
+  address and a folder's agent are looked for and not started. Nothing tries them on a timer.
+- The models an agent is known to have are said, in order; another name is passed as it is.
+
+**Why.** A role found broken at its first wake costs a wake and an item.
+
+**Signal to revisit.** The app-server's method renamed; a hello that is wanted every day.
+
 ## D279 · What no app draws says on its own page how it is answered
 
 **Decided.** A request with no plain button — a list, verdicts, a form of several questions, proposed
@@ -9433,3 +9613,18 @@ wait. No verb, no socket and no configuration writes the word.
 **Why.** An update that began to start roles would be something automatic switched on by nobody.
 
 **Signal to revisit.** The owner's yes, with retries' brakes in.
+## D370 · An agent's run is in a registered project's folder, on the account it was given
+
+**Decided.** A spec an agent hands `lampd task start|run` or `agents test` names a folder that is a
+registered project's (`lampd projects`, or a team's in `teams.json`) or under one, read with every link
+followed, and that folder, not the one it named, is where the run goes. Never the home or above it, never
+a place of the person's (`~/.config`, `~/.ssh`, `~/.claude`, `~/.local`, `~/.codex` and the like) or of the
+machine's (`/etc`, `/tmp`, …), whatever project holds it. No `configDir`, Codex's or Claude's: another
+account is the person's to ask. Which folders are projects is the person's to say: `projects attach` and
+`detach` from an agent are refused. The person's own spec goes where it says.
+
+**Why.** The run's folder is Codex's writable root: an agent chose `~/.config/lampd` or `~/.ssh` and was
+let write there from inside the sandbox, and Claude was started on another account's folder (verify2,
+29 November 2026).
+
+**Signal to revisit.** A project of the person's that lives in one of the closed places.

@@ -523,6 +523,19 @@
       "seen": [
         "hired: Your program for new roles was told."
       ]
+    },
+    "Team.settings": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamSpec.swift",
+          "settings: team.settings"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "settings search"
+      ]
     }
   },
   "shown": {

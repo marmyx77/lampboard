@@ -17,14 +17,13 @@ extension RoleCommand {
     /// `lampd role test` on this machine.
     /// - Parameter draft: settings that are not saved, on standard input.
     public static func test(paths: LampDPaths, project: String, role: String?, hello: Bool, json: Bool, draft: Data? = nil, environment: [String: String]) -> TeamCommand.Output {
-        let surroundings = RunSurroundings.live(paths: paths, environment: environment)
-        let probe = RoleProbe(process: LiveTaskProcess(), trusted: surroundings.environment,
-                              log: { FileHandle.standardError.write(Data("lampd: \($0.line)\n".utf8)) })
+        // What runs a role is asked of the agents this machine has (D262).
+        let (probe, unsure) = RoleProbe.live(paths: paths, config: LampDConfig.load(paths.configFile).config, environment: environment)
         if let draft {
-            return RoleTrial.test(paths: paths, project: project, role: role, data: draft, hello: hello, json: json, probe: probe, unsure: surroundings.unsure,
+            return RoleTrial.test(paths: paths, project: project, role: role, data: draft, hello: hello, json: json, probe: probe, unsure: unsure,
                                   caller: .current(environment: environment))
         }
-        return test(paths: paths, project: project, role: role, hello: hello, json: json, probe: probe, unsure: surroundings.unsure)
+        return test(paths: paths, project: project, role: role, hello: hello, json: json, probe: probe, unsure: unsure)
     }
 
     /// `lampd role list|pause|resume|terminate|retry` on this machine; nil when the verb
