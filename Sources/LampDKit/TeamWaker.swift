@@ -58,6 +58,9 @@ public struct TeamWaker {
     @discardableResult
     public func start(now: Date, enabled: Set<String>, teams: TeamsConfig, stopped: Bool,
                       projectStopped: (String) -> Bool = { _ in false }) -> [String: Wake] {
+        guard !executor.draining() else { return [:] }
+        executor.endBroken(now: now)
+        executor.proposersTold(now: now)
         executor.reap(now: now)
         _ = try? WakeDesk(paths: paths).takeOver(now: now)
         // The deferred tasks whose answers are all in, before any new wake.

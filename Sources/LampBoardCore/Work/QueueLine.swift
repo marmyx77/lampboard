@@ -14,6 +14,8 @@ public enum QueueLine {
     public static let aging: TimeInterval = 3600
     public static let recoveryShare = 4
     public static let oldestShare = 4
+    /// A piece of work's, first to last.
+    public static let priorities = ["critical", "high", "medium", "low"]
 
     public enum Class: Int, Sendable { case person, work, recovery, recoveryBacklog }
 
@@ -70,36 +72,103 @@ public enum QueueLine {
     }
 
     // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#servesOldestShare at dadbc495
-    static func serves(_ started: Run, _ candidate: Run, _ now: Date) -> Bool {
-        started.createdAt <= candidate.createdAt && (started.personWaits(now) || !candidate.personWaits(now))
+    static func serves(_ started: Start, _ candidate: Run, _ now: Date) -> Bool {
+        started.createdAt <= candidate.createdAt && (started.personWaiting || !candidate.personWaits(now))
     }
 
-    /// Every run in the order it would start, were each of them claimed.
+    /// One start at a time: what may go next, and what did. One that could not be claimed
+    /// was offered, and spends nobody's share.
     // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#createQueuedRunDispatcher at dadbc495
-    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#orderQueuedRunsForDispatch at dadbc495
-    public static func order(_ runs: [Run], now: Date, sinceRecovery: Int = 0, sinceOldest: Int = 0) -> [Run] {
-        var remaining = runs.enumerated().sorted { a, b in
-            let l = a.element, r = b.element
-            return (l.tier(now), l.readiness, l.priority, l.createdAt, a.offset) < (r.tier(now), r.readiness, r.priority, r.createdAt, b.offset)
-        }.map(\.element)
-        var sinceRecovery = sinceRecovery, sinceOldest = sinceOldest
-        var out: [Run] = []
-        while !remaining.isEmpty {
-            let candidate = oldestCandidate(remaining, now)
+    public struct Dispatcher {
+        private var remaining: [Run]
+        private var sinceRecovery: Int
+        private var sinceOldest: Int
+        let now: Date
+
+        public init(_ runs: [Run], now: Date, sinceRecovery: Int = 0, sinceOldest: Int = 0) {
+            remaining = runs.enumerated().sorted { a, b in
+                let l = a.element, r = b.element
+                return (l.tier(now), l.readiness, l.priority, l.createdAt, a.offset) < (r.tier(now), r.readiness, r.priority, r.createdAt, b.offset)
+            }.map(\.element)
+            self.sinceRecovery = sinceRecovery
+            self.sinceOldest = sinceOldest
+            self.now = now
+        }
+
+        public mutating func next() -> Run? {
+            guard !remaining.isEmpty else { return nil }
             var pick = 0
-            if sinceOldest >= oldestShare - 1, let candidate, let i = remaining.firstIndex(of: candidate) {
+            if sinceOldest >= oldestShare - 1, let candidate = oldestCandidate(remaining, now), let i = remaining.firstIndex(of: candidate) {
                 pick = i
             } else if !remaining.contains(where: \.holdsRecoveryShare), sinceRecovery >= recoveryShare - 1 {
                 // Recovery's share goes to the one that has waited past the bound, so that a fresh one does not keep it waiting.
                 let aged = oldest(remaining) { $0.isSystemRecovery && $0.aged(now) }
                 pick = aged.flatMap { remaining.firstIndex(of: $0) } ?? remaining.firstIndex { $0.isReady && $0.isSystemRecovery } ?? 0
             }
-            let run = remaining.remove(at: pick)
-            out.append(run)
+            return remaining.remove(at: pick)
+        }
+
+        public mutating func claimed(_ run: Run) {
             sinceRecovery = run.countsAsRecovery ? 0 : sinceRecovery + 1
-            sinceOldest = candidate.map { serves(run, $0, now) } ?? true ? 0 : sinceOldest + 1
+            sinceOldest = oldestCandidate(remaining + [run], now).map { serves(.init(run, now), $0, now) } ?? true ? 0 : sinceOldest + 1
+        }
+    }
+
+    /// Every run in the order it would start, were each of them claimed.
+    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#orderQueuedRunsForDispatch at dadbc495
+    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#queuedRunDispatchLine at dadbc495
+    public static func order(_ runs: [Run], now: Date, sinceRecovery: Int = 0, sinceOldest: Int = 0) -> [Run] {
+        var dispatcher = Dispatcher(runs, now: now, sinceRecovery: sinceRecovery, sinceOldest: sinceOldest)
+        var out: [Run] = []
+        while let run = dispatcher.next() {
+            out.append(run)
+            dispatcher.claimed(run)
         }
         return out
+    }
+
+    /// A run as the history of starts has it.
+    public struct Start: Equatable, Sendable {
+        public var reason: WakeReason?
+        public var createdAt: Date
+        public var startedAt: Date?
+        public var personOrigin: Bool
+        public var personWaiting: Bool
+        public init(reason: WakeReason?, createdAt: Date, startedAt: Date? = nil, personOrigin: Bool = false, personWaiting: Bool = false) {
+            self.reason = reason; self.createdAt = createdAt; self.startedAt = startedAt; self.personOrigin = personOrigin; self.personWaiting = personWaiting
+        }
+        // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#queuedRunStartOf at dadbc495
+        public init(_ run: Run, _ now: Date) {
+            self.init(reason: run.reason, createdAt: run.createdAt, personOrigin: !run.isSystemRecovery && run.isPersonRequested, personWaiting: run.personWaits(now))
+        }
+        var countsAsRecovery: Bool { reason?.isRecovery == true && !personOrigin }
+    }
+
+    /// The counters as the starts before say them, newest first: nothing of them is kept
+    /// anywhere else, so a service begun again counts the same.
+    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#dispatchCountersFromStarts at dadbc495
+    public static func counters(_ runs: [Run], starts: [Start], now: Date) -> (recovery: Int, oldest: Int) {
+        func since(_ at: Date) -> [Start] { starts.filter { $0.startedAt.map { $0 >= at } ?? true } }
+        let recovery = runs.filter(\.isSystemRecovery)
+        var sinceRecovery = 0
+        if !recovery.isEmpty, recovery.count < runs.count {
+            let recent = since(recovery.map(\.createdAt).min()!).prefix(recoveryShare)
+            sinceRecovery = recent.firstIndex { $0.countsAsRecovery } ?? recent.count
+        }
+        var sinceOldest = 0
+        if runs.count > 1, let candidate = oldestCandidate(runs, now) {
+            let recent = since(candidate.createdAt).prefix(oldestShare)
+            sinceOldest = recent.firstIndex { serves($0, candidate, now) } ?? recent.count
+        }
+        return (sinceRecovery, sinceOldest)
+    }
+
+    /// How far back the history of starts is asked; nil when nothing is counted.
+    // theirs: server/src/services/heartbeat/queued-run-dispatch-order.ts#dispatchHistoryStart at dadbc495
+    public static func historyStart(_ runs: [Run], now: Date) -> Date? {
+        let recovery = runs.filter(\.isSystemRecovery)
+        let counted = !recovery.isEmpty && recovery.count < runs.count ? recovery.map(\.createdAt).min() : nil
+        return [counted, runs.count > 1 ? oldestCandidate(runs, now)?.createdAt : nil].compactMap { $0 }.min()
     }
 
     /// «third, after a» — the first lines of a queue a person reads.

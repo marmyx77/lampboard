@@ -14,9 +14,10 @@ enum BudgetStopSuite {
 
         // MARK: stopping
 
-        TestCase("a stop is written before it is delivered, delivered again until its run ends, and rechecked (T-B08, budgets-service :547 :565)") { t in
+        TestCase("a stop is written before it is delivered, delivered again until its run ends, and rechecked (T-B08, budgets-service :547 :565, budget-cancellation :304)") { t in
             // theirs: server/src/__tests__/budgets-service.test.ts › discards stale undelivered enforcement when a budget is raised before dispatch
             // theirs: server/src/__tests__/budgets-service.test.ts › retains failed cancellation delivery and retries without replaying accounting
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › retains a terminal budget Stop until actual stop acknowledgement exists
             with(t) { b in
                 try b.cap(role, 100)
                 try b.run("r")
@@ -86,7 +87,8 @@ enum BudgetStopSuite {
                 t.expectNil(try b.stops("new"))
             }
         },
-        TestCase("one that cannot be stopped goes behind the others; so many a round, and the rest the next (budget-cancellation :202 :223 :382)") { t in
+        TestCase("one that cannot be stopped goes behind the others; so many a round, and the rest the next (budget-cancellation :64 :202 :223 :382)") { t in
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › fences every affected run and queued wake before bounded provider delivery
             // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › drains other provider stops after a failed delivery and retries the unfinished run
             // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › shares four Stop slots across independent scopes and service instances
             // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › moves an attempted failed Stop behind another pending scope
@@ -224,8 +226,11 @@ enum BudgetStopSuite {
                 t.expectEqual(ex.budgetBlocks(project: "shop", role: "ceo", account: "a"), "budget.blocked project:shop")
             }
         },
-        TestCase("a cap over a role tells its keeper in the same write; a project's does not; the person's hold is not touched (T-L02, agent-budget-hold-activity :45)") { t in
+        TestCase("a cap over a role tells its keeper in the same write; a project's does not; the person's hold is not touched (T-L02, agent-budget-hold-activity :25 :45, budgets-service :392, budget-evaluation-work :104)") { t in
+            // theirs: server/src/services/agent-budget-hold-activity.test.ts › records the budget pause and its release with the reason
             // theirs: server/src/services/agent-budget-hold-activity.test.ts › records a budget hold release, not a resume, while another hold keeps the agent paused
+            // theirs: server/src/__tests__/budgets-service.test.ts › distinguishes a company budget pause from a manual company pause
+            // theirs: server/src/__tests__/budget-evaluation-work.test.ts › retains policy raise and manual pause when evaluation races them
             with(t) { b in
                 func holds() throws -> [Engine.RoleHold]? {
                     let kept = try b.store.read { try $0.get(Engine.Role.self, "shop/ceo") }

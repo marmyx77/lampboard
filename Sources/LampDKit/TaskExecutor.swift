@@ -34,10 +34,12 @@ public struct TaskExecutor {
     public var bootId: String? = BootId.current()
     /// What systemd calls the unit this process is, when it is one.
     public var invocation: String?
-    /// What the process a run spawned says of itself, when something recorded it: alive
-    /// is never called gone, whatever systemd says. Gone is no proof that the run is over:
-    /// its own exec outlives it to write the end.
-    public var spawnedAlive: (Engine.Run) -> Bool = { _ in false }
+    /// What can be told of the process a run spawned, when something recorded it: one that
+    /// is alive, or that nobody can tell, is never called gone, whatever systemd says. Gone
+    /// is no proof that the run is over: its own exec outlives it to write the end.
+    public var spawned: (Engine.Run) -> RunIdentity.Verdict? = { _ in nil }
+    /// lampd is closing: what is queued stays queued (E-Q12).
+    public var draining: () -> Bool = { EngineDrain.isOn }
     /// Why a role may not run now, as its life says (lane 3: `RoleGate`); nil when it may.
     /// What its row in the store says is asked whatever this answers.
     public var roleGate: (_ project: String, _ role: String) -> String? = { _, _ in nil }

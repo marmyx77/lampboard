@@ -139,7 +139,7 @@ extension TaskExecutor {
 
     /// Whether a run's launch was refused for its folder: nothing to try again until the
     /// person puts it right (part A asks, before its plan).
-    func folderRefused(_ run: Engine.Run) -> Bool { folderRow(run).map { $0.given == nil } ?? false }
+    func folderRefused(_ run: Engine.Run) -> Bool { run.errorCode == FolderRefusal.code || (folderRow(run).map { $0.given == nil } ?? false) }
 
     // MARK: the run
 

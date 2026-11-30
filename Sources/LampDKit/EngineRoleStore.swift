@@ -53,14 +53,17 @@ public struct EngineRoleStore: RoleStore {
 
     /// A role's life begun: where there is none, or where the one there was is over.
     /// What its name proved and was stopped for before is not its own.
-    func begin(_ standing: RoleStanding) throws {
+    /// - Parameter also: what else is so from then, in the same write.
+    func begin(_ standing: RoleStanding, also: (StoreTransaction) throws -> Void = { _ in }) throws {
         try store.write { tx in
             if let found = try tx.get(Engine.Role.self, standing.id) {
                 guard found.state.mayBePurged else { return }
                 for table in ["roles", "roleWork", "roleProofs"] { try tx.query("DELETE FROM \(table) WHERE id = ?", [.text(standing.id)]) }
                 try BudgetBook(tx).reopen(.role(found.project, found.role), by: "lampd")
             }
+            guard try tx.get(Engine.Role.self, standing.id) == nil else { return }
             _ = try Self.update(tx, standing.id) { $0 == nil ? standing : nil }
+            try also(tx)
         }
     }
 
@@ -91,6 +94,24 @@ public struct EngineRoleStore: RoleStore {
         // A role that ended has caps over nothing (T-L18), in the write that ends it.
         if after.state == .terminated, before.state != .terminated { try BudgetBook(tx).close(.role(after.project, after.role), by: "lampd") }
         return try read(tx, id)
+    }
+
+    // theirs: server/src/modules/agent-lifecycle/adapters/configuration.ts#updateAgentConfiguration at dadbc495
+    /// What its runs are changed while it was being prepared, tried or started again: the
+    /// word of who was at it is not heard, and the phase is done again from its beginning.
+    /// One that stands, or stands still, goes on as it is.
+    static func invalidate(_ tx: StoreTransaction, _ id: String) throws {
+        guard let found = try tx.get(Engine.Role.self, id), [.preparing, .verifying, .resuming].contains(found.state), let was = found.operation else { return }
+        var op = Engine.RoleOperation(id: UUID().uuidString, resumeState: was.resumeState)
+        op.pauseCause = was.pauseCause
+        let text = String(decoding: try EngineRowCodec.encoder.encode(op), as: UTF8.self)
+        guard try tx.claim(Engine.Role.self, id, column: "version", seen: .int(Int64(found.version)), set: ["operation": .text(text), "error": .null], by: "team files") else { return }
+        guard var work = try tx.get(RoleWorkRow.self, id) else { return }
+        work.holderBoot = nil
+        work.holderPid = nil
+        work.pendingReason = nil
+        work.pendingPasses = 0
+        try tx.save(work)
     }
 
     /// Everything but the state and the version, which only a move changes.

@@ -8503,9 +8503,12 @@ which refuses a second. Not what a person stopped, before the raise or after; no
 person's pause or STOP holds, which waits for it; not what went on by hand. A window that
 ends lifts the hold and starts nothing. Of a role's own wakes only the last goes on. A start
 that did not answer is not tried again; one that failed ran nothing, and is, three times, a minute
-apart. What the account's window or another's hold refuses waits, with the raise's word. A run
+apart; so is one whose dispatcher died before its unit, once it is lost (`task exec` claims its run
+before it starts anything, and no lost one). What the account's window or another's hold refuses waits, with the raise's word. A run
 stopped anew begins anew, and «keep stopped» takes back what a raise had let go on and that did
-not go yet. What a cap in the way holds is that cap's to let go: by the person's raise of it, not
+not go yet. A role or a project that ends takes its incidents, its
+cards and what was stopped of it along: hired again under the name, it is another's. What a cap in
+the way holds is that cap's to let go: by the person's raise of it, not
 by its window's end. What a window's end left waits for `budget raise` on its incident, or for a
 cap set higher.
 
@@ -8612,3 +8615,315 @@ time (E-T17). What makes and unmakes a dev server is the project's own (E-K7).
 **Why.** A worktree by default would move every team's work out of sight the day it is installed.
 
 **Signal to revisit.** The person asking for worktrees twice.
+## D315 · An account's limit is read from how its runs ended, and holds its work
+
+**Decided.** The limit of an account is in the rows of its runs: the last ends of a day, whoever's
+role. Until the reset, and a second, nothing of lampd's own starts on it: a wake is held, a queued
+run waits. What the person asks for after it was met starts. A success on the account, a day of
+age, a newer word of billing, a window read since with room, another account: each ends it. A limit
+that names a model holds that model alone. A cap that refused a run is asked again every ten
+minutes: at every look it wrote a run each time (60 rows in 21 minutes, measured).
+
+**Why.** Each role found the spent window by itself, one failed run each.
+
+**Signal to revisit.** A provider whose limit outlives a success.
+
+## D316 · A window with no reset said comes back in an hour, and that is said to be a guess
+
+**Decided.** «You've hit your 5-hour limit» with nothing after it is a window, and a window comes
+back: an hour, estimated, on a card of its own. Credits, billing and a model's own limit are the
+person's. A bare 429 is a throttle, and a retry's.
+
+**Why.** It sent the person to review a bill that was paid.
+
+**Signal to revisit.** The structured reset, when every record has it.
+
+## D317 · One card per account and reset, closed by work that goes well
+
+**Decided.** The card's identity is the account and the reset, to five minutes: what a window says
+and what the words say are seconds apart. It closes when a run started after it ends well and no
+limit was met since; the reset alone closes nothing.
+
+## D318 · A failure is told when it is over, not while it is tried again
+
+**Decided.** A run whose successor is written leaves no card. Tried enough, one card says how often
+and the last cause, and that an answer it carried has not been read. Off, as it comes, every failure
+is told as before.
+
+**Why.** Paperclip shows an alarm 25 seconds into a retry that ends well.
+
+## D319 · Six automatic starts an hour for one piece of work, and the seventh waits
+
+**Decided.** Every start made because an earlier one did not end well counts, whatever asked for it:
+the plan of retries, a machine that restarted, a start that never was, an agent's retry, recovery.
+The piece of work is the role's, for one item, or the task. At the cap the next waits until the
+oldest leaves the hour; it is not given up. Read in the end's own write. Ten repairs a minute for
+the whole machine, asked at the launch.
+
+**Why.** Theirs gives the retry up, and leaves it uncounted until the sweep has continued once.
+
+## D320 · The machine's brake counts every run nobody asked for
+
+**Decided.** Paperclip's brake, one for the machine, kept in one row and turned at each look and at
+each launch. Automatic is whatever is not the person's, not recoveries alone. Five runs in a row that
+cannot reach the provider open it, as their sandbox's refusals do. What it holds stays queued. The
+person's runs never ask it. It works with the retries off: it starts nothing.
+
+**Signal to revisit.** A second machine whose brake should be the same.
+
+## D321 · How many at once: twenty a machine, and the caps the person says
+
+**Decided.** `lampd task cap` says how many runs go at once: of the machine, a project, a role, an
+account. Never said is twenty for the machine and no limit for the others; «none» is no limit, said.
+The live rows are the count, read in the launch's own transaction. The person's runs count and wait
+as any other.
+
+## D322 · Trying again is a receipt and its run in one write
+
+**Decided.** `lampd task retry` names the run that was seen. The receipt and the run it makes, or the
+countdown it ends, are one transaction: the same run seen is the same answer, whoever asks. Refused
+with its reason: newer work, a run that goes, one that ended well, one nobody can prove ended. An
+agent may when the person said its role may, from that role's own run (its cgroup), three times a day
+a task; its retry is never the person's. The brakes are built and `RetrySwitch.built` still names
+none: the release that ships them says so, with the person.
+
+**Why.** Two phones that press Retry are one run.
+## D270 · A team's files have one door, what was read is what is changed, and it is the person's
+
+**Decided.** `lampd` writes a team's files — `team apply`, a hire, `role write`, `role
+remove`, a restore — through `TeamDesk` alone: one lock, the files read, compared with what
+the writer read, checked as a team, written, and kept.
+
+- A writer says what it read: the whole team's token (`team apply --expect`), each file's text
+  (`base`), or one file's token (`role write --expect`, required for a file that is there).
+  Another by now, nothing is written: exit 3. A token is under this machine's key.
+- **Every change is kept**: who, when, from where, each file before and after, and what of
+  which role changed (`team history`, `team diff`). Paperclip keeps the last content only; here
+  each, and `team restore` puts back any of them, as one more change. The row is written before
+  the files and finished after: a save cut short is whole or taken back.
+- What somebody else changed on the disk is kept too, with nobody's name.
+- A change of the agent, of how it runs, of the permissions, of the machine or of the account
+  sets a role being prepared, tried or started again back to the beginning of its phase. One
+  that stands goes on.
+- A role's cap in the team's settings, changed there, is the cap that holds from then
+  (`RoleCaps`). A restore changes no cap and nothing of what a role may do.
+- **An agent changes no file of a team that is there**, nor registers what it wrote by hand:
+  not its own words, not another's, not a skill, a cap, a permission, an account, a director.
+  Paperclip lets an agent edit a peer within its grants; here none is given (D232).
+
+**A fence and a wall.** The verbs, and what they refuse an agent, are a fence: a program of the
+same account can write the files, the store and `teams.json`, or speak to the service's socket.
+Closed with the rest of `lampd`'s roads: `resume` (STOP and a project's stop), `mac-link`,
+`v1-stdio --role action`, `devices add`. What is a wall is kept where a file of the team cannot
+reach it: holds, caps in force, what a role may do, the history. What goes round the fence is
+seen (D271).
+
+**Why.** Two editors overwrote each other and nobody could say who had changed a role; an agent
+could raise its own cap with one command.
+
+**Discarded.** A guard on every Write and Edit of the team's folder: it holds in Claude Code
+alone, and the person's own conversation edits these files at their word.
+
+**Signal to revisit.** A change of a team that is in no history, or a save refused that nobody
+else had touched.
+
+## D271 · What a run changed of its team is asked of the person, and holds until they say
+
+**Decided.** Each round looks at the teams' files. A change nobody saved, made while a run of
+the team's was going, is one item: what changed, by which run as far as it is known, *Keep it*
+or *Put it back as it was*. No default, no deadline, and no agent answers it. With no run going
+it is the person's own editing: kept in the history, and not asked. Starter work under
+`projects/` is work. The change is on the disk meanwhile, and is in force.
+
+- Put back only while the files are as the run left them; changed since, the item opens again.
+
+**Why.** Paperclip gives a run a copy and holds its edits aside. A role here works in the
+project's own folder, so the edit is made before anybody can hold it.
+
+**Signal to revisit.** A person asked about what they wrote themselves.
+
+## D272 · Who may be given work, by whom, and why it waits
+
+**Decided.** An item is given to a role that stands, works or is paused, under managers that
+are there. Not to one that ended, waits for a yes, is no role, answers to one that ended, or
+whose life cannot be read: refused to everybody, with what to do. One that is over, and those
+it leaves with nobody to answer to, are not started either (`RoleGate`).
+
+- **The person may give work to a role that is paused; an agent may not.** Nor hand work back
+  to who handed it down while that is open; nor, in an org chart, give it to a role that is
+  neither below it nor its manager, until the person says `--assign project` or names the
+  roles; nor in another project.
+- Seven of Paperclip's eleven switches of one role on another's items, on until the person
+  turns one off (`role may --deny`), each refusal naming the setting. Four are not here: no
+  agent configures a role, and an item's words have no mentions.
+- Back to who wrote the item itself is an answer; back to who wrote what it is part of is a loop.
+- Which role asks is read from the run's unit, then from its conversation. An agent that is no
+  role is held by what holds every agent, and by no switch. An item it writes says whose it is:
+  a claim, not a gift. A fence, as D232's.
+- **Given, it wakes the role once, or says why it waits** (`AssignmentWake`): the key is the
+  item and the moment it was given. *The seam:* lane work wakes by that key, and looks again at
+  what waits when the role goes on; `RoleAssignDesk.given` is the function. A hold nobody but a
+  cap put is passed to the manager; the person's own is not.
+- The page offers first the role it is suggested to, that handed it, or that last wrote in it,
+  and none that takes no work.
+
+**Why.** Work was given to names that nobody would ever start, and nobody said so.
+
+**Signal to revisit.** A refusal the person has to work round by hand twice.
+
+## D273 · A yes counts wherever it was said; words are what to change
+
+**Decided.**
+
+- **The person's yes to a role's own proposal, on its way to its director, makes the role.**
+  The director filters what reaches the person; what the person has read and answered needs no
+  filter, and an answer of theirs is never lost. Its director's own words of the same proposal
+  are closed when the role is ready. No agent says that yes.
+- **Words on a proposal are what to change** (`role revise`): neither a yes nor a no. Its
+  proposer proposes it again, other words, as another item with what was asked beside it. The
+  same words again are refused with what was asked. Paperclip replaces the payload of one
+  approval; here an item never becomes other words than those the person read (D234).
+- A proposal's answers and what is read of it are its own: no option and no description of its
+  writer's takes their place.
+- A role that may not propose does not under another's name or under none: whoever runs the verb
+  is read as D272 says. A proposal is taken back by who wrote it, its role or its conversation;
+  no agent marks one read, puts it off, gives it away, or speaks on it as a device.
+- The team's files changed between their reading and the role's writing: nothing is written
+  over, and the next round carries the yes.
+- **The cap it was proposed with holds from the yes**, the person's, in the write that begins
+  its life; a cap the person set before stays.
+- What a yes does is the item's own steps, ticked by the machine alone.
+- The person's own program is told of a role that became ready (`onHired` in `teams.json`), on
+  standard input, once, with 30 seconds; what came of it is said by its exit code.
+- A team's account is a folder of the person's map (`team account`); one with none is said, and
+  its roles run on the default account.
+
+**Why.** A yes given on the item the person had in front of them made nothing; «yes, at half
+the price» closed the proposal as a no; a cap agreed to was read by nobody.
+
+**Signal to revisit.** A person who answers a proposal twice.
+
+## D274 · A role is tried, drafted and copied before it is one, and taken off the books when it cost nothing
+
+**Decided.** The person's, from any of `lampd role`'s verbs; no agent.
+
+- `role test --draft -`: settings that are not saved, over the role's or the team's, kept
+  nowhere; a key said for it is the test's alone, and only a variable that signs in is taken.
+- `role draft`: a name and what is known so far, changed by what is said against its revision,
+  tested, dropped, or finished: frozen, proposed by the person and said yes to at once, by the
+  road every yes takes (D234). It is a row and no role: nothing holds it because nothing runs.
+- `role duplicate` is a draft with a role's words and settings, and a name of its own.
+- `role purge`: one that ended or was refused, is in no team, and spent nothing. Its spending
+  is never taken away, so one that spent stays, ended. Its folder stays where it was moved.
+- `terminate`, `purge`, `remove` and `team restore` want `--yes`.
+- What a screen shows of a role — its badge, what may be done and why not — is made by `lampd`
+  and travels with the team. The screens wait for their mock; so does a chart in two dimensions
+  (the approved mock is a tree).
+
+**Why.** Closing a sheet lost the role being written, and a mistake in it was found by its
+first wake.
+
+**Signal to revisit.** A draft nobody finishes or drops for a month.
+## D331 · An item is in one run's hands, and the engine keeps one lock where Paperclip keeps two
+
+**Decided.** `work.run` is the one hold on an item: written in the transaction that asks, by a
+compare-and-set on the row read in it; let go in the same write that ends the run. Paperclip's
+checkout run and execution run are one here, so there is no second look after a lost update.
+A hold whose run has ended, or is not there, is taken over by its own role and said so. Where
+an item stands after its run is what its agent said (`in_review`, `blocked`, back to be done);
+a run in which nothing worked gives it back by itself. What is *done* is the Registro's word
+alone: a piece of work follows the item it is (`CheckoutDesk.follow`), so there is one truth.
+
+**Why.** Two roles on one item, or one role twice, is work done twice and paid twice; two
+places that say «done» end by saying two things.
+
+**Signal to revisit.** Two runs that must share an item.
+
+## D332 · Who works is the process, and no team's work reaches another's
+
+**Decided.** `lampd work take|release|review|block` is a run's alone. Which run is told by the
+processes above whoever asks (the one its exec recorded, by its number and its start) and by the
+unit it is in; a program that shed both is in no run and takes nothing. Whose work an item is
+(`assign`, `depends`, `part`) is the person's word, or that team's director's from its own run.
+What waits for what, and what is part of what, stays within one project, and never in a ring.
+
+**Why.** A word, a variable or a file is written by whoever wants to; a wake across teams by a
+trigger an agent can write was twenty runs in seventy-three seconds.
+
+**Signal to revisit.** The person's verbs signed by a device.
+
+## D333 · lampd runs the roles of a team only behind a word of its own, off
+
+**Decided.** `RoleSwitch` (`rolesRun` in the store): with it off, as it is, lampd starts a team's
+director and nobody else, as before; the receipts of the other roles' wakes are written and
+wait. No verb, no socket and no configuration writes the word.
+
+**Why.** An update that began to start roles would be something automatic switched on by nobody.
+
+**Signal to revisit.** The owner's yes, with retries' brakes in.
+
+## D334 · A role has a session for each piece of work, and a change of what it was begun with begins another
+
+**Decided.** A session's scope is the role, and the piece of work the run is about. What a run
+begins with — agent, model, effort, permissions, instructions, skills, connections — is kept as
+fingerprints of its parts (`runConfigs`), with its folder; the next run of that session compares
+them, and a change begins a fresh one whose events and prompt say what changed and never with
+which value. Moments, ids of a run, paths and tokens are no part of it. A session an older lampd
+began has none, and goes on until it has: Paperclip begins every one of them again, which on an
+update would pay for each role's whole context at once. Of what an agent keeps for itself
+(Claude Code, Codex) nothing is rotated by a count; of the others at 200 runs, 2,000,000
+of input or 72 hours, or as the person says (`lampd work session`). The person's own word — that
+run's session, or a fresh one — comes before all of it, once.
+
+**Why.** One session for all a role does mixes its work, and one that goes on after its model or
+its permissions changed does what nobody configured any more.
+
+**Signal to revisit.** A role with an environment of its own (E-E): it is a part by then.
+
+## D335 · What lampd causes by itself is written, and kept until it may start anything by itself
+
+**Decided.** A piece of work whose blockers ended, a parent whose parts ended, a waiter of one
+that is stuck on the person: a wake each, written once for that state, by the look. While
+`RetrySwitch` is off it is born held (`automatic_off`) and rides with whatever else starts the
+role; the moment the word is on, it goes. A role's clock is not even claimed. The wakes of the
+roles that are not directors wait as `roles_off` while `RoleSwitch` is off (D333).
+
+**Why.** A cause forgotten because nothing starts yet is work lost on the day it may.
+
+**Signal to revisit.** Retries on.
+
+## D336 · Where a piece of work stands is written again by the write that ends each run
+
+**Decided.** One text an item (`workSummaries`): what is asked, what the last run did or what it
+failed at, the files it named, the next step. The next run reads it whatever its session, and so
+does a fresh session that has no transcript behind it. What a provider said of a failure is one
+line of it, as everything another wrote.
+
+**Why.** A session is lost, rotated or another's; the work is not.
+
+**Signal to revisit.** A page for it on the Mac and the phone (the screens' lanes).
+
+## D337 · What the person said waits behind a run as their own, and «now» stops what runs as a message's
+
+**Decided.** A message of the person's to a role is a wake of its own, and stays theirs until
+a run has read it: `lampd work edit` from the version they read, `discard`, `order`, `now`. Taken
+back, a run that was only for it is taken back with it; a run already started has it, and says so
+(`message_already_started`). `now` puts it first and stops the turn that runs with the source
+`queued_message`: what that turn had read is told again with the new words, in the run behind it,
+and not by itself a second time (`interrupted`). Only the person touches these, from their own
+hands (`WorkCaller.person`).
+
+**Why.** «Stop, do Y» with a Stop and a new wake is two gestures, and the first loses what was read.
+
+**Signal to revisit.** A screen for it on the Mac and the phone.
+
+## D338 · Given to another, the first's run in line is over
+
+**Decided.** When a piece of work changes hands, the run of the one it was taken from that has
+not started is cancelled (`item_reassigned`), its wakes about it are nobody's, and the new one is
+woken at once; one that runs is stopped as the reassignment's. A run about it of anybody else is
+left alone. An item given on a screen (`given`) is the same assignment, once for each gift.
+
+**Why.** Two roles on one thing is work done twice.
+
+**Signal to revisit.** Two roles meant to share an item.

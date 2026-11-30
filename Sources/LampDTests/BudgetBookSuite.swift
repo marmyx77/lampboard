@@ -132,7 +132,8 @@ enum BudgetBookSuite {
                 t.expectEqual(try sees(role, .tokens, .fiveHours), 250 + 4000, "what is dated after now is in it: a clock went back")
             }
         },
-        TestCase("a run that goes on counts as it spends, once by the larger of its hold and its spending, and its event takes the place of both (:103 :166)") { t in
+        TestCase("a run that goes on counts as it spends, once by the larger of its hold and its spending, and its event takes the place of both (:89 :103 :166)") { t in
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › replaces cumulative observations and preserves known exposure across missing, stale, and lower partial costs
             // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › counts the maximum of a reservation and live spend once at final dispatch
             // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › atomically replaces live exposure and its hold with one final ledger charge
             with(t) { b in
@@ -186,8 +187,9 @@ enum BudgetBookSuite {
                 t.expectEqual(try b.open(.hard).count, 0, "held is not reached: nobody is asked")
             }
         },
-        TestCase("two starts at once: the second sees the first's hold (run-accounting-contention :154, real processes)") { t in
+        TestCase("two starts at once: the second sees the first's hold (run-accounting-contention :154, budget-enforcement-scoping :116, real processes)") { t in
             // theirs: server/src/services/run-accounting-contention.test.ts › reserveRunBudget › counts every committed hold, so successive admissions never exceed the budget
+            // theirs: server/src/__tests__/budget-enforcement-scoping.test.ts › retains each best-effort competing dispatch reservation
             with(t) { b in
                 try b.cap(role, 100, .tokens, .lifetime)
                 for i in 0..<8 { try b.run("r\(i)", .queued) }
@@ -298,7 +300,8 @@ enum BudgetBookSuite {
                 t.expectNil(try code())
             }
         },
-        TestCase("a run past its warning holds back nobody; past its cap, alive, it holds the next role's (E-B2)") { t in
+        TestCase("a run past its warning holds back nobody; past its cap, alive, it holds the next role's (E-B2, budget-cancellation :115)") { t in
+            // theirs: server/src/services/heartbeat/budget-cancellation.test.ts › wakes scoped Stop delivery from a partial usage overrun without waiting for adapter termination
             with(t) { b in
                 try b.cap(.project("shop"), 100)
                 try b.run("big")

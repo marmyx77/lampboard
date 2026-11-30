@@ -50,7 +50,7 @@ enum RoleKillSuite {
                 slow(b)
                 do {
                     let verb = ["pause", "terminate", "resume"][n % 3]
-                    let words = ["role", verb, "--project", b.project, "--role", "qa"]
+                    let words = ["role", verb, "--project", b.project, "--role", "qa"] + (verb == "terminate" ? ["--yes"] : [])
                     let want: RoleState = ["pause": .paused, "terminate": .terminated, "resume": .ready][verb]!
                     // A resume goes from a pause already done; its run is of before the pause.
                     if verb == "resume" {

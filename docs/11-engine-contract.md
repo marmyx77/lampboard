@@ -313,6 +313,23 @@ One firing; a trigger and its `dueAt` are one.
 `engineSettings` (step 20): `name`, `value`, `by`, `at`. `automaticRetries`, which nothing in
 lampd writes (D242), and `taken:team-wakes.json`, up to when that file was taken over.
 
+Part A's (steps 21–23): `limitReleases` (what ended an account's limit early: `account`, `at`,
+`why`, `by`), `automaticBrake` (one row: `brake`, `at`), `runCaps` (how many at once: `scope`,
+`maximum`, null for no limit, `by`, `at`), `retryReceipts` (`key`, `execution`, `observed` once,
+`actorKind`, `actor`, `run`, `at`), `retryGrants` (the role that may ask: `project`, `role`, `by`, `at`).
+Its events: `retry.scheduled`, `retry.off`, `retry.exhausted`, `retry.never`, `retry.capped`, `work.automatic` and `work.repair`
+(a launch that nobody asked for, and one made because an earlier did not end well).
+
+### Part D's own (step 70)
+
+`folderPolicies` (`scope`, `policy`, `by`, `at`): what the person set of the machine, a project, a folder or a task.
+`folderWorktrees`: every worktree made, or begun; written before git is asked, never deleted. `state` is `preparing`,
+`ready`, `left` (as it was, another was made), `gone`, `failed`, `removing`, `removed`; one `preparing`, `ready` or
+`removing` a task, one line a path. `folderRuns`: where each run works (`spot`, taken in the launch's own transaction),
+what its folder was when it was given (`given`), and what it left (`report`, `leftHead`, `leftChanges`, `leftBy`), read
+before its end is written. `folderWaits` (`run`, `askedAt`): who waits for a folder; a line counts while its run is
+`queued`. Event: `folder.changed`. Part D writes them, with `FolderFault` for the checks; no other table.
+
 A writer of one column beside a state (lane 1's recorder) names that column alone. A `move`
 writes the whole row from the one it has just read in its own transaction, never from an older
 copy, so neither undoes the other.
@@ -586,8 +603,14 @@ line.
 - **Files**: in the Core `RoleProposal.swift`, `TeamFormat.swift`, `TeamDraft.swift`,
   `TeamWriter.swift`, `TeamsConfig.swift`; in the kit `TeamCommand.swift`, and new ones for
   the lifecycle and its worker.
-- **Writes**: `roles`, and tables of its own for revisions (30–39).
-- **Gives** one function to put and to take away a hold, for lane 4 and for STOP.
+- **Writes**: `roles`, and tables of its own. Step 32: `teamSaves`, `teamSaveFiles`,
+  `teamHeads`, `teamLooks` (a team's files and who changed them, D270), `roleSwitches` (what
+  the person allows a role, D272), `roleDrafts` (D274).
+- **Gives** one function to put and to take away a hold, for lane 4 and for STOP; to lane 2
+  `RoleAssignDesk.given` (what giving an item does, and the key its wake is made with, T-C12)
+  and `RoleAssignDesk.assign` (whether a role may be given work, a routine among it).
+- **Asks** lane 4's `BudgetBook.set` for the cap a role was hired with, or that its team's
+  settings change, in the transaction that says it.
 - **Not**: whether a wake runs (lane 2 asks the role's state); the STOP files, which the
   guard reads when the service does not answer, and which stay.
 

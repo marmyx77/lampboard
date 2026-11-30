@@ -16,6 +16,7 @@ extension TaskExecutor {
         case ended(String)
         case stale(CheckoutDesk.Stale)
         case folder(String)
+        case draining
         case rejected(String)
         case gone(RunState?)
     }
@@ -98,12 +99,10 @@ extension TaskExecutor {
         let places = try queued.map { run -> QueueLine.Run in
             let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued])
             if wakes.isEmpty { explicit.insert(run.id) }
-            let origin = try tx.get(Engine.Execution.self, run.execution)?.origin
-            let reasons = wakes.map(WakeDesk.reason)
-            return QueueLine.Run(id: run.id, createdAt: run.queuedAt ?? run.createdAt, reason: reasons.first { $0.isPerson } ?? reasons.first,
-                                 byPerson: origin == TaskRecord.Origin.person.rawValue || wakes.contains { $0.actorKind == RewakeThrottle.Actor.person.rawValue })
+            return try CheckoutDesk.place(tx, run, wakes: wakes, origin: tx.get(Engine.Execution.self, run.execution)?.origin, now: now)
         }
-        return QueueLine.order(places, now: now).compactMap { place in queued.first { $0.id == place.id }.map { ($0, place, explicit.contains(place.id)) } }
+        let since = try CheckoutDesk.starts(tx, now: now)
+        return QueueLine.order(places, now: now, sinceRecovery: since.recovery, sinceOldest: since.oldest).compactMap { place in queued.first { $0.id == place.id }.map { ($0, place, explicit.contains(place.id)) } }
     }
 
     /// `lampd task list`'s lines for what waits: next, or after whom, or why.
@@ -138,6 +137,7 @@ extension TaskExecutor {
 
     /// `queued` → `launching`, with every gate asked in the same transaction.
     private func claimForLaunch(_ tx: StoreTransaction, _ id: String, windows: ExecutorCaps.Windows, gate: String?) throws -> Launchable {
+        if draining() { throw Held.draining }
         guard let run = try tx.get(Engine.Run.self, id), run.state == .queued else { throw Held.gone(try tx.get(Engine.Run.self, id)?.state) }
         guard var record = try tx.record(run.execution) else { throw Held.rejected("its task's line cannot be read") }
         if let project = run.project, let role = run.role, let why = try tx.notInvokable(.init(project: project, role: role)) { throw Held.ended(why) }
@@ -208,6 +208,7 @@ extension TaskExecutor {
         case .ended(let why):
             _ = try? cancelQueued(run, status: .done, reason: why, code: "role_ended", now: now)
             return .refused(why)
+        case .draining: return .refused("\(run) waits: lampd is stopping")
         case .folder(let why):
             // Written after the rollback: who waits first goes first.
             folderWaits(run, now: now)

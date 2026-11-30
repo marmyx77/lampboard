@@ -16,6 +16,7 @@ import Darwin
 if CommandLine.arguments.dropFirst().first == "--store-child" { exit(StoreChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
 if CommandLine.arguments.dropFirst().first == "--work-child" { exit(WorkChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
 if CommandLine.arguments.dropFirst().first == "--folder-child" { exit(FolderChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
+if CommandLine.arguments.dropFirst().first == "--retry-child" { exit(RetryChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
 // As lampd itself: what a process that has gone is written is an error, not an end.
 signal(SIGPIPE, SIG_IGN)
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -44,14 +45,29 @@ let suites: [TestSuite] = [
     RoleKillSuite.suite,
     RoleHireSuite.suite,
     RoleFilesSuite.suite,
+    TeamDeskSuite.suite,
+    RoleWorkGivenSuite.suite,
+    TeamEditsSuite.suite,
+    RoleSetupSuite.suite,
     GoalSuite.suite,
     TeamSuite.suite,
     ArgumentsSuite.suite,
     ExecutorSuite.suite,
     WorkSuite.wakes,
+    CheckoutSuite.suite,
+    CheckoutSuite.races,
+    WorkSessionSuite.suite,
+    WorkWakesSuite.assignment,
+    WorkWakesSuite.claims,
+    WorkCausesSuite.dependencies,
+    WorkCausesSuite.clocks,
+    WorkCausesSuite.messages,
+    WorkKillSuite.suite,
     RunSuite.moves,
     StopSuite.suite,
     RetrySuite.suite,
+    RetrySuite.brakes,
+    LimitSuite.suite,
     SessionSuite.suite,
     WorkCrashSuite.suite,
     RunLogWriterSuite.suite,
@@ -61,6 +77,7 @@ let suites: [TestSuite] = [
     RunLogBigSuite.suite,
     RunWatchSuite.suite,
     EngineCircuitSuite.suite,
+    WorkCircuitSuite.suite,
     StoreSuite.suite,
     StoreImportSuite.suite,
     StoreCrashSuite.suite,

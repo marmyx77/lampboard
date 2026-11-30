@@ -1,0 +1,49 @@
+import Foundation
+import LampBoardCore
+
+/// What a role reads when it is woken for its own work, or for nothing but what was said to it.
+extension WakeDesk {
+
+    /// The piece of work a wake is about, when it is this role's: nil for what is of no
+    /// item, or of one that is only read of.
+    static func taskKey(_ tx: StoreTransaction, _ wake: Engine.Wake) throws -> String? {
+        guard let item = wake.item, !reason(wake).isDerived, let row = try tx.get(Engine.Work.self, item), row.role == wake.role, row.project == wake.project else { return nil }
+        return item
+    }
+
+    /// - Parameter item: the piece of work the run is about.
+    static func words(_ tx: StoreTransaction, _ scope: Scope, run: Engine.Run, item: RegistroState.Entry?, wakes: [Engine.Wake], lines: [String],
+                      footing: Footing, preamble: String?) throws -> String {
+        let read = "lampd item list --project \(scope.project) --open"
+        var parts: [String] = []
+        if let preamble { parts.append(preamble) }
+        if let goal = footing.goal { parts.append("The project's goal, the person's: \(Untrusted.line(goal))") }
+        if let note = footing.note { parts.append("Your previous session's handoff note:\n\n" + note) }
+        parts.append("You are \(scope.role) of \(scope.project). You are woken" + (TeamWaker.reasons(wakes).map { " (\($0))" } ?? "") + ".")
+        if let entry = item {
+            let id = entry.item.id
+            let row = try tx.get(Engine.Work.self, id)
+            parts.append(row?.run == run.id
+                ? "Your piece of work is \(id). It was checked out for you, by this run: do not take it again."
+                : "The piece of work you are woken for is \(id), and it is not in your hands (\(row?.state.rawValue ?? "unknown")): lampd work take --item \(id) before you work on it, and leave it if that answers no.")
+            let detail = entry.item.detail.map { "\n" + $0 } ?? ""
+            parts.append(Untrusted.quoted(WakeWords.cut(entry.item.title + detail, WakeWords.descriptionChars, more: "lampd item show --item \(id)")))
+        }
+        if let id = item?.item.id, let summary = try tx.summary(id) { parts.append("Where it stands, after its last run:\n\n" + Untrusted.quoted(summary)) }
+        let why = wakes.compactMap { wake -> String? in
+            guard case .object(let fields)? = wake.payload, case .string(let text)? = fields["why"] else { return nil }
+            return "- " + text
+        }
+        if !why.isEmpty { parts.append(why.joined(separator: "\n")) }
+        let words = wakes.compactMap { wake in Self.words(wake).map { WakeWords.Message(id: wake.id, by: wake.actor, at: wake.requestedAt, text: $0) } }
+        if !words.isEmpty { parts.append("Said to you:\n" + WakeWords.render(words, more: read).joined(separator: "\n")) }
+        if !lines.isEmpty { parts.append(Untrusted.quoted(WakeWords.cut(lines.joined(separator: "\n"), WakeWords.descriptionChars, more: read))) }
+        if let id = item?.item.id {
+            parts.append("""
+            When you stop, leave it where it stands: lampd item resolve --item \(id) --by \(scope.role) when it is done, lampd work review --item \(id) when somebody must look at it, \
+            lampd work block --item \(id) --on <item> when it waits for another, lampd work release --item \(id) when it goes back to be done.
+            """)
+        }
+        return parts.joined(separator: "\n\n")
+    }
+}
