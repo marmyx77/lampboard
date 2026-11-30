@@ -57,6 +57,11 @@ struct GrantedProcess: TaskProcess {
                 guard (try? fm.destinationOfSymbolicLink(atPath: $0)) != nil else { return nil }
                 return URL(fileURLWithPath: $0).resolvingSymlinksInPath().path
             }) + invocation.arguments
+        // Its folder bound from the descriptor opened once, never from its name again (verifier three).
+        let folder = invocation.directory.count > 1 && invocation.directory.hasSuffix("/") ? String(invocation.directory.dropLast()) : invocation.directory
+        if let at = (0..<max(0, out.arguments.count - 2)).first(where: { out.arguments[$0] == "--bind" && out.arguments[$0 + 1] == folder && out.arguments[$0 + 2] == folder }) {
+            out.arguments[at + 1] = "/proc/self/fd/\(RunSpawn.folderDescriptor)"
+        }
         return out
         #else
         throw RunConfinement.Problem.notHere("its role writes only in its folder, and that is kept only on Linux: it is not started")

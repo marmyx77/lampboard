@@ -44,7 +44,8 @@ public struct RunMask: Sendable {
         var out = ["--dev-bind", "/", "/", "--unshare-pid", "--proc", "/proc"]
         for path in hiding.folders { out += ["--tmpfs", path] }
         for path in hiding.files { out += ["--ro-bind", "/dev/null", path] }
-        return out + ["--", tool]
+        // Where it starts: the folder opened once, by its descriptor, never by its name again.
+        return out + ["--chdir", "/proc/self/fd/\(RunSpawn.folderDescriptor)", "--", tool]
     }
 }
 

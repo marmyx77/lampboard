@@ -49,7 +49,13 @@ public struct RunConfinement: Equatable, Sendable {
     public func arguments(tool: String, directory: String, exists: (String) -> Bool, link: (String) -> String?) throws -> [String] {
         func clean(_ path: String) throws -> String {
             guard path.hasPrefix("/") else { throw Problem.notAbsolute(path) }
-            return (path as NSString).standardizingPath
+            // By its words alone: standardizing a path follows its links, and a link swapped in between is the race (verifier three).
+            // «..» by its words too: no link is followed where every step is opened as no link.
+            var parts: [Substring] = []
+            for part in path.split(separator: "/") where !part.isEmpty && part != "." {
+                if part == ".." { _ = parts.popLast() } else { parts.append(part) }
+            }
+            return "/" + parts.joined(separator: "/")
         }
         let folder = try clean(self.folder), directory = try clean(directory)
         guard directory == folder || directory.hasPrefix(folder + "/") else { throw Problem.notInside(directory, folder) }

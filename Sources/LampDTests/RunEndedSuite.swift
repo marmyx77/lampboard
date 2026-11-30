@@ -126,6 +126,32 @@ enum RunEndedSuite {
             t.expect(first.values.reduce(0, +) == 16, "\(first)")
         },
 
+        TestCase("E-E31: a run starts in the folder it was given, however its name is swapped with a link meanwhile (verifier three's race)") { t in
+            let p = H.home()
+            let folder = p.home + "/work-race", secret = p.home + "/secret-place", link = p.home + "/swap"
+            for dir in [folder, secret] { try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true) }
+            try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: secret)
+            let stop = Flag()
+            typealias Exchange = @convention(c) (Int32, UnsafePointer<CChar>, Int32, UnsafePointer<CChar>, UInt32) -> Int32
+            guard let symbol = dlsym(dlopen(nil, RTLD_NOW), "renameat2") else { return t.fail("no renameat2 here") }
+            let exchange = unsafeBitCast(symbol, to: Exchange.self)
+            let swapper = Thread {
+                // RENAME_EXCHANGE: the folder's name and the link's change places, every half millisecond.
+                while !stop.isSet { _ = exchange(AT_FDCWD, folder, AT_FDCWD, link, 2); usleep(500) }
+            }
+            swapper.start()
+            let log = p.home + "/cwds"
+            for _ in 0..<200 {
+                let call = TaskInvocation(tool: "/bin/sh", arguments: ["-c", "pwd -P >> '\(log)'"], directory: folder, environment: [:], input: Data())
+                _ = try? LiveTaskProcess().run(call, deadline: 10) { _ in true }
+            }
+            stop.set()
+            usleep(20_000)
+            let seen = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n")
+            t.expect(seen.count > 20, "it started often enough to tell: \(seen.count)")
+            t.expectEqual(seen.filter { $0.contains("secret-place") }.count, 0, "never where the link led")
+        },
+
         TestCase("E-F10: each end by its one word, on its row, in the list and in the kept result's time") { t in
             let p = H.home()
             let ex = H.executor(p)
@@ -377,4 +403,11 @@ enum RunEndedSuite {
             try LiveTaskProcess().run(invocation, deadline: seconds, line: line)
         }
     }
+}
+
+final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
+    func set() { lock.lock(); value = true; lock.unlock() }
 }
