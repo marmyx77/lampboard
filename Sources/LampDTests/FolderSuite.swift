@@ -149,6 +149,24 @@ enum FolderSuite {
                 try FileManager.default.createSymbolicLink(atPath: p.home + "/swap", withDestinationPath: p.home + "/.ssh")
                 t.expect(ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p)).folderGate(run, swap)?.contains(".ssh") == true, "swapped after its launch")
                 try F.end(p, run)
+                // Another folder put under the same name, no link anywhere: the kernel knows it is another.
+                let same = p.home + "/same"
+                try FileManager.default.createDirectory(atPath: same, withIntermediateDirectories: true)
+                let one = F.record("o", same), first = try F.run(p, one)
+                t.expectEqual(F.place(p, first, one).path, same)
+                t.expect(F.row(p, first)?.given?.inode != nil, "its inode is written down")
+                let executor = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+                t.expectNil(executor.folderGate(first, one))
+                try FileManager.default.moveItem(atPath: same, toPath: same + "-was")
+                try FileManager.default.createDirectory(atPath: same, withIntermediateDirectories: true)
+                t.expect(executor.folderGate(first, one)?.contains("another folder") == true, executor.folderGate(first, one) ?? "-")
+                try F.end(p, first)
+                // A component that is a link now: opened through none.
+                if let given = F.row(p, first)?.given {
+                    try FileManager.default.removeItem(atPath: same)
+                    try FileManager.default.createSymbolicLink(atPath: same, withDestinationPath: same + "-was")
+                    if case .success(let fd) = FolderGate.open(given) { close(fd); t.fail("opened through a link") }
+                }
                 t.expectEqual(F.worktrees(p).count, 0)
             }
             with(t) { p, repo in

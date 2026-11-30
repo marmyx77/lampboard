@@ -51,6 +51,9 @@ public enum FolderGuard {
         public var branch: String?
         /// The worktree's top, when the folder is one inside it.
         public var top: String?
+        /// The folder itself, as the kernel names it: its device and inode when it was given.
+        public var device: UInt64?
+        public var inode: UInt64?
         public init(path: String, real: String, repository: String? = nil, worktree: Bool = false, branch: String? = nil, top: String? = nil) {
             self.top = top
             self.path = path
