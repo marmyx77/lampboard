@@ -37,6 +37,45 @@ enum FolderWindowSuite {
             }
         },
 
+        // theirs: server/src/__tests__/git-workspace-expiration.test.ts › reconstructable Git expiration › nested checkouts as worktrees of a shared base › saves history kept only in the nested worktree's reflog and restores it there
+        TestCase("the same commit with no reflog kept, and with the reflog expired: nothing reaches it, and it stays; an old one nothing reaches is no work of its") { t in
+            for variant in ["no reflog", "expired"] {
+                FolderSuite.with(t) { p, repo in
+                    let remote = p.home + "/remote.git"
+                    try FileManager.default.createDirectory(atPath: remote, withIntermediateDirectories: true)
+                    F.git(remote, ["init", "-q", "--bare"]); F.git(repo, ["remote", "add", "origin", remote])
+                    // An old one, before the worktree: amended away in the person's own checkout.
+                    F.commit(repo, "old.txt", "old", "old"); F.git(repo, ["commit", "-q", "--amend", "-m", "old again"]); F.git(repo, ["push", "-q", "origin", "main"])
+                    F.git(repo, ["reflog", "expire", "--expire=now", "--all"])
+                    if variant == "no reflog" { F.git(repo, ["config", "core.logAllRefUpdates", "false"]) }
+                    usleep(2_100_000)
+                    try F.whole(p, F.record("a", repo))
+                    guard let row = F.worktrees(p).first else { return t.fail("no worktree") }
+                    t.expectEqual(try W.stays(p, row), "", "\(variant): the old one is nobody's here")
+                    F.git(row.path, ["checkout", "-q", "--detach"]); F.commit(row.path, "lost.txt", "only here"); F.git(row.path, ["checkout", "-q", "a-a"])
+                    if variant == "expired" { F.git(repo, ["reflog", "expire", "--expire=now", "--all"]) }
+                    let why = try W.refused(p, row)
+                    t.expect(why.contains("reachable from no branch, tag or remote, and was made since it was"), "\(variant): \(why)")
+                    t.expect(FileManager.default.fileExists(atPath: row.path + "/.git"), variant)
+                }
+            }
+        },
+
+        TestCase("its HEAD at more commits than can be looked at one by one: it stays") { t in
+            W.with(t) { p, repo, row in
+                let head = F.git(row.path, ["rev-parse", "HEAD"]), log = F.git(row.path, ["rev-parse", "--absolute-git-dir"]) + "/logs/HEAD"
+                var stream = ""
+                for n in 0..<2_001 { stream += "commit refs/heads/many\nmark :\(n + 1)\ncommitter T <t@example.com> \(1_800_000_000 + n) +0000\ndata 1\nx\n\n" }
+                F.write(p.home + "/stream", stream)
+                _ = try Command.run("/bin/sh", ["-c", "git -C '\(repo)' fast-import --quiet < '\(p.home)/stream'"], deadline: 120)
+                let all = F.git(repo, ["rev-list", "refs/heads/many"]).split(separator: "\n")
+                t.expectEqual(all.count, 2_001)
+                F.write(log, (F.text(log) ?? "") + all.map { "\(head) \($0) T <t@example.com> 1800000000 +0000\tmany\n" }.joined())
+                t.expect(try W.refused(p, row).contains("too many to say each is kept elsewhere"))
+                t.expect(FileManager.default.fileExists(atPath: row.path))
+            }
+        },
+
         TestCase("refused at the first look, nothing is touched: not moved, not unlocked") { t in
             W.with(t) { p, repo, row in
                 F.write(row.path + "/README.md", "changed\n")

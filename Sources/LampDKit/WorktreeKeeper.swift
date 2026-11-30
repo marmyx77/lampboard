@@ -126,6 +126,7 @@ struct WorktreeKeeper {
             if !changes.paths.isEmpty { out.append("it has \(changes.paths.count) file\(changes.paths.count == 1 ? "" : "s") git has not: \(changes.paths.prefix(5).joined(separator: ", "))") }
             out += try Self.stashes(git, branch: row.branch)
             out += try Self.onlyInReflog(git, gitDirectory: gitDirectory)
+            if out.isEmpty { out += try Self.unreachable(git, since: row.createdAt) }
             out += try Self.notPushed(git)
         } catch { out.append("\(error)") }
         return out
@@ -134,6 +135,32 @@ struct WorktreeKeeper {
     /// Commits only this worktree's HEAD remembers: a commit made on no branch, one a rebase
     /// left behind. They go with it, and the next `gc` takes them.
     // theirs: server/src/services/git-workspace-restoration.ts#unique_reflog_commits at dadbc495
+    /// Commits nothing reaches, whatever a reflog says: with no reflog kept, or one expired. The
+    /// repository's own, every worktree's: those made since this worktree was keep it. Older ones
+    /// (an amend in the person's own checkout) are no work of its.
+    // theirs: server/src/services/git-workspace-expiration.ts#inspectBase (unreachable_base_objects) at dadbc495
+    static func unreachable(_ git: WorktreeGit, since made: Date) throws -> [String] {
+        let said = try git.run(["fsck", "--unreachable", "--no-reflogs", "--no-progress", "--connectivity-only"], deadline: WorktreeGit.makeDeadline)
+        guard said.ok else { return ["git could not say which commits nothing reaches"] }
+        let commits = said.out.split(separator: "\n").compactMap { line -> String? in
+            let words = line.split(separator: " ")
+            return words.count == 3 && words[0] == "unreachable" && words[1] == "commit" ? String(words[2]) : nil
+        }
+        guard !commits.isEmpty else { return [] }
+        guard commits.count <= 2_000 else { return ["\(commits.count) commits are reachable from nothing: too many to say none is its work"] }
+        let times = try git.run(["show", "-s", "--no-show-signature", "--format=%H %ct"] + commits + ["--"])
+        guard times.ok else { return ["git could not say when the commits nothing reaches were made"] }
+        // git says seconds: one made in the second it was made is its.
+        let since = made.timeIntervalSince1970.rounded(.down)
+        let mine = times.out.split(separator: "\n").compactMap { line -> String? in
+            let words = line.split(separator: " ")
+            guard words.count == 2, let at = Double(words[1]), at >= since else { return nil }
+            return String(words[0])
+        }
+        guard let first = mine.first else { return [] }
+        return ["commit \(first.prefix(10)) is reachable from no branch, tag or remote, and was made since it was: it would be lost with it"]
+    }
+
     static func onlyInReflog(_ git: WorktreeGit, gitDirectory: String) throws -> [String] {
         guard WorktreeGit.exists(gitDirectory + "/logs/HEAD") else { return [] }
         let said = try git.run(["log", "-g", "--no-show-signature", "--format=%H", "HEAD", "--"])

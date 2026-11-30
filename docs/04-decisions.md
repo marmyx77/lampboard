@@ -8583,8 +8583,11 @@ Amended after verifier three found a commit lost: a commit only the worktree's o
 (one made on no branch, one a rebase left) keeps it, as theirs (`unique_reflog_commits`). The
 removal looks before it touches anything, moves the worktree aside (`git worktree move`), marks it,
 looks again there with no run let in, and asks git unforced; refused, it is moved back and marked.
-Not ported: theirs' `fsck --unreachable` over the whole repository, which a person's repository
-always fails.
+And whatever the reflog says (none kept, or expired): a commit `git fsck --no-reflogs --unreachable`
+finds keeps it when it was made since the worktree was, as theirs' `unreachable_base_objects`; an
+older one (an amend in the person's own checkout) is no work of its. More than 2000 such commits,
+or a HEAD that has been at more than 2000, keeps it too. Not seen: a commit an agent made in it
+with a date set before the worktree was made, and then left to nothing.
 
 **Signal to revisit.** Twenty worktrees that all say they may go.
 

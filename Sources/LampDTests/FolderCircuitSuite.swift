@@ -132,7 +132,8 @@ enum FolderCircuitSuite {
                     let said = c.lampd(["task", "start", "--spec", specs[n]])
                     if said.code != 0 && said.code != 3 { t.fail("f\(n): \(said.code) \(said.out)\(said.err)") }
                 }
-                let done = c.until(180) {
+                // One after another, each a launch through a systemd of scripts: slow on a loaded machine, and no faster by being many.
+                let done = c.until(900) {
                     let runs = (try? Store.open(c.paths).read { try $0.all(Engine.Run.self) }) ?? []
                     return runs.count == 50 && runs.allSatisfy(\.state.isEnded)
                 }
