@@ -24,12 +24,12 @@ enum TeamRevisionSuite {
     static let edits: [(V.Field, (inout TeamRole) -> Void)] = [
         (.name, { $0.name = "N" }), (.title, { $0.title = "T" }), (.reportsTo, { $0.reportsTo = "cto" }), (.skills, { $0.skills = ["seo"] }), (.instructions, { $0.instructions = "y" }),
         (.agent, { $0.settings.agent = .codex }), (.wake, { $0.settings.wake = .timer }), (.every, { $0.settings.every = 9 }), (.runs, { $0.settings.runs = .tmux }),
-        (.permissions, { $0.settings.permissions = .skip }), (.tokens, { $0.settings.tokens = 9 }), (.host, { $0.settings.host = .mac }),
+        (.permissions, { $0.settings.permissions = .skip }), (.tokens, { $0.settings.tokens = 9 }), (.host, { $0.settings.host = .mac }), (.check, { $0.settings.check = true }),
     ]
 
     static let suite = TestSuite("TeamRevision", [
         // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › agent lifecycle commands › records only the changed configuration fields for a legacy appearance
-        TestCase("lifecycle.test.ts :1076 only the fields that changed are named, each of the twelve by itself") { t in
+        TestCase("lifecycle.test.ts :1076 only the fields that changed are named, each of the thirteen by itself") { t in
             t.expectEqual(Set(edits.map(\.0)), Set(V.Field.allCases))
             for (field, edit) in edits { t.expectEqual(V.fields(from: role("qa"), to: role("qa", edit)), [field]) }
             t.expectEqual(V.fields(from: role("qa"), to: role("qa")), [])
@@ -47,9 +47,9 @@ enum TeamRevisionSuite {
             t.expectEqual(V.changes(from: team(), to: nil), [])
         },
         // theirs: server/src/modules/agent-lifecycle/__tests__/lifecycle.test.ts › agent lifecycle commands › invalidates only changed execution configuration during setup
-        TestCase("lifecycle.test.ts :1040 what a run of a role is changes by its agent, how it runs, its permissions, its machine and the account; by nothing else") { t in
+        TestCase("lifecycle.test.ts :1040 what a run of a role is changes by its agent, how it runs, its permissions, its machine, whether it only checks, and the account; by nothing else") { t in
             for (field, edit) in edits {
-                let mine: Set<V.Field> = [.agent, .runs, .permissions, .host]
+                let mine: Set<V.Field> = [.agent, .runs, .permissions, .host, .check]
                 t.expectEqual(V.executionChanged(from: team(), to: team([role("ceo"), role("qa", edit)])), mine.contains(field) ? ["qa"] : [], "\(field)")
             }
             t.expectEqual(V.executionChanged(from: team(), to: team([role("ceo"), role("qa"), role("dev")]) { $0.account = "work" }), ["ceo", "qa"], "the account is every role's; one that joins was not there")
