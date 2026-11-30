@@ -9,9 +9,9 @@ enum TaskRoadsSuite {
         TestCase("task start: the person's has no team of its own; an agent whose role is not known starts nothing") { t in
             let p = ExecutorSuite.home()
             defer { try? FileManager.default.removeItem(atPath: p.home) }
-            let person = TaskRoads.start(paths: p, environment: [:])
+            let person = TaskRoads.start(paths: p, environment: [:], scope: nil)
             t.expect(person.team == nil && person.refusal == nil, "\(person)")
-            let agent = TaskRoads.start(paths: p, environment: ["CLAUDECODE": "1"])
+            let agent = TaskRoads.start(paths: p, environment: ["CLAUDECODE": "1"], scope: nil)
             t.expect(agent.team == nil && agent.refusal?.contains("role is not known") == true, "\(agent)")
         },
         TestCase("task run: never an agent's; the person's refused under a cap of its account, or of the project whose folder it runs in") { t in
