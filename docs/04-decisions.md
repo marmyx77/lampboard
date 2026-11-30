@@ -8018,6 +8018,92 @@ whose notification turns the row amber.
 **Signal to revisit:** an ask a person should have seen in the panel, sent to its terminal
 because the mode kept was old.
 
+## D210 · The engine's rows are in SQLite, in `lampd` alone
+
+**Decided.** Runs, wakes, roles, deliveries, requests, products, costs and routines are rows
+of `engine.db`, a SQLite file in `lampd`'s state folder. SQLite 3.54.1 is vendored as its
+amalgamation (`Vendor/SQLite`, public domain) and built as a C target. It is in `lampd`, not
+in the Mac app, the phone or the Core. The Registro stays `registro.jsonl`, and its shape and
+the `v1` payloads do not change.
+
+WAL, every commit synced, foreign keys on, one writer at a time that takes its place before
+it reads. A state moves by compare-and-set, and the writer that lost is written down.
+
+**Why.** A run's end writes ten things that must be so together. Over files, each with its
+lock, a killed process leaves some of them: an answer marked delivered by a wake whose run
+was never read was one (29 November 2026).
+
+**Discarded.** Files of lines with a lock and a transaction log of our own: it is a database
+written again, and unproved. The system's library: the Static Linux SDK has no
+`libsqlite3.a`, and a dynamic one is what `lampd` must not have. The Registro in the same
+file: agents, adapters and an older `lampd` read and append its lines.
+
+**Signal to revisit.** A `lampd` that must read its rows from two machines.
+
+## D211 · A store that cannot be opened stops the engine, not the lights
+
+**Decided.** A store that is damaged, not `lampd`'s, with a step this `lampd` does not know,
+or with a step edited after it was applied, is not opened, not repaired and not written. No
+task starts and no wake is let go; `status` and `doctor` say why. The service goes on: rows,
+hooks, notifications and the Registro do not come from it.
+
+The store is read whole when the service starts and before a migration. A migration is made
+after a copy of the file, each step in one transaction.
+
+**Why.** Refusing to start the service for the engine's sake would put out the lights of
+every session on the machine, for a file they do not read.
+
+**Signal to revisit.** A light whose colour comes from the store.
+
+## D212 · The steps of the schema have a number per lane, not a line
+
+**Decided.** Each lane of the parity work has ten numbers and a file of its own. A step is
+applied when it is known and not applied, in the order of the numbers, whatever was applied
+after it. It depends on the contract's tables and on its own lane's, and on no other lane's.
+
+**Why.** Five writers adding to one line of versions either wait for each other or renumber
+what one of them has already run.
+
+**Signal to revisit.** A step that must change another lane's table: it is the contract's,
+and has a number under ten.
+
+## D213 · The files of before are written after every commit, until going back is given up
+
+**Decided.** `tasks.jsonl` and `task-runs.jsonl` are read in once, and from then on written
+after each commit in their own shape, through the outbox. An older `lampd` put back finds
+them current; what it appends is read in when the newer is back. docs/11 says what survives
+and what does not.
+
+**Why.** An update of `lampd` is a file replaced on a running machine, and its undoing must
+be the same.
+
+**Discarded.** Reading them in and leaving them as they were: the older one would start
+again a task already done.
+
+**Signal to revisit.** A release after which nobody would put back one from before: the two
+files are then left, by a decision of its own.
+
+## D214 · A state is a table, and what is not in it is refused
+
+**Decided.** Run, wake, piece of work, role, delivery, request, product, cost, routine and a
+routine's run each have their states, their events and one table in the Core, and every pair
+has one answer: it moves, it changes nothing, or it is refused. docs/11 carries the tables,
+and a check reads them against the code, and the columns against the file.
+
+Three differences from Paperclip, for one person on their own machines:
+
+- a Stop of a run that was launched and not yet claimed is a Stop (`stopping`), since the
+  unit may be alive; theirs cancels it from `queued` only;
+- a piece of work has named events and not any status after any other, so that «who may say
+  done» has a place to be refused;
+- a cost event is replaced by another that names it, never changed.
+
+**Why.** Five lanes write the same states. A pair nobody thought of must be refused and said,
+not allowed by a missing `if`.
+
+**Signal to revisit.** A refusal in `casLosses` or in a lane's log that a person had a reason
+to ask for: the line is missing from its table.
+
 ## D215 · Why a run failed is read from what Claude Code says in fields, then in words, and otherwise not at all
 
 **Decided.** A failed run has one class of a closed list, and the family it belongs to, kept
