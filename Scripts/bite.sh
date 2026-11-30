@@ -850,6 +850,13 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard auto else { continue }", "_ = auto", 1))
 PY
 
+protect Sources/LampDKit/CheckoutDesk.swift
+attack_platform Scripts/test-lampd.sh "a run known only once its recorder has written" "two roles take the same item at the same moment" <<'PY'
+p = "Sources/LampDKit/CheckoutDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        try WorkCaller.exec(tx, run)\n", "", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract

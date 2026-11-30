@@ -188,6 +188,15 @@ enum CheckoutSuite {
                 try Store.open(p).write { try $0.query("UPDATE runs SET processStart = ? WHERE id = ?", [.text("1 " + (me.column ?? "").split(separator: " ").dropFirst().joined(separator: " ")), .text(run.id)]) }
                 t.expectEqual(of("", [getpid()]), .agent("x"), "a number that was another's")
                 t.expect(WorkCaller.pids(above: getpid()).first == getppid(), "its parent first")
+                // Its exec, written in the claim before anything is spawned: known before the recorder writes a thing.
+                let two = going(p, "two", role: "qa")
+                try Store.open(p).write { tx in
+                    try tx.query("UPDATE runs SET pid = NULL, processStart = NULL")
+                    try WorkCaller.exec(tx, two)
+                }
+                t.expectEqual(of("", [getpid()]), .run(id: "two#1", project: "shop", role: "qa"))
+                let another = RunIdentity.Seen(space: RunIdentity.spaceNow(), exists: { _ in true }, start: { _ in "another" })
+                t.expectEqual(WorkCaller.of(why: "x", cgroup: "", ancestors: [getpid()], paths: p, seen: another), .agent("x"), "an exec whose number is another's now")
             }
         },
 

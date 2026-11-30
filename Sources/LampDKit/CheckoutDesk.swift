@@ -94,6 +94,7 @@ struct CheckoutDesk {
     /// Called in the claim's own transaction, when a run becomes `running`: what it wakes
     /// for is checked out for it, or is said to be somebody else's (`stale` ends it then).
     func claimed(_ tx: StoreTransaction, _ run: Engine.Run, _ record: TaskRecord) throws {
+        try WorkCaller.exec(tx, run)
         try TaskExecutor.began(tx, run, record, parts: TaskExecutor.parts(record.spec, role: record.team?.role))
         guard let team = record.team else { return }
         let scope = WakeDesk.Scope(project: team.project, role: team.role)
