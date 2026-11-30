@@ -33,6 +33,12 @@ final class HubCrewTestMachine {
     var silent: Set<String> = []
     private(set) var asked: [CrewAsk] = []
 
+    /// A log's ask as the report says it: what it shows, which try, before what.
+    func logWords(_ q: RunLogQuery?) -> String {
+        guard let q else { return "" }
+        return " \(q.run) show=\((q.show ?? .all).rawValue)" + (q.attempt.map { " try=\($0)" } ?? "") + (q.before.map { " before=\($0)" } ?? "") + (q.from.map { " from=\($0)" } ?? "")
+    }
+
     /// The item and team lines taken, whole, as they would go down `lampd mac-link`.
     private(set) var sent: [String] = []
 
@@ -177,7 +183,7 @@ final class HubCrewTestMachine {
 
     /// What the team pages show and asked.
     static func report(_ teams: HubTeams) -> [String: Any] {
-        var out: [String: Any] = ["sent": Array(shared.sent.suffix(20)), "asked": shared.asked.suffix(40).map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") + ($0.task.map { " " + $0 } ?? "") }]
+        var out: [String: Any] = ["sent": Array(shared.sent.suffix(20)), "asked": shared.asked.suffix(40).map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") + ($0.task.map { " " + $0 } ?? "") + (shared.logWords($0.log)) }]
         if let spend = teams.spend {
             out["usage"] = ["tab": spend.wish.tab.rawValue, "link": SpendPage.link(spend.cards.map(\.card)).text,
                             "cards": SpendPage.ordered(spend.cards.map(\.card)).map { card -> String in

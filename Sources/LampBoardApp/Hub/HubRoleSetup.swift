@@ -53,10 +53,10 @@ struct HubRoleProposalPage: View {
             Text(answered).crewWords(13).foregroundStyle(HubPalette.muted).padding(.top, 14)
         } else {
             HStack(spacing: 6) {
-                Button("Add it to the team") { send(p, host, option: RoleProposal.add, "\(p.name): exactly what you read is being set up and tested.") }.crew(.primary, .acts)
+                Button("Add it to the team") { send(p, host, option: RoleProposal.add, "\(p.name): exactly what you read is being set up and tested.") }.crew(.primary, .acts).clickMark("proposal Add it to the team")
                     .accessibilityIdentifier("hub.role.hire")
                 Button("Ask for changes") { look.asksChanges.toggle() }.crew(.plain, .acts).accessibilityIdentifier("hub.role.askChanges")
-                Button("No") { send(p, host, option: RoleProposal.notNow, "Not added. \(p.by.map { $0 } ?? "Who proposed it") is told.") }.crew(.plain, .acts)
+                Button("No") { send(p, host, option: RoleProposal.notNow, "Not added. \(p.by.map { $0 } ?? "Who proposed it") is told.") }.crew(.plain, .acts).clickMark("proposal No")
             }
             .disabled(host == nil)
             .padding(.top, 14)
