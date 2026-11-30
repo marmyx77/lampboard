@@ -230,6 +230,9 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     public var rule: String?
     /// What it lacks of its kind's format, accepted all the same (`ItemFormat`).
     public var lacks: [String]?
+    /// That `lampd` wrote `step`, for this card, its project and role: a seal made with a key only
+    /// `lampd` holds, and no road an agent writes on sets it (D346). Only a sealed step is pressed.
+    public var stepProof: String?
 
     public init(id: String, kind: ItemKind, title: String, detail: String? = nil, owner: ItemOwner,
                 account: String, author: String, source: ItemSource, createdAt: Date,

@@ -224,7 +224,9 @@ enum AgentSkillSuite {
                 t.expectEqual(text("rc.\(n)"), taken.contains(line) ? "0" : "1", "\(line): \(text("err.\(n)"))")
                 if !taken.contains(line) {
                     let why = text("err.\(n)")
-                    t.expect(["another project", "say --project shop", "is not a run's", "is not one a run uses", "not a run's", "another conversation", "its own name", "no role's", "unknown"].contains { why.contains($0) }, "\(line): \(why)")
+                    t.expect(["another project", "say --project shop", "is not a run's", "is not one a run uses", "not a run's", "another conversation", "its own name", "no role's", "unknown",
+                                 // p-roles' RoleAssignDesk speaks first for a role named by a run it does not know (0aa61b09).
+                                 "whose role this is is not known"].contains { why.contains($0) }, "\(line): \(why)")
                 }
             }
             let state = RegistroStore(paths: paths(lampd.home)).state()

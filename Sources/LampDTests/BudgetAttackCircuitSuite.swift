@@ -32,6 +32,9 @@ enum BudgetAttackCircuitSuite {
                 _ = c.lampd(["budget", "set", "--scope", "project:shop", "--amount", "\(cap)", "--window", "lifetime"])
                 // A call takes longer than a look and a stop do: three seconds, as short calls are.
                 c.claude((0..<60).map { CostCircuit.spent("mx-\($0)", line) + "; sleep 3" }.joined(separator: "\n") + "\n" + CostCircuit.ended(3000))
+                // Ten roles of the team: one nobody's is nobody to start (p-roles 0aa61b09).
+                try? TeamsConfig(projects: ["shop": .init(mode: .org, director: "ceo", folder: c.folder, roles: ["ceo", "cto", "cfo"] + (0..<runs).map { "w\($0)" })]).encoded()
+                    .write(to: URL(fileURLWithPath: c.paths.teamsFile))
                 for k in 0..<runs { _ = BudgetCircuitSuite.start(c, "r\(k)", role: "w\(k)") }
                 for k in 0..<runs { t.expect(c.until(90) { c.run("r\(k)").map { $0.state.isEnded } ?? (c.task("r\(k)")?.status == .suspended) }, "r\(k) ended, or was never let start") }
                 for _ in 0..<2 { _ = c.lampd(["round"]) }

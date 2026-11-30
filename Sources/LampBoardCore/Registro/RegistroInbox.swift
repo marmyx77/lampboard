@@ -61,11 +61,17 @@ public struct RegistroInbox: Sendable {
         public var targets: @Sendable (String) -> [GiveTarget]
         /// The form an item asks with, as this machine keeps it.
         public var request: @Sendable (RegistroState.Entry) -> RequestFacts?
+        /// How many tasks wait on an item (A-A17).
+        public var holds: @Sendable (RegistroState.Entry) -> Int
+        /// Whether `lampd` sealed the card's step (`RegistroItem.stepProof`); only `lampd` can tell.
+        public var proven: @Sendable (RegistroItem) -> Bool
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
                     targets: @escaping @Sendable (String) -> [GiveTarget] = { _ in [] },
-                    request: @escaping @Sendable (RegistroState.Entry) -> RequestFacts? = { _ in nil }) {
+                    holds: @escaping @Sendable (RegistroState.Entry) -> Int = { _ in 0 },
+                    request: @escaping @Sendable (RegistroState.Entry) -> RequestFacts? = { _ in nil },
+                    proven: @escaping @Sendable (RegistroItem) -> Bool = { _ in false }) {
             self.now = now
             self.heartbeat = heartbeat
             self.directorsDown = directorsDown
@@ -75,6 +81,8 @@ public struct RegistroInbox: Sendable {
             self.route = route
             self.targets = targets
             self.request = request
+            self.holds = holds
+            self.proven = proven
         }
     }
 
@@ -387,7 +395,7 @@ public enum RegistroInboxJSON {
     }
 
     /// What this `lampd` takes beyond 2.6: a button whose word is missing is not drawn.
-    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version", "request", CardStep.can, "archive"]
+    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version", "request", CardStep.can, "archive", "runs"]
 
     public struct RowPayload: Codable, Sendable, Equatable {
         public var id: String

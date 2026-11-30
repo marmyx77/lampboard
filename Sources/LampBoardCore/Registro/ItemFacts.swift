@@ -171,10 +171,14 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var unread: Bool?
     /// Why it cannot be withdrawn, and what to do instead.
     public var noWithdraw: String?
+    /// Why a pending request is not withdrawn from a list: lampd says the same (`ItemDesk`).
+    public static let requestWithdraw = "A request is taken back with Skip, and its reason: it goes for everyone."
     /// Of a blocked item: what it waits for (`WaitingReason`).
     public var waiting: String?
     /// Who has it now, by id (`holder` of a gift).
     public var holder: String?
+    /// The tasks that wait on it, while it is open.
+    public var holds: Int?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep
@@ -202,6 +206,7 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public static let standsNoMore = "It stands no more, and had not arrived."
     /// How much of its source's words travels.
     public static let filedKept = 400
+
 
     /// How long a decision can be undone after it is closed (§4.2).
     public static let undoWindow: TimeInterval = 7 * 24 * 3600
@@ -247,6 +252,12 @@ extension ItemFacts {
             facts.stale = ItemStale.of(createdAt: entry.askedAt, expires: item.kind == .roleProposal && item.deadline == nil
                 ? entry.openedAt.addingTimeInterval(RegistroSweep.proposalLife) : nil, changedAt: entry.changedAt, owned: owned, now: context.now)?.rawValue
             facts.noWithdraw = entry.withdrawRefusal
+            // A request is the engine's: Skip takes it back, never a Registro-only withdrawal.
+            if facts.request?.state == RequestState.pending.rawValue {
+                facts.verbs.removeAll { $0 == RegistroAction.Verb.withdraw.rawValue }
+                facts.noWithdraw = ItemFacts.requestWithdraw
+            }
+            facts.holds = context.holds(entry) > 0 ? context.holds(entry) : nil
         }
         facts.askedAt = entry.askedAt
         facts.estimate = item.estimate
@@ -424,7 +435,8 @@ extension ItemFacts {
         -> [RegistroAction.Verb] {
         let item = entry.item
         var out = newVerbs(entry, row: row)
-        if entry.isOpen, CardStep.of(item) != nil { out.append(.step) }
+        // Offered only where lampd sealed it, and where a press runs it (D346).
+        if entry.isOpen, let step = CardStep.of(item), step.runs, context.proven(item) { out.append(.step) }
         let undoable = item.kind == .decided && session != nil
         switch row.section {
         case .needsYou where !entry.isOpen:

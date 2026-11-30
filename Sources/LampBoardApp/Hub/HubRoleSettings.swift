@@ -95,6 +95,7 @@ struct HubRoleSettings: View {
             .padding(.top, 14)
             // Kept in the team's file, set by nothing here: what lampd does with them is said (D220, D222).
             Text(TeamStanding.roles(teams.place(context.ref))).crewWords(12).foregroundStyle(HubPalette.muted).frame(maxWidth: 640, alignment: .leading).padding(.top, 8)
+            Text(CrewOff.settings).crewWords(12).foregroundStyle(HubPalette.muted).frame(maxWidth: 640, alignment: .leading).padding(.top, 4)
             switches
             if let problem { Text(problem).crewWords(12.5).foregroundStyle(CrewInk.redInk).padding(.top, 10).accessibilityIdentifier("hub.role.settings.problem") }
             if look.testing { hint("Testing these settings, nothing is saved…") }

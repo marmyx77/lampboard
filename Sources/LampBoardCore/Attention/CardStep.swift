@@ -39,6 +39,16 @@ public enum CardStep: Equatable, Sendable {
             && text.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) && $0.isASCII || "._-:/@".unicodeScalars.contains($0) }
     }
 
+    /// Whether a press runs it here (D346). «Try now» spends the role's hello, and no cap counts a
+    /// hello yet: it is refused, and drawn as a command to copy, until one does.
+    public var runs: Bool {
+        if case .roleTest = self { return false }
+        return true
+    }
+
+    /// Said when «Try now» is pressed all the same.
+    public static let helloWaits = "«Try now» spends the role's hello, and no cap counts a hello yet: it waits for that"
+
     /// The mock's words for its button, and under it.
     public var label: String {
         switch self {

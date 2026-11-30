@@ -79,6 +79,8 @@ enum HubCrewE2ESuite {
             _ = wish(["crew": ["team": json(team), "pages": pages.map { json($0) }, "offline": false, "refuse": "", "silent": [String]()] as [String: Any]])
         }
         func page(_ id: String, _ more: [String: Any] = [:]) { _ = wish(["rolePage": ["root": shop, "id": id].merging(more) { _, b in b }]) }
+        func click(_ on: String) { _ = wish(["click": ["on": on]]) }
+        func sent() -> [String] { shown()["sent"] as? [String] ?? [] }
         func held() -> Int {
             let body = app.raw(method: "GET", path: AppConfig.hubPath).body
             return (try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any])?["mainLongestMs"] as? Int ?? 9_999
@@ -108,6 +110,9 @@ enum HubCrewE2ESuite {
                 a.expectEqual((shown()["state"] as? [String: String])?["text"], "working · Checkout retry", "the machine still says it works")
                 give(stopAsked: Date())
                 a.expect(wait(8) { (shown()["state"] as? [String: String])?["text"] == "stopping…" }, "\(shown())")
+                // A team's line goes to the machine «test» whole, as it would go down `lampd mac-link`.
+                _ = wish(["teamAct": ["root": shop, "verb": "role_pause", "role": "qa"]])
+                a.expect(wait(6) { (shown()["sent"] as? [String])?.contains { $0.contains("role_pause") && $0.contains("\"qa\"") } == true }, "\(shown()["sent"] ?? "")")
                 _ = wish(["crew": ["refuse": "qa was changed meanwhile"]])
                 _ = wish(["roleAct": ["root": shop, "role": "qa", "verb": "resume"]])
                 a.expect(wait(6) { shown()["refused"] as? String == "qa was changed meanwhile" }, "\(shown())")
@@ -141,6 +146,30 @@ enum HubCrewE2ESuite {
                 _ = wish(["capAct": ["verb": "raise", "incident": "i9", "amount": "1"]])
                 a.expect(wait(6) { usage()["refused"] as? String == "less than what is spent" }, "\(usage())")
                 _ = wish(["crew": ["refuse": ""]])
+            },
+
+            // Clicks of real events, not wishes: what the person presses is what goes (verifier five).
+            TestCase("clicked: the Log's Tools, Errors and Load earlier ask what they say; a proposal's «Add it to the team» sends its yes") { a in
+                guard ready() else { return a.fail("no instance") }
+                give()
+                let at = now - 300
+                let entries = (1...14).map { n in RunLogEntry(seq: n, at: at + Double(n), kind: n % 4 == 0 ? .tool : .say, text: "line \(n)", tool: n % 4 == 0 ? "Read" : nil) }
+                _ = wish(["crew": ["log": json(RunLogPage(run: "t#1", attempt: 1, state: .complete, entries: entries, asOf: now, keptDays: 30))]])
+                page("coder", ["tab": "log"])
+                a.expect(wait(8) { asked().contains { $0.hasPrefix("log shop/coder t#1 show=all") } }, "\(asked())")
+                click("log show Tools")
+                a.expect(wait(8) { asked().contains { $0.contains("show=tools") } }, "Tools clicked: \(asked().suffix(4))")
+                click("log show Errors")
+                a.expect(wait(8) { asked().contains { $0.contains("show=errors") } }, "Errors clicked: \(asked().suffix(4))")
+                click("log show All")
+                a.expect(wait(8) { asked().last { $0.hasPrefix("log ") }?.contains("show=all") == true }, "All clicked: \(asked().suffix(4))")
+                click("log Load earlier")
+                a.expect(wait(8) { asked().contains { $0.contains("before=5") } }, "Load earlier clicked: \(asked().suffix(4))")
+                page("proposal:i1")
+                a.expect(wait(6) { (teams()["page"] as? String)?.hasSuffix("#proposal:i1") == true }, "\(teams())")
+                Thread.sleep(forTimeInterval: 1)
+                click("proposal Add it to the team")
+                a.expect(wait(8) { sent().contains { $0.contains("\"i1\"") && $0.contains("\"add\"") } }, "Add clicked: \(sent())")
             },
 
             // hub-stress's budget (D161): no step of real use holds the main thread past 400 ms.

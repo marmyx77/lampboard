@@ -53,9 +53,12 @@ final class HubInboxDone: ObservableObject {
         if let outcome = looking.desk.outcome { query.outcome = outcome.rawValue }
         if let source = looking.desk.source { query.source = source.rawValue }
         if looking.desk.today { query.since = Calendar.current.startOfDay(for: Date()) }
-        guard looking.place != .runs else { return }
+        if looking.place == .runs {
+            query = DoneQuery(project: looking.desk.project, limit: Self.page, view: RunLines.view)
+        }
         // A page of another place than Done is a later lampd's.
-        for (host, machine) in machines where (machine.can ?? []).contains(query.view == "archived" ? "archive" : "done") { send(query, host) }
+        let word = query.view == "archived" ? "archive" : query.view == RunLines.view ? RunLines.word : "done"
+        for (host, machine) in machines where (machine.can ?? []).contains(word) { send(query, host) }
     }
 
     /// The next page of each machine that has one.

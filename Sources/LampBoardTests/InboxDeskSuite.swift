@@ -339,6 +339,21 @@ enum InboxDeskSuite {
             changed.left(a.id, now: now + 5)
             changed.heard([back], now: now + 61)
             t.expect(!changed.hides(a.id), "!changed.hides(a.id)")
+            // Back in the very second it left: the machine's date is that second, whole.
+            var quick = InboxHides()
+            quick.put(a.id, .archive, now: now)
+            quick.left(a.id, now: now + 5.7)
+            quick.heard([], now: now + 5.8)
+            var same = a
+            same.facts?.cameBackAt = now + 5
+            quick.heard([same], now: now + 6.2)
+            t.expect(!quick.hides(a.id), "back in the second it left")
+            t.expectEqual(quick.nextRelease, nil)
+            var later = InboxHides()
+            later.put(a.id, .archive, now: now)
+            later.left(a.id, now: now + 5)
+            later.heard([], now: now + 6)
+            t.expectEqual(later.nextRelease, now + 6 + InboxHides.grace, "a timer knows when it lets go")
         },
 
         // theirs: server/src/__tests__/attention-receipts.test.ts › attention receipts › makes no receipt when the person closes their own card
@@ -390,6 +405,38 @@ enum InboxDeskSuite {
             }
             t.expectEqual(outcomes[.expired], [.expiredExecuted, .expiredHeld, .notNow, .taskClosed, .staleTarget, .lapsed])
             t.expectEqual(outcomes[.withdrawn], [.superseded, .withdrawn])
+        },
+
+        // theirs: server/src/__tests__/attention-provider-limits.test.ts › attention provider limits › pages the run history by a stable cursor
+        TestCase("Done › Runs: the runs that went wrong, why, what came of it, by the page, a project's alone") { t in
+            func run(_ id: String, _ task: String, _ state: RunState, _ minutes: Double, family: String? = nil) -> RunHistory.Run {
+                RunHistory.Run(id: id, task: task, state: state, errorFamily: family, at: now.addingTimeInterval(minutes * 60))
+            }
+            let runs = [run("a#1", "a", .failed, -60), run("a#2", "a", .succeeded, -30), run("b#1", "b", .failed, -20, family: "provider_quota"),
+                        run("c#1", "c", .failed, -10), run("d#1", "d", .succeeded, -5)]
+            let titles = ["a": "Search index", "b": "Nightly tests", "c": "Price import"], projects = ["a": "docs", "b": "shop", "c": "shop"]
+            let page = RunLines.page(runs, tasks: ["c": "done"], titles: titles, projects: projects, query: DoneQuery(limit: 2, view: RunLines.view))
+            t.expectEqual(page.rows.map(\.title), ["Price import", "Nightly tests"])
+            t.expectEqual(page.rows.map { $0.facts?.result ?? "" }, ["Failed run · Task completed", "Provider usage limit · Run recorded"])
+            t.expectEqual(page.rows.first?.view, .runs)
+            let next = RunLines.page(runs, tasks: [:], titles: titles, projects: projects, query: DoneQuery(before: page.next, limit: 2, view: RunLines.view))
+            t.expectEqual(next.rows.map { $0.facts?.result ?? "" }, ["Failed run · Work resumed"], "none twice, none missing")
+            t.expectEqual(RunLines.page(runs, tasks: [:], titles: titles, projects: projects, query: DoneQuery(project: "docs", view: RunLines.view)).rows.map(\.title), ["Search index"])
+            t.expectEqual(DoneQuery(view: RunLines.view).problem, nil)
+            let shown = list([], pages: page.rows) { $0.view = .done; $0.place = .runs }
+            t.expectEqual(shown.listed.map(\.title), ["Price import", "Nightly tests"])
+            t.expectEqual(shown.line(page.rows[0]).under, "Failed run · Task completed")
+        },
+
+        TestCase("Holds N tasks: said on its row, and what holds the most comes first after the deadlines") { t in
+            var keys = row("keys", kind: .onlyYou, born: 26)
+            keys.facts?.holds = 4
+            var mugs = row("mugs", kind: .onlyYou, born: 5)
+            mugs.facts?.holds = 1
+            let list = list([mugs, row("plain", kind: .onlyYou, born: 1), keys])
+            t.expectEqual(ids(list), ["keys", "mugs", "plain"])
+            t.expect(list.line(keys).under.hasSuffix("· holds 4 tasks"), list.line(keys).under)
+            t.expect(list.line(mugs).under.hasSuffix("· holds 1 task"), list.line(mugs).under)
         },
 
         TestCase("A limit goes on by itself: in Waiting, and not counted") { t in

@@ -117,6 +117,12 @@ final class HubInboxFeed: ObservableObject {
         for row in rows { heardOf(row) }
         settleCards()
         hides.heard(rows, now: Date())
+        // What its machine is done with lets go at its time, whether or not another payload comes.
+        if let at = hides.nextRelease {
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0.1, at.timeIntervalSinceNow + 0.1)) { [weak self] in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        }
         if drafts.seen.count > 300 {
             let here = Set(rows.map(\.id))
             drafts.seen = drafts.seen.filter { here.contains($0.key) }
@@ -150,6 +156,8 @@ final class HubInboxFeed: ObservableObject {
 
     func refresh() {
         let now = Date()
+        // A hide whose machine is done with it lets go after its grace, payload or not.
+        if !hides.isEmpty { hides.tick(now) }
         // Another list, or nobody's hand on this one for a while: it takes its new order.
         if attention.show(listKey, now: now) != nil || attention.tick(now: now) != nil { pin = nil }
         var list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), local: drafts.local, hides: hides, looking: looking,

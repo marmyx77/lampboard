@@ -8638,7 +8638,9 @@ fifty more. The order is held while the person works on it (`OrderPin`). Letters
   put away by a press; what the person did themselves, on any device, is not.
 - A source is worked out from what an item is (`AttentionSource`), so old items have one.
 - Somebody's work that is stopped is in Waiting, asked by the page, and not counted.
-- The runs of Done, the agents that may put away, and the proposal to put away several wait for
+- Done › Runs is a page of Done (`view` `runs`), the runs that went wrong as rows. An item that
+  deferred tasks wait on says «holds N tasks» and comes first after the deadlines.
+- The agents that may put away, the proposal to put away several, and «Comes with it» wait for
   their engines (integration notes): nothing of them is drawn.
 
 **Why.** Sixty items in one order are one long row to read.
@@ -9340,6 +9342,13 @@ Nothing of the mock whose verb no machine has is drawn.
   step as its button, in the mock's words: `item step` runs it as the person, by the command
   line's own functions; the step's words are never a line of shell, and a step of anybody else's
   stays a command to copy. The run that starts takes the card away, as a newer run always did.
+- Amended after verifier four (S1, S2). `author` and `source.via` are words anybody writes with
+  `lampd item new`; a card is `lampd`'s only by its seal, `stepProof`, made with the decisions' key
+  over the card's id, step, project, role, identity, author and road. A step without it, or a card
+  changed after it, is a command to copy. Pressed, it runs only a task of the card's own project and
+  role. «Try now» (`lampd role test`) is a command to copy until a hello's cost is counted against a
+  cap (`HelloCosts`, p-hire): a press would spend a hello no cap looks at. What stays a fence: the
+  key file in lampd's state folder, as for decisions; a run that can read that folder can seal.
 
 ## D347 · What ended without its answer is not drawn as done
 

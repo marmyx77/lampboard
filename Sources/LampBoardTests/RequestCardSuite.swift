@@ -367,6 +367,16 @@ enum RequestCardSuite {
     // MARK: how it stands
 
     static let standing: [TestCase] = [
+        TestCase("a pending request is not withdrawn from the list's menu: Skip takes it back, and the menu says so as lampd does") { t in
+            let pending = row(facts(rename)), answered = row(facts(rename, state: "accepted"))
+            t.expect(pending?.facts?.verbs.contains("withdraw") == false, "\(pending?.facts?.verbs ?? [])")
+            t.expectEqual(pending?.facts?.noWithdraw, ItemFacts.requestWithdraw)
+            guard let pending else { return t.fail("no row") }
+            let menu = InboxClose(InboxDeskSuite.item(pending, can: Set(RegistroInboxJSON.can))).entries
+            t.expect(!menu.contains(.withdraw), "\(menu)")
+            t.expectEqual(menu.last, .noWithdraw(ItemFacts.requestWithdraw))
+            t.expect(answered?.facts?.noWithdraw != ItemFacts.requestWithdraw, "one that is not pending is not a request's to take back")
+        },
         TestCase("no card: no form, a version or a kind this reader does not know; and where its machine takes no answer nothing is pressed") { t in
             var newer = facts(rename)
             newer.v = 2

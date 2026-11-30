@@ -1040,6 +1040,13 @@ s = open(p).read()
 open(p, "w").write(s.replace('seq: seq, path: ask.path, expect: ask.expect', 'seq: seq, path: nil, expect: ask.expect', 1))
 PY
 
+protect Sources/LampBoardCore/Crew/CrewLogServe.swift
+attack_swift "the test machine's log that ignores Tools and Errors" "Tools, Errors and words found each leave out the rest" 1 <<'PY'
+p = "Sources/LampBoardCore/Crew/CrewLogServe.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('(query.show ?? .all).takes(entry.kind)', 'true', 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract
@@ -1910,6 +1917,14 @@ s = open(p).read()
 open(p, "w").write(s.replace('ending.map(endedBox) ?? doneBox', 'doneBox', 1))
 PY
 
+# A pending request is not withdrawn from the list: Skip takes it back (p-ui-base, D286).
+protect Sources/LampBoardCore/Registro/ItemFacts.swift
+attack_platform Scripts/test-linux.sh "a request's Withdraw offered, which lampd refuses" "a pending request is not withdrawn from the list" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemFacts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if facts.request?.state == RequestState.pending.rawValue {\n", "            if false, facts.request?.state == RequestState.pending.rawValue {\n", 1))
+PY
+
 # A card answered with no link is sent again with its answer (D345).
 protect Sources/LampBoardApp/Hub/HubInboxPress.swift
 attack_platform Scripts/test-inbox-e2e.sh "a kept answer sent again empty" "kept, sent again by one press" <<'PY'
@@ -1932,6 +1947,30 @@ attack_platform Scripts/test-lampd.sh "an agent pressing a card's step" "refused
 p = "Sources/LampDKit/ItemDesk+Step.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('        if let why = PersonOnly.refusal(caller(), to: "run a card\'s step") { return no(.invalid, why) }\n', '', 1))
+PY
+
+# A card is lampd's by its seal, not by the author and road anybody writes (D346, S1).
+protect Sources/LampDKit/ItemDesk+Step.swift
+attack_platform Scripts/test-lampd.sh "a card's step pressed without lampd's seal" "unsealed or sealed by somebody else" <<'PY'
+p = "Sources/LampDKit/ItemDesk+Step.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        guard CardProof(paths: paths).holds(entry.item) else { return no(.invalid, "\\(action.item)\'s step carries no proof that lampd wrote it") }\n', '', 1))
+PY
+
+# A sealed card runs its own project's task, no other (D346, S1).
+protect Sources/LampDKit/ItemDesk+Step.swift
+attack_platform Scripts/test-lampd.sh "a card's step run for another project's task" "runs only its own project's task" <<'PY'
+p = "Sources/LampDKit/ItemDesk+Step.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard TaskExecutor.project(record) == owner.project else', 'guard true else', 1))
+PY
+
+# «Try now» spends a hello no cap counts: never pressed from a card yet (D346, S2).
+protect Sources/LampBoardCore/Attention/CardStep.swift
+attack_platform Scripts/test-linux.sh "a role's test pressed from its card" "«Try now» waits" <<'PY'
+p = "Sources/LampBoardCore/Attention/CardStep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if case .roleTest = self { return false }\n', '', 1))
 PY
 
 # A crash in the six seconds sends nothing: a choice held is kept, never held again (D201).
@@ -2060,6 +2099,30 @@ attack_platform Scripts/test-linux.sh "a day that ends in another zone" "Today e
 p = "Sources/LampBoardCore/Registro/ItemHide.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day))', 'Calendar(identifier: .gregorian).date(byAdding: .day, value: 1, to: calendar.startOfDay(for: day).addingTimeInterval(-TimeInterval(calendar.timeZone.secondsFromGMT(for: day))))', 1))
+PY
+
+# Done › Runs pages by its cursor: none twice, none missing (A-A30).
+protect Sources/LampBoardCore/Attention/RunLines.swift
+attack_platform Scripts/test-linux.sh "a page of runs that starts again" "none twice, none missing" <<'PY'
+p = "Sources/LampBoardCore/Attention/RunLines.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('let page = RunHistory.page(runs, tasks: tasks, before: before,', 'let page = RunHistory.page(runs, tasks: tasks, before: before == nil ? nil : nil,', 1))
+PY
+
+# What holds the most work comes first (A-A17).
+protect Sources/LampBoardCore/Registro/InboxDesk.swift
+attack_platform Scripts/test-linux.sh "what holds work ordered by age alone" "what holds the most comes first" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if hx != hy { return hx > hy }', 'if hx != hy, hx < 0 { return hx > hy }', 1))
+PY
+
+# A machine's dates are whole seconds: back in the second it left is back (A-U15).
+protect Sources/LampBoardCore/Registro/InboxHides.swift
+attack_platform Scripts/test-linux.sh "a row back in the second it left kept hidden" "back in the second it left" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxHides.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('back >= sent.addingTimeInterval(-sent.timeIntervalSince1970.truncatingRemainder(dividingBy: 1))', 'back > sent', 1))
 PY
 
 # Red on Waiting is only what did not arrive (D201).

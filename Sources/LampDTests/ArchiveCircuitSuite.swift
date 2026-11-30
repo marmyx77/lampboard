@@ -168,10 +168,12 @@ enum ArchiveCircuitSuite {
             desk.ask(t, "shop-q1")
             t.expect(desk.lampd.run(["item", "decide-by", "--item", "shop-q1", "--by", "this_week", "--as", "events"], session: A.session).code == 0, "an agent's")
             t.expect(desk.item("decide-by", "--item", "shop-q1", "--by", "2026-12-04", "--device", "mac").code == 0, "the person's")
-            t.expect(desk.lampd.run(["item", "decide-by", "--item", "shop-q1", "--by", "today", "--as", "events", "--device", "mac"], session: A.session).code == 0, "an agent's again")
+            // A device's name is the person's word: from an agent it is refused, and nothing is written (A-D07, PersonVerbs).
+            let named = desk.lampd.run(["item", "decide-by", "--item", "shop-q1", "--by", "today", "--as", "events", "--device", "mac"], session: A.session)
+            t.expect(named.code != 0 && named.err.contains("is the person's"), "an agent naming a device: \(named.err)")
             let triage = desk.home.store.state()["shop-q1"]?.triage ?? []
             t.expectEqual(triage.last?.by, "2026-12-04")
-            t.expectEqual(triage.map(\.isPersons), [false, false, true], "a conversation is an agent, whatever device it names")
+            t.expectEqual(triage.map(\.isPersons), [false, true], "a conversation never writes as a device, whatever device it names")
             let odd = desk.item("decide-by", "--item", "shop-q1", "--by", "tomorrow", "--device", "mac")
             t.expect(odd.code != 0 && odd.err.contains("by when is"), odd.err)
         },
@@ -189,6 +191,22 @@ enum ArchiveCircuitSuite {
             t.expectEqual(desk.home.store.state()["shop-q1"]?.answer, nil)
             t.expect(desk.told.contains { $0.contains("Put away by itself") }, "\(desk.told)")
             t.expect(desk.item("restore", "--item", "shop-q1", "--device", "mac").code == 0, "and back")
+        },
+
+        // theirs: server/src/__tests__/issue-blocker-attention.test.ts › issue blocker attention › orders terminal blockers by the work they hold
+        TestCase("Holds N tasks: the deferred tasks that wait on an item, said on its row, the heaviest first; none when they go on") { t in
+            guard let desk = Desk(t) else { return }
+            desk.ask(t, "shop-keys", "Payment keys are missing")
+            desk.ask(t, "shop-logo", "New logo?")
+            let spec = { (id: String) in TaskSpec(id: id, adapter: .claude, folder: "/work/shop", instructions: "Build it.") }
+            let tasks = (0..<4).map { TaskRecord(id: "t\($0)", spec: spec("t\($0)"), origin: .person, status: .deferred, waitingOn: $0 < 3 ? ["shop-keys"] : ["shop-logo"], at: Date()) }
+                + [TaskRecord(id: "t9", spec: spec("t9"), origin: .person, status: .done, waitingOn: ["shop-logo"], at: Date())]
+            t.expect((try? TaskLedger(paths: desk.home.paths).write(tasks: tasks, runs: [])) != nil, "written")
+            let rows = (desk.inbox["rows"] as? [[String: Any]]) ?? []
+            func holds(_ id: String) -> Int? { (rows.first { $0["id"] as? String == id }?["facts"] as? [String: Any])?["holds"] as? Int }
+            t.expectEqual(holds("shop-keys"), 3)
+            t.expectEqual(holds("shop-logo"), 1, "a task done holds nothing")
+            t.expectEqual(rows.compactMap { $0["id"] as? String }.filter { $0.hasPrefix("shop-") }.count, 2)
         },
 
         TestCase("Killed between any two of its writes, an item is where it was or where it was put, never in between") { t in

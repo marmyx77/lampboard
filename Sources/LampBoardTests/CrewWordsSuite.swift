@@ -27,6 +27,15 @@ enum CrewWordsSuite {
 
     static let suite = TestSuite("Team pages: what a role says", [
 
+        TestCase("a control lampd has no verb for says why, in one sentence, and promises nothing (rule 3)") { t in
+            for words in CrewOff.all {
+                t.expect(words.hasSuffix(".") && !words.contains("soon") && !words.contains("TODO"), words)
+                t.expect(words.contains("lampd") || words.contains("gives this one"), words)
+            }
+            t.expectEqual(CrewOff.giveTask("director"), "Give it a task goes to the roles lampd runs: director gives this one its work.")
+            t.expectEqual(CrewOff.giveTask(nil), "Give it a task goes to the roles lampd runs.")
+        },
+
         TestCase("each state has its lamp and its words (T-L01, T-L28)") { t in
             let wants: [(CrewRole, CrewWords.Lamp, String)] = [
                 (role(.pendingApproval), .ghost, "waiting for your yes"), (role(.preparing), .waiting, "getting ready"), (role(.verifying), .waiting, "waits for its test"),
