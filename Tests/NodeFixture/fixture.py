@@ -31,6 +31,8 @@ gate's container makes.
                              conversation in each, and the executor on for them
     fixture.py pocket-runs   with the service going: their directors' runs, two caps
                              reached, three runs going on, work waiting behind one
+    fixture.py pocket-keep   for ever: a run going on that lampd ended after its hour
+                             is given again, unless the person ended it
 """
 import json, os, signal, subprocess, sys, time
 
@@ -627,6 +629,53 @@ def pocket_runs():
     print("pocket runs: %s" % ", ".join(names))
 
 
+PERSONS = ("stopped by mac", "stopped by phone", "stopped by you", "the role is paused")
+
+
+def pocket_keep():
+    """Keeps the runs going on (lampd-node.sh starts it beside the flip): lampd ends a
+    run after an hour («no answer within 3600 s»), and a device's cases may come later.
+    A run- stop- or quiet-<device> with no run going is given its run again, unless its
+    last run was ended by the person (a Stop, a Pause) or a role is held: what a case did
+    stays done. run-<device> gets its waiting work again once its run goes."""
+    while True:
+        for name in pocket_names():
+            kind = name.split("-")[0]
+            if kind not in POCKET_LIVE:
+                continue
+            try:
+                keep_one(name, kind)
+            except (SystemExit, Exception) as problem:
+                print("pocket-keep: %s: %s" % (name, problem), flush=True)
+        time.sleep(30)
+
+
+def keep_one(name, kind):
+    """One project of pocket_keep: its run given again, or its waiting work."""
+    found = tasks(name)
+    if any(" started " in line for _, _, line in found):
+        if kind == "run" and not any("Work waiting" in r.get("title", "") for r in waiting_line(name)):
+            queue_runs("finish", project=name)
+            give(name, "Work waiting in " + name)
+        return
+    last = found[-1][2] if found else ""
+    held = [r for r in json.loads(lampd_run("role", "list", "--project", name, "--json")) if r.get("role") == "lead" and r.get("holds")]
+    if any(word in last for word in PERSONS) or held:
+        return
+    queue_runs("quiet" if kind == "quiet" else "live", project=name)
+    give(name, "Work going on in " + name)
+
+
+def waiting_line(name):
+    """What waits for a project's director, as its role page says it."""
+    ask = json.dumps({"crew": {"id": "keep", "verb": "role", "project": name, "role": "lead"}}).encode()
+    try:
+        page = json.loads(lampd_run("ask", data=ask))
+        return page.get("crew", {}).get("role", {}).get("line", []) or []
+    except ValueError:
+        return []
+
+
 if __name__ == "__main__":
     refuse_unless_fake()
     command = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -646,6 +695,8 @@ if __name__ == "__main__":
         pocket()
     elif command == "pocket-runs":
         pocket_runs()
+    elif command == "pocket-keep":
+        pocket_keep()
     elif command == "box" and len(sys.argv) == 5:
         box(sys.argv[2], sys.argv[3], sys.argv[4])
     elif command == "box-log":
