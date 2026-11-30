@@ -10249,3 +10249,66 @@ says it was stopped by the operator, named «the Mac», with the person's reason
 **Not yet.** The door of D307 (a login from another machine above, a program of the system's)
 comes with lane agents' `Caller`; the case already goes through such a door, and the refusal
 without one is added when it lands.
+## D280 · What is taken from Paperclip is a line of a register, and what is refused too
+
+**Decided.** `Ported/paperclip/register.jsonl` holds one line for each behaviour of theirs that
+was weighed: taken, refused, or left for later. A line says how it was taken, names the
+declarations it comes from with the hash of what each does at the commit last looked at, every
+case of theirs in its scope with what became of it (the same, adapted, not ported and why, for
+later, or *unknown*), and our own symbols and cases. `Ported/PAPERCLIP.md` is written from it. No
+body of theirs is in it: names, paths, titles and hashes.
+
+- A link nobody could establish by machine or by reading is *unknown*, and is counted.
+- A line whose code is on a lane's branch says so (`on`), and stops saying so when the lane
+  arrives: `Scripts/paperclip-register.py arrived`, or the gate is red.
+- A case says what it ports in a comment beside it (`// theirs: path › describe › title`), a file
+  in its header; `paperclip-register.py scan` writes both into the register.
+- A word of the private list is three dots in the register, in a path of theirs too: the mirror
+  tells the one name that fits.
+
+**Why.** A line number rots in a week, and a table written by hand said thirteen files of some
+hundred and forty. What was refused is followed as what was taken: a refusal may stop being right.
+
+**Signal to revisit.** A line that takes longer to write than the case it is about.
+
+## D281 · The gate reads the tree, and says when it did not look at the hashes
+
+**Decided.** *What was taken from Paperclip is in the register* is red when a ported file or a
+case naming theirs is in no line, a line names a symbol or a case of ours that is gone, a line is
+gone, a disposition is empty, a refusal has no reason, or the table is not the register's. It
+needs no network and no mirror. With `PAPERCLIP_MIRROR` set it also holds every hash against the
+commit its line was last looked at; without, it says *not looked*, beside what it did look at.
+
+**Why.** A gate that fetches is a gate that is skipped. And a hash nobody compared is not one that
+matches.
+
+**Signal to revisit.** The register's own counts being wrong while the gate is green.
+
+## D282 · Upstream is followed by what a declaration does, not by its files
+
+**Decided.** `Scripts/upstream-watch` compares two commits of a mirror it only reads, declaration
+by declaration and case by case, on the syntax tree without comments, formatting, types on values
+or the names of locals. It finds what changed, moved, was split or went, new cases beside those we
+follow, and new exports beside what we took. It says what it cannot read and what it cannot see.
+`lastLooked` goes on only when every finding has a disposition with a reason; what is to be taken
+stays open on its line. Its parser, one package of npm, is pinned by version, by the lock's sha512
+and by the digest of the file it loads; the product does not have it.
+
+Nothing is switched on: `deploy/upstream-watch` holds a weekly unit nobody installs. At most one
+item a week, none when there is nothing to decide.
+
+Who reads a finding is decided by `triage`. A fact closes it, with its reason: we have not built
+that, it speaks of a case we did not take, nothing outside its file names it, or our code answers
+the same. An agent reads the rest and proposes. The person reads four things: we now differ, an
+expectation changed, a refused thing changed, a new capability near ours. What a fact or an agent
+closed is listed, and one line opens it again. The judge (`judge/`) runs their tests on their code
+with each call of sixty functions written down, gives the same inputs to ours, and says where the
+answers part; `known.json` holds where they did when we took it, so that what it reports is new.
+
+**Why.** Their repository moves by seventy commits a day. A week of it (19 to 26 November,
+346 commits) is 374 findings in 169 groups, 46 of them in what was taken; read at random,
+two in five ask for nothing, and they cost a line each. Triaged, that week is 4 lines for the
+person, 53 for an agent and 245 findings closed. Whether ours now differs is asked of ours: the
+recorded calls confirmed 249 cases the register said the same, and refuted eight.
+
+**Signal to revisit.** A change of theirs that mattered and was in no report.

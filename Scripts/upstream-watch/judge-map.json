@@ -1,0 +1,25 @@
+{
+  "what": "Functions of theirs the differential bench can run against ours: the piece of the bench, and our symbol. The bench is not in this repository.",
+  "pieces": {
+    "server/src/services/provider-quota-reset.ts#parseProviderQuotaClockReset": { "piece": "qr", "ours": "QuotaReset.parse" },
+    "server/src/services/native-runtime/native-session-handoff.ts#renderNativeSessionHandoff": { "piece": "sh", "ours": "SessionHandoff.render" },
+    "server/src/services/issue-rewake-throttle.ts#evaluateIssueRewakeThrottle": { "piece": "wb", "ours": "WakeBrake.decide" },
+    "server/src/services/issue-rewake-throttle.ts#isThrottleCandidateIssueRewake": { "piece": "wb", "ours": "WakeBrake.decide" },
+    "server/src/services/recovery/assigned-work-invariant.ts#evaluateAssignedWork": { "piece": "aw", "ours": "AssignedWork.check" },
+    "server/src/modules/agent-lifecycle/domain/policy.ts#transition": { "piece": "rp", "ours": "RoleProposal.transition" },
+    "packages/teams-catalog/src/frontmatter.ts#parseFrontmatterMarkdown": { "piece": "fm", "ours": "Frontmatter.parse" },
+    "packages/teams-catalog/src/catalog-builder.ts#buildCatalogManifest": { "piece": "tf", "ours": "TeamFormat.check" },
+    "packages/adapters/claude-local/src/server/parse.ts#detectClaudeLoginRequired": { "piece": "rf", "ours": "RunFailure.classify" },
+    "packages/adapters/claude-local/src/server/parse.ts#isClaudeModelNotFoundError": { "piece": "rf", "ours": "RunFailure.classify" },
+    "packages/adapters/claude-local/src/server/parse.ts#isClaudeMaxTurnsResult": { "piece": "rf", "ours": "RunFailure.classify" },
+    "packages/adapters/claude-local/src/server/parse.ts#isClaudeRefusalResult": { "piece": "rf", "ours": "RunFailure.classify" },
+    "packages/adapters/claude-local/src/server/parse.ts#isClaudeUnknownSessionError": { "piece": "rf", "ours": "RunFailure.classify" },
+    "packages/adapters/claude-local/src/server/parse.ts#isClaudePoisonedPreviousMessageIdError": { "piece": "rf", "ours": "RunFailure.classify" },
+    "packages/adapters/claude-local/src/server/parse.ts#isClaudeImageProcessingError": { "piece": "rf", "ours": "RunFailure.classify" },
+    "packages/adapters/claude-local/src/server/parse.ts#isClaudeTransientUpstreamError": { "piece": "rf", "ours": "RunFailure.classify" },
+    "packages/adapters/claude-local/src/server/parse.ts#isClaudeProviderQuotaError": { "piece": "rf", "ours": "RunFailure.classify" },
+    "packages/adapters/claude-local/src/server/parse.ts#extractClaudeRetryNotBefore": { "piece": "qr", "ours": "QuotaReset.parse" },
+    "packages/adapters/claude-local/src/server/parse.ts#parseClaudeStreamJson": { "piece": "tc", "ours": "ClaudeTaskRun.result" },
+    "packages/adapters/claude-local/src/server/parse.ts#claudeModelUsageTotals": { "piece": "tc", "ours": "ClaudeTaskRun.result" }
+  }
+}

@@ -82,6 +82,33 @@ jobs:
           fi
           echo "clean"
 
+  # The tool that follows what was ported (D282): its own tests, and its own
+  # faults. Apart from the checks above, because nothing in them fetches
+  # anything, and this takes one parser from npm, at the version and the hash
+  # its lock file says. No mirror, no judge, no network after that.
+  upstream-watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: The parser, as the lock file says
+        working-directory: Scripts/upstream-watch
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: The watch's tests
+        working-directory: Scripts/upstream-watch
+        run: npm test
+
+      - name: The watch's tests bite
+        working-directory: Scripts/upstream-watch
+        run: npm run bite
+
 # NOT RUN HERE: Scripts/check-contract.sh.
 #
 # It measures this project against another product's shipped binary — whether
