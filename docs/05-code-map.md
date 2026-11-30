@@ -8,7 +8,7 @@ Sources/
   LampBoardCore/  71,486 lines · 485 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    49,249 lines · 252 files   shell: AppKit, network, windows
   LampBoardTests/  42,603 lines · 235 files   2771 cases, instantaneous
-  LampBoardE2E/    9,404 lines · 37 files   304 cases, the real binary
+  LampBoardE2E/    9,414 lines · 37 files   304 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge

@@ -300,11 +300,21 @@ enum HubTeamsE2ESuite {
 
             TestCase("a proposed role: the answer alone goes to its machine, which writes the role; the Mac writes none, and says what did not go (D234)") { a in
                 guard ready() else { return a.fail("no instance") }
+                func sent() -> [String] { (teams()["crew"] as? [String: Any])?["sent"] as? [String] ?? [] }
                 a.expectEqual(wish(["answerProposal": ["root": growing, "item": "p2", "add": true]]), 204)
                 a.expect(wait(6) { teams()["lastAnswer"] as? String == "p2 add" }, "\(teams())")
-                // Its machine is not connected: said, and no role is in the folder.
-                a.expect((teams()["result"] as? String)?.hasPrefix("Not sent:") == true, "\(teams())")
+                // The answer alone leaves, whole, as it goes down `lampd mac-link` (the machine «test»
+                // takes it under a fake home); the Mac writes no role.
+                a.expect(wait(6) { sent().contains { $0.contains("\"p2\"") && $0.contains("\"add\"") && $0.contains("\"answer\"") } }, "\(sent())")
                 a.expect(TeamFolder.check(folder: growing).team != nil && TeamFolder.check(folder: growing).team?.role("growth") == nil, "\(TeamFolder.check(folder: growing).problems)")
+                // Its machine gone: what did not go is said, and still no role is in the folder.
+                a.expectEqual(wish(["crew": ["offline": true]]), 204)
+                let before = sent().count
+                a.expectEqual(wish(["answerProposal": ["root": growing, "item": "p2", "add": true]]), 204)
+                a.expect(wait(6) { (teams()["result"] as? String)?.hasPrefix("Not sent:") == true }, "\(teams())")
+                a.expectEqual(sent().count, before, "nothing went")
+                a.expect(TeamFolder.check(folder: growing).team?.role("growth") == nil, "the Mac wrote no role")
+                a.expectEqual(wish(["crew": ["offline": false]]), 204)
                 a.expectEqual(wish(["answerProposal": ["root": shop, "item": "p1", "add": false]]), 204)
                 a.expect(wait(6) { teams()["lastAnswer"] as? String == "p1 not_now" }, "\(teams())")
             },
