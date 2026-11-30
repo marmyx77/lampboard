@@ -184,8 +184,9 @@ extension TeamDesk {
 
     /// The sidecar as it was before the changes nobody saved by the door and the person has not
     /// kept: nil when there are none since what the person last kept.
+    /// Read only: it writes no look and makes no store.
     func heldSidecar() throws -> String? {
-        _ = try adopted()
+        guard Store.exists(paths) else { return nil }
         let state = RegistroStore(paths: paths).state()
         return try Store.open(paths).read { tx in
             var held: String?
@@ -196,7 +197,11 @@ extension TeamDesk {
                 if save.item == TeamEdits.nothing || save.item.flatMap({ state[$0] })?.answer == TeamEdits.keep { break }
                 held = file.beforeText
             }
-            return held
+            if let held { return held }
+            // Changed since the last look, and not looked at yet: what the last look saw.
+            let head = try tx.get(TeamHead.self, key: [.text(project), .text(TeamFormat.sidecar)])
+            guard let head, head.sha != disk()[TeamFormat.sidecar]?.sha else { return nil }
+            return head.text
         }
     }
 
