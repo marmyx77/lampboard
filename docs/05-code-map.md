@@ -5,7 +5,7 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  66,628 lines · 459 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  66,630 lines · 459 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    42,833 lines · 222 files   shell: AppKit, network, windows
   LampBoardTests/  40,977 lines · 227 files   2671 cases, instantaneous
   LampBoardE2E/    8,639 lines · 34 files   277 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         32,402 lines · 267 files   lampd: the Linux machine's service
+  LampDKit/         32,537 lines · 267 files   lampd: the Linux machine's service
   LampD/              943 lines · 4 files   lampd's command line
-  LampDTests/         31,195 lines · 116 files   lampd's suite, on Linux
+  LampDTests/         31,234 lines · 116 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4156,7 +4156,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
 | `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
-| `Caller.swift` | who runs a command, the person or an agent (D232), fail closed (D267): an agent's or a run's variable, a run's unit or a unit of the user's manager lampd did not make, an agent above, a namespace of its own |
+| `Caller.swift` | who runs a command, the person or an agent (D232), fail closed (D267): an agent's or a run's variable, a run's unit or a unit of the user's manager, an agent above, a namespace of its own |
 | `Caller+Door.swift` | where the person came in: a login of the system's ssh server from another machine, the door a device's word will need (D267, written, not yet required) |
 | `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |
@@ -4354,5 +4354,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits four hundred and eight violations and demands four hundred and eight catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits four hundred and eleven violations and demands four hundred and eleven catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

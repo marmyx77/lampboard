@@ -155,6 +155,8 @@ enum RunEndedSuite {
 
         TestCase("E-E3, E-E32: a run is told who it is, over what it inherits, in a temporary folder of its own that goes with it") { t in
             let p = H.home()
+            // A task nobody asked for by hand has its folder asked at every launch (E-C1): a registered one.
+            _ = try? ProjectsStore(paths: p).attach(ExecutorSuite.folder(p))
             var ex = H.executor(p)
             setenv("LAMPBOARD_RUN_TOKEN", "somebody-else", 1)
             setenv("lampboard_run_role", "ceo", 1)

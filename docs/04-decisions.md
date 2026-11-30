@@ -9246,9 +9246,11 @@ used anywhere else, is refused, and so is a write without one where one was give
 - A device is the person's: no verb of a run takes one, nor an agent's anywhere. From the command line,
   `--device` is to be taken only through a door, until devices sign what they ask (written, and **not yet
   required**: it waits for the person's word on a terminal with no door, a tmux pane, and for a door the
-  suites can show with the real binary): a login of the system's own ssh server (OpenSSH's,
-  owned by root and written by nobody else, or Tailscale SSH's) whose shell says it came from another
-  machine, never from loopback. That is the phone's road (`lampd item … --device phone` over ssh). The
+  suites can show with the real binary): a login server running as root (real and effective uid 0),
+  the system's own program by its path (OpenSSH's, `login`, Tailscale SSH's), owned by root and
+  written by nobody else, whose shell says it came from another machine: never loopback, the server
+  itself, or any of this machine's own addresses (a link named sshd to root's python, run by the
+  person's account, is none: verify3). That is the phone's road (`lampd item … --device phone` over ssh). The
   person's item verbs (answer, respond, skip, dismiss, did, undo, change, settle, run, split, retry,
   tick, reopen, join, spoke) are never an agent's, by any road (`item respond --from-word` is an
   agent's own answer). **The door is a fence, not a wall**: an agent that can read the person's ssh key
@@ -9257,8 +9259,10 @@ used anywhere else, is refused, and so is a write without one where one was give
   process tree it is handed, and the real binary's refusal.
 - Who speaks is one `Caller`, fail closed: an agent's variable or lampd's own words to a run
   (`LAMPBOARD_RUN_ID`, `_PROJECT`, `_ROLE`, `_TOKEN`, `_MARK`), a run's unit, an agent's program above,
-  a user namespace of its own, a cgroup hidden from it, a `/proc` that cannot be read: each alone is an
-  agent.
+  a user namespace of its own, a cgroup hidden from it, a `/proc` that cannot be read, a unit of the
+  user's manager (a service, `lampd.service` included, or systemd-run's scope): each alone is an agent.
+  What lampd does it does inside itself, never through its command line. Still a fence: the same account
+  can rewrite the binary itself; the wall is the person's signature.
 - Paperclip signs a token with the server's key. Here the agent is of the same account and could read
   the key; a random token leaves nothing to read.
 - **What stays a fence**, as D232's: a program of the same account can write the same files, ask
@@ -9633,14 +9637,15 @@ registered project's (`lampd projects`, or a team's in `teams.json`) or under on
 followed, and that folder, not the one it named, is where the run goes. Never the home or above it, never
 a place of the person's (`~/.config`, `~/.ssh`, `~/.claude`, `~/.local`, `~/.codex` and the like) or of the
 machine's (`/etc`, `/tmp`, …), whatever project holds it. No `configDir`, Codex's or Claude's: another
-account is the person's to ask. Which folders are projects is the person's to say: `projects attach` and
-`detach` from an agent are refused. The person's own spec goes where it says.
+account is the person's to ask. Never a repository's `.git`, where its hooks live. It is asked again,
+links followed, at every launch of an agent's task, start, resume, retry or recovery, and the run goes in
+the folder found then: a folder made a link after its first run is seen (verify3). Which folders are
+projects is the person's to say: `projects attach` and `detach` from an agent are refused. The person's
+own spec goes where it says.
 
 **Why.** The run's folder is Codex's writable root: an agent chose `~/.config/lampd` or `~/.ssh` and was
 let write there from inside the sandbox, and Claude was started on another account's folder (verify2,
 29 November 2026).
-
-**Signal to revisit.** A project of the person's that lives in one of the closed places.
 ## D371 · A disk that cannot hold a run is a wait of its own, never a failure
 
 **Decided.** A run that ends because the machine's disk is full, read-only or over its quota (ENOSPC,

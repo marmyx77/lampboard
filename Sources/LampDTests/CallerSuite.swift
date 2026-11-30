@@ -38,13 +38,14 @@ enum CallerSuite {
             }
             t.expectEqual(Caller.of(environment: ["LAMPBOARD_RUN_ID": ""], cgroup: pane, ancestors: ["bash"], parentCgroup: pane), .person, "empty is none")
         },
-        TestCase("a unit of the user's manager that lampd did not make is an agent's: a service written and started, systemd-run's (verify2, V/rg.sh 5 and 6)") { t in
+        TestCase("a unit of the user's manager is an agent's: a service written and started, systemd-run's (verify2, V/rg.sh 5 and 6)") { t in
             let slice = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/"
-            for leaf in ["evil.service", "run-u42.service", "run-p9-i10.scope", "lampd-helper.service"] {
+            // lampd.service too: a unit of that name written by a run, or a drop-in's ExecStartPost (verify2, V/rc.sh, rc2.sh).
+            for leaf in ["evil.service", "run-u42.service", "run-p9-i10.scope", "lampd-helper.service", "lampd.service"] {
                 t.expect(Caller.of(environment: [:], cgroup: slice + leaf, ancestors: ["systemd"], parentCgroup: manager) != .person, leaf)
             }
             for (cgroup, why) in [(pane, "a tmux pane"), (slice + "vte-spawn-2b1c.scope", "a terminal's shell"), ("0::/user.slice/user-1000.slice/session-3.scope", "an ssh login"),
-                                  (slice + "lampd.service", "lampd's own"), ("0::/system.slice/docker-1.scope", "a container")] {
+                                  ("0::/system.slice/docker-1.scope", "a container")] {
                 t.expectEqual(Caller.of(environment: [:], cgroup: cgroup, ancestors: ["bash"], parentCgroup: cgroup), .person, why)
             }
         },
@@ -59,19 +60,28 @@ enum CallerSuite {
             t.expect(!Caller.isApart(map: "         0          0 4294967295\n", own: "user:[1]", first: nil), "the machine's own")
             t.expect(!Caller.isApart(map: nil, own: nil, first: nil), "no /proc: not Linux, nothing to read")
         },
-        TestCase("--device is taken through a door: a login of the system's ssh server from another machine (D267, NodeActions: the phone)") { t in
+        TestCase("--device is taken through a door: a login of the system's ssh server, run as root, from another machine (D267, NodeActions: the phone)") { t in
             let shell = Caller.Hop(name: "bash", client: "192.168.1.20", server: "192.168.1.10")
-            t.expectEqual(Caller.door(me: Caller.Hop(name: "lampd"), above: [shell, Caller.Hop(name: "sshd-session", systemProgram: true)]), .login(from: "192.168.1.20"))
-            t.expectEqual(Caller.door(me: Caller.Hop(name: "lampd", client: "10.0.0.5", server: "10.0.0.1"), above: [Caller.Hop(name: "sshd", systemProgram: true)]), .login(from: "10.0.0.5"))
-            t.expectEqual(Caller.door(me: Caller.Hop(name: "lampd"), above: [Caller.Hop(name: "bash", client: "198.51.100.9", server: "198.51.100.2"), Caller.Hop(name: "login", systemProgram: true),
-                                                                              Caller.Hop(name: "tailscaled", systemProgram: true)]), .login(from: "198.51.100.9"), "Tailscale SSH")
+            let monitor = Caller.Hop(name: "sshd-session", systemProgram: true, root: true, exe: "/usr/lib/openssh/sshd-session")
+            let session = Caller.Hop(name: "sshd-session", systemProgram: true, exe: "/usr/lib/openssh/sshd-session")
+            t.expectEqual(Caller.door(me: Caller.Hop(name: "lampd"), above: [shell, session, monitor, Caller.Hop(name: "sshd", systemProgram: true, root: true, exe: "/usr/sbin/sshd")]),
+                          .login(from: "192.168.1.20"), "OpenSSH: the user's half below its privileged one")
+            t.expectEqual(Caller.door(me: Caller.Hop(name: "lampd"), above: [Caller.Hop(name: "bash", client: "198.51.100.9", server: "198.51.100.2"),
+                                                                              Caller.Hop(name: "login", systemProgram: true, root: true, exe: "/usr/bin/login"),
+                                                                              Caller.Hop(name: "tailscaled", systemProgram: true, root: true, exe: "/usr/sbin/tailscaled")]), .login(from: "198.51.100.9"), "Tailscale SSH")
             for (above, why) in [([Caller.Hop(name: "bash"), Caller.Hop(name: "tmux: server")], "a pane"),
-                                 ([shell, Caller.Hop(name: "sshd-session")], "an sshd of somebody's own"),
-                                 ([Caller.Hop(name: "bash", client: "127.0.0.1", server: "127.0.0.1"), Caller.Hop(name: "sshd", systemProgram: true)], "from this machine"),
-                                 ([Caller.Hop(name: "bash", client: "::1", server: "::1"), Caller.Hop(name: "sshd", systemProgram: true)], "from this machine, v6"),
-                                 ([Caller.Hop(name: "bash"), Caller.Hop(name: "sshd", systemProgram: true)], "a login that says nothing")] {
+                                 ([shell, session], "the user's half alone: no privileged one above"),
+                                 // verify3: a link named sshd to root's python, run by the person's account, its child told another address.
+                                 ([shell, Caller.Hop(name: "sshd", systemProgram: true, exe: "/usr/bin/python3.12")], "python as sshd, not root"),
+                                 ([shell, Caller.Hop(name: "sshd", systemProgram: true, root: true, exe: "/usr/bin/python3.12")], "root, but another program"),
+                                 ([Caller.Hop(name: "bash", client: "127.0.0.1", server: "127.0.0.1"), monitor], "from this machine"),
+                                 ([Caller.Hop(name: "bash", client: "::1", server: "::1"), monitor], "from this machine, v6"),
+                                 ([Caller.Hop(name: "bash"), monitor], "a login that says nothing")] {
                 t.expect(!Caller.door(me: Caller.Hop(name: "lampd"), above: above).isOpen, why)
             }
+            t.expect(!Caller.door(me: Caller.Hop(name: "lampd"), above: [Caller.Hop(name: "bash", client: "198.51.100.2", server: "198.51.100.7"), monitor], own: ["198.51.100.2", "172.17.0.1"]).isOpen,
+                     "from this machine's own tailscale address")
+            t.expect(Caller.localAddresses().contains("127.0.0.1") || Caller.localAddresses().contains("::1") || Caller.localAddresses().isEmpty, "the machine's own, read")
             let agent: () -> Caller = { .agent("x") }, person: () -> Caller = { .person }
             let open: () -> Caller.Door = { .login(from: "192.168.1.20") }, shut: () -> Caller.Door = { .none("a pane") }
             let answer = ["item", "answer", "--item", "q", "--option", "a", "--device", "phone"]
