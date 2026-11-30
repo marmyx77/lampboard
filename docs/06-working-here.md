@@ -46,8 +46,8 @@ remote named `hub` pointing at that repository, and nothing else from this one.
 ## The two suites
 
 ```bash
-swift run LampBoardTests              # 3168 cases, instantaneous
-swift run LampBoardE2E                # 325 cases, about a minute
+swift run LampBoardTests              # 3169 cases, instantaneous
+swift run LampBoardE2E                # 326 cases, about a minute
 swift run LampBoardTests "Subagents"  # filter by suite or by case
 ```
 
@@ -91,7 +91,7 @@ things, not two: ✓ it looked and the claim holds, ✗ the claim is false, and 
 could not observe what it judges. **A green with a ⚠ in it is not a green**, and
 it exits 3 to say so.
 
-`bite.sh` is the one that judges the others. It commits four hundred and ninety-one violations — a
+`bite.sh` is the one that judges the others. It commits four hundred and ninety-two violations — a
 drifted figure, a broken link, a planted home directory, a suite nobody runs, an
 assertion that has stopped asserting — and fails if any gate does not notice.
 Every mutation is undone afterwards, including on Ctrl-C.

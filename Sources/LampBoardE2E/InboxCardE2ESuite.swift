@@ -198,6 +198,29 @@ enum InboxCardE2ESuite {
                 a.expectEqual(machine.text("sent"), "Asked of test. The card goes when a newer run starts.")
             },
 
+            TestCase("A-A22: the failed run leads the blocked work of its role: on its page «Comes with it», counted once, and the other in its words") { a in
+                guard fresh(a) else { return }
+                machine.add(InboxFixture.item("failed-q", .problem, "shop", "qa's run failed 3 times", "It stopped at the same test.") { item in
+                    item.author = "lampd"
+                    item.source = ItemSource(text: "x", via: ItemSource.executor)
+                    item.owner = ItemOwner(project: "shop", role: "qa")
+                    item.identityKey = "executor:failed:shop/qa"
+                }, at: Date().addingTimeInterval(-3600))
+                machine.add(InboxFixture.item("held-q", .problem, "shop", "Refund test waits for qa", "It goes on when qa runs.") { item in
+                    item.author = "lampd"
+                    item.source = ItemSource(text: "x", via: ItemSource.executor)
+                    item.owner = ItemOwner(project: "shop", role: "qa")
+                    item.identityKey = "attention:blocker:refund"
+                }, at: Date().addingTimeInterval(-3600))
+                machine.say()
+                choose("failed-q")
+                let comes = machine.list("comes")
+                a.expectEqual(comes.first, "Comes with it · counted once")
+                a.expect(comes.dropFirst().first?.hasPrefix("Refund test waits for qa | Blocked by this run") == true, "\(comes)")
+                choose("held-q")
+                a.expectEqual(machine.list("comes"), [], "the one that comes with it says nothing of its own")
+            },
+
             TestCase("one that cannot be read: alone, its agent asked again in words; skipped and set aside from the dots; an older lampd draws the plain page") { a in
                 guard fresh(a) else { return }
                 choose("bad")

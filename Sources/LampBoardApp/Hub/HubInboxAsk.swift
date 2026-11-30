@@ -21,6 +21,7 @@ struct HubInboxAsk: View {
             // Its form is on its way: what a plain page has can be pressed meanwhile.
             if feed.isCardDrawn(item, card), card.body == .coming, !item.options.isEmpty { options }
         } else if !item.options.isEmpty { options }
+        if let comes = item.comes { HubCardComes(comes: comes) }
         if !item.links.isEmpty { HubInboxButtons(feed: feed, buttons: item.links) }
         if !item.steps.isEmpty { HubInboxSteps(feed: feed, item: item) }
         if !item.slots.isEmpty { HubInboxSlots(feed: feed, item: item) }

@@ -5,10 +5,10 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  82,728 lines · 569 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    53,676 lines · 267 files   shell: AppKit, network, windows
-  LampBoardTests/  48,364 lines · 256 files   3168 cases, instantaneous
-  LampBoardE2E/    9,799 lines · 39 files   325 cases, the real binary
+  LampBoardCore/  82,761 lines · 570 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    53,707 lines · 268 files   shell: AppKit, network, windows
+  LampBoardTests/  48,393 lines · 256 files   3169 cases, instantaneous
+  LampBoardE2E/    9,822 lines · 39 files   326 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -17,7 +17,7 @@ Sources/
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
   LampDKit/         38,909 lines · 314 files   lampd: the Linux machine's service
   LampD/              978 lines · 4 files   lampd's command line
-  LampDTests/         37,722 lines · 142 files   lampd's suite, on Linux
+  LampDTests/         37,735 lines · 142 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3296,6 +3296,7 @@ lanes ui-cards and ui-lists.
 | `InboxCounts.swift` | what a badge needs and nothing more; what could not be read is said; lists bounded (D367) |
 | `InboxTidy.swift` | an agent never puts away the person's cards: disabled, and nothing writes another mode (D368) |
 | `ItemAge.swift` | an old card on its page: «Nobody on it for 8 days», why it came, never withdrawn (D366) |
+| `ItemComes.swift` | one obligation on its lead's page: «Comes with it», counted once, each in its words (A-A22, D363) |
 | `CardStep.swift` | the one step `lampd` writes on a card of its own, read back into one of three verbs and never run as shell (D346) |
 
 ## `Limits/`
@@ -3638,7 +3639,7 @@ conversation opened from it, and what is told of a line typed there; the tests' 
 The page as the approved mock draws it: the views and rows; an item's header and words; what
 it asks, its buttons and their sheets; the boxes with their rail.
 
-### `HubCard.swift` · `HubCards.swift` · `HubCardParts.swift` · `HubCardTest.swift`
+### `HubCard.swift` · `HubCards.swift` · `HubCardParts.swift` · `HubCardComes.swift` · `HubCardTest.swift`
 The requests' cards as the approved mock draws them (D345): what is said over one, who may
 answer; what is marked, refused and asked for whole; its marks, boxes, fields and buttons; the
 tests' report and the Hub's picture.
@@ -4147,7 +4148,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3168 cases
+## `LampBoardTests/` — 3169 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4429,7 +4430,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 325 cases
+## `LampBoardE2E/` — 326 cases
 
 | Suite | Covers |
 |---|---|
@@ -4724,5 +4725,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/carry-teams.py` | the five teams of `Tests/teams` written into `TeamCatalog.swift`, after an edit; `TeamSheetsSuite` compares the two |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits four hundred and ninety-one violations and demands four hundred and ninety-one catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits four hundred and ninety-two violations and demands four hundred and ninety-two catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

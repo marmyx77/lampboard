@@ -35,7 +35,7 @@ extension TaskExecutor {
         let saysIt = out.contains { if case .created(let item) = $0.change { return item.identityKey?.hasPrefix("executor:failed:") == true }; return false }
         if case .exhausted(_, let attempts, _)? = verdict, attempts > 0, result == nil, !saysIt {
             let lost = lostEvent(record, run, why: run.detail ?? "It could not be started", now: now)
-            if case .created(let item) = lost.change { out.append(RegistroEvent(at: now, .created(exhausted(item, attempts: attempts, run: run)))) }
+            if case .created(let item) = lost.change { out.append(RegistroEvent(at: now, .created(CardProof(paths: paths).seal(exhausted(item, attempts: attempts, run: run))))) }
         }
         return out
     }

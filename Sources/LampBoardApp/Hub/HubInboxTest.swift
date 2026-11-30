@@ -58,6 +58,7 @@ extension HubInboxFeed {
         out["whenSaid"] = InboxWhen(item.row).said ?? NSNull()
         out["prior"] = item.prior?.text ?? NSNull()
         out["options"] = item.options.map { ($0.key ?? "-") + " " + $0.button.title + ($0.proposed ? " *" : "") + ($0.onlyYou ? " (Touch ID)" : "") }
+        out["comes"] = item.comes.map { comes in [comes.title + " · " + comes.hint] + comes.rows.map { $0.text + " | " + $0.small } } ?? []
         out["steps"] = item.steps.map { ($0.done ?? "-") + " " + $0.text + ($0.command.map { " $ " + $0 } ?? "") }
         out["slots"] = item.slots.map { ($0.file == nil ? "-" : "+") + " " + $0.text }
         out["actions"] = item.actions.map(shown)
