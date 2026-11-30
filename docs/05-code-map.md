@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         32,669 lines · 267 files   lampd: the Linux machine's service
+  LampDKit/         32,744 lines · 268 files   lampd: the Linux machine's service
   LampD/              946 lines · 4 files   lampd's command line
-  LampDTests/         31,435 lines · 116 files   lampd's suite, on Linux
+  LampDTests/         31,446 lines · 116 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4157,6 +4157,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
 | `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
 | `Caller.swift` | who runs a command, the person or an agent (D232), fail closed (D267): an agent's or a run's variable, a run's unit or a unit of the user's manager, an agent above, a namespace of its own |
+| `ProcFile.swift` | a file of /proc read only when the kernel's proc filesystem holds it (fstatfs, through `Sources/CSysCalls`, lampd's own C shim for fstatfs and prctl): a tmpfs or a file bound over another's is nothing (D267, verify7) |
 | `Caller+Door.swift` | where the person came in: a login of the system's ssh server from another machine, the door a device's word will need (D267, written, not yet required) |
 | `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |

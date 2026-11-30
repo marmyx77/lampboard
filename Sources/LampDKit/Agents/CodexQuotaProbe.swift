@@ -4,6 +4,7 @@
 // that waits; no fallback to the web, which wants the sign-in's token read.
 // See Ported/PAPERCLIP.md.
 import Foundation
+import CSysCalls
 import LampBoardCore
 #if canImport(Glibc)
 import Glibc
@@ -174,14 +175,8 @@ struct CodexQuotaProbe {
         }
         func done() { Self.subreaper(false) }
 
-        /// prctl(PR_SET_CHILD_SUBREAPER): C's prctl takes any number of words, so Swift sees it by its address.
-        static func subreaper(_ on: Bool) {
-            #if os(Linux)
-            typealias Prctl = @convention(c) (Int32, UInt, UInt, UInt, UInt) -> Int32
-            guard let found = dlsym(nil, "prctl") else { return }
-            _ = unsafeBitCast(found, to: Prctl.self)(36, on ? 1 : 0, 0, 0, 0)
-            #endif
-        }
+        /// prctl(PR_SET_CHILD_SUBREAPER), through lampd's own C shim: a static build has no dlsym to find it.
+        static func subreaper(_ on: Bool) { _ = lb_child_subreaper(on ? 1 : 0) }
         /// Seen once and still there; and what came back to this process after its parent left.
         var alive: [pid_t] {
             lock.lock(); defer { lock.unlock() }

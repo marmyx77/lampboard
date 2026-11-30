@@ -69,7 +69,7 @@ extension Caller {
 
     /// Where a process's chain of parents ends: at the machine's first process or the user's
     /// manager (orphaned), and whether a login of the system's own is on the way.
-    static func origin(of pid: Int32, read: @escaping (String) -> Data? = { FileManager.default.contents(atPath: $0) },
+    static func origin(of pid: Int32, read: @escaping (String) -> Data? = ProcFile.read,
                        owner: (String) -> (uid: UInt32, mode: UInt16)? = Caller.owner) -> (orphaned: Bool, login: Bool, unknown: Bool) {
         let c = chain(of: pid, read: read, owner: owner)
         return (c.orphaned, c.login, c.unknown)
@@ -84,7 +84,7 @@ extension Caller {
 
         /// Every hop still there with the start it had, and still this process's parent first: one
         /// that changed while it was read says nothing.
-        func intact(parent: Int32 = getppid(), read: (String) -> Data? = { FileManager.default.contents(atPath: $0) }) -> Bool {
+        func intact(parent: Int32 = getppid(), read: (String) -> Data? = ProcFile.read) -> Bool {
             if let first = pinned.first, first.pid != parent { return false }
             return pinned.allSatisfy { hop in Caller.started(hop.pid, read: read) == hop.start }
         }
@@ -92,12 +92,12 @@ extension Caller {
 
     /// A process's start, in clock ticks since boot: a pid used again is another process.
     static func started(_ pid: Int32, read: (String) -> Data?) -> String? {
-        guard let stat = read("/proc/\(pid)/stat").map({ String(decoding: $0, as: UTF8.self) }), let close = stat.lastIndex(of: ")") else { return nil }
+        guard let stat = ProcFile.stat(pid, read: read), let close = stat.lastIndex(of: ")") else { return nil }
         let fields = stat[stat.index(after: close)...].split(separator: " ")
         return fields.count > 19 ? String(fields[19]) : nil
     }
 
-    static func chain(of pid: Int32, read: @escaping (String) -> Data? = { FileManager.default.contents(atPath: $0) },
+    static func chain(of pid: Int32, read: @escaping (String) -> Data? = ProcFile.read,
                       owner: (String) -> (uid: UInt32, mode: UInt16)? = Caller.owner) -> Chain {
         var out = Chain(), current = pid
         // A walk that runs out of hops, or meets one it cannot read, says nothing: unknown (verify3: seventy waiting shells).
@@ -134,7 +134,7 @@ extension Caller {
     }
 
     /// This process's door.
-    public static func currentDoor(read: (String) -> Data? = { FileManager.default.contents(atPath: $0) },
+    public static func currentDoor(read: (String) -> Data? = ProcFile.read,
                                    owner: (String) -> (uid: UInt32, mode: UInt16)? = Caller.owner) -> Door {
         let pid = ProcessInfo.processInfo.processIdentifier
         guard let me = hop(pid, read: read, owner: owner) else { return .none("/proc cannot be read") }
@@ -171,7 +171,7 @@ extension Caller {
     }
 
     static func hop(_ pid: Int32, read: (String) -> Data?, owner: (String) -> (uid: UInt32, mode: UInt16)?) -> Hop? {
-        guard let stat = read("/proc/\(pid)/stat").map({ String(decoding: $0, as: UTF8.self) }),
+        guard let stat = ProcFile.stat(pid, read: read),
               let from = stat.firstIndex(of: "("), let to = stat.lastIndex(of: ")") else { return nil }
         let exe = try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/\(pid)/exe")
         let system = exe.flatMap(owner).map { $0.uid == 0 && $0.mode & 0o022 == 0 } ?? false
@@ -187,7 +187,7 @@ extension Caller {
     }
 
     static func parent(of pid: Int32, read: (String) -> Data?) -> Int32? {
-        guard let stat = read("/proc/\(pid)/stat").map({ String(decoding: $0, as: UTF8.self) }), let close = stat.lastIndex(of: ")") else { return nil }
+        guard let stat = ProcFile.stat(pid, read: read), let close = stat.lastIndex(of: ")") else { return nil }
         return stat[stat.index(after: close)...].split(separator: " ").dropFirst().first.flatMap { Int32($0) }
     }
 
