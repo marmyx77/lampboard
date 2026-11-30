@@ -21,7 +21,12 @@ public enum TaskRoads {
     public static func runRefusal(_ spec: TaskSpec, paths: LampDPaths, environment: [String: String]) -> String? {
         if case .agent(let why) = Caller.current(environment: environment) { return "an agent's run goes through lampd task start, under its caps (\(why))" }
         guard Store.exists(paths) else { return nil }
-        let work = BudgetWork(project: nil, role: nil, account: TaskExecutor.accountKey(spec))
+        // Run in a project's folder, it is that project's work, under its caps.
+        let folder = (spec.folder as NSString).standardizingPath
+        let project = TeamsConfig.load(paths.teamsFile).projects.first { _, team in
+            team.folder.map { folder == ($0 as NSString).standardizingPath || folder.hasPrefix(($0 as NSString).standardizingPath + "/") } ?? false
+        }?.key
+        let work = BudgetWork(project: project, role: nil, account: TaskExecutor.accountKey(spec))
         do {
             let capped = try Store.open(paths).read { tx in try BudgetBook(tx).policies(over: work).contains { $0.isActive && $0.amount > 0 } }
             return capped ? "a cap counts on this machine: lampd task start runs it under its caps" : nil

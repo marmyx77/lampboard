@@ -144,6 +144,8 @@ public struct LiveTaskProcess: TappedTaskProcess {
         let group = DispatchGroup()
         let limits = invocation.limits
         thread(group) {
+            // Whose lines these are: a budget that must stop it freezes it at once (D258).
+            Thread.current.threadDictionary[RunPause.key] = child.pid
             var splitter = LineSplitter(limit: limits.lineLimit)
             func take(_ text: String) {
                 if limits.endsWithResult {
