@@ -307,7 +307,10 @@ enum RunEndedSuite {
             kill(dead.unit, SIGKILL)
             t.expect(FakeClaude.gone(dead.claude, within: 5) && RunCircuitSuite.free(m, "dead"), "gone")
             // The service's look reaps (TeamWaker); `task list` only reads.
-            TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none }).reap(now: Date())
+            let sweeper = TaskExecutor(paths: m.paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "", windows: { _ in .none })
+            sweeper.reap(now: Date())
+            // A sweep is bounded and goes round by the minute: with many folders of other runs about, a few rounds.
+            for minute in 1..<400 where !scratches(m.paths).filter({ $0.contains("dead-1") }).isEmpty { sweeper.sweepScratch(now: Date() + Double(minute) * 60) }
             t.expectEqual(scratches(m.paths).filter { $0.contains("dead-1") }, [])
             t.expectEqual(scratches(m.paths).count, 1, "the live one's stays")
             kill(live.unit, SIGTERM)

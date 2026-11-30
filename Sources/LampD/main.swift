@@ -166,6 +166,7 @@ case "item", "voce":
         print(digest.lines.joined(separator: "\n"))
         exit(0)
     }
+    if arguments.dropFirst().first == "monitor" { let r = MonitorCommand.run(paths: paths, option: { option($0) }, clear: arguments.contains("--clear"), person: Caller.current(environment: environment) == .person, role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
     if arguments.dropFirst().first == "list" {
         // For the director and the agents: the items of a project, a kind, open only.
         let kind = option("kind").flatMap(ItemKind.init(rawValue:))
@@ -438,8 +439,7 @@ case "task":
         if let refusal = GrantCommand.refusal(Caller.current(environment: environment), "speaks to a run") { fail(refusal, code: 1) }
         let said = executor().say(text, to: id, now: arguments.contains("--now"), at: Date())
         if !said.hasPrefix("said ") { fail(said, code: 1) }; print(said)
-    case "guard":
-        // Beside a run, for when whoever runs it is killed outright; not for the person.
+    case "guard": // beside a run, for when whoever runs it is killed outright; not for the person
         if !RunGuard.command({ option($0) }) { fail("task guard --group <n> --mark <word>") }; exit(0)
     case "list":
         let executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "",

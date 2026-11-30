@@ -38,6 +38,8 @@ extension TaskExecutor {
                 : "Before anything else, read agents/\(team.role)/\(RoleBundle.entry) in \(record.spec.folder): it says who you are. It is too long to be given to you here."
         }
         goal = { GoalStore(paths: paths).goal($0)?.line }
+        // E-E7: a role of teams.json has the skills its AGENTS.md names that its team's folder ships.
+        skills = { record in Self.teamSkills(paths, record) }
         history = { session in RegistroCollect(paths: paths).handoff(session: session).flatMap { SessionHandoff.hasHistory($0) ? $0 : nil } }
     }
 
@@ -46,5 +48,15 @@ extension TaskExecutor {
         ["HOME", "PATH", "LANG", AppConfig.homeOverrideVariable].reduce(into: [:]) { out, key in
             if let value = environment[key], !value.isEmpty { out[key] = value }
         }
+    }
+
+    /// The skills of a role's run (E-E7, lane roles' reading): the names in its AGENTS.md header that
+    /// are skills of its team's own folder (`skills/<name>/SKILL.md`), for a role of teams.json only.
+    static func teamSkills(_ paths: LampDPaths, _ record: TaskRecord) -> [RunBundle.Skill] {
+        guard let team = record.team, let entry = TeamsConfig.load(paths.teamsFile).projects[team.project], let folder = entry.folder,
+              entry.director == team.role || (entry.roles ?? []).contains(team.role),
+              let package = TeamFolder.check(folder: folder).team, let role = package.role(team.role) else { return [] }
+        // One that is not the folder's is given nothing, and said: the bundle finds no SKILL.md for it.
+        return role.skills.map { RunBundle.Skill(name: $0, folder: package.localSkills.contains($0) ? folder + "/skills/" + $0 : folder + "/skills/.not-shipped/" + $0) }
     }
 }

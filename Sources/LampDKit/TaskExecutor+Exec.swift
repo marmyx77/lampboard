@@ -35,7 +35,10 @@ extension TaskExecutor {
         let bundle = RunBundle.prepare(instructions: record.spec.appendSystemPrompt, skills: record.spec.adapter == .claude ? skills(record) : [],
                                        in: paths.stateDirectory + "/run-bundles")
         let (heard, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
-        let spec = placed(heard, run)
+        var spec = placed(heard, run)
+        // What the person said to its last run and nobody took: the next of the same owner has it.
+        let carried = RunMailbox.takeLeft(paths, owner: Self.mailOwner(record))
+        if !carried.isEmpty { spec.instructions += "\n\n" + RunMailbox.section(carried) }
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: spec.adapter == .command)
         recorder.start()
@@ -57,6 +60,11 @@ extension TaskExecutor {
         if let left {
             evidence.replacedSession = left
             evidence.note("«\(left)» was given another system prompt, or other skills: a fresh session")
+        }
+        if !carried.isEmpty {
+            // Never started: kept for the next, as they were.
+            if result.failure?.code == .couldNotStart { carried.forEach { RunMailbox.keep(paths, owner: Self.mailOwner(record), $0) } }
+            else { evidence.note(carried.count == 1 ? "it was given one message its last run had not taken" : "it was given \(carried.count) messages its last run had not taken") }
         }
         let unheard = RunMailbox(paths: paths, task: id, run: n).settle(paths, owner: Self.mailOwner(record))
         if !unheard.isEmpty {

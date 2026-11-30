@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         25,961 lines · 216 files   lampd: the Linux machine's service
+  LampDKit/         26,043 lines · 217 files   lampd: the Linux machine's service
   LampD/              799 lines · 1 files   lampd's command line
-  LampDTests/         22,383 lines · 80 files   lampd's suite, on Linux
+  LampDTests/         22,497 lines · 80 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3995,7 +3995,8 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LiveTaskProcess.swift` · `RunSupervision.swift` · `RunSpawn.swift` · `RunProcessTable.swift` · `RunSignals.swift` · `RunLock.swift` · `RunLimits.swift` · `RunEnvironment.swift` | the real process (D216): `posix_spawn` at the head of a group, its streams read as they come and not held, the reason first and then SIGTERM, the grace, SIGKILL to the group and to what carries the run's mark; the cleanup after the last record, the inactivity monitor from `/proc`; what of the environment a run gets; a stop kept from the start of `exec`; the lock by which a run whose process died is known dead |
 | `RunGuard.swift` · `RunScratch.swift` · `PoisonedSession.swift` | who stops a run whose `exec` was killed; a run's temporary folder; the conversation the provider refuses, put by (D216, D217) |
 | `RunGrants.swift` · `GrantCommand.swift` · `GrantedProcess.swift` · `RunBundle.swift` · `ToldProcess.swift` | the roles' grants in the store and their verb; a run's process with its grant, its skills, and who it is (D270) |
-| `Caller.swift` | who runs a command, the person or an agent, fail closed (D232, D267): lane agents' file, taken whole from p-codex e4388062 |
+| `Caller.swift` | who runs a command, the person or an agent, fail closed (D232, D267): lane agents' file, taken whole from p-codex cff19b5f |
+| `MonitorCommand.swift` | `lampd item monitor`: a monitor kept by a role's run on its own items, or by the person (D272) |
 | `RunSeal.swift` | lampd's seal on what only the person's verbs write: a grant, a message to a run (D270, D271) |
 | `MonitorDesk.swift` | the monitors' rows and their sweep, which nothing calls yet (D272) |
 | `RunPlan.swift` | who is told when a run that plans begins and ends, whatever its end (A-I43); nobody by default |

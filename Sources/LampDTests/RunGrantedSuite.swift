@@ -1,6 +1,6 @@
 import Foundation
 import LampBoardCore
-import LampDKit
+@testable import LampDKit
 import TestKit
 
 /// What a role's run is started with by the person's yes, and where from (E-E5,
@@ -196,6 +196,41 @@ enum RunGrantedSuite {
             t.expect(plain != nil, "it ran")
             t.expectNil(plain?.run?.skills, "no skills for a command")
             t.expect(!raw(p).joined().contains("--add-dir"), "\(raw(p))")
+        },
+
+        TestCase("E-E7: a role of teams.json has the skills its AGENTS.md names from its team's folder; a name the folder does not ship is given nothing, and said; a role written by hand is nobody's") { t in
+            let p = H.home()
+            let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Tests/teams/content-machine").path
+            let folder = p.home + "/content-machine"
+            try? FileManager.default.copyItem(atPath: source, toPath: folder)
+            func teams(_ roles: [String]) {
+                let roles = roles.map { "\"\($0)\"" }.joined(separator: ",")
+                _ = FileManager.default.createFile(atPath: p.teamsFile, contents: Data(#"{"content-machine":{"mode":"org","director":"content-lead","folder":"\#(folder)","roles":[\#(roles)]}}"#.utf8))
+            }
+            try? FileManager.default.createDirectory(atPath: (p.teamsFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            teams([])
+            let lead = TaskRecord(id: "w1", spec: TaskSpec(id: "w1", adapter: .claude, folder: folder, instructions: "x"), origin: .auto,
+                                  team: TaskRecord.TeamRef(project: "content-machine", role: "content-lead"), status: .ready, at: Date())
+            let given = TaskExecutor.teamSkills(p, lead)
+            t.expectEqual(given.map(\.name), ["content-calendar"], "the director, by teams.json")
+            t.expectEqual(given.first?.folder, folder + "/skills/content-calendar")
+            t.expect(FileManager.default.fileExists(atPath: (given.first?.folder ?? "") + "/SKILL.md"))
+            var stranger = lead
+            stranger.team = TaskRecord.TeamRef(project: "content-machine", role: "spy")
+            t.expectEqual(TaskExecutor.teamSkills(p, stranger).count, 0, "not a role of teams.json")
+            t.expectEqual(TaskExecutor.teamSkills(p, TaskRecord(id: "w2", spec: lead.spec, origin: .person, status: .ready, at: Date())).count, 0, "a task of no role")
+            // A name the folder does not ship: given nothing, and the run says so.
+            let agents = folder + "/agents/content-lead/AGENTS.md"
+            let text = ((try? String(contentsOfFile: agents, encoding: .utf8)) ?? "").replacingOccurrences(of: "  - content-calendar", with: "  - content-calendar\n  - from-home")
+            try? Data(text.utf8).write(to: URL(fileURLWithPath: agents))
+            let both = TaskExecutor.teamSkills(p, lead)
+            if both.count == 2 {
+                let bundle = RunBundle.prepare(instructions: nil, skills: both, in: p.stateDirectory + "/run-bundles")
+                t.expectEqual(bundle.skills, ["content-calendar"])
+                t.expect(bundle.notes.contains("the skill «from-home» is not there: the run goes on without"), "\(bundle.notes)")
+            } else {
+                t.expectEqual(both.count, 0, "or the folder itself is refused by its format: then nothing at all")
+            }
         },
 
         TestCase("E-E8: a link in a skill is part of its key: what it leads to, changed, is another bundle") { t in

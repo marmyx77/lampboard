@@ -8090,6 +8090,8 @@ its own folder says so is nobody's decision.
 
 **Confined, 30 Nov.** A confined run is not isolated by its files alone: as Paperclip's sandbox, bubblewrap gives it its own processes, IPC, name and session, and it dies with whoever started it (`--die-with-parent`, `--new-session`, `--unshare-pid`, `--unshare-ipc`, `--unshare-uts`): from inside, lampd, its exec and its guard cannot be seen or signalled. What stays: the network (bubblewrap shares it, as theirs does with no allowlist), and a confined run whose exec dies is killed at once, with no grace to save.
 
+**Skills, 30 Nov.** A role of teams.json has the skills its AGENTS.md names that its team's folder ships (`skills/<name>/`, lane roles' reading); a name the folder does not ship is given nothing, and the run says so; a role written into the folder by hand has none.
+
 ## D271 · The person may speak to a run while it goes, when its task says so
 
 **Decided, in part.** Which engine (E33: the CLI, or Paperclip's ACP lane) is the owner's to say, and he
@@ -8112,6 +8114,8 @@ closed and the run ends.
 
 **Who, 30 Nov.** A run to be spoken to (`steer`) is started by the person alone: `task start` by an agent, or with `--auto`, is refused. A message is taken only from a plain file of this account's in the run's own folder (closed to others), with lampd's seal over the run's name and the message whole: a file put there by anybody else, or copied from another run's folder, is never said to it. What nobody took is put by sealed too.
 
+**Put by, then given.** What the person said to a run and it never took is given to the next run of the same role, or task, as a section of its instructions, in the order said, once; a run that could not start keeps it for the one after.
+
 ## D272 · A check to come is a row, and nobody looks at it until the brakes are in
 
 **Decided.** An item may have one monitor: when to look again, how many times, until when, and what
@@ -8126,6 +8130,8 @@ Set again while it was looked at, the new one stays.
   and runs are the same stop.
 
 **Signal to revisit.** A monitor somebody needed and that did not fire.
+
+**Set by a verb.** `lampd item monitor --item … (--at | --in) [--note] [--service] [--max] | --clear` keeps a monitor: a role's run on its own role's items (whose it is read from its unit's task in lampd's store, never from what it says), the person on any; who set it is lampd's word, not the asker's. Nothing sweeps them yet: the brakes come first.
 
 ## D250 · A run's log is a file that says by itself how it stands
 

@@ -103,15 +103,27 @@ public struct RunMailbox: Equatable, Sendable {
         _ = close(force: true)
         // By their names, which say the moment finer than what is inside.
         let mails = (files("said") + files("sent")).sorted().compactMap { file in read(file).map { (file, $0) } }
-        for (file, mail) in mails {
-            try? LampDPaths.makeDirectory(Self.left(paths))
-            guard let json = try? TaskContract.encoder.encode(mail), let proof = seal.seal("left", Self.leftSealed(owner, String(decoding: json, as: UTF8.self))) else { continue }
-            if let data = try? TaskContract.encoder.encode(LeftMail(owner: owner, mail: String(decoding: json, as: UTF8.self), proof: proof)) {
-                try? AtomicFile.write(data, to: Self.left(paths) + "/" + String(file.dropLast(4)) + "json")
-            }
-        }
+        for (file, mail) in mails { Self.keep(paths, owner: owner, mail, name: String(file.dropLast(4)) + "json") }
         try? FileManager.default.removeItem(atPath: folder)
         return mails.map(\.1)
+    }
+
+    /// Put by for whoever runs next as `owner`, sealed.
+    static func keep(_ paths: LampDPaths, owner: String, _ mail: RunMail, name: String? = nil) {
+        let seal = RunSeal(paths: paths)
+        try? LampDPaths.makeDirectory(left(paths))
+        chmod(left(paths), 0o700)
+        guard let json = try? TaskContract.encoder.encode(mail), let proof = seal.seal("left", leftSealed(owner, String(decoding: json, as: UTF8.self))),
+              let data = try? TaskContract.encoder.encode(LeftMail(owner: owner, mail: String(decoding: json, as: UTF8.self), proof: proof)) else { return }
+        let file = name ?? String(format: "%020.6f-", mail.at.timeIntervalSince1970) + mail.id + ".json"
+        try? AtomicFile.write(data, to: left(paths) + "/" + file)
+    }
+
+    /// What the next run is told of them: the person's words, in the order said.
+    public static func section(_ mails: [RunMail]) -> String {
+        let stamp = ISO8601DateFormatter()
+        let lines = mails.map { "- \(stamp.string(from: $0.at)): " + $0.text.replacingOccurrences(of: "\n", with: "\n  ") }
+        return "While your last run went, the person said this, and it was not taken then:\n" + lines.joined(separator: "\n")
     }
 
     /// The messages put by for an owner, the first said first: taken with it.

@@ -18,6 +18,34 @@ enum MonitorSuite {
     static func put(_ desk: MonitorDesk, _ m: ItemMonitor) { _ = try? desk.set(m, now: m.nextAt - 3600) }
 
     static let suite = TestSuite("lampd: an item's monitor", [
+        TestCase("E-M4: `lampd item monitor` is a role's on its own items and the person's on any; it is kept, refused when wrong, and cleared") { t in
+            // theirs: server/src/__tests__/issue-execution-policy-routes.test.ts › issue execution policy routes › rejects child monitor scheduling by a non-assignee agent even with task assignment permission
+            // theirs: server/src/__tests__/issue-execution-policy-routes.test.ts › issue execution policy routes › normalizes spoofed child monitor scheduledBy to the assignee actor
+            let p = RunHealSuite.home()
+            let now = Date()
+            TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which?", "--id", "m1"], at: now)
+            TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "ceo", "--title", "Other?", "--id", "m2"], at: now)
+            let qa = TaskRecord.TeamRef(project: "shop", role: "qa")
+            func ask(_ o: [String: String], clear: Bool = false, person: Bool = false, role: TaskRecord.TeamRef? = qa) -> (text: String, code: Int32) {
+                MonitorCommand.run(paths: p, option: { o[$0] }, clear: clear, person: person, role: role, now: now)
+            }
+            let set = ask(["item": "m1", "in": "3600", "note": "is the build green?"])
+            t.expectEqual(set.code, 0, set.text)
+            t.expect(set.text.contains("nothing looks at monitors yet"), "said: kept and no more")
+            t.expectEqual(MonitorDesk(paths: p).of("m1")?.setBy, "shop/qa")
+            t.expectEqual(MonitorDesk(paths: p).of("m1")?.note, "is the build green?")
+            t.expectEqual(ask(["item": "m2", "in": "3600"]).code, 1, "another role's item")
+            t.expectEqual(ask(["item": "m1", "in": "3600"], role: nil).code, 1, "nobody's run, not the person")
+            t.expectEqual(ask(["item": "m2", "in": "3600"], person: true, role: nil).code, 0, "the person's on any")
+            t.expectEqual(ask(["item": "m1", "in": "10"]).text, "a check is at least a minute from now")
+            t.expectEqual(ask(["item": "m1"]).code, 2)
+            t.expectEqual(ask(["item": "nope", "in": "3600"]).code, 1)
+            t.expectEqual(ask(["item": "m1"], clear: true).code, 0)
+            t.expectNil(MonitorDesk(paths: p).of("m1"))
+            t.expectEqual(ask(["item": "m1"], clear: true).code, 1, "none to clear")
+            t.expectNil(MonitorCommand.role(paths: p, cgroup: "0::/user.slice/app.slice/tmux-spawn-1.scope"))
+        },
+
 
         TestCase("E-M4: a due one is told once and is gone; what is not due stays; another sweep tells nobody") { t in
             // theirs: server/src/__tests__/issue-monitor-scheduler.test.ts › issue monitor scheduler › triggers due issue monitors once and clears the one-shot schedule
@@ -110,7 +138,7 @@ enum MonitorSuite {
             for folder in ["LampDKit", "LampD"] {
                 for case let file as String in FileManager.default.enumerator(atPath: root + folder) ?? .init() where file.hasSuffix(".swift") && !file.hasSuffix("MonitorDesk.swift") {
                     let text = (try? String(contentsOfFile: root + folder + "/" + file, encoding: .utf8)) ?? ""
-                    t.expect(!text.contains("MonitorDesk("), "\(file) calls it: its brakes first (T9, R19, Q3, B1)")
+                    t.expect(!(text.contains("MonitorDesk(") && text.contains(".sweep(now")), "\(file) sweeps them: its brakes first (T9, R19, Q3, B1)")
                 }
             }
         },

@@ -180,6 +180,32 @@ enum RunMailSuite {
             t.expect(Date().timeIntervalSince(begin) < 20, "\(Date().timeIntervalSince(begin))")
         },
 
+        TestCase("E-E33: what was put by is given to the next run of the same owner, in its instructions, once; one that could not start keeps it") { t in
+            // theirs: server/src/__tests__/issue-queued-comments-steering-routes.test.ts › issue queued-comment steering routes › delivers saved user messages on a %s queue after automatic recovery stopped, without another click
+            let p = H.home()
+            let ex = H.executor(p)
+            RunMailbox.keep(p, owner: "n1", RunMail(text: "Use the\nsecond list", at: Date(timeIntervalSince1970: 1_800_000_000)))
+            RunMailbox.keep(p, owner: "someone", RunMail(text: "Not yours", at: Date()))
+            let r = H.exec(p, ex, id: "n1", FakeClaude.say(FakeClaude.result("Done.")))
+            let given = FakeClaude.stdin(p.home)
+            t.expect(given.hasPrefix("Tidy the notes.") && given.contains("While your last run went, the person said this") && given.contains("Use the\n  second list"), given)
+            t.expect(!given.contains("Not yours"), "another's stays another's")
+            t.expect(r?.run?.notes?.contains("it was given one message its last run had not taken") == true, "\(r?.run?.notes ?? [])")
+            t.expectEqual(RunMailbox.takeLeft(p, owner: "n1").count, 0, "given once")
+            // A run that could not start: its folder is not there.
+            RunMailbox.keep(p, owner: "n2", RunMail(text: "Later", at: Date()))
+            let gone = TaskSpec(id: "n2", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x", configDir: p.home + "/no-account")
+            _ = ex.start(gone, origin: .person, now: Date())
+            let failed = ex.exec(id: "n2", run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, "exit 0"), home: p.home)
+            t.expectEqual(failed?.failure?.code, .couldNotStart)
+            t.expectEqual(RunMailbox.takeLeft(p, owner: "n2").map(\.text), ["Later"], "kept for the next")
+            // One put by past lampd's seal is none.
+            try? FileManager.default.createDirectory(atPath: p.stateDirectory + "/run-mail/left", withIntermediateDirectories: true)
+            let forged = try! TaskContract.encoder.encode(LeftMail(owner: "n1", mail: String(decoding: try! TaskContract.encoder.encode(RunMail(text: "forged", at: Date())), as: UTF8.self), proof: "seal-v1.00"))
+            _ = FileManager.default.createFile(atPath: p.stateDirectory + "/run-mail/left/x.json", contents: forged)
+            t.expectEqual(RunMailbox.takeLeft(p, owner: "n1").count, 0)
+        },
+
         TestCase("E-E33: what nobody took is said so on the row and kept for its next run, the first said first; a stopped run keeps it too") { t in
             // theirs: server/src/__tests__/issue-queued-comments-steering-routes.test.ts › issue queued-comment steering routes › delivers saved user messages on a %s queue after automatic recovery stopped, without another click
             let p = H.home()
