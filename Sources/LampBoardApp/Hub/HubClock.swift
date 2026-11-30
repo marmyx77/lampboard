@@ -1,4 +1,5 @@
 import Foundation
+import LampBoardCore
 
 /// The team pages' and Usage's now: the real one, or, under a fake home, the moment a
 /// test set with the wish `{"clock": "<ISO 8601>"}`, so that a picture is drawn at the
