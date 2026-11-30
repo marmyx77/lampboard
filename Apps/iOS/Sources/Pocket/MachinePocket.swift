@@ -15,6 +15,9 @@ final class MachinePocket: PocketSource {
     /// Each machine's projects that have a team, by the machine's id.
     private var lists: [String: [GoalAnswer.Project]] = [:]
     @ObservationIgnored private var loop: Task<Void, Never>?
+    /// Each run read on a role's page, by the project it is of: lampd reads a run's log
+    /// only under its own project («<run> is not a run of <project>»).
+    @ObservationIgnored private var runProjects: [String: String] = [:]
     /// How often the projects are asked again.
     static let pace: UInt64 = 30
 
@@ -91,6 +94,7 @@ final class MachinePocket: PocketSource {
             for crew in team.roles {
                 var page: CrewRolePage?
                 if case .crew(let read)? = await source.teamRead(.crew(CrewAsk(.role, project: name, role: crew.slug))) { page = read.role }
+                for run in [page?.role.run, crew.run].compactMap({ $0 }) + (page?.runs ?? []) { runProjects[run.run] = name }
                 roles.append(Pocket.role(crew, page: page, boss: listed.bosses[crew.slug], machine: machine, now: now))
             }
             project.team = .ready(PocketTeam(roles: roles))
@@ -116,8 +120,7 @@ final class MachinePocket: PocketSource {
     }
 
     func log(_ run: String, earlier: Bool) async -> PocketLog? {
-        guard let name = run.split(separator: "#").first.map(String.init), let source = lists.keys.sorted().first.flatMap({ store?.source(id: $0) }) else { return nil }
-        let project = lists.values.joined().first?.name ?? name
+        guard let project = runProjects[run], let source = place(project)?.source else { return nil }
         let query = RunLogQuery(run: run, limit: earlier ? 400 : 100)
         guard case .crew(let answer)? = await source.teamRead(.crew(CrewAsk(.log, project: project, run: run, log: query))), let page = answer.log else { return nil }
         let clock = Pocket.Clock()
