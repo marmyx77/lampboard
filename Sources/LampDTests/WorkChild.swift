@@ -110,6 +110,15 @@ enum WorkChild {
             _ = ex.exec(id: args[2], run: Int(args[3]) ?? 0, process: Agent(home: p.home, run: "\(args[2])#\(args[3])"), claude: nil, home: p.home,
                         now: { Date(timeIntervalSince1970: Double(args[4]) ?? 0) })
             return 0
+        case "take":
+            // take <home> <now> <item> <run>: one of many that ask at once.
+            while !FileManager.default.fileExists(atPath: p.home + "/go") { usleep(500) }
+            let parts = args[4].split(separator: "#")
+            guard let run = (try? Store.open(p).read { try $0.get(Engine.Run.self, args[4]) }) ?? nil, parts.count == 2 else { return 70 }
+            let said = WorkCommand.run(["take", "--item", args[3]], paths: p, caller: .run(id: run.id, project: run.project ?? "", role: run.role ?? ""),
+                                       now: Date(timeIntervalSince1970: Double(args[2]) ?? 0))
+            try? Store.append(Data("\(run.id) \(said.code)\n".utf8), to: p.home + "/took.log")
+            return said.code
         case "courier":
             // courier <home> <now> <fault>
             arm(args[3])
