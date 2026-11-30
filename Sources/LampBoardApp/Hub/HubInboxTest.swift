@@ -20,6 +20,7 @@ extension HubInboxFeed {
                 return [row.title, line.said, line.under, line.right].compactMap { $0 }.joined(separator: " | ")
             },
             "tombs": list.sections.flatMap(\.rows).compactMap { row in hides.tomb(row.id).map { "\(row.id) \($0)" } },
+            "hides": hides.all.map { "\($0.key) \($0.value.act.rawValue) sent \($0.value.sent.map { "\($0)" } ?? "-") heard \($0.value.heard.map { "\($0)" } ?? "-")" }.sorted(),
             "refusedHide": hides.refused.map { "\($0.key) \($0.value)" }.sorted(),
             "filterChips": looking.desk.chips(looking.view).map(\.title), "looking": picking, "place": looking.place.rawValue,
             "receipts": list.receipts.map { $0.text + " | " + $0.small }, "hasMore": list.hasMore, "bulk": bulk?.text ?? NSNull(),

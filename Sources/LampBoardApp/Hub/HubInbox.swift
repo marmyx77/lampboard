@@ -145,6 +145,8 @@ final class HubInboxFeed: ObservableObject {
 
     func refresh() {
         let now = Date()
+        // A hide whose machine is done with it lets go after its grace, payload or not.
+        if !hides.isEmpty { hides.tick(now) }
         // Another list, or nobody's hand on this one for a while: it takes its new order.
         if attention.show(listKey, now: now) != nil || attention.tick(now: now) != nil { pin = nil }
         list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), local: drafts.local, hides: hides, looking: looking,
