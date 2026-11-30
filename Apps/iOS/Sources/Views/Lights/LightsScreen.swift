@@ -55,7 +55,8 @@ struct LightsScreen: View {
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar(removing: .sidebarToggle)
             .toolbar { toolbar }
-            .sheet(item: $sheet) { sheet in
+            // A sheet that goes leaves nothing holding the keyboard (OrphanKeyboard).
+            .sheet(item: $sheet, onDismiss: { OrphanKeyboard.letGo() }) { sheet in
                 Group {
                     switch sheet {
                     case .legend: LegendSheet()

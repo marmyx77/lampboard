@@ -241,13 +241,20 @@ final class LampDNodeUITests: LampDNodeCase {
         waitFor("machineDetail.status", toSay: "Connected", timeout: 60)
         backToLights()
         XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 30), "the node's sessions as rows")
+        // Who holds the keyboard, as the app itself says it (`-ui-testing`'s probe).
+        let probe = { (id: String) -> String in self.element(id).exists ? self.element(id).label : "no probe" }
+        sleep(1)
+        let before = probe("debug.responder"), letGo = probe("debug.resigned")
+        print("RESPONDER before More: \(before) | let go: \(letGo)")
         waitFor("bar.more").tap()
         let settings = app.buttons.matching(NSPredicate(format: "identifier == 'gearshape' AND label == 'Settings'")).firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: 10), "More opened its menu")
         let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true"))
             .allElementsBoundByIndex.map { "\($0.elementType.rawValue):\($0.identifier)" }
-        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2),
-                       "a keyboard came up with the menu; focus on: \(focused)")
+        let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 2)
+        print("RESPONDER with the menu: \(probe("debug.responder")) | keyboard: \(keyboard)")
+        XCTAssertFalse(keyboard, "a keyboard came up with the menu; focus on: \(focused); "
+                       + "before More: \(before); let go: \(letGo); with the menu: \(probe("debug.responder"))")
         usleep(700_000)
         settings.tap()
         XCTAssertTrue(element("settings.machine.Live node").waitForExistence(timeout: 10),
