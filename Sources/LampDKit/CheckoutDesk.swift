@@ -94,10 +94,14 @@ struct CheckoutDesk {
     /// Called in the claim's own transaction, when a run becomes `running`: what it wakes
     /// for is checked out for it, or is said to be somebody else's (`stale` ends it then).
     func claimed(_ tx: StoreTransaction, _ run: Engine.Run, _ record: TaskRecord) throws {
+        try TaskExecutor.began(tx, run, record, parts: TaskExecutor.parts(record.spec, role: record.team?.role))
         guard let team = record.team else { return }
         let scope = WakeDesk.Scope(project: team.project, role: team.role)
+        let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued])
         for (item, reason) in try Self.about(tx, run) {
             guard let row = try tx.get(Engine.Work.self, item) else { continue }
+            // One that is not its to do any more is not taken either: the last look says why.
+            if item == record.item, !wakes.isEmpty, try Self.stale(tx, run, item: item, role: team.role, wakes: wakes) != nil { continue }
             let answered = reason == WakeReason.personAnswered.rawValue
             let ready = try tx.unresolvedBlockers(of: item).isEmpty
             let auto = Checkout.auto(reason: reason, state: row.state, owner: row.role, role: team.role, ready: ready)
@@ -117,12 +121,17 @@ struct CheckoutDesk {
                 try Self.free(tx, row.item, run: run.id, by: "end")
             }
         }
+        try summarise(tx, run)
     }
 
     /// Why a queued run waits for its item: another run has it in hand, or it waits for
     /// others. Asked in the launch's own transaction.
     func held(_ tx: StoreTransaction, _ run: Engine.Run, _ record: TaskRecord) throws -> String? {
-        guard record.team != nil else { return nil }
+        guard let team = record.team else { return nil }
+        // A role lampd does not run by itself (D333): what somebody starts by hand is theirs.
+        if try !tx.runsRoles(), !WakeDesk.isDirector(paths, .init(project: team.project, role: team.role)), try !WakeDesk.wakes(tx, of: run.id, [.queued]).isEmpty {
+            return "lampd runs no role but a team's director"
+        }
         for (item, _) in try Self.about(tx, run) {
             guard let row = try tx.get(Engine.Work.self, item), case .live(let other) = try Self.holder(tx, row, asking: run.id) else { continue }
             return "\(item) is in the hands of \(row.role.map { "\($0), " } ?? "")\(other)"
@@ -138,22 +147,16 @@ struct CheckoutDesk {
         var status: TaskRecord.Status
     }
 
-    /// Asked in the launch's own transaction: cancelled before a unit is asked for.
-    func gone(_ tx: StoreTransaction, _ run: Engine.Run, _ record: TaskRecord) throws -> Stale? { nil }
-
-    /// What such a run carried, in the write that cancels it.
-    func letGo(_ tx: StoreTransaction, _ run: Engine.Run, _ stale: Stale) throws {
-        for wake in try WakeDesk.wakes(tx, of: run.id, [.queued]) { try WakeDesk.hold(tx, wake, .gathering) }
-    }
-
     /// Called at the last look before anything is spawned.
     func stale(_ tx: StoreTransaction, _ run: Engine.Run, _ record: TaskRecord) throws -> Stale? {
-        guard record.team != nil, let item = record.item, let row = try tx.get(Engine.Work.self, item) else { return nil }
-        if case .live(let other) = try Self.holder(tx, row, asking: run.id) {
+        guard record.team != nil, let item = record.item else { return nil }
+        if let row = try tx.get(Engine.Work.self, item), case .live(let other) = try Self.holder(tx, row, asking: run.id) {
             let why = Checkout.Refusal.conflict(state: row.state, role: row.role, run: other)
             return Stale(code: why.code, words: why.words(item), status: .suspended)
         }
-        return nil
+        guard let role = run.role else { return nil }
+        let wakes = try WakeDesk.wakes(tx, of: run.id, [.claimed])
+        return wakes.isEmpty ? nil : try Self.stale(tx, run, item: item, role: role, wakes: wakes)
     }
 
     /// The pieces of work a run is about, each with why it woke: its own, then its wakes'.
@@ -196,20 +199,4 @@ extension StoreTransaction {
 
     func fact(_ item: String) throws -> [String: SQLValue] { try query("SELECT * FROM workFacts WHERE item = ?", [.text(item)]).first ?? [:] }
     func factDate(_ item: String, _ column: String) throws -> Date? { try fact(item)[column]?.text.flatMap(EngineRowCodec.date) }
-}
-
-extension CheckoutDesk {
-
-    /// A queued run's place in the line (E-Q4).
-    static func place(_ tx: StoreTransaction, _ run: Engine.Run, wakes: [Engine.Wake], origin: String?, now: Date) throws -> QueueLine.Run {
-        let reasons = wakes.map(WakeDesk.reason)
-        return QueueLine.Run(id: run.id, createdAt: run.queuedAt ?? run.createdAt, reason: reasons.first { $0.isPerson } ?? reasons.first,
-                             byPerson: origin == TaskRecord.Origin.person.rawValue || wakes.contains { $0.actorKind == RewakeThrottle.Actor.person.rawValue })
-    }
-
-    /// The starts since the last recovery's, and since the last of the oldest's.
-    static func starts(_ tx: StoreTransaction, now: Date) throws -> (recovery: Int, oldest: Int) { (0, 0) }
-
-    /// A run stopped while it waited: its item as it was (E-X4).
-    static func stoppedWaiting(_ tx: StoreTransaction, _ run: Engine.Run) throws {}
 }

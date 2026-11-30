@@ -16,6 +16,8 @@ extension RecoverySuite {
         let m = Machine(p)
         m.executor.brakes = Set(RetrySwitch.Brake.allCases)
         RecoveryDesk.allowance = hourly
+        // And its roles, not only its director, are run by lampd (D333).
+        _ = try? Store.open(p).write { try $0.set(RoleSwitch.name, to: RoleSwitch.on, by: "check") }
         return m
     }
     /// The brake of these checks, in lane A's place: six in an hour, and 2, 4, 8, 15 minutes between two.
@@ -65,6 +67,21 @@ extension RecoverySuite {
                 t.expectEqual(claims(m), [])
                 t.expectEqual(m.launcher.units.filter { $0.command.contains { $0.contains("-qa-") } }.count, 0)
                 t.expectEqual([absent(m, "p1"), absent(m, "b1")], [true, true])
+            }
+        },
+
+        TestCase("retries on and the roles' word off (D333): what is absent of a role is said, and nothing is asked of it; the director's is taken up") { t in
+            WorkF.with(t) { p in
+                let m = on(p)
+                _ = try? Store.open(p).write { try $0.set(RoleSwitch.name, to: "off", by: "check") }
+                problem(p, "p1", at: t0 - 600)
+                problem(p, "d1", role: "ceo", at: t0 - 600)
+                let out = sweep(m, t0)
+                t.expectEqual(out["p1"], .left(RecoveryDesk.notRun))
+                guard case .repaired = out["d1"] else { return t.fail("\(String(describing: out["d1"]))") }
+                for s: Double in [65, 400, 4000] { round(m, t0 + s) }
+                t.expectEqual(m.runs().filter { $0.role == "qa" }.count, 0)
+                t.expectEqual(absent(m, "p1"), true, "and it is said")
             }
         },
 

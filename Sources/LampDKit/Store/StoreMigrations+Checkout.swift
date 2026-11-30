@@ -15,5 +15,19 @@ extension StoreMigrations {
                 blockersEditedAt TEXT, doneAt TEXT, updatedAt TEXT NOT NULL
             ) STRICT;
             """),
+        StoreMigration(28, "what a session was begun with, what the person asks of the next, and where a piece of work stands", """
+            CREATE TABLE runConfigs (run TEXT PRIMARY KEY NOT NULL, adapter TEXT NOT NULL, folder TEXT NOT NULL, parts TEXT NOT NULL) STRICT;
+            CREATE TABLE sessionAsks (scope TEXT PRIMARY KEY NOT NULL, run TEXT, by TEXT NOT NULL, at TEXT NOT NULL) STRICT;
+            CREATE TABLE sessionPolicies (role TEXT PRIMARY KEY NOT NULL, policy TEXT NOT NULL, by TEXT NOT NULL, at TEXT NOT NULL) STRICT;
+            CREATE TABLE workSummaries (
+                item TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL, run TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL
+            ) STRICT;
+            """),
+        StoreMigration(29, "the roles' clocks, and the order of what the person said", """
+            CREATE TABLE roleTimers (
+                role TEXT PRIMARY KEY NOT NULL, policy TEXT NOT NULL, lastAt TEXT, by TEXT NOT NULL, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL
+            ) STRICT;
+            CREATE TABLE wakeOrder (wake TEXT PRIMARY KEY NOT NULL, place INTEGER NOT NULL) STRICT;
+            """),
     ]
 }

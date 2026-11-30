@@ -18,6 +18,12 @@ struct RecoveryDesk {
     static let noBrake: Brake = { tx, _, _ in tx.at.addingTimeInterval(3600) }
     nonisolated(unsafe) static var allowance: Brake = noBrake
 
+    /// Whether lampd runs this role by itself (D333): a director, or every role behind the word.
+    static func runs(_ tx: StoreTransaction, _ paths: LampDPaths, _ scope: WakeDesk.Scope) throws -> Bool {
+        try scope.task != nil || WakeDesk.isDirector(paths, scope) || tx.runsRoles()
+    }
+    static let notRun = "lampd runs no role but a team's director"
+
     // MARK: actions
 
     static func action(_ row: [String: SQLValue]) -> RecoveryAction? {

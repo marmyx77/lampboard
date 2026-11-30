@@ -68,8 +68,9 @@ extension RecoveryDesk {
             case .later: return false
             case .nothing(let why): verdict = why
             case .wake(let wake, let why):
-                verdict = on ? why : "off: \(why)"
-                if on {
+                let runs = try Self.runs(tx, paths, .init(project: wake.project, role: wake.role))
+                verdict = !on ? "off: \(why)" : runs ? why : "\(Self.notRun): \(why)"
+                if on, runs {
                     let made = try WakeDesk.request(tx, wake)
                     wakeId = made.wake.id
                     asked = made.made

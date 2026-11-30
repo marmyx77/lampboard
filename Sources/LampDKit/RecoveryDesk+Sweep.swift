@@ -70,6 +70,8 @@ extension RecoveryDesk {
         // A block that somebody else answers for is theirs.
         if let action = finding.facts.action, action.ownerIsPerson { return .left("its owner") }
         guard on else { return .off }
+        // A role lampd does not start by itself: what is absent of it is said, and nothing asked.
+        if !((try? Store.open(paths).read { try Self.runs($0, paths, .init(project: project, role: finding.role)) }) ?? false) { return .left(Self.notRun) }
         guard team.folder != nil, team.roles.map({ $0.contains(finding.role) || team.director == finding.role }) ?? true else { return .left("a role the team does not have") }
         // Its last run ended with nobody sure that its process is gone: it is not taken from it.
         if let last = finding.facts.latest, !gone(last.id, executor) { return .left("a process that is not proven gone") }
@@ -107,6 +109,7 @@ extension RecoveryDesk {
             let facts = try read(tx, project: project, state: fresh, limits: limits, director: Self.director(team), stopped: stopped || RegistroSwitches(paths: paths).stopped(project: project), owner: owner, now: now)
             guard let again = AssignedWork.check(fresh, project: project, facts: facts).first(where: { $0.item == finding.item }),
                   case .violation(let why, let run, false) = again.verdict, why == finding.verdict.why, again.role == finding.role else { return .changed }
+            guard try Self.runs(tx, paths, .init(project: project, role: again.role)) else { return .changed }
             if let until = try Self.allowance(tx, project, finding.item) { return .capped(until) }
             var cancelled: String?
             if why == .queuedRunStalled, let run {
@@ -216,7 +219,7 @@ extension RecoveryDesk {
         let roles = (try? store.read { tx in
             try tx.query("SELECT DISTINCT role FROM wakes WHERE project = ? AND actorKind = 'lampd' AND actor = ? AND state IN ('requested', 'held', 'returned')", [.text(project), .text(Self.actor)])
         })?.compactMap { $0["role"]?.text } ?? []
-        for role in roles where !role.hasPrefix(WakeDesk.Scope.taskPrefix) { admit(project: project, role: role, team: team, executor: executor, now: now) }
+        for role in roles where !role.hasPrefix(WakeDesk.Scope.taskPrefix) && ((try? store.read { try Self.runs($0, paths, .init(project: project, role: role)) }) ?? false) { admit(project: project, role: role, team: team, executor: executor, now: now) }
     }
 
     /// What lampd did about an item is over when the item is, or when a run that had it ended well.

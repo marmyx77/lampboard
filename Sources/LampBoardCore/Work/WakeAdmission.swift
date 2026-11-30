@@ -32,9 +32,19 @@ public enum WakeAdmission {
         case startLost = "start_lost"
         /// Behind another of the person's own, which has a run of its own.
         case behind
+        /// Its piece of work is in another run's hands.
+        case itemHeld = "item_held"
+        /// lampd made it by itself, and starts nothing by itself yet.
+        case automaticOff = "automatic_off"
+        /// The run that read it was stopped for another message of the person's: it is told with that one.
+        case interrupted
+        /// Its piece of work waits for others.
+        case dependency
+        /// lampd runs no role but a team's director yet.
+        case rolesOff = "roles_off"
 
         /// Only a new cause, or the person, takes it up again.
-        public var waitsForAnother: Bool { self == .retryOff || self == .stoppedByPerson }
+        public var waitsForAnother: Bool { self == .retryOff || self == .stoppedByPerson || self == .automaticOff || self == .interrupted }
     }
 
     public enum Skip: String, Codable, Sendable, CaseIterable {
@@ -45,6 +55,8 @@ public enum WakeAdmission {
         case onDemandDisabled = "wake_on_demand_disabled"
         case noWork = "no_work"
         case dependencyUnchanged = "dependency_unchanged"
+        /// Asked by a run of another team.
+        case anotherTeam = "another_team"
     }
 
     public enum Verdict: Equatable, Sendable {

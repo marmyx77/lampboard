@@ -6,6 +6,19 @@ extension TaskExecutor {
 
     /// When an item is next to be judged again: past the grace of a run that just ended
     /// (E-R3), and when a refused state may be asked again (E-R7).
+    /// What recovery may take up by itself (E-T9, E-R6): nothing while the switch is off
+    /// (D328); on, the one cap of every automatic road, and its spacing.
+    static func recoveryAllowance(brakes: Set<RetrySwitch.Brake>) -> RecoveryDesk.Brake {
+        { tx, project, item in
+            guard RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: brakes) else { return try RecoveryDesk.noBrake(tx, project, item) }
+            let since = EngineRowCodec.stamp(tx.at.addingTimeInterval(-RetryAllowance.window))
+            let starts = try tx.query("SELECT r.createdAt AS at FROM runs r JOIN executions x ON x.id = r.execution WHERE r.project = ? AND x.item = ? AND r.createdAt > ?",
+                                      [.text(project), .text(item), .text(since)]).compactMap { $0["at"]?.text.flatMap(EngineRowCodec.date) }
+            if case .refused(let until, _) = RetryAllowance.continuation(starts, now: tx.at) { return until }
+            return nil
+        }
+    }
+
     static func recoveryMoments(_ tx: StoreTransaction, after: Date) throws -> [Date] { try RecoveryDesk.moments(tx, after: after) }
 
     /// At every round, with a `systemd-run` here or not: what waits and nobody takes (E-Q14).

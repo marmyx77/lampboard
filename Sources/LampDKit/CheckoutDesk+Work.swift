@@ -11,11 +11,11 @@ extension CheckoutDesk {
     }
 
     /// The item's row, made from the Registro when there is none.
-    static func row(_ tx: StoreTransaction, _ item: String, _ state: RegistroState) throws -> Engine.Work {
+    static func row(_ tx: StoreTransaction, _ item: String, _ state: RegistroState, new: WorkState = .todo) throws -> Engine.Work {
         if let known = try tx.get(Engine.Work.self, item) { return known }
         guard let entry = state[item] else { throw Refused("no such item: \(item)") }
         guard entry.isOpen else { throw Refused("\(item) is closed") }
-        let row = Engine.Work(item: item, project: entry.item.owner.project, state: .backlog, at: tx.at)
+        let row = Engine.Work(item: item, project: entry.item.owner.project, state: new, at: tx.at)
         try tx.insert(row)
         try tx.fact(item, [])
         return row
@@ -26,8 +26,9 @@ extension CheckoutDesk {
     @discardableResult
     static func assign(_ tx: StoreTransaction, _ item: String, to role: String, backlog: Bool = false, priority: String? = nil, by: WorkCaller,
                        state: RegistroState) throws -> (row: Engine.Work, from: String?, changed: Bool) {
-        let row = try row(tx, item, state)
+        let row = try row(tx, item, state, new: backlog ? .backlog : .todo)
         guard !row.state.isOver else { throw Refused("\(item) is \(row.state.rawValue)") }
+        guard !backlog || row.state == .backlog else { throw Refused("\(item) is \(row.state.rawValue) already: it is not put off") }
         if let priority, !QueueLine.priorities.contains(priority) { throw Refused("a priority is one of \(QueueLine.priorities.joined(separator: ", "))") }
         let same = row.role == role && (backlog || row.state != .backlog) && (priority == nil || priority == row.priority)
         guard !same else { return (row, row.role, false) }
@@ -48,6 +49,7 @@ extension CheckoutDesk {
         if row.role != role {
             let n = (try tx.fact(item)["assignment"]?.int ?? 0) + 1
             try tx.fact(item, [("assignment", .int(Int64(n))), ("assignedBy", .text(by.name))])
+            if let before = row.role { try takeFrom(tx, item, role: before, project: row.project) }
         }
         return (after, row.role, true)
     }
@@ -103,8 +105,11 @@ extension CheckoutDesk {
                 event = .reopen
             } else {
                 guard !row.state.isOver else { continue }
-                event = row.state == .backlog || entry.closed.map({ dropped.contains($0.reason) }) == true ? .cancel : .finish
+                event = entry.closed.map({ dropped.contains($0.reason) }) == true ? .cancel : .finish
             }
+            var row = row
+            // For later, and done all the same.
+            if row.state == .backlog, event == .finish, let begun = try tx.move(Engine.Work.self, row.item, seen: .backlog, version: row.version, event: .plan, by: "registro").won { row = begun }
             guard try tx.move(Engine.Work.self, row.item, seen: row.state, version: row.version, event: event, by: "registro").won != nil else { continue }
             if event == .finish { try tx.fact(row.item, [("doneAt", .text(EngineRowCodec.stamp(tx.at)))]) }
             out.append(row.item)

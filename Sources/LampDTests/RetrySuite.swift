@@ -43,6 +43,27 @@ enum RetrySuite {
             }
         },
 
+        TestCase("recovery takes nothing up by itself with the switch off, nor with the word alone; on, six an hour, spaced (D328, E-T9, E-R6)") { t in
+            WorkF.with(t) { p in
+                let store = try Store.open(p)
+                let all = Set(RetrySwitch.Brake.allCases)
+                func asked(_ brakes: Set<RetrySwitch.Brake>, at: Date) throws -> Date? { try Store.open(p, now: { at }).write { try TaskExecutor.recoveryAllowance(brakes: brakes)($0, "shop", "i1") } }
+                t.expect(try asked(all, at: t0) != nil, "off: refused")
+                WorkF.switchOn(p)
+                t.expect(try asked([], at: t0) != nil, "the word with no brakes: refused")
+                t.expectNil(try asked(all, at: t0), "on: the first goes")
+                // Starts of that item: spaced 2, 4, 8 minutes, and six an hour.
+                try store.write { tx in
+                    var x = Engine.Execution(id: "e", origin: "auto", status: "done", spec: StoreChild.spec("e"), createdAt: t0, updatedAt: t0)
+                    x.project = "shop"; x.item = "i1"
+                    try tx.insert(x)
+                    for n in 1...6 { try tx.insert(Engine.Run(execution: "e", n: n, project: "shop", role: "ceo", state: .failed, unit: "u", account: "a", at: t0 + Double(n) * 60)) }
+                }
+                t.expect(try asked(all, at: t0 + 400) != nil, "six in the hour")
+                t.expectNil(try asked(all, at: t0 + 3700), "an hour after the first")
+            }
+        },
+
         TestCase("no verb, no configuration and no round writes the word") { t in
             WorkF.with(t) { p in
                 ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop"],"automaticRetries":"on","retries":true,"caps":{"automaticRetries":1}}"#)
