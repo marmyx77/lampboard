@@ -120,9 +120,11 @@ let package = Package(
         // its journal, the person's choices, the phones' lines in
         // authorized_keys, the service and the read key's command. Linux first,
         // and the Mac for the build; the Mac app does not link it.
+        // fstatfs(2) and prctl(2), which Swift does not reach on Linux (ProcFile, CodexQuotaProbe).
+        .target(name: "CSysCalls"),
         .target(
             name: "LampDKit",
-            dependencies: ["LampBoardCore", "CSQLite"],
+            dependencies: ["LampBoardCore", "CSQLite", "CSysCalls"],
             swiftSettings: strict
         ),
         // `lampd` itself: the command line over LampDKit. Built static for
