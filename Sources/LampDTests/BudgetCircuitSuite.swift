@@ -143,10 +143,12 @@ enum BudgetCircuitSuite {
                 guard case .launched = start(c, "silent") else { return t.fail("not launched") }
                 t.expect(c.until { FileManager.default.fileExists(atPath: c.home + "/claude.pid") }, "it runs")
                 c.claude(([CostCircuit.spent("t0", 1)] + (0..<400).map { CostCircuit.spent("t", $0 % 2) + "\nsleep 0.1" }).joined(separator: "\n"))
-                guard case .launched = start(c, "talks", role: "cto") else { return t.fail("not launched") }
+                let talks = start(c, "talks", role: "cto")
+                guard case .launched = talks else { return t.fail("not launched: \(talks)") }
                 t.expect(c.until { c.run("talks")?.state == .running }, "it runs too")
                 c.claude([CostCircuit.spent("b1", 200), "sleep 60"].joined(separator: "\n"))
-                guard case .launched = start(c, "big", role: "cfo") else { return t.fail("not launched") }
+                let big = start(c, "big", role: "cfo")
+                guard case .launched = big else { return t.fail("not launched: \(big) \(try Store.open(c.paths).read { tx in try BudgetBook(tx).policies().map { try BudgetBook(tx).observe($0) } })") }
                 t.expect(c.ended("big") && c.ended("talks"), "the one that passed it, and the one that talks")
                 t.expectEqual(c.run("silent")?.state.isLive, true, "nothing told the silent one yet")
                 try Store.open(c.paths).write { try $0.query("UPDATE budgetStops SET updatedAt = '2020-01-01T00:00:00.000Z' WHERE run = 'silent#1'") }

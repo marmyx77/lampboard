@@ -172,7 +172,7 @@ public struct BudgetRound {
         let holds: (String?, String?) -> [Engine.RoleHold] = { project, _ in
             (switches.stopped ? [.stop] : []) + (project.map { switches.projectStopped($0) } == true ? [.projectStop] : [])
         }
-        for row in try store.read({ try BudgetBook($0).pendingClaims() }) {
+        for row in try store.read({ try BudgetBook($0).pendingClaims(limit: Int.max) }) {
             let next = try store.write { tx -> BudgetStop.Next? in
                 try BudgetBook(tx, windows: windows).take(row, holds: holds)
             }

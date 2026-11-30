@@ -457,6 +457,15 @@ enum BudgetEdgeSuite {
                 t.expectEqual(b.round(b.executor(launcher)).resumed, [])
             }
         },
+        TestCase("a role's caps opened again, and only that role's: another of the project closed stays closed") { t in
+            with(t) { b in
+                for r in ["ceo", "cto"] { try b.cap(.role("shop", r), 100) }
+                try b.write { try $0.close(.project("shop"), by: "lampd") }
+                try b.write { try $0.reopen(.role("shop", "ceo"), by: "lampd") }
+                let closed = try b.see { try $0.policies() }.map { "\($0.scope.id) \($0.closed)" }.sorted()
+                t.expectEqual(closed, ["role:shop/ceo false", "role:shop/cto true"])
+            }
+        },
         TestCase("a live run billed nobody knows how, and by whom, is owed at its card's price: never nothing") { t in
             with(t) { b in
                 let policy = try b.cap(.project("shop"), 1_000_000, .owed)

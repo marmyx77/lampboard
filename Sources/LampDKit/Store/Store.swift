@@ -231,16 +231,19 @@ public final class Store: @unchecked Sendable {
     /// Writes as one, or not at all: what `body` throws undoes everything it did.
     @discardableResult
     public func write<T>(_ body: (StoreTransaction) throws -> T) throws -> T {
-        try locked {
+        let (out, after) = try locked {
+            let tx = StoreTransaction(connection, at: now(), paths: paths)
             let out = try transaction {
                 StoreFault.reach(.begun)
-                let value = try body(StoreTransaction(connection, at: now(), paths: paths))
+                let value = try body(tx)
                 StoreFault.reach(.beforeCommit)
                 return value
             }
             StoreFault.reach(.committed)
-            return out
+            return (out, tx.after.work)
         }
+        for work in after { work() }
+        return out
     }
 
     private func locked<T>(_ body: () throws -> T) throws -> T {

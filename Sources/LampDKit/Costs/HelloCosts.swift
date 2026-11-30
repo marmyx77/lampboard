@@ -40,10 +40,15 @@ public struct HelloCosts {
     func begin(_ config: ProbeConfig) -> Begun {
         do {
             return try open(paths).write { tx in
-                if let block = try BudgetBook(tx, windows: windows).recheck(Self.work(config), admitted: false) { return .refused(block.reason) }
+                let book = BudgetBook(tx, windows: windows)
+                if let block = try book.recheck(Self.work(config), admitted: false) { return .refused(block.reason) }
                 let id = "hello-\(newId())"
                 try tx.query("INSERT INTO costHellos (id, project, role, account, state, at) VALUES (?, ?, ?, ?, 'waiting', ?)",
                              [.text(id), .text(config.project ?? ""), config.role.map { .text($0) } ?? .null, .text(Self.account(config)), .text(EngineRowCodec.stamp(tx.at))])
+                // Its share of what is left held while it says hello, as a run's first slice (D258).
+                for policy in try book.sliced(Self.work(config)) {
+                    try tx.query("INSERT INTO costHelloHolds (hello, policy, amount) VALUES (?, ?, ?)", [.text(id), .text(policy.id), .int(Int64(try book.firstSlice(policy, run: id)))])
+                }
                 return .begun(id)
             }
         } catch { return .refused("its cost could not be kept: \(error)") }
