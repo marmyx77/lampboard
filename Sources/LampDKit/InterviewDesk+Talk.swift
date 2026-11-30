@@ -68,7 +68,7 @@ extension InterviewDesk {
         }
         guard Set(answers.keys) == Set(open.questions.map(\.id)) else { throw Problem("those are not the questions asked") }
         try store.write { _ = try $0.query("UPDATE interviewQuestions SET answers = ?, answeredAt = ? WHERE task = ? AND n = ?", [.text(RoutineDesk.json(answers)), .text(EngineRowCodec.stamp($0.at)), .text(task), .int(Int64(open.n))]) }
-        try said(task, open.questions.map { "\($0.text) \($0.options[answers[$0.id]!])" }.joined(separator: "\n"), what: "answer")
+        try said(task, open.questions.compactMap { q in answers[q.id].flatMap { q.options.indices.contains($0) ? "\(q.text) \(q.options[$0])" : nil } }.joined(separator: "\n"), what: "answer")
     }
 
     public func skip(_ task: String, asker: RoutineAsker) throws {

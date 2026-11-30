@@ -538,6 +538,10 @@ enum SkillVerbSuite {
             _ = assign("shop/qa", "add", ["ours@2"])
             _ = assign("shop/qa", "remove", ["ours"])
             t.expectEqual(shelf(p).pins, [:], "gone with it")
+            // Gone because another took its place, not named itself (a planted fault survived here).
+            _ = assign("shop/qa", "add", ["ours@2"])
+            _ = assign("shop/qa", "replace", ["wireframe"])
+            t.expectEqual(shelf(p).pins, [:], "gone when replaced")
             // A shelf written before there were pins is read as it is.
             t.expectEqual((try? JSONDecoder().decode(SkillShelf.self, from: Data("{\"skills\":[],\"roles\":{\"a/b\":[\"x\"]}}".utf8)))?.roles, ["a/b": ["x"]])
         },
