@@ -549,6 +549,9 @@ enum AgentRunSuite {
             let late = ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: nil, home: p.home)
             t.expect(late?.failure?.detail.contains("lampd agents allow --project shop --role ceo") == true, late?.failure?.detail ?? "no failure")
             t.expect(!FileManager.default.fileExists(atPath: p.home + "/changed") && !FileManager.default.fileExists(atPath: p.home + "/granted"), "nothing ran")
+            // What the person did not let waits for their word, never for a clock: no retry is planned for it.
+            let retry = (try? Store.open(p).read { try $0.query("SELECT kind FROM runEvents WHERE run = ? AND kind LIKE 'retry.%'", [.text(id + "#1")]) })?.compactMap { $0["kind"]?.text } ?? []
+            t.expectEqual(retry, ["retry.never"])
         },
         TestCase("a link to the program flipped at the last moment: what runs is the file granted, never what the link says now (verify2, V/g1.sh)") { t in
             let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0

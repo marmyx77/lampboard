@@ -920,6 +920,48 @@ s = open(p).read()
 open(p, "w").write(s.replace('lastActivityAt = max(lastActivityAt, at)\n    }\n\n    /// True once', 'workCount += 0\n    }\n\n    /// True once', 1))
 PY
 
+protect Sources/LampDKit/TaskExecutor+Session.swift
+attack_platform Scripts/test-lampd.sh "a role's next run on another agent's session" "Codex's thread is not Claude's session" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Session.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('row.adapter == adapter.rawValue {', 'true {', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "a run its grant refused, planned again by the clock" "retry.never" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if failure.cause == TaskExecutor.notAllowed {', 'if false {', 1))
+PY
+
+protect Sources/LampDKit/Agents/AgentGrants.swift
+attack_platform Scripts/test-lampd.sh "a role's program run by its link, after the check" "the evil file ran" <<'PY'
+p = "Sources/LampDKit/Agents/AgentGrants.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        out.command = resolved\n', '        out.command = command\n', 1))
+PY
+
+protect Sources/LampDKit/Agents/AgentsCommand.swift
+attack_platform Scripts/test-lampd.sh "an agent's run in a folder of its choosing" "an agent's run is in a registered project's folder" <<'PY'
+p = "Sources/LampDKit/Agents/AgentsCommand.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if let why = RunFolderRule.refusal(', '        if false, let why = RunFolderRule.refusal(', 1))
+PY
+
+protect Sources/LampDKit/Agents/CodexQuotaProbe.swift
+attack_platform Scripts/test-lampd.sh "Codex's app-server holding a start past five seconds" "holds nothing past five seconds" <<'PY'
+p = "Sources/LampDKit/Agents/CodexQuotaProbe.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('var timeout: TimeInterval = 3.5', 'var timeout: TimeInterval = 6', 1))
+PY
+
+protect Sources/LampDKit/Caller.swift
+attack_platform Scripts/test-lampd.sh "a run's id or project in the environment taken for the person" "each of lampd's words to a run" <<'PY'
+p = "Sources/LampDKit/Caller.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('"LAMPBOARD_RUN_ID",\n                            "LAMPBOARD_RUN_PROJECT", ', '\n                            ', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
