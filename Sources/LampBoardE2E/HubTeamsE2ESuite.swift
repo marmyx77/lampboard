@@ -179,7 +179,7 @@ enum HubTeamsE2ESuite {
                 try? png.write(to: URL(fileURLWithPath: logo))
                 try? Data("#!/bin/sh\necho ring\n".utf8).write(to: URL(fileURLWithPath: script))
                 try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
-                try? "---\nname: till\ndescription: The till.\nowner: alex\n---\n\nRing it.\n".write(toFile: folder + "/skills/till/SKILL.md", atomically: true, encoding: .utf8)
+                try? "---\nname: till\ndescription: The till.\nauthor: alex\n---\n\nRing it.\n".write(toFile: folder + "/skills/till/SKILL.md", atomically: true, encoding: .utf8)
                 a.expectEqual(wish(["teamPage": ["change": folder]]), 204)
                 a.expect(wait(4) { teams()["page"] as? String == "changeTeam:" + folder }, "\(teams())")
                 a.expectEqual(wish(["applyTeam": ["root": folder, "off": ["qa"], "add": ["Growth"]]]), 204)
@@ -198,7 +198,7 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(try? Data(contentsOf: URL(fileURLWithPath: logo)), png, "the picture, byte for byte")
                 a.expectEqual(try? String(contentsOfFile: script, encoding: .utf8), "#!/bin/sh\necho ring\n", "the script")
                 a.expectEqual((try? FileManager.default.attributesOfItem(atPath: script))?[.posixPermissions] as? Int, 0o755, "still one to run")
-                a.expect((try? String(contentsOfFile: folder + "/skills/till/SKILL.md", encoding: .utf8))?.contains("owner: alex\n") == true, "a skill's own key")
+                a.expect((try? String(contentsOfFile: folder + "/skills/till/SKILL.md", encoding: .utf8))?.contains("author: alex\n") == true, "a skill's own key")
                 a.expect((try? String(contentsOfFile: sidecar, encoding: .utf8))?.hasPrefix("# mine, by hand\n") == true, "a comment")
                 a.expect((try? String(contentsOfFile: folder + "/TEAM.md", encoding: .utf8))?.contains("tags:\n") == true, "and the template's own tags")
             },
