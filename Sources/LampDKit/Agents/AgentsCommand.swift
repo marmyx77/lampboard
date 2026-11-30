@@ -34,6 +34,14 @@ public enum SpecGate {
         return .success(folder)
     }
 
+    /// Why no run, anybody's, works in this folder as the disk has it now, or nil (E-C1): what lane
+    /// D's gate asks at every launch, with lampd's own places among the closed ones.
+    public static func protectedRefusal(_ path: String, paths: LampDPaths) -> String? {
+        guard let folder = real(path) else { return "\(path) is not a folder here" }
+        let home = real(paths.home) ?? paths.home
+        return RunFolderRule.protectedRefusal(folder: folder, home: home, closed: (RunFolderRule.closed(home: home) + places(paths)).map { real($0) ?? $0 })
+    }
+
     /// The folders the person registered: the projects' list and the teams'.
     static func projects(_ paths: LampDPaths) -> [String] {
         ProjectsStore(paths: paths).list().map(\.path) + TeamsConfig.load(paths.teamsFile).projects.values.compactMap(\.folder)

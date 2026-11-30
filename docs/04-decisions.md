@@ -9653,7 +9653,11 @@ account is the person's to ask. Never a repository's `.git`, where its hooks liv
 links followed, at every launch of an agent's task, start, resume, retry or recovery, and the run goes in
 the folder found then: a folder made a link after its first run is seen (verify3). Which folders are
 projects is the person's to say: `projects attach` and `detach` from an agent are refused. The person's
-own spec goes where it says.
+own spec goes where it says, except into a protected place: no run of anybody's, the person's own task,
+a director's wake, an agent's, is launched in a repository's `.git`, the home or above it, or in or around
+the person's or lampd's own places, read where its links lead at that launch (verify3: a person's task,
+and a director's folder, swapped for a link to ~/.ssh). Lane D's folder gate asks the same rule
+(`SpecGate.protectedRefusal`) with its own check that a task's folder is the one its earlier run had.
 
 **Why.** The run's folder is Codex's writable root: an agent chose `~/.config/lampd` or `~/.ssh` and was
 let write there from inside the sandbox, and Claude was started on another account's folder (verify2,

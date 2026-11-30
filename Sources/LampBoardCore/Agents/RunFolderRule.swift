@@ -20,15 +20,24 @@ public enum RunFolderRule {
     ///     the home's own place and is left to the rules of the home.
     public static func refusal(folder: String, projects: [String], home: String, closed: [String]) -> String? {
         let folder = clean(folder), home = clean(home)
-        // Git runs what its hooks say: a repository's own folder is no place to work in.
-        if folder.split(separator: "/").contains(".git") { return "\(folder) is in a repository's .git, where its hooks live: a run of an agent's is in a project's folder" }
-        if folder == "/" || isWithin(home, folder) { return "\(folder) is the home, or above it: a run of an agent's is in a project's folder" }
-        for place in closed.map(clean) where !isWithin(home, place) && (isWithin(folder, place) || isWithin(place, folder)) {
-            return "\(folder) is \(place == folder ? "" : "in or around ")\(place), which is no project's: a run of an agent's is in a project's folder"
-        }
+        if let why = protectedRefusal(folder: folder, home: home, closed: closed) { return why + ": a run of an agent's is in a project's folder" }
         let roots = projects.map(clean).filter { $0 != "/" && !isWithin(home, $0) }
         guard roots.contains(where: { isWithin(folder, $0) }) else {
             return "\(folder) is no registered project's folder, nor under one: a run of an agent's is in a project's folder (lampd projects attach, by the person)"
+        }
+        return nil
+    }
+
+    /// Why no run, anybody's, works in `folder` (E-C1, D370): a repository's `.git`, the home or
+    /// above it, or in or around a closed place. For every launch of every task (lane D's
+    /// FolderGuard asks it as `protected_folder`), the folder given resolved, links followed.
+    public static func protectedRefusal(folder: String, home: String, closed: [String]) -> String? {
+        let folder = clean(folder), home = clean(home)
+        // Git runs what its hooks say: a repository's own folder is no place to work in.
+        if folder.split(separator: "/").contains(".git") { return "\(folder) is in a repository's .git, where its hooks live" }
+        if folder == "/" || isWithin(home, folder) { return "\(folder) is the home, or above it" }
+        for place in closed.map(clean) where !isWithin(home, place) && (isWithin(folder, place) || isWithin(place, folder)) {
+            return "\(folder) is \(place == folder ? "" : "in or around ")\(place), which is no project's"
         }
         return nil
     }

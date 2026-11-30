@@ -455,7 +455,49 @@ enum AgentRunSuite {
             t.expect(start("codex", h + "/work/.git").code != 0 && start("codex", h + "/work/.git/hooks").code != 0, "a repository's .git, where its hooks live")
             // Asked at every launch: the case below, by lampd's own mark of an agent's task (TaskRoads gives it a team).
         },
-        TestCase("an agent's task is held to its folder at every launch by lampd's own mark of it, whatever team TaskRoads gave it; a director's wake is not (integrator two, p-hire)") { t in
+        TestCase("no run, anybody's, works in a repository's .git, the home or above it, or a closed place, links followed (E-C1, verify3 c5.py: lane D's gate asks it)") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            for sub in ["/work/p/.git", "/.ssh", "/.config/lampd", "/work/p/src"] { try? FileManager.default.createDirectory(atPath: p.home + sub, withIntermediateDirectories: true) }
+            try? FileManager.default.createSymbolicLink(atPath: p.home + "/work/p/sub", withDestinationPath: p.home + "/.ssh")
+            for folder in ["/work/p/.git", "/.ssh", "/.config/lampd", "/work/p/sub", ""] {
+                t.expect(SpecGate.protectedRefusal(p.home + folder, paths: p) != nil, "refused: \(folder.isEmpty ? "the home" : folder)")
+            }
+            t.expectNil(SpecGate.protectedRefusal(p.home + "/work/p/src", paths: p), "a project's own folder, registered or not")
+            t.expectNil(RunFolderRule.protectedRefusal(folder: "/srv/x", home: "/home/me", closed: RunFolderRule.closed(home: "/home/me")))
+        },
+        TestCase("the person's task and a director's folder swapped for a link to ~/.ssh: neither run goes there (verify3 c5.py, c5b.py)") { t in
+            let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            for sub in ["/work/sub", "/.ssh"] { try? FileManager.default.createDirectory(atPath: p.home + sub, withIntermediateDirectories: true) }
+            let program = TaskRunnerSuite.script(in: p.home, "program", "cat > /dev/null\npwd -P >> '\(p.home)/ran'\necho '\(ExecutorSuite.answer("t1", outcome: "fail", failure: #"{"category":"other","detail":"no"}"#))'")
+            ExecutorSuite.shop(p, adapter: program)
+            try? FileManager.default.createDirectory(atPath: ExecutorSuite.folder(p), withIntermediateDirectories: true)
+            let ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+            // c5.py: the person's own task, then its folder made a link, then an agent's resume.
+            t.expectEqual(ex.start(TaskSpec(id: "t1", adapter: .command, folder: p.home + "/work/sub", instructions: "x", command: program), origin: .person, now: t0),
+                          .launched(run: 1, unit: "lampboard-task-t1"))
+            _ = ex.exec(id: "t1", run: 1, process: LiveTaskProcess(), claude: nil, home: p.home)
+            try? FileManager.default.removeItem(atPath: p.home + "/work/sub")
+            try? FileManager.default.createSymbolicLink(atPath: p.home + "/work/sub", withDestinationPath: p.home + "/.ssh")
+            _ = ex.resume(id: "t1", now: t0 + 100, byPerson: false)
+            _ = ex.exec(id: "t1", run: 2, process: LiveTaskProcess(), claude: nil, home: p.home)
+            // c5b.py: the director's own folder made a link, then its wake.
+            try? FileManager.default.removeItem(atPath: ExecutorSuite.folder(p))
+            try? FileManager.default.createSymbolicLink(atPath: ExecutorSuite.folder(p), withDestinationPath: p.home + "/.ssh")
+            TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which?", "--id", "w1"], at: t0 + 200)
+            let waker = TeamWaker(paths: p, executor: ex), config = TeamsConfig.load(p.teamsFile).projects["shop"]!
+            _ = waker.wake(project: "shop", team: config, director: "ceo", now: t0 + 210)
+            _ = waker.wake(project: "shop", team: config, director: "ceo", now: t0 + 330)
+            if let id = TaskLedger(paths: p).snapshot().all.last(where: { $0.team?.role == "ceo" })?.id {
+                _ = ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: nil, home: p.home)
+            }
+            let ran = FakeCodex.read(p.home, "ran").split(separator: "\n").map(String.init)
+            t.expectEqual(ran.count, 1, "the first run only, where it was: \(ran)")
+            t.expect(!ran.contains { $0.hasSuffix("/.ssh") }, "never in ~/.ssh: \(ran)")
+            t.expect(ExecutorSuite.task(p, "t1")?.reason?.contains(".ssh") == true, ExecutorSuite.task(p, "t1")?.reason ?? "no reason")
+        },
+        TestCase("an agent's task is held to its folder at every launch by lampd's own mark of it, whatever team TaskRoads gave it; a director's wake by the protected places (integrator two, p-hire)") { t in
             let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0
             defer { try? FileManager.default.removeItem(atPath: p.home) }
             for sub in ["/work/sub", "/work/wake", "/.ssh"] { try? FileManager.default.createDirectory(atPath: p.home + sub, withIntermediateDirectories: true) }
@@ -482,7 +524,7 @@ enum AgentRunSuite {
                 _ = ex.exec(id: id, run: 2, process: LiveTaskProcess(), claude: nil, home: p.home)
             }
             let ran = FakeCodex.read(p.home, "ran").split(separator: "\n").map(String.init)
-            t.expectEqual(ran.filter { $0.hasSuffix("/.ssh") }.count, 1, "the agent's never in ~/.ssh, the director's where its team says: \(ran)")
+            t.expectEqual(ran.filter { $0.hasSuffix("/.ssh") }.count, 0, "neither goes into ~/.ssh: the agent's by its mark, the director's by the protected places: \(ran)")
             t.expect(ExecutorSuite.task(p, "later")?.reason?.contains("asked again where it starts") == true, ExecutorSuite.task(p, "later")?.reason ?? "no reason")
         },
         TestCase("an agent gives itself an agent: its folder, its role's file, teams.json: its role is not run by it until the person says, and one item asks them (verify2, V/ld2.sh)") { t in
