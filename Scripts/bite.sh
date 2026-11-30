@@ -1012,6 +1012,20 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard auto else { continue }", "_ = auto", 1))
 PY
 
+protect Sources/LampDKit/CheckoutDesk.swift
+attack_platform Scripts/test-lampd.sh "a run known only once its recorder has written" "two roles take the same item at the same moment" <<'PY'
+p = "Sources/LampDKit/CheckoutDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        try WorkCaller.exec(tx, run)\n", "", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+SessionRules.swift
+attack_platform Scripts/test-lampd.sh "a session resumed in another folder than its own" "placed in another folder than its session's" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+SessionRules.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("SessionRules.moved(saved: before.folder, now: try tx.runFolder(record))", "SessionRules.moved(saved: before.folder, now: record.spec.folder)", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract

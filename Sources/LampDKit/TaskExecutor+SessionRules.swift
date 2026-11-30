@@ -18,6 +18,9 @@ struct SessionChoice: Equatable {
 
 extension TaskExecutor {
 
+    /// Where a run is placed, said by a check in the place of lane D's rows.
+    nonisolated(unsafe) package static var folderOf: ((StoreTransaction, Engine.Run) throws -> String?)?
+
     /// What a run is begun with, part by part, read from the folder and the spec.
     static func parts(_ spec: TaskSpec, role: String?) -> [SessionFingerprint.Part: String] {
         func file(_ path: String) -> Engine.JSON {
@@ -63,7 +66,7 @@ extension TaskExecutor {
         let resets = (told.isEmpty ? reasons : told).compactMap { SessionRules.reset(reason: $0, scoped: record.item != nil) }
         if let why = SessionRules.reset(reason: nil, scoped: false, forced: asked?.fresh == true) ?? resets.last { return SessionChoice(why: why) }
         if let before = try tx.runConfig(of: session) {
-            if let why = SessionRules.moved(saved: before.folder, now: record.spec.folder) { return SessionChoice(left: session, why: why) }
+            if let why = SessionRules.moved(saved: before.folder, now: try tx.runFolder(record)) { return SessionChoice(left: session, why: why) }
             if let parts, let why = SessionFingerprint.words(SessionFingerprint.changed(saved: before.parts, now: parts)) { return SessionChoice(left: session, why: why) }
         } else if SessionFingerprint.modelChanged(saved: try tx.modelOf(session), configured: record.spec.model) {
             return SessionChoice(left: session, why: SessionFingerprint.Part.model.words)
@@ -78,7 +81,7 @@ extension TaskExecutor {
         let choice = try choose(tx, record, parts: parts)
         let wire = Engine.JSON.object(Dictionary(uniqueKeysWithValues: parts.map { ($0.key.rawValue, .string($0.value)) }))
         try tx.query("INSERT INTO runConfigs (run, adapter, folder, parts) VALUES (?, ?, ?, ?) ON CONFLICT (run) DO NOTHING",
-                     [.text(run.id), .text(record.spec.adapter.rawValue), .text(record.spec.folder), .text(SessionFingerprint.text(wire))])
+                     [.text(run.id), .text(record.spec.adapter.rawValue), .text(try tx.runFolder(record, run: run)), .text(SessionFingerprint.text(wire))])
         if let why = choice.why {
             var payload: [String: Engine.JSON] = ["why": .string(why)]
             if let left = choice.left { payload["left"] = .string(left) }
@@ -89,6 +92,15 @@ extension TaskExecutor {
 }
 
 extension StoreTransaction {
+
+    /// The folder a run of it works in: where lane D placed it (a worktree, another
+    /// folder), else the one its spec names. A session is of the folder it was begun in.
+    func runFolder(_ record: TaskRecord, run: Engine.Run? = nil) throws -> String {
+        guard let run = try run ?? openRuns(of: record.id).last else { return record.spec.folder }
+        if let placed = try TaskExecutor.folderOf?(self, run) { return placed }
+        guard try !query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'folderRuns'").isEmpty else { return record.spec.folder }
+        return try query("SELECT json_extract(given, '$.path') AS path FROM folderRuns WHERE run = ?", [.text(run.id)]).first?["path"]?.text ?? record.spec.folder
+    }
 
     struct SessionAsk { var fresh: Bool; var run: String? }
 
