@@ -509,6 +509,36 @@ enum BudgetEdgeSuite {
                 t.expectEqual(closed, ["role:shop/ceo false", "role:shop/cto true"])
             }
         },
+        TestCase("work admitted with nothing of its own holds a twentieth of the cap at least: fifty asked of 100 tokens, twenty at most let in") { t in
+            with(t) { b in
+                try b.cap(role, 100, .tokens, .lifetime)
+                var held: [Int] = []
+                for k in 0..<50 {
+                    try b.run("c\(k)", .launching)
+                    guard try b.write({ try $0.admit(ceo, run: "c\(k)#1", budget: nil) }) == nil else { continue }
+                    held.append(try b.see { try $0.kept("c\(k)#1", "role:shop/ceo|tokens|lifetime") })
+                }
+                t.expect(held.count <= 20 && held.allSatisfy { $0 >= 5 }, "\(held)")
+                t.expectEqual(held.reduce(0, +), 100, "and all of it is held")
+            }
+        },
+        TestCase("a run killed before its last word under a cap in dollars: what was seen of it is in the cap and the report, at the card's price") { t in
+            with(t) { b in
+                let policy = try b.cap(.project("shop"), 2400, .worth, .lifetime)
+                try b.run("r")
+                let tokens = TaskTokens(input: 1550)
+                try b.write { try $0.saw("r#1", CostReceipt(complete: false, billing: .meteredApi, model: "claude-sonnet-5", tokens: tokens), seq: 1) }
+                try b.end("r", .cancelled, by: "budget")
+                _ = try RunCosts(paths: b.p).settle(run: "r#1", store: b.store)
+                let price = RateCard.listValue(model: "claude-sonnet-5", tokens: tokens)?.microUsd ?? -1
+                t.expect(price > 2400, "\(price)")
+                let seen = try b.see { try $0.observe(policy) }
+                t.expectEqual([seen.ledger, seen.live], [price, 0], "charged, at the list price")
+                t.expect(policy.reached(seen), "and it is past the cap")
+                let report = try b.see { try CostReports($0.tx).total(CostRange(allTime: true)) }
+                t.expectEqual(report.includedMicroUsd + report.owedMicroUsd, price, "the report says the same")
+            }
+        },
         TestCase("a live run billed nobody knows how, and by whom, is owed at its card's price: never nothing") { t in
             with(t) { b in
                 let policy = try b.cap(.project("shop"), 1_000_000, .owed)
