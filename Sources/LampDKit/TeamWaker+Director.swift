@@ -32,6 +32,9 @@ extension TeamWaker {
         var facts = WakeAdmission.Facts()
         facts.stopped = stopped
         facts.paused = (try? Store.open(paths).read { try $0.pause(of: scope) }) ?? nil
+        // It stands and answers to nobody who does: its wakes wait until it is mended (T-C03).
+        let gate = RoleGate(paths: paths)
+        if facts.paused == nil, case .no(let why) = gate.ask(scope.project, scope.role), gate.mayWait(scope.project, scope.role) { facts.paused = why }
         facts.limitUntil = LimitDesk(paths: paths).until(spec("-", team: team), scope: scope, asked: asked, now: now)
         facts.budget = TaskExecutor.budgetBlocks(paths, project: scope.project, role: scope.role, account: TaskExecutor.accountKey(spec("-", team: team)))
         facts.notInvokable = (try? Store.open(paths).read { try $0.notInvokable(scope) }) ?? nil

@@ -140,7 +140,7 @@ extension WakeDesk {
             // What is of class in the project is its director's to read; a role has what is its own.
             let reach = ItemReach(paths: paths, state: state)
             all = all.filter { one in
-                one.reason == .itemGiven || (one.reason == .personAnswered && state[one.item].map { reach.answers(scope.role, for: $0) } == true)
+                one.reason == .personAnswered && state[one.item].map { reach.answers(scope.role, for: $0) } == true
             }
         }
         guard all.contains(where: { $0.reason == .personAnswered }) else { return all }
@@ -171,7 +171,7 @@ extension WakeDesk {
             switch Self.reason(wake) {
             case .personAnswered where hears(scope, entry, reach):
                 return RegistroEvent(at: now, .delivery(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
-            case .itemGiven where !entry.gift.delivered:
+            case .itemGiven where !entry.gift.delivered, .assigned where !entry.gift.delivered && [scope.role, "\(scope.project)/\(scope.role)"].contains(entry.givenTo):
                 return RegistroEvent(at: now, .handed(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             default: return nil
             }

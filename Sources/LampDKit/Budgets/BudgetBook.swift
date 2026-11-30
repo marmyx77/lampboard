@@ -116,8 +116,11 @@ public struct BudgetBook {
             policy.enforcement += 1
             try write(policy, by: by)
             try log("closed", policy, by: by, [:])
+            for incident in try incidents(policy.id) where incident.state != .resolved { try close(incident, .resolved, by: by, note: "\(policy.scope.words) is gone") }
             try tellRole(policy.scope)
         }
+        // What its caps had stopped ends with it: under the same name, hired again, it is another's.
+        if scope.kind == .role || scope.kind == .project { try gone(scope) }
     }
 
     /// A role of the same name began its life: its caps may be set again, and are off until

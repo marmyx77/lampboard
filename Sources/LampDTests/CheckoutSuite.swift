@@ -157,7 +157,7 @@ enum CheckoutSuite {
                 try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 3, .withdrawn(item: "b", by: "qa"))])
                 try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 3, .resolved(item: "c", by: "qa", result: nil))])
                 _ = work(p, ["take", "--item", "a"], as: run, at: t0 + 4)
-                t.expectEqual([row(p, "b")?.state, row(p, "c")?.state], [.cancelled, .cancelled], "for later and closed: never begun")
+                t.expectEqual([row(p, "b")?.state, row(p, "c")?.state], [.cancelled, .done])
             }
         },
 

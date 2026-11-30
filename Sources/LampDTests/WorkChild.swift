@@ -109,6 +109,24 @@ enum WorkChild {
             _ = ex.exec(id: args[2], run: Int(args[3]) ?? 0, process: Agent(home: p.home, run: "\(args[2])#\(args[3])"), claude: nil, home: p.home,
                         now: { Date(timeIntervalSince1970: Double(args[4]) ?? 0) })
             return 0
+        case "op":
+            // op <home> <now> <what> <fault> <nth> [args…]: one write of a person's or a run's, killed where it says; held at the gate when there is one.
+            while FileManager.default.fileExists(atPath: p.home + "/gate") { usleep(500) }
+            let now = Date(timeIntervalSince1970: Double(args[2]) ?? 0)
+            arm(args[4], nth: Int(args[5]) ?? 1)
+            let rest = Array(args.dropFirst(6))
+            var code: Int32 = 0
+            switch args[3] {
+            case "person": code = WorkCommand.run(rest, paths: p, caller: .person, now: now).code
+            case "run": code = WorkCommand.run(Array(rest.dropFirst()), paths: p, caller: .run(id: rest[0], project: "shop", role: "qa"), now: now).code
+            case "timers": _ = try? Store.open(p, now: { now }).write { try WakeRound.timers($0, teams: TeamsConfig.load(p.teamsFile), enabled: ["shop"]) }
+            case "causes":
+                let state = RegistroStore(paths: p).state()
+                _ = try? TaskLedger(paths: p).transact(now: now) { try WakeRound.causes($0, state, teams: TeamsConfig.load(p.teamsFile), enabled: ["shop"], automatic: true) }
+            default: return 64
+            }
+            try? Store.append(Data("\(code)\n".utf8), to: p.home + "/op.log")
+            return code
         case "take":
             // take <home> <now> <item> <run>: one of many that ask at once.
             while !FileManager.default.fileExists(atPath: p.home + "/go") { usleep(500) }

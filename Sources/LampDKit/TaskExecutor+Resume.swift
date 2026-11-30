@@ -15,9 +15,10 @@ extension TaskExecutor {
            Self.stoppedByPerson(last) {
             return .refused("\(id) was stopped by the person: theirs to start again")
         }
-        // Nor ends for them a run nobody can prove, nor starts a retry before its time.
+        // Nor ends for them a run nobody can prove (one lost before its unit ran nothing, and
+        // never will: its exec does not claim it), nor starts a retry before its time.
         if !byPerson, let open = (try? Store.open(paths).read({ tx in
-            try tx.all(Engine.Run.self, where: "execution = ? AND state IN ('unknown', 'launch_unsure', 'scheduled')", [.text(id)]).last })) ?? nil {
+            try tx.all(Engine.Run.self, where: "execution = ? AND state IN ('unknown', 'launch_unsure', 'scheduled') AND NOT (\(BudgetBook.neverRan))", [.text(id)]).last })) ?? nil {
             return .refused("\(open.id) is \(open.state.rawValue): the person's to start again")
         }
         // A run given up without proof is ended by the person's word, not by a guess of ours.

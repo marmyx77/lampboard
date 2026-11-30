@@ -114,7 +114,7 @@ enum SessionRulesSuite {
         TestCase("the note of a rotation: what it was, of which piece, why, the last run, where the work stands, and no more than is needed (E-S8)") { t in
             let note = SessionRules.note(previous: "s-1", item: "a", why: "its session was 72 hours old", lastRun: "Continue our task", summary: String(repeating: "x", count: 5000))
             for part in ["- Previous session: s-1", "- Piece of work: a", "- Why this one is fresh: its session was 72 hours old", "- The last run: Continue our task", "Rebuild only the minimum context you need."] { t.expect(note.contains(part), part) }
-            t.expectEqual(note.filter { $0 == "x" }.count, 1500)
+            t.expectEqual(note.components(separatedBy: "\n").first { $0.hasPrefix("- Where the work stands: ") }.map { $0.dropFirst("- Where the work stands: ".count).count }, 1500)
             t.expect(!SessionRules.note(previous: "s", item: nil, why: "w", lastRun: " ", summary: nil).contains("Piece of work"))
         },
         // theirs: server/src/services/session-workspace-cwd.test.ts › isUnsafeSessionWorkspaceCwd › rejects system roots that can poison remote sandbox session resumes

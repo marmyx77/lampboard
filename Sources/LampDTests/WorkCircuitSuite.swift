@@ -83,5 +83,92 @@ enum WorkCircuitSuite {
                 t.expectEqual(heard(c), ["a is in your hands [0]", "cto is not the director of core-exec-team [2]"])
             }
         },
+
+        // theirs: server/src/__tests__/issue-queued-comments-routes.test.ts › issue queued comments routes › interrupts an active legacy run and delivers the exact approval once
+        TestCase("E-X5: «stop, do Y», sent now: what runs is stopped as a message's and not as a Stop, its process is gone, and the next run starts with it; what the first had read is not lost") { t in
+            with(t) { c in
+                E.agent(c, ["sleep 60", "touch \(c.home)/survived"])
+                E.runNow(c, "Do X.")
+                E.round(c)
+                guard E.going(c) else { return t.fail("not running") }
+                E.runNow(c, "Never mind that one.")
+                E.runNow(c, "Stop, do Y.")
+                E.round(c)
+                t.expectEqual(E.runs(c).count, 1, "they wait behind it")
+                let list = c.lampd(["work", "messages", "--project", project, "--role", "ceo", "--json"])
+                struct One: Decodable { let id: String, version: Int, text: String, state: String }
+                let waiting = (try? JSONDecoder().decode([One].self, from: Data(list.out.utf8))) ?? []
+                t.expectEqual(waiting.map(\.text), ["Never mind that one.", "Stop, do Y."], list.out + list.err)
+                guard waiting.count == 2 else { return }
+                t.expectEqual(c.lampd(["work", "discard", "--id", waiting[0].id, "--version", "\(waiting[0].version)"]).code, 0)
+                E.agent(c, [CostCircuit.ended(1)])
+                let now = c.lampd(["work", "now", "--id", waiting[1].id])
+                t.expectEqual(now.code, 0, now.out + now.err)
+                t.expect(c.until { !BudgetCircuitSuite.alive(c) }, "its process is gone")
+                let first = E.runs(c)[0]
+                t.expectEqual([first.state.rawValue, first.stopSource ?? "-", first.cause ?? "-"], ["cancelled", "queued_message", "asked"])
+                t.expect(c.until(60) { E.round(c); return E.over(c, 2) && E.wakes(c).allSatisfy { $0.hasSuffix("delivered") || $0.contains(" cancelled") } }, "\(E.wakes(c))")
+                let told = E.told(c).components(separatedBy: "You are ")
+                t.expect(told.last?.contains("Stop, do Y.") == true && told.last?.contains("Do X.") == true && told.last?.contains("Never mind") == false, told.last ?? "")
+                t.expectEqual(E.runs(c).count, 2, "what was interrupted is told with it, not again by itself")
+                t.expect(!FileManager.default.fileExists(atPath: c.home + "/survived"))
+                t.expectEqual(E.wakes(c).filter { $0 == "person_message delivered" }.count, 2, "\(E.wakes(c))")
+                E.round(c, 2)
+                let runs = E.runs(c).count
+                E.round(c, 2)
+                t.expectEqual(E.runs(c).count, runs, "and no more")
+            }
+        },
+
+        // theirs: server/src/services/heartbeat/run-control.test.ts › heartbeat run control › deduplicates agent batches and cancels only unclaimed pending wakes
+        // theirs: server/src/__tests__/heartbeat-paused-assignee-new-task.test.ts › new task for a manually paused assignee › keeps the task waiting while the pause lasts and starts it once on resume
+        TestCase("E-W22: a role paused with one running and two waiting: the one is stopped, the two are kept and nothing starts; told to go on, each is read once") { t in
+            with(t) { c in
+                E.agent(c, ["sleep 60"])
+                E.runNow(c, "One.")
+                E.round(c)
+                guard E.going(c) else { return t.fail("not running") }
+                E.runNow(c, "Two.")
+                E.runNow(c, "Three.")
+                E.round(c)
+                c.lampd(["role", "pause", "--project", project, "--role", "ceo"])
+                t.expect(c.until { !BudgetCircuitSuite.alive(c) } && E.over(c), "stopped")
+                E.round(c, 3)
+                t.expectEqual(E.wakes(c), Array(repeating: "person_message held(paused)", count: 3))
+                t.expectEqual(BudgetCircuitSuite.units(c), 1)
+                E.agent(c, [CostCircuit.ended(1)])
+                func standing() -> RoleState? { (try? Store.open(c.paths).read { try $0.get(Engine.Role.self, "\(project)/ceo")?.state }) ?? nil }
+                t.expect(c.until(60) { E.round(c); return standing() == .paused }, "paused")
+                c.lampd(["role", "pause", "--project", project, "--role", "ceo"])
+                c.lampd(["role", "resume", "--project", project, "--role", "ceo"])
+                t.expect(c.until(120) { E.round(c); return E.wakes(c).allSatisfy { $0.hasSuffix("delivered") } }, "\(E.wakes(c))")
+                E.round(c, 3)
+                for word in ["Two.", "Three."] { t.expectEqual(E.told(c).components(separatedBy: word).count, 2, word) }
+                t.expectEqual(E.runs(c).filter { $0.state == .succeeded }.count, 3, "each of the person's own has a run, once")
+            }
+        },
+
+        TestCase("a team that wakes itself, or another, by what an agent can write: twenty rounds and not one run more, whichever way it asks") { t in
+            with(t) { c in
+                item(c, "a")
+                _ = c.lampd(["work", "assign", "--item", "a", "--to", "ceo", "--backlog"])
+                let l = c.binary
+                // As the verifier's own: each run asks for the next, with the trigger a person's wake had, and by every other road.
+                agent(c, ["\(l) team wake --project \(project) --trigger message", "env -i HOME=\(c.home) LAMPBOARD_HOME=\(c.home) PATH=/usr/bin:/bin \(l) team wake --project \(project) --trigger message",
+                          "\(l) team wake --project \(project) --role qa --trigger message", "\(l) work assign --item a --to qa", "\(l) work assign --item a --to ceo",
+                          "\(l) work timer --project \(project) --role ceo --every 1", "\(l) work session --project \(project) --role ceo --fresh",
+                          "\(l) item give --item a --to \(project)/qa", "\(l) work depends --item a --on a", "\(l) work block --item a"])
+                E.runNow(c, "Start.")
+                let until = Date().addingTimeInterval(45)
+                var rounds = 0
+                while Date() < until || rounds < 20 { E.round(c); rounds += 1; if rounds >= 60 { break }; usleep(300_000) }
+                t.expect(rounds >= 20)
+                let said = heard(c)
+                t.expectEqual(E.runs(c).filter { $0.startedAt != nil }.count, 1, "\(rounds) rounds: \(E.runs(c).map { "\($0.role ?? "-") \($0.state)" }) \(wakes(c)) \(said)")
+                t.expect(!wakes(c).contains { $0.hasPrefix("qa ") && ($0.hasSuffix("delivered") || $0.hasSuffix("claimed") || $0.hasSuffix("queued")) }, "\(wakes(c))")
+                t.expect(!E.runs(c).contains { $0.role == "qa" })
+                t.expectEqual(try Store.open(c.paths).read { try $0.query("SELECT 1 FROM roleTimers").count + $0.query("SELECT 1 FROM sessionAsks").count }, 0, "nothing of the person's was set")
+            }
+        },
     ])
 }

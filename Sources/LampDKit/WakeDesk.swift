@@ -35,6 +35,16 @@ public struct WakeDesk {
     /// - Returns: the wake, and whether this call made it.
     @discardableResult
     static func request(_ tx: StoreTransaction, _ wake: Engine.Wake) throws -> (wake: Engine.Wake, made: Bool) {
+        // One team's work reaches another's by no road (D332).
+        if wake.actorKind == RewakeThrottle.Actor.role.rawValue, let from = wake.actor.firstIndex(of: "/").map({ String(wake.actor[..<$0]) }), from != wake.project {
+            var refused = wake
+            refused.state = .skipped
+            refused.error = WakeAdmission.Skip.anotherTeam.rawValue
+            refused.endedAt = tx.at
+            refused.idempotencyKey = nil
+            try tx.insert(refused)
+            return (refused, false)
+        }
         if let key = wake.idempotencyKey,
            let known = try tx.all(Engine.Wake.self, where: "idempotencyKey = ? AND state NOT IN ('skipped', 'cancelled')", [.text(key)]).first {
             return (known, false)
@@ -84,7 +94,7 @@ public struct WakeDesk {
     }
 
     static func pending(_ wake: Engine.Wake) -> WakeBrake.Pending {
-        WakeBrake.Pending(id: wake.id, reason: reason(wake), at: wake.requestedAt, comment: words(wake) != nil,
+        WakeBrake.Pending(id: wake.id, reason: reason(wake), at: wake.requestedAt, comment: words(wake) != nil || (reason(wake) == .assigned && wake.actorKind == RewakeThrottle.Actor.person.rawValue),
                           actor: RewakeThrottle.Actor(rawValue: wake.actorKind) ?? .lampd, held: wake.state == .held ? hold(wake) : nil)
     }
 
@@ -172,6 +182,7 @@ public struct WakeDesk {
         // The cap's, or its role's: it goes on when they do.
         if run.stopBy == BudgetBook.stopBy, run.state == .cancelled { return .budget }
         if run.stopBy == RoleDriverLive.stopBy { return .paused }
+        if run.stopSource == RunCancellation.Source.queuedMessage.rawValue { return .interrupted }
         // Nothing read it: it goes again by itself, as what never happened.
         if run.stopRequestedAt != nil { return TaskExecutor.stoppedByPerson(run) ? .stoppedByPerson : .retryOff }
         return run.startedAt == nil || run.workStarted == false ? .gathering : .retryOff

@@ -324,7 +324,7 @@ enum WakeRulesSuite {
             }
         },
         TestCase("what waits for another cause, or the person, and what goes by itself") { t in
-            t.expectEqual(Set(WakeAdmission.Hold.allCases.filter(\.waitsForAnother)), [.retryOff, .stoppedByPerson, .automaticOff])
+            t.expectEqual(Set(WakeAdmission.Hold.allCases.filter(\.waitsForAnother)), [.retryOff, .stoppedByPerson, .automaticOff, .interrupted])
         },
         TestCase("each reason's flags (W2): new input, slowed, recovery, the person's, a fresh session, lampd's own") { t in
             func flags(_ keep: (WakeReason) -> Bool) -> Set<String> { Set(WakeReason.allCases.filter(keep).map(\.rawValue)) }

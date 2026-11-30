@@ -22,7 +22,7 @@ public enum WorkCaller: Equatable, Sendable {
         let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""
         let above = pids(above: ProcessInfo.processInfo.processIdentifier)
         // A run's process is written down just after it starts: one that asks at once waits for it.
-        for _ in 0..<20 {
+        for _ in 0..<100 {
             let found = of(why: why, cgroup: cgroup, ancestors: above, paths: paths)
             guard case .agent = found, someUnnamed(paths) else { return found }
             usleep(100_000)

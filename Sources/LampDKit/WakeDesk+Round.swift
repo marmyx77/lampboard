@@ -18,17 +18,24 @@ extension TeamWaker {
         let automatic = executor.retriesOn(store)
         let state = RegistroStore(paths: paths).state()
         // Nothing of it is asked of a store with no work and no clock.
-        let due = (try? store.read { try WakeRound.isNeeded($0, state, automatic: automatic, now: now) }) ?? false
-        if due { _ = try? TaskLedger(paths: paths).transact(now: now) { try WakeRound.causes($0, state, teams: teams, enabled: enabled, automatic: automatic) } }
+        let gifts = WakeRound.gifts(paths, state, enabled: enabled)
+        let due = (try? store.read { try !gifts.isEmpty || WakeRound.isNeeded($0, state, automatic: automatic, now: now) }) ?? false
+        if due {
+            _ = try? TaskLedger(paths: paths).transact(now: now) { tx in
+                try WakeRound.given(tx, gifts, state, automatic: automatic)
+                try WakeRound.causes(tx, state, teams: teams, enabled: enabled, automatic: automatic)
+            }
+        }
         let scopes = (try? store.read { try WakeRound.waiting($0) }) ?? []
-        let others = scopes.filter { !WakeDesk.isDirector(paths, $0) && enabled.contains($0.project) }
-        guard !others.isEmpty else { return [:] }
+        let others = Set(scopes.filter { !WakeDesk.isDirector(paths, $0) && enabled.contains($0.project) })
         guard Self.runsRoles(paths) else {
-            _ = try? TaskLedger(paths: paths).transact(now: now) { tx in for scope in others { try WakeRound.keep(tx, scope) } }
+            if !others.isEmpty { _ = try? TaskLedger(paths: paths).transact(now: now) { tx in for scope in others { try WakeRound.keep(tx, scope) } } }
             return [:]
         }
+        // What is a role's own to hear — the answer to its question, to its proposal — is found by its look.
+        let all = Set(teams.projects.filter { enabled.contains($0.key) }.flatMap { project, team in (team.roles ?? []).filter { $0 != team.director }.map { WakeDesk.Scope(project: project, role: $0) } })
         var out: [String: Wake] = [:]
-        for scope in others {
+        for scope in others.union(all) {
             guard let team = teams.projects[scope.project], team.roles?.contains(scope.role) == true else { continue }
             out["\(scope.project)/\(scope.role)"] = wake(project: scope.project, team: team, director: scope.role, now: now)
         }
@@ -48,6 +55,30 @@ enum WakeRound {
         if try !tx.query("SELECT 1 FROM work LIMIT 1").isEmpty { return true }
         if automatic, try !tx.query("SELECT 1 FROM roleTimers LIMIT 1").isEmpty { return true }
         return try automatic && !(tx.query("SELECT 1 FROM wakes WHERE state = 'held' AND holdReason = ? LIMIT 1", [.text(WakeAdmission.Hold.automaticOff.rawValue)]).isEmpty)
+    }
+
+    struct Gift { var entry: RegistroState.Entry; var role: String; var key: String }
+
+    /// The items given to roles that may go on now (T-C12): the director's are in its digest.
+    static func gifts(_ paths: LampDPaths, _ state: RegistroState, enabled: Set<String>) -> [Gift] {
+        let desk = RoleAssignDesk(paths: paths)
+        return state.all.compactMap { entry in
+            let project = entry.item.owner.project
+            guard enabled.contains(project), entry.isOpen, let to = entry.givenTo, to != "you", !entry.gift.delivered, case .wake(let key, _)? = desk.given(entry),
+                  case .role(let named)? = GiveSuggestion(to, project: project), let role = named.components(separatedBy: "/").last,
+                  !WakeDesk.isDirector(paths, .init(project: project, role: role)) else { return nil }
+            return Gift(entry: entry, role: role, key: key)
+        }
+    }
+
+    /// Each gift once, whatever becomes of it after: assigned, and its role woken. Who gave it
+    /// is not told by the item, so it starts nobody by itself (D335).
+    static func given(_ tx: StoreTransaction, _ gifts: [Gift], _ state: RegistroState, automatic: Bool) throws {
+        for gift in gifts {
+            guard try tx.query("SELECT 1 FROM wakes WHERE idempotencyKey = ? LIMIT 1", [.text(gift.key)]).isEmpty else { continue }
+            guard let row = try? CheckoutDesk.assign(tx, gift.entry.item.id, to: gift.role, by: .agent("given"), state: state).row else { continue }
+            try CheckoutDesk.wake(tx, row, by: .agent("given"), key: gift.key, automatic: automatic)
+        }
     }
 
     static func causes(_ tx: StoreTransaction, _ state: RegistroState, teams: TeamsConfig, enabled: Set<String>, automatic: Bool) throws {

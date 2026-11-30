@@ -18,10 +18,11 @@ enum WorkSessionSuite {
             self.p = p
             CheckoutSuite.team(p, items: items)
             m = WorkF.Machine(p)
-            for item in items { _ = CheckoutSuite.assign(p, item, "ceo") }
+            // Given with no wake of its own: each case says what wakes it.
+            for item in items { _ = CheckoutSuite.assign(p, item, "ceo", backlog: true) }
+            _ = try? Store.open(p).write { try $0.query("UPDATE work SET state = 'todo'") }
             // The director's own digest is read and settled first: the rest is work.
             m.look(now); now += 200; m.look(now); _ = m.run(now); now += 4000
-            for item in items { _ = item }
         }
 
         struct Run { var session: String?; var read: String; var row: Engine.Run; var why: String? }
