@@ -1,13 +1,13 @@
 # Code map
 
-~163,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~164,000 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  52,071 lines · 344 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  52,177 lines · 345 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,253 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  31,194 lines · 184 files   2142 cases, instantaneous
+  LampBoardTests/  31,217 lines · 184 files   2143 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  673 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         14,777 lines · 127 files   lampd: the Linux machine's service
-  LampD/              737 lines · 1 files   lampd's command line
-  LampDTests/         8,399 lines · 32 files   lampd's suite, on Linux
+  LampDKit/         15,009 lines · 128 files   lampd: the Linux machine's service
+  LampD/              738 lines · 1 files   lampd's command line
+  LampDTests/         8,566 lines · 33 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -2524,6 +2524,11 @@ the skill it follows (O03–O07, D305).
 ### `StandingChat.swift`
 The one conversation with a project's chief: what it is told, and that it is talk, not work.
 
+### `InterviewWire.swift`
+An interview as a screen shows it: its stage worked out from what was said and decided, its
+questions and answers, the latest proposal's rows and version; and `InterviewAction`, what the
+person does to it over the Mac's link (D308).
+
 ## `Teams/`
 
 The teams of a project (§4.7 and §9 of the plan "la cosa sola"): the folder that
@@ -3411,7 +3416,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2142 cases
+## `LampBoardTests/` — 2143 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

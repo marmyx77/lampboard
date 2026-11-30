@@ -73,7 +73,7 @@ public struct InterviewDesk {
         return Interview(task: task, project: project, role: role, mode: mode)
     }
 
-    private func mine(_ task: String, _ asker: RoutineAsker) throws -> Interview {
+    func mine(_ task: String, _ asker: RoutineAsker) throws -> Interview {
         guard let i = try interview(task) else { throw Problem("\(task) is no interview") }
         guard asker == .role(project: i.project, role: i.role) else { throw Problem("only the role whose first task it is does this") }
         guard i.closedAt == nil else { throw Problem("the interview is closed") }

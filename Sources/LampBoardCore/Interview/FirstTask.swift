@@ -15,8 +15,10 @@ public struct FirstTaskProposal: Codable, Sendable, Equatable {
         public var id: String
         public var label: String
         public var detail: String?
-        public init(id: String, label: String, detail: String? = nil) {
-            (self.id, self.label, self.detail) = (id, label, detail)
+        /// What it is: a role, a task, recurring work; nil when the role said nothing.
+        public var kind: String?
+        public init(id: String, label: String, detail: String? = nil, kind: String? = nil) {
+            (self.id, self.label, self.detail, self.kind) = (id, label, detail, kind)
         }
     }
 
