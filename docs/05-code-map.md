@@ -1,6 +1,6 @@
 # Code map
 
-~257,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~257,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         38,179 lines · 311 files   lampd: the Linux machine's service
-  LampD/              1,002 lines · 5 files   lampd's command line
-  LampDTests/         37,138 lines · 139 files   lampd's suite, on Linux
+  LampDKit/         38,256 lines · 312 files   lampd: the Linux machine's service
+  LampD/              1,000 lines · 5 files   lampd's command line
+  LampDTests/         37,152 lines · 139 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4386,6 +4386,10 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RunGuard.swift` · `RunScratch.swift` · `PoisonedSession.swift` | who stops a run whose `exec` was killed; a run's temporary folder; the conversation the provider refuses, put by (D216, D217) |
 | `RunGrants.swift` · `GrantCommand.swift` · `GrantedProcess.swift` · `RunBundle.swift` · `ToldProcess.swift` | the roles' grants in the store and their verb; a run's process with its grant, its skills, and who it is (D395) |
 | `MonitorDesk.swift` | the monitors' rows and their sweep, which nothing calls yet (D397) |
+| `MonitorCommand.swift` | `lampd item monitor`: a monitor kept by a role's run on its own items, or by the person (D397) |
+| `RunFolder.swift` | a run's folder opened once, no link at any step, for the spawn to start in by its descriptor (D395) |
+| `RunMask.swift` | what a run never sees of lampd: its secrets and the user manager's doors, under bubblewrap; fail closed where it cannot be (D395) |
+| `RunSeal.swift` | lampd's seal on what only the person's verbs write: a grant, a message to a run (D395, D396) |
 | `RunPlan.swift` | who is told when a run that plans begins and ends, whatever its end (A-I43); nobody by default |
 | `RunMailbox.swift` | the messages for one run (D396) |
 | `TaskExecutor+Ended.swift` | what a run is told, and what its row says of its end |

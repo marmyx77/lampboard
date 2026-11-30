@@ -502,7 +502,7 @@ enum ExecutorSuite {
                 guard let id = TaskLedger(paths: p).snapshot().all.last?.id, id != "shop-ceo-0", let woken = executor(p, FakeLauncher(paths: p)).claim(id: id, run: 1, now: t0 + 121)?.1 else { t.fail("not woken"); continue }
                 t.expectEqual(woken.spec.session, fresh ? nil : old, code.rawValue)
                 t.expectEqual(woken.rotatedFrom, fresh ? old : nil, code.rawValue)
-                t.expectEqual(woken.spec.instructions.contains("handoff note") && woken.spec.instructions.contains("Reviewed: two blocked"), fresh, code.rawValue)
+                t.expectEqual(woken.spec.instructions.contains("What is left of your conversation before") && woken.spec.instructions.contains("Reviewed: two blocked"), fresh, code.rawValue)
             }
         },
     ])

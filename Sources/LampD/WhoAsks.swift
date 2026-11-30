@@ -18,8 +18,6 @@ func refuseWhatACheckerMayNot() {
 /// `lampd mac-link`: the Mac's own road, over ssh. An agent's hands on it are not the Mac's.
 func macLinkVerb() -> Never {
     if let why = PersonOnly.refusal(.current(environment: environment), to: "speak for their Mac") { fail(why, code: 1) }
-    let client = MacLinkClient(paths: paths, readingsFolder: NodeToday.folder(paths: paths, config: config)) { line in
-        UnixSocket.sendAll(1, Array((line + "\n").utf8))
-    }
-    exit(client.run(lines: MacLinkClient.standardInputLines()))
+    // With the executor of this machine, for the person's Stop of a run (D398): who asks is read again at each.
+    exit(MacLinkClient.live(paths: paths, config: config, environment: environment).run(lines: MacLinkClient.standardInputLines()))
 }
