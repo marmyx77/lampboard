@@ -103,8 +103,8 @@ final class PocketNodeUITests: LampDNodeCase {
 
     // MARK: - Runs that really go (fixture.py pocket)
 
-    /// T-B17, T-K07, T-K08, T-K14: the Usage page is the machine's count: its days, by
-    /// role and by model, and a period that changes what is asked.
+    /// T-B17, T-K07, T-K08, T-K11, T-K14: the Usage page is the machine's count: its days,
+    /// by role and by model, a period that changes what is asked, its account's limits.
     func testUsageIsWhatTheMachineCounted() throws {
         try role("cap-\(device)")
         waitFor("pocket.back").tap()
@@ -114,7 +114,8 @@ final class PocketNodeUITests: LampDNodeCase {
         XCTAssertEqual(waitFor("pocket.title").label, "Usage")
         let bars = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'pocket.day.'"))
         XCTAssertTrue(bars.firstMatch.waitForExistence(timeout: 30), "the days, from the machine")
-        XCTAssertEqual(bars.count, 7)
+        // The machine sends its last 14 days whatever the period (SpendDesk.daysShown).
+        XCTAssertGreaterThanOrEqual(bars.count, 7)
         bars.element(boundBy: bars.count - 1).tap()
         waitFor("pocket.days.head", toSay: "k", timeout: 10)
         element("pocket.by.Role").tap()
@@ -124,6 +125,10 @@ final class PocketNodeUITests: LampDNodeCase {
         XCTAssertTrue(waitFor("pocket.spent.claude-opus-4-5", timeout: 20).exists)
         element("pocket.period.Month").tap()
         XCTAssertTrue(waitFor("pocket.spent.claude-opus-4-5", timeout: 30).exists, "a month asked of the machine, and answered")
+        // T-K11: the machine's account, whose limits nobody read: not 0%.
+        let account = element("pocket.account.away")
+        for _ in 0..<8 where !(account.exists && account.isHittable) { element("pocket.scroll").swipeUp(velocity: .slow) }
+        XCTAssertTrue(account.exists && account.label.contains("That is not 0%"), account.exists ? account.label : "no account")
     }
 
     /// T-B01, T-B09, T-L02: a cap the machine says is reached, a raise under what was spent
