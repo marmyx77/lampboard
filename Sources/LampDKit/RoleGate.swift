@@ -48,21 +48,27 @@ public struct RoleGate {
             guard own.goes else { return own }
             // It stands, and answers to somebody who does (T-C03).
             let chain = RoleMembers.of(project, paths: paths, kept: try store.all())
-            guard chain.contains(where: { $0.slug == role }), let broken = RoleChain.health(of: role, among: chain).repair else { return .go }
-            return .no(broken)
+            return Self.broken(role, chain).map { .no($0) } ?? .go
         } catch {
             return .no("the engine's store does not open: \(error)")
         }
     }
 
-    /// A wake of it may wait for it to go on: false for a role that is over, or that
-    /// cannot be read.
+    /// Why a role that stands answers to one that does not (T-C03), or nil.
+    static func broken(_ role: String, _ chain: [RoleChain.Member]) -> String? {
+        guard chain.contains(where: { $0.slug == role }) else { return nil }
+        return RoleChain.health(of: role, among: chain).repair
+    }
+
+    /// A wake of it may wait for it to go on: false for a role that is over, under one
+    /// that is over (T-C03, the stricter of p-roles and p-work), or that cannot be read.
     public func mayWait(_ project: String, _ role: String) -> Bool {
         guard Store.exists(paths) else { return true }
-        guard let found = try? EngineRoleStore(Store.open(paths)).standing("\(project)/\(role)") else {
-            return (try? Store.open(paths)) != nil
-        }
-        return !found.state.isEnding
+        do {
+            let store = EngineRoleStore(try Store.open(paths))
+            if try store.standing("\(project)/\(role)")?.state.isEnding == true { return false }
+            return Self.broken(role, RoleMembers.of(project, paths: paths, kept: try store.all())) == nil
+        } catch { return false }
     }
 
     static func answer(_ s: RoleStanding) -> Answer {

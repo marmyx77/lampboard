@@ -84,6 +84,9 @@ public struct ProbeConfig: Equatable, Sendable {
     public var environment: [String: String]
     /// `command`'s executable.
     public var command: String?
+    /// Whose it is: what its hello spends is theirs.
+    public var project: String?
+    public var role: String?
 
     public init(agent: AgentChoice, folder: String, model: String = "", effort: String = "", maxTurns: Int? = nil,
                 environment: [String: String] = [:], command: String? = nil) {

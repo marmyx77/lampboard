@@ -15,6 +15,7 @@ public enum SessionId {
 
     /// The id to resume, or nil: Claude Code's is a UUID, and a title would be
     /// searched for; another adapter's is any one word of its own.
+    // theirs: server/src/services/heartbeat/run-state.ts#isCanonicalSessionIdForAdapter at dadbc495
     public static func resumable(_ id: String?, adapter: TaskAdapter) -> String? {
         guard let id = id?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
         switch adapter {
@@ -28,6 +29,7 @@ public enum SessionId {
     }
 
     /// The id as a person reads it, cut; nil for none.
+    // theirs: server/src/services/heartbeat/run-state.ts#truncateDisplayId at dadbc495
     public static func display(_ id: String?) -> String? {
         guard let id, !id.isEmpty else { return nil }
         return id.count > displayLimit ? String(id.prefix(displayLimit)) : id

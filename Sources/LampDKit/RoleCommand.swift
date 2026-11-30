@@ -64,7 +64,10 @@ public enum RoleCommand {
         guard let found = package.role(slug), team.roles?.contains(slug) ?? true else { return no("\(slug) is not a role of \(project)") }
         // The director runs by the adapter teams.json names, as the waker starts it.
         let byCommand = slug == team.director && team.adapter == .command
-        return .success((slug, base(team, agent: byCommand ? .command : AgentChoice(found.settings.agent), folder: folder, paths: paths)))
+        var config = base(team, agent: byCommand ? .command : AgentChoice(found.settings.agent), folder: folder, paths: paths)
+        config.project = project
+        config.role = slug
+        return .success((slug, config))
     }
 
     /// What every role of a team runs with: its folder, its account, its turns.
@@ -84,7 +87,7 @@ public enum RoleCommand {
         switch config(paths: paths, project: project, role: role) {
         case .failure(let error): return .init(text: "\(error)", code: 2)
         case .success(let (slug, config)):
-            var result = probe.test(config, hello: hello)
+            var result = probe.charged(to: paths).test(config, hello: hello)
             result.checks += unsure.map { EnvironmentCheck("run_environment_unsure", .warn, $0) }
             return .init(text: json ? encoded(result) : text(result, name: "\(project)/\(slug)"), code: code(result))
         }

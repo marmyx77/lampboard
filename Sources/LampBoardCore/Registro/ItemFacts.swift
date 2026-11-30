@@ -130,6 +130,10 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var suggested: String?
     /// The items done in the same visit: told by either, none of them done.
     public var related: [String]?
+    /// The addresses after `link`.
+    public var links: [ItemLink]?
+    /// What the visit is, by the other's id: «to Vercel».
+    public var visit: [String: String]?
     public var closesWhen: String?
     /// The version of what it asks, and when that was asked (D200): an answer says
     /// which it read.
@@ -140,8 +144,37 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     /// `person`, or `rule`. The four are never drawn alike.
     public var settled: Settled?
     public var format: [String]?
+    /// Its source's own words, as they were filed.
+    public var filed: String?
     public var thread: [Message]?
     public var trip: ItemTrip?
+    /// The form it asks with (D237), when it is one.
+    public var request: RequestFacts?
+    /// Where it comes from (`AttentionSource`).
+    public var source: String?
+    /// Put away until it changes: when, and by whom.
+    public var archivedAt: Date?
+    public var archivedBy: String?
+    /// Never put away by itself; else when it will be.
+    public var kept: Bool?
+    public var archivesAt: Date?
+    /// The last time anything that matters happened to it.
+    public var changedAt: Date?
+    /// Nothing new in it: why (`ItemStale`).
+    public var stale: String?
+    /// It changed while it was away.
+    public var cameBackAt: Date?
+    /// By when, who said it, and what an agent had said before the person.
+    public var decideBy: ItemTriage?
+    public var agentSaid: ItemTriage?
+    public var seenAt: Date?
+    public var unread: Bool?
+    /// Why it cannot be withdrawn, and what to do instead.
+    public var noWithdraw: String?
+    /// Of a blocked item: what it waits for (`WaitingReason`).
+    public var waiting: String?
+    /// Who has it now, by id (`holder` of a gift).
+    public var holder: String?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep
@@ -165,6 +198,11 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     /// How many messages travel with an open or waiting item, and with a done one.
     public static let messagesOpen = 20, messagesDone = 4
 
+    /// Why an answer that a newer question replaced is on no way.
+    public static let standsNoMore = "It stands no more, and had not arrived."
+    /// How much of its source's words travels.
+    public static let filedKept = 400
+
     /// How long a decision can be undone after it is closed (§4.2).
     public static let undoWindow: TimeInterval = 7 * 24 * 3600
     /// How many lines travel with an open item, and with a closed one.
@@ -185,14 +223,41 @@ extension ItemFacts {
         facts.route = route
         facts.delivery = row.delivery
         facts.trip = trip
+        facts.request = context.request(entry)?.carried()
+        if facts.request?.state == RequestState.pending.rawValue, open { facts.verbs += [RegistroAction.Verb.respond, .skip, .dismiss].map(\.rawValue) }
         facts.version = entry.version
+        // Each said only where it says something a reader could not work out: a line of the
+        // Mac's link carries hundreds of rows.
+        let source = AttentionSource.of(entry, request: facts.request?.kind)
+        facts.source = source == AttentionSource.of(kind: item.kind, identity: nil, project: item.owner.project, request: facts.request?.kind) ? nil : source.rawValue
+        facts.seenAt = entry.seenAt.flatMap { $0 < entry.cameBackAt ?? entry.openedAt ? nil : $0 }
+        facts.unread = entry.markedUnread ? true : nil
+        facts.changedAt = entry.changedAt == entry.openedAt ? nil : entry.changedAt
+        facts.cameBackAt = entry.cameBackAt
+        facts.archivedAt = entry.archive?.at
+        facts.archivedBy = entry.archive?.by
+        facts.kept = entry.keptAt == nil ? nil : true
+        facts.archivesAt = entry.archivesAt.flatMap { context.now.timeIntervalSince(entry.changedAt) >= ItemArchive.agingAfter ? $0 : nil }
+        facts.waiting = item.waiting?.rawValue
+        facts.holder = entry.givenTo
+        facts.decideBy = entry.triage.last
+        if entry.triage.last?.isPersons == true { facts.agentSaid = entry.triage.last { !$0.isPersons } }
+        if open {
+            let owned = route.map { $0.kind != .none } ?? true
+            facts.stale = ItemStale.of(createdAt: entry.askedAt, expires: item.kind == .roleProposal && item.deadline == nil
+                ? entry.openedAt.addingTimeInterval(RegistroSweep.proposalLife) : nil, changedAt: entry.changedAt, owned: owned, now: context.now)?.rawValue
+            facts.noWithdraw = entry.withdrawRefusal
+        }
         facts.askedAt = entry.askedAt
         facts.estimate = item.estimate
         facts.notBetween = item.notBetween
         facts.signals = entry.signals.isEmpty ? nil : entry.signals
+        let filed = SecretRedaction.diagnostic(item.source.text.trimmed)
+        if !filed.isEmpty, filed != item.title, filed != item.detail { facts.filed = filed.count > filedKept ? filed.prefix(filedKept) + "…" : filed }
         facts.settled = settled(entry, route: route)
         // What its agent said came of it; else what its turn ended on; else its last words.
-        if facts.settled != nil {
+        // Withdrawn by the person: what its agent said before is not what came of it.
+        if facts.settled != nil, entry.closed?.reason != .withdrawn {
             facts.result = entry.result ?? entry.thread.last { $0.message.read == true }?.message.text
                 ?? entry.thread.last { $0.message.by == "agent" }?.message.text
         }
@@ -214,6 +279,7 @@ extension ItemFacts {
             facts.why = item.why ?? (row.section == .needsYou ? ruleWhy(item) : nil)
             facts.step = item.step
             facts.link = item.link
+            facts.links = item.links
             facts.ifNothing = item.ifNothing
             facts.give = verbs.contains(.give) ? GiveSuggestion.first(context.targets(item.owner.project), for: entry) : nil
             facts.check = check(entry)
@@ -263,6 +329,7 @@ extension ItemFacts {
         let words = entry.thread.suffix(last)
         guard !words.isEmpty else { return nil }
         let answer = entry.thread.last { $0.message.what == "answer" }?.message.id
+        let gift = entry.giftWords.map { entry.thread[$0].message.id }
         return words.map { word in
             var message = word.message
             if message.text.count > ItemMessage.maxText { message.text = String(message.text.prefix(ItemMessage.maxText)) + "…" }
@@ -271,9 +338,11 @@ extension ItemFacts {
                   message.what != "stale", message.what != "late" else { return Message(message: message) }
             // The last answer's way is the item's; an earlier one was replaced.
             // One that stands no more keeps the stage it had.
-            let way = message.what == "answer" && message.id == answer && entry.closed?.reason == .answered ? entry.delivery : word.way
-            if way.dropped, !way.delivered, message.what == "answer", entry.closed?.reason != .answered || message.id != answer {
-                return Message(message: message, stage: ItemTrip.Stage.sent.rawValue, why: "It stands no more, and had not arrived.")
+            let way = message.what == "answer" && message.id == answer && entry.closed?.reason == .answered ? entry.delivery
+                : message.id == gift ? entry.gift : word.way
+            if way.dropped, !way.delivered, message.id != gift,
+               message.what == ItemMessage.gift || message.what == "answer" && (entry.closed?.reason != .answered || message.id != answer) {
+                return Message(message: message, stage: ItemTrip.Stage.sent.rawValue, why: standsNoMore)
             }
             if way.picked != nil { return Message(message: message, stage: ItemTrip.Stage.picked.rawValue) }
             let stand = ItemDelivery.waiting(way, since: message.at, route: route, now: now)
@@ -337,6 +406,10 @@ extension ItemFacts {
             if entry.snoozedUntil != nil { out.append(.wake) }
             if entry.item.kind != .problem || !entry.hasCheck { out.append(.close) }
             out.append(.join)
+            out.append(entry.archive == nil ? .archive : .restore)
+            if entry.keptAt == nil { out.append(.keep) }
+            out += [.unread, .decideBy]
+            if entry.withdrawRefusal == nil { out.append(.withdraw) }
         } else {
             if entry.closed?.reason == .answered, withAgent { out.append(.change) }
             if withAgent { out.append(.close) }
@@ -351,6 +424,7 @@ extension ItemFacts {
         -> [RegistroAction.Verb] {
         let item = entry.item
         var out = newVerbs(entry, row: row)
+        if entry.isOpen, CardStep.of(item) != nil { out.append(.step) }
         let undoable = item.kind == .decided && session != nil
         switch row.section {
         case .needsYou where !entry.isOpen:

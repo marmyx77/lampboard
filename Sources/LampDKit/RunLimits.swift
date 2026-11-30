@@ -7,6 +7,9 @@ public struct RunLimits: Equatable, Sendable {
     /// From the stream's last record, or the process's own exit, to the first
     /// signal to what it left running.
     public var terminalGrace: TimeInterval
+    /// The same while a message written to it waits to be taken: its turn is over, and
+    /// another is to begin.
+    public var mailGrace: TimeInterval = 60
     /// With neither output nor work of its own (CPU, disk, processes) for so
     /// long, it is stopped; nil never.
     public var inactivity: TimeInterval?

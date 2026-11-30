@@ -31,6 +31,47 @@ final class TerminalSizeTests: XCTestCase {
                        "the attach's size is the drawn one; resizes after it: \(transport.resized)")
     }
 
+    /// A kept terminal's view goes to its next controller on a later turn, never while
+    /// that controller is made: that is inside SwiftUI's update, and the keyboard it may
+    /// hold would update the same graph again.
+    func testAKeptTerminalIsTakenOnALaterTurn() async {
+        let session = TerminalSession(transport: RecordingTransport())
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 430, height: 932))
+        let first = TerminalController(session: session)
+        window.rootViewController = first
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        defer { window.isHidden = true }
+        XCTAssertTrue(session.terminalView.becomeFirstResponder())
+        let next = TerminalController(session: session)
+        next.loadViewIfNeeded()
+        XCTAssertTrue(session.terminalView.superview === first.view, "not while it is made")
+        XCTAssertTrue(session.terminalView.isFirstResponder)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(session.terminalView.superview === first.view, "nor by one that is not shown")
+        window.rootViewController = next
+        for _ in 0..<100 where session.terminalView.superview !== next.view { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(session.terminalView.superview === next.view)
+        XCTAssertTrue(session.terminalView.terminalDelegate === next)
+    }
+
+    /// The controller it was taken from takes it again when it is shown.
+    func testAControllerShownAgainTakesItsTerminalBack() async {
+        let session = TerminalSession(transport: RecordingTransport())
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 430, height: 932))
+        let first = TerminalController(session: session)
+        window.rootViewController = first
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        defer { window.isHidden = true }
+        let next = TerminalController(session: session)
+        window.rootViewController = next
+        for _ in 0..<100 where session.terminalView.superview !== next.view { try? await Task.sleep(nanoseconds: 10_000_000) }
+        window.rootViewController = first
+        for _ in 0..<100 where session.terminalView.superview !== first.view { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(session.terminalView.superview === first.view)
+    }
+
     // MARK: - The transport
 
     /// The view resizes (its first layout, then the keyboard) while the attach is

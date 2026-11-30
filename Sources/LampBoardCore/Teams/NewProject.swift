@@ -24,32 +24,43 @@ public struct NewProject: Sendable, Equatable {
     public var origin: String
     /// Who it is for.
     public var audience: String
+    /// What it is after: a `- Goal:` line of CLAUDE.md, which the project's page shows.
+    public var goal: String
     public var git: Bool
     /// A remote to add, `owner/name` or a URL; not created by LampBoard.
     public var remote: String
 
     // 2 · Who pays and who signs
-    public var account: String
-    /// Where it goes when the account runs out: nil, the project stops and says so.
-    public var fallback: String?
+    /// Kept: no control sets it (`TeamStanding`).
+    public internal(set) var account: String
+    /// Where it would go when the account runs out: written down, not active yet.
+    public internal(set) var fallback: String?
 
     // 3 · The rules
     public var alone: Alone
-    /// Tokens a week.
-    public var budget: Int?
+    /// Tokens a week: written down, not active yet.
+    public internal(set) var budget: Int?
 
     // 4 · The team: nil, just the person's conversations.
     public var team: TeamDraft?
 
     public init(name: String = "", parent: String = "", host: String? = nil, purpose: String = "", origin: String = "",
-                audience: String = "", git: Bool = true, remote: String = "", account: String = "default",
-                fallback: String? = nil, alone: Alone = Alone(), budget: Int? = nil, team: TeamDraft? = nil) {
+                audience: String = "", goal: String = "", git: Bool = true, remote: String = "", alone: Alone = Alone(),
+                team: TeamDraft? = nil) {
+        self.init(name: name, parent: parent, host: host, purpose: purpose, origin: origin, audience: audience, goal: goal, git: git,
+                  remote: remote, account: "default", fallback: nil, alone: alone, budget: nil, team: team)
+    }
+
+    init(name: String, parent: String, host: String? = nil, purpose: String = "", origin: String = "",
+         audience: String = "", goal: String = "", git: Bool = true, remote: String = "", account: String,
+         fallback: String? = nil, alone: Alone = Alone(), budget: Int?, team: TeamDraft? = nil) {
         self.name = name
         self.parent = parent
         self.host = host
         self.purpose = purpose
         self.origin = origin
         self.audience = audience
+        self.goal = goal
         self.git = git
         self.remote = remote
         self.account = account
@@ -62,6 +73,14 @@ public struct NewProject: Sendable, Equatable {
     /// What is always the person's, whatever the team (§8).
     public static let alwaysYours = "posts, emails outside, payments, keys, App Store review & external TestFlight, "
         + "client deliveries, data moved between accounts, new roles"
+
+    /// What the two lists of rules are: lines agents read.
+    public static let instruction = "a line of CLAUDE.md, an instruction: nothing enforces it"
+    /// Which of «always yours» something enforces, and where.
+    public static func alwaysYoursHow(_ place: TeamStanding.Place) -> String {
+        "an instruction" + (place == .lampd ? "; where its hook is installed, lampd's guard also stops root, store review, mail out, payments and key changes it recognises"
+            : ": nothing on this Mac enforces it")
+    }
 
     /// The folder's name: the project's name as a slug.
     public var folderName: String { TeamFormat.slugify(name) }
@@ -99,7 +118,7 @@ public struct NewProject: Sendable, Equatable {
     }
 
     /// `CLAUDE.md`: what it is, where it comes from, who it is for (three
-    /// lines, ADR-67), then the rules every agent here reads.
+    /// lines, ADR-67), its goal when there is one, then the rules every agent here reads.
     public var claudeMD: String {
         func line(_ s: String, _ empty: String) -> String {
             let t = s.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
@@ -112,12 +131,16 @@ public struct NewProject: Sendable, Equatable {
         var out = "# \(line(name, folderName))\n\n"
         out += "- What it is: \(line(purpose, "to be written"))\n"
         out += "- Where it comes from: \(line(origin, "to be written"))\n"
-        out += "- Who it is for: \(line(audience, "to be written"))\n\n"
+        out += "- Who it is for: \(line(audience, "to be written"))\n"
+        let goal = line(goal, "")
+        if !goal.isEmpty { out += "- Goal: \(goal)\n" }
+        out += "\n"
         out += "## Rules\n\n"
         out += "- Agents decide alone: \(decide.isEmpty ? "nothing; ask" : decide.joined(separator: "; ")).\n"
         out += "- Always the person's, with a step and a reason: \(Self.alwaysYours).\n"
-        out += "- Account: \(account)" + (fallback.map { ", then \($0) when it runs out" } ?? ", no fallback: a limit stops the work and says so") + ".\n"
-        if let budget { out += "- Budget: \(TeamChange.tokens(budget)) tokens a week. A task parks at 80% of the window and never stops halfway.\n" }
+        // Names and figures kept, with no promise beside them (D220).
+        out += "- Account: \(account)" + (fallback.map { ", fallback \($0)" } ?? "") + ".\n"
+        if let budget { out += "- Budget: \(TeamChange.tokens(budget)) tokens a week.\n" }
         return out
     }
 
@@ -160,12 +183,13 @@ public struct NewProject: Sendable, Equatable {
         var out = ["Folder \(folder)\(host.map { " on \($0)" } ?? " on this Mac")"
                    + (git ? ", a git repository" + (remote.isEmpty ? "" : " with the remote \(Self.remoteURL(remote))") : "")
                    + ", a .gitignore that keeps out .env files."]
-        out.append("CLAUDE.md with three lines (what it is, where it comes from, who it is for) and the rules above.")
+        out.append("CLAUDE.md with three lines (what it is, where it comes from, who it is for)"
+                   + (goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : ", its goal") + " and the rules above.")
         if let team {
             let on = team.on
             out.append("\(on.count) role\(on.count == 1 ? "" : "s"), \(TeamChange.shape(team.mode).lowercased()): "
-                       + on.map { "\($0.name) (\(TeamChange.wake($0.settings)))" }.joined(separator: ", ")
-                       + ". Checked with `lampd team check`" + (host == nil ? "'s rules here" : " there") + ".")
+                       + on.map(\.name).joined(separator: ", ")
+                       + ", written as files; nothing starts. Checked with `lampd team check`" + (host == nil ? "'s rules here" : " there") + ".")
         } else {
             out.append("No team: your conversations only. Add a team later from the project.")
         }

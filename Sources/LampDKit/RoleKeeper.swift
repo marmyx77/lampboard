@@ -96,9 +96,13 @@ public struct RoleKeeper {
             guard let cap else { return }
             try RoleCaps.hired(project, role, cap, by: by, in: tx)
         }
-        try store.update(id) { found in
-            guard let found, found.state == .pendingApproval else { return nil }
-            return found.changed(.approve, .init(operationId: newId()), now: now()).standing
+        try Store.open(paths).write { tx in
+            let approved = try EngineRoleStore.update(tx, id) { found in
+                guard let found, found.state == .pendingApproval else { return nil }
+                return found.changed(.approve, .init(operationId: newId()), now: now()).standing
+            }
+            // A cap it begins under is told to it here: before its yes it takes no hold.
+            if approved != nil { try BudgetBook(tx).tellSpent(.role(project, role)) }
         }
         guard let standing = try store.standing(id) else { throw Refusal("\(role) could not be kept") }
         return standing
@@ -137,14 +141,14 @@ public struct RoleKeeper {
         let store = try Store.open(paths)
         let kept = EngineRoleStore(store)
         let gate = RoleGate(paths: paths)
-        let probe = self.probe
+        let probe = self.probe?.charged(to: paths)
         let paths = self.paths
         let driver = RoleDriverLive(
             store: store, runs: runs, team: { roles($0) },
             trial: { project, role in
                 guard let probe, case .success(let found) = RoleCommand.config(paths: paths, project: project, role: role) else { return nil }
                 let config = found.config
-                return Trial(test: { probe.test(config) }, proof: {
+                return Trial(capped: { probe.spend?.refusal(config) }, capCode: RoleProbe.capCode(config), test: { probe.test(config) }, proof: {
                     guard let key = try? RoleProof.machineKey(paths) else { return nil }
                     return RoleProof.digest(config, trusted: probe.trusted, key: key,
                                             instructions: RoleFiles.fingerprint(folder: config.folder, role: role), program: probe.runtime("claude"))

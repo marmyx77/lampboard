@@ -52,7 +52,7 @@ extension TaskRecord {
         self.init(id: row.id, spec: row.spec, origin: origin,
                   team: row.project.flatMap { project in row.role.map { TeamRef(project: project, role: $0) } },
                   status: status, reason: row.reason, waitingOn: row.waitingOn, rotatedFrom: row.rotatedFrom,
-                  instructionsAtStart: row.instructionsAtStart, at: row.updatedAt)
+                  instructionsAtStart: row.instructionsAtStart, item: row.item, at: row.updatedAt)
     }
 }
 
@@ -65,7 +65,8 @@ extension StoreTransaction {
     /// calls a task unknown whose runs have all ended is told no, and kept as a loss.
     func write(_ record: TaskRecord, by: String = "executor") throws {
         let known = try get(Engine.Execution.self, record.id)
-        if let known, TaskRecord(known) == record { return }
+        // A line that says no item says nothing of it.
+        if let known, let seen = TaskRecord(known), seen == record || (record.item == nil && { var r = record; r.item = seen.item; return r == seen }()) { return }
         if let known, record.status == .unknown, by == Self.importer {
             let runs = try all(Engine.Run.self, where: "execution = ?", [.text(record.id)])
             if !runs.isEmpty, runs.allSatisfy(\.state.isEnded) {
@@ -83,6 +84,7 @@ extension StoreTransaction {
         row.spec = record.spec
         row.rotatedFrom = record.rotatedFrom
         row.instructionsAtStart = record.instructionsAtStart
+        row.item = record.item ?? row.item
         row.version += 1
         row.updatedAt = record.at
         try save(row)
@@ -137,6 +139,12 @@ extension StoreTransaction {
             row.stopSource = "exec"
             row.stopReason = record.failure?.detail
         }
+        var record = record
+        if record.phase == .finished, let stopBy = row.stopBy, record.evidence != nil, record.evidence?.stoppedBy == nil {
+            // A Stop somebody asked for by name: the row knows who.
+            record.evidence?.stopReason = RunStopReason.infer(outcome: record.outcome, code: record.failure?.code, stopBy: stopBy)
+        }
+        if let liveness = record.evidence?.liveness { row.liveness = liveness.state.rawValue }
         switch record.phase {
         case .launching: break
         case .launched: row.launchedAt = record.at

@@ -225,7 +225,7 @@ enum ItemModelSuite {
             t.expect(texts(box, 2).last?.hasPrefix("The person took their answer back on \(id)") == true, "the agent had it")
             t.expectNil(press(lost, .answer, 4))
             t.expectEqual(box.settle(3).count, 2, "nobody to send it to")
-            t.expectEqual(press(lost, .retry, 5, to: "shop/qa"), "qa is not a role of the team")
+            t.expectEqual(press(lost, .retry, 5, to: "shop/qa"), "qa is not a role of the team", "sent again to another is giving it: who is no role is refused first (p-roles)")
             t.expectNil(press(lost, .retry, 6, to: "shop/director"))
             t.expect(texts(box, 3).last?.contains("Answer from the person on \(lost)") == true, "sent to the one they chose")
             t.expectNil(press(lost, .close, 7))
@@ -398,6 +398,16 @@ enum ItemModelSuite {
             guard case .wrote(let events, _) = new(["--with", one, "--not-between", "15:00-22:00 after the final"]), case .created(let item)? = events.first?.change else { return t.fail("refused") }
             t.expectEqual(item.related, [one])
             t.expectEqual(item.notBetween?.label, "after the final")
+            let two = ["--link", "https://example.com/pull/442", "--link-title", "#442", "--link", "https://example.com/pull/443", "--link-title", "#443"]
+            guard case .wrote(let linked, _) = new(two), case .created(let both)? = linked.first?.change else { return t.fail("refused") }
+            t.expectEqual(([both.link].compactMap { $0 } + (both.links ?? [])).map(\.label), ["Open #442", "Open #443"])
+            t.expect(D.refused(new(two + ["--link", "javascript:alert(1)"])).contains("https or http"), "not an address")
+            t.expect(D.refused(new(two + two)).contains("at most 3"), "too many")
+            guard case .wrote(let named, _) = new(["--with", "\(one)=to Vercel"]), case .created(let same)? = named.first?.change else { return t.fail("refused") }
+            t.expectEqual(same.related, [one])
+            t.expectEqual(same.visit, [one: "to Vercel"])
+            t.expect(D.refused(new(["--with", "\(one)="])).contains("not an item"), "no name after the sign")
+            t.expect(D.refused(new(["--with", one + "=" + String(repeating: "x", count: 41)])).contains("40 characters"), "too long")
             t.expect(D.refused(new(["--with", "nope"])).contains("not an item still in the Inbox"), "one that is not there")
             t.expectEqual(D.refused(new(["--with", one, "--with", one, "--with", one, "--with", one])), "at most 3 --with")
         },

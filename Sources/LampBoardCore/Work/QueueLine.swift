@@ -14,6 +14,8 @@ public enum QueueLine {
     public static let aging: TimeInterval = 3600
     public static let recoveryShare = 4
     public static let oldestShare = 4
+    /// A piece of work's, first to last.
+    public static let priorities = ["critical", "high", "medium", "low"]
 
     public enum Class: Int, Sendable { case person, work, recovery, recoveryBacklog }
 

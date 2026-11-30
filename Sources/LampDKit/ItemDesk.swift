@@ -16,6 +16,15 @@ public struct ItemDesk {
     public var hire: (String) -> Void
     /// Who asks. A phone's and the Mac's words come through processes no agent is above.
     var caller: () -> Caller = { .current() }
+
+    /// What answers a proposed role, or opens or closes it.
+    static let roleVerbs: Set<RegistroAction.Verb> = [.answer, .close, .did, .done, .undo, .change, .reopen, .clear, .acceptUnverified, .respond, .skip, .dismiss]
+
+    /// Whether the verb is the person's alone on this item, as `RoleHireDesk.refusal` has it for the command.
+    static func persons(_ item: RegistroItem, _ verb: RegistroAction.Verb) -> Bool {
+        if item.kind == .roleProposal || item.source.via == TeamEdits.via { return roleVerbs.contains(verb) }
+        return RoleProposal.isRouted(item) && [.answer, .change, .undo, .reopen].contains(verb)
+    }
     /// An answer about a change of a team's files carried out.
     public var edits: (String) -> Void
     /// Who acts: the person, from a device or a terminal, unless it is said.
@@ -53,9 +62,15 @@ public struct ItemDesk {
            let why = PersonOnly.refusal(caller(), to: "answer for a cap") { return no(.invalid, why) }
         let state = RegistroStore(paths: paths).state()
         guard let entry = state[action.item] else { return no(.notFound, "no such item: \(action.item)") }
+        // A role is the person's to add, on whichever road the word comes (D232, D234).
+        if Self.persons(entry.item, action.verb), let why = PersonOnly.refusal(caller(), to: "answer a role proposal, or a change of the team's files") { return no(.invalid, why) }
         switch action.verb {
         case .give:
             guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
+            // Given by somebody else since it was read: the first stands (A-A09).
+            if let holder = action.holder, let has = entry.givenTo, has != holder, has != action.to {
+                return no(.alreadyGiven, "it was given to \(GiveTarget.name(of: has)) first" + (entry.givenAt.map { ", at " + ItemWords(now: now).when($0) } ?? "") + ". It stays there")
+            }
             // Work for a role that cannot take it, or not from who gives it.
             let reach = ItemReach(paths: paths, state: state)
             if let why = RoleAssignDesk(paths: paths).refusal(give: entry, to: action.to ?? "you", by: actor, in: state, reach: reach) { return no(.invalid, why) }
@@ -66,6 +81,8 @@ public struct ItemDesk {
             }
         case .did:
             guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
+        // Taken before the desk's step (`ItemDesk+Step`).
+        case .step: return nil
         case .undo:
             guard entry.canReopen || (entry.item.kind == .decided && entry.closed?.reason != .undone) else { return no(.nothingToUndo, "nothing to undo in \(action.item)") }
             if let closed = entry.closed, now.timeIntervalSince(closed.at) > ItemFacts.undoWindow { return no(.undoExpired, "its week to undo has passed") }
@@ -83,8 +100,11 @@ public struct ItemDesk {
             let files = ItemFiles(paths: paths)
             if (action.files ?? []).contains(where: { files.path(item: action.item, file: $0) == nil }) { return no(.missingFile, "a picture that is not here: send it again") }
             guard action.verb == .answer else { break }
-            if let late = ItemRefusal.answering(entry, option: action.option, text: action.text, device: device, now: now) { return late }
-            if entry.isOpen, let why = entry.stale(option: action.option, version: action.version) { return no(.stale, why) }
+            // The first answer stands; only one that did not arrive is given again
+            // (D206), and neither that one nor the first to what it asked before (D200).
+            let stuck = stuck(entry, in: state, now: now)
+            if entry.isOpen || stuck, let why = entry.stale(option: action.option, version: action.version) { return no(.stale, why) }
+            return answering(action, entry, device: device, stuck: stuck, now: now)
         case .tick:
             guard entry.isOpen, entry.item.proposal == nil, entry.item.steps?.indices.contains(action.step ?? -1) == true else { return no(.noSuchStep, "\(action.item) has no such step") }
         case .wake:
@@ -109,23 +129,51 @@ public struct ItemDesk {
         case .close:
             guard entry.isOpen || entry.isPending else { return no(.closed, "\(action.item) is closed already") }
             if entry.isOpen, entry.item.kind == .problem, entry.hasCheck { return no(.checkCloses, "its check closes it, not a word") }
-        case .seen, .snooze, .done, .clear, .acceptUnverified:
+        case .snooze:
+            if let until = action.until, until <= now { return no(.past, "that day has passed") }
+        case .archive:
+            guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
+            guard entry.archive == nil else { return no(.notArchived, "\(action.item) is put away already") }
+        case .restore:
+            guard entry.archive != nil else { return no(.notArchived, "\(action.item) is not put away") }
+        case .keep, .unread, .decideBy:
+            guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
+        case .withdraw:
+            guard entry.isOpen else {
+                return ItemRefusal.settledFirst(entry) ?? no(.closed, "\(action.item) is closed already")
+            }
+            if let why = entry.withdrawRefusal { return no(.cannotWithdraw, why) }
+            // A request is the engine's: taken back for everyone by Skip, with its reason (D286), never
+            // only in the Registro, where its row would stay pending (p-ui-lists × p-requests).
+            if let request = try? RequestDesk(paths: paths).load(action.item), request.row.state == .pending {
+                return no(.cannotWithdraw, "A request is taken back with Skip, and its reason: it goes for everyone.")
+            }
+        case .seen, .done, .clear, .acceptUnverified, .respond, .skip, .dismiss:
             break
         }
         return nil
+    }
+
+    /// Why the answer does not go: the first one stands.
+    private func answering(_ action: RegistroAction, _ entry: RegistroState.Entry, device: String, stuck: Bool, now: Date) -> ItemRefusal? {
+        ItemRefusal.answering(entry, option: entry.read(option: action.option, version: action.version).option, text: action.text,
+                              files: action.files ?? [], seq: action.seq, device: device, stuck: stuck, now: now)
     }
 
     /// Asked and written as one: of two devices that answer in the same instant,
     /// one is first and the other is told (A-A11). Nothing slow in here.
     /// - Returns: why it was not taken; nil when it is written.
     public func take(_ action: RegistroAction, device: String, now: Date) throws -> ItemRefusal? {
+        if Self.requestVerbs.contains(action.verb) { return try take(request: action, device: device, now: now).refused }
+        // Outside the desk's lock: what a step starts writes the Registro itself.
+        if action.verb == .step { return step(action, now: now) }
         try LampDPaths.makeDirectory((RegistroStore(paths: paths).path as NSString).deletingLastPathComponent)
         return try FileLock.with(RegistroStore(paths: paths).path + ".desk.lock") {
             if let refused = refuse(action, device: device, now: now) {
                 keep(action, device: device, now: now)
                 return refused
             }
-            _ = try write(action, device: device, now: now)
+            do { _ = try write(action, device: device, now: now) } catch let refused as Refused { return refused.refusal }
             return nil
         }
     }
@@ -134,14 +182,21 @@ public struct ItemDesk {
     /// first: kept in the item's conversation, and sent nowhere.
     public func keep(_ action: RegistroAction, device: String, now: Date) {
         let store = RegistroStore(paths: paths)
-        guard action.verb == .answer, let entry = store.state()[action.item] else { return }
-        if entry.isOpen {
-            guard entry.stale(option: action.option, version: action.version) != nil, let event = action.event(at: now, device: device) else { return }
-            try? store.append(event)
-        } else if ItemRefusal.answering(entry, option: action.option, text: action.text, device: device, now: now) != nil,
+        let state = store.state()
+        guard action.verb == .answer, let entry = state[action.item] else { return }
+        let stuck = stuck(entry, in: state, now: now)
+        if entry.isOpen || stuck, entry.stale(option: action.option, version: action.version) != nil {
+            if let event = action.event(at: now, device: device) { try? store.append(event) }
+        } else if !entry.isOpen, answering(action, entry, device: device, stuck: stuck, now: now) != nil,
                   let words = entry.late(option: action.option, text: action.text, at: now, device: device) {
             try? store.append(RegistroEvent(at: now, .said(item: action.item, message: words, back: nil)))
         }
+    }
+
+    /// Refused between the question and the write: another device's answer came first.
+    public struct Refused: Error, Equatable, CustomStringConvertible {
+        public let refusal: ItemRefusal
+        public var description: String { refusal.why }
     }
 
     /// The action written. The slow part (a message, a check, an act) is
@@ -154,6 +209,8 @@ public struct ItemDesk {
             try store.append(event)
             return [event]
         }
+        // One answer at a time: of two devices that press together, the second is told.
+        if action.verb == .answer { return try FileLock.with(store.path + ".answer.lock") { try answer(action, device: device, now: now, in: store) } }
         let files = action.files.map { ids in ids.compactMap { ItemFiles(paths: paths).file(item: action.item, id: $0) } }
         func message(_ what: String?, _ text: String) -> RegistroEvent {
             RegistroEvent(at: now, .said(item: action.item, message: ItemMessage(
@@ -164,11 +221,24 @@ public struct ItemDesk {
             try store.append(event)
             return [event]
         }
+        if action.verb == .withdraw {
+            // Its agent is told first, then it closes: closed with nobody told would be a silence.
+            var events = [message(ItemMessage.withdrawn, action.text?.trimmed ?? "")]
+            if let close = action.event(at: now, device: device) { events.append(close) }
+            try store.append(events)
+            return events
+        }
         // A line after a line is one word: the second says nothing the first did not.
         if action.verb == .spoke, let entry = store.state()[action.item], entry.personSpokeLast, entry.thread.last?.message.what == "spoke" { return [] }
         guard let event = action.event(at: now, device: device) else { return [] }
         var events = [event]
-        if action.verb == .answer, files?.isEmpty == false { events.insert(message("files", ""), at: 0) }
+        // What they said as they gave it, in its conversation.
+        if action.verb == .give, action.to != "you", let words = action.text?.trimmed, !words.isEmpty { events.insert(message(ItemMessage.gift, words), at: 0) }
+        // Its agent was told it was withdrawn, or may have been: it is told that it is asked again.
+        if action.verb == .reopen, let entry = store.state()[action.item], entry.closed?.reason == .withdrawn,
+           let told = entry.thread.last(where: { $0.message.what == ItemMessage.withdrawn }), told.way.delivered || told.way.unknown {
+            events.append(message(ItemMessage.askedBack, ""))
+        }
         // The agent has the answer, or may have: it is told that it was taken back.
         if action.verb == .change, let way = store.state()[action.item]?.delivery, way.delivered || way.unknown { events.append(message("takeback", "")) }
         if action.verb == .split, let entry = store.state()[action.item], let rest = Self.rest(of: entry, now: now) {
@@ -178,16 +248,43 @@ public struct ItemDesk {
         return events
     }
 
+    /// Whether its page says the answer it has did not arrive.
+    private func stuck(_ entry: RegistroState.Entry, in state: RegistroState, now: Date) -> Bool {
+        !entry.isOpen && ItemDelivery.of(entry, route: ItemReach(paths: paths, state: state).route(entry), now: now)?.kind == .stuck
+    }
+
+    private func answer(_ action: RegistroAction, device: String, now: Date, in store: RegistroStore) throws -> [RegistroEvent] {
+        if let refused = refuse(action, device: device, now: now) {
+            // Asked anew since the caller looked: the words are kept here too (D200).
+            keep(action, device: device, now: now)
+            throw Refused(refusal: refused)
+        }
+        // The same answer from the same device, sent again because its reply was lost.
+        let state = store.state()
+        if let entry = state[action.item], entry.isRetry(option: entry.read(option: action.option, version: action.version).option, text: action.text,
+                                                           files: action.files ?? [], device: device),
+           !stuck(entry, in: state, now: now) { return [] }
+        guard let event = action.event(at: now, device: device) else { return [] }
+        let files = (action.files ?? []).compactMap { ItemFiles(paths: paths).file(item: action.item, id: $0) }
+        let pictures = files.isEmpty ? [] : [RegistroEvent(at: now, .said(item: action.item, message: ItemMessage(
+            id: "m-" + UUID().uuidString.lowercased(), by: "you", text: "", at: now, device: device, files: files, what: "files"), back: nil))]
+        try store.append(pictures + [event])
+        return pictures + [event]
+    }
+
     /// What follows from an action already written.
     @discardableResult
     public func follow(_ action: RegistroAction, device: String, now: Date) -> [RegistroEvent] {
         let store = RegistroStore(paths: paths)
         switch action.verb {
-        case .answer, .give, .undo, .say, .change, .retry:
+        case .answer, .give, .undo, .say, .change, .retry, .respond, .skip, .dismiss, .withdraw, .reopen:
+            // A question that said a word may take its place is over with it (A-I11).
+            if action.verb == .say { _ = try? RequestDesk(paths: paths).supersede(store.state(), only: [action.item], now: now) }
             let carried = AnswerCourier(paths: paths).run(now: now, only: [action.item])
             // A yes to a role proposal makes the role (D234).
             if action.verb == .answer { hire(action.item); edits(action.item) }
             return carried
+        case .step: return []
         case .did:
             guard let entry = store.state()[action.item], entry.isOpen, entry.checkAskedAt != nil, let command = entry.item.check else { return [] }
             let ok = check(command)
@@ -204,7 +301,7 @@ public struct ItemDesk {
                 }
                 return (try? store.append(event)) != nil ? [event] : []
             }) ?? []
-        case .seen, .snooze, .done, .clear, .acceptUnverified, .split, .tick, .wake, .reopen, .join, .close, .spoke:
+        case .seen, .snooze, .done, .clear, .acceptUnverified, .split, .tick, .wake, .join, .close, .spoke, .archive, .restore, .keep, .unread, .decideBy:
             return []
         }
     }

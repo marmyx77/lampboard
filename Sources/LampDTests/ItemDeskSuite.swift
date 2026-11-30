@@ -43,7 +43,7 @@ enum ItemDeskSuite {
 
     static func press(_ home: A.Home, _ action: RegistroAction, at: Date, desk: ItemDesk? = nil) -> String? {
         let desk = desk ?? ItemDesk(paths: home.paths)
-        if let why = desk.refusal(action, now: at) { return why }
+        if let why = desk.refusal(action, device: "phone", now: at) { return why }
         _ = try? desk.write(action, device: "phone", now: at)
         desk.follow(action, device: "phone", now: at)
         return nil
@@ -61,16 +61,19 @@ enum ItemDeskSuite {
                                    "--step", "make host", "--link", "https://example.com/hosts"]) else { return t.fail("not written") }
             let inbox = ItemReach.inbox(paths: h.paths, state: h.store.state(), now: t0 + 1, heartbeat: t0)
             t.expectEqual(inbox.rows.first?.facts?.give, [GiveTarget(id: "shop/director", name: "director", live: true)])
-            t.expectNil(press(h, RegistroAction(item: id, verb: .give, to: "shop/director"), at: t0 + 60))
+            t.expectNil(press(h, RegistroAction(item: id, verb: .give, text: "Please take this one.", to: "shop/director"), at: t0 + 60))
             let got = box.settle(1)
             t.expectEqual(got.count, 1)
             guard let wire = got.first.flatMap(A.content) else { return t.fail("not the box's two lines") }
             let text = A.text(wire.user)
-            for part in ["given to you: \(id) «Which host?» [shop]", "Two are free.", "make host", "https://example.com/hosts", "Decide it under the project's rules"] {
+            for part in ["given to you: \(id) «Which host?» [shop]", "Two are free.", "make host", "https://example.com/hosts", "They say: Please take this one.", "Decide it under the project's rules"] {
                 t.expect(text.contains(part), "\(part) in \(text)")
             }
             let entry = h.store.state()[id]
             t.expectEqual(entry?.closed?.reason, .given)
+            t.expectEqual(entry?.thread.map(\.message.text), ["Please take this one."])
+            t.expectNil(RegistroCommand.action(["give", "--item", id, "--to", "x", "--text", "Forged", "--device", "mac"], inSession: true)?.action.text, "a conversation says nothing in the person's name")
+            t.expectEqual(RegistroCommand.action(["give", "--item", id, "--to", "x", "--text", "Mine", "--device", "phone"])?.action.text, "Mine")
             for minute in 2...4 { _ = AnswerCourier(paths: h.paths).run(now: t0 + Double(60 * minute)) }
             _ = try? RegistroRound(paths: h.paths).run(now: t0 + 600)
             t.expectEqual(box.settle(2).count, 1, "not sent again")
@@ -235,10 +238,10 @@ enum ItemDeskSuite {
             let runs = Counter()
             let desk = ItemDesk(paths: h.paths, act: { _ in runs.add(); return .ran })
             let press = RegistroAction(item: id, verb: .run)
-            t.expect(desk.refusal(press, now: t0 + 1)?.contains("no act the person may run") == true, "not before its deadline")
+            t.expect(desk.refusal(press, device: "phone", now: t0 + 1)?.contains("no act the person may run") == true, "not before its deadline")
             try? h.store.append(RegistroEvent(at: t0 + 2, .deadline(item: id, outcome: .toCheck)))
             try? RegistroSwitches(paths: h.paths).setStopped(true)
-            t.expect(desk.refusal(press, now: t0 + 3)?.hasPrefix("STOP is on") == true, "STOP")
+            t.expect(desk.refusal(press, device: "phone", now: t0 + 3)?.hasPrefix("STOP is on") == true, "STOP")
             try? RegistroSwitches(paths: h.paths).setStopped(false)
             desk.follow(press, device: "mac", now: t0 + 4)
             desk.follow(press, device: "mac", now: t0 + 5)

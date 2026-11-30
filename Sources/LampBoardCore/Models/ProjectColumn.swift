@@ -23,6 +23,12 @@ public enum ProjectColumn {
         public let canFold: Bool
 
         public var id: String { row.id }
+
+        /// The lines are the row's own: once is enough to compare them.
+        public static func == (a: Group, b: Group) -> Bool {
+            a.isOpen == b.isOpen && a.lines.map(\.id) == b.lines.map(\.id) && a.row == b.row
+        }
+
         /// The living ones nobody sees now: the ring's number.
         public var silent: Int { folded.filter { ProjectColumn.isSilent($0.session) }.count }
     }
@@ -74,7 +80,7 @@ public enum ProjectColumn {
     public static func list(_ state: TrafficLightState, options: ColumnOptions, entries: [ProjectList.Entry],
                             expanded: Set<String>, directors: Set<String> = [], sight: (String) -> Sight = { _ in .answers }) -> List {
         let everything = ColumnLayout.render(state, options: options.everything).rows
-        let hidden = ColumnLayout.render(state, options: options).hidden
+        let hidden = options.hidden.isEmpty ? nil : ColumnLayout.render(state, options: options).hidden
         let drawn = everything.filter { !options.hidden.contains($0.workspace.key) }
         let groups = drawn.map { group($0, isOpen: expanded.contains($0.id), directors: directors, onlyWaiting: options.onlyWaiting) }
         let empty = entries.filter { $0.sessionIds.isEmpty }

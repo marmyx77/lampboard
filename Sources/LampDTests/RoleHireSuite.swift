@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 #if canImport(CryptoKit)
@@ -650,9 +650,15 @@ enum RoleHireSuite {
         bench("a proof is kept only for the life that was tested") { t, b in
             let verify = try tried(b)
             // Its settings saved anew while its hello was being said: another version.
-            b.probe.install("claude", "PATH=/usr/bin:/bin; cat >/dev/null; sleep 0.6; echo '\(RoleProbeSuite.hello)'")
+            // A state, not a time: the hello has begun, and goes on once the version moved.
+            let root = b.probe.root
+            b.probe.install("claude", "PATH=/usr/bin:/bin; cat >/dev/null; touch \(root)/began; while [ ! -f \(root)/bumped ]; do sleep 0.02; done; echo '\(RoleProbeSuite.hello)'")
             let id = "core-exec-team/qa", paths = b.paths
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { _ = try? Store.open(paths).write { tx in try tx.query("UPDATE roles SET version = version + 1 WHERE id = ?", [.text(id)]) } }
+            DispatchQueue.global().async {
+                for _ in 0..<3000 where !FileManager.default.fileExists(atPath: root + "/began") { usleep(10_000) }
+                _ = try? Store.open(paths).write { tx in try tx.query("UPDATE roles SET version = version + 1 WHERE id = ?", [.text(id)]) }
+                _ = FileManager.default.createFile(atPath: root + "/bumped", contents: nil)
+            }
             _ = try verify()
             t.expectNil(proof(b))
         },

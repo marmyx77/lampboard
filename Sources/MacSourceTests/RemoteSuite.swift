@@ -172,12 +172,8 @@ enum RemoteCommands {
         let options = RemoteMac.Options(endpoint: NodeEndpoint(host: host, port: port, user: MacBridge.user), hostKey: hostKey,
                                         read: read, action: action, provoke: provoke, tmux: option(arguments, "tmux"),
                                         pairCode: option(arguments, "pair-code"))
-        let known = ["--host", "--port", "--host-key", "--keys", "--provoke", "--tmux", "--pair-code"]
-        var rest = Array(arguments.dropFirst())
-        var filter: String?
-        while !rest.isEmpty {
-            if known.contains(rest[0]), rest.count >= 2 { rest.removeFirst(2) } else { filter = rest.removeFirst() }
-        }
-        return TestRunner.runAndReport(RemoteMac.suites(options), filter: filter)
+        let filters = TestRunner.filters(in: Array(arguments.dropFirst()), valued: ["--host", "--port", "--host-key", "--keys", "--provoke",
+                                                                                     "--tmux", "--pair-code"])
+        return TestRunner.runAndReport(RemoteMac.suites(options), filters: filters)
     }
 }

@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 #if canImport(CryptoKit)

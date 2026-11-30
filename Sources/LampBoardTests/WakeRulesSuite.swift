@@ -43,7 +43,7 @@ enum WakeRulesSuite {
             for reason in [WakeReason.commented, .blockersResolved, .childrenCompleted, .monitorDue, .processLostRetry, .livenessContinuation] {
                 t.expect(!Throttle.applies(reason: reason, by: .lampd), reason.rawValue)
             }
-            let slowed: Set<WakeReason> = [.assigned, .continuationNeeded, .assignmentRecovery, .graphBackstop, .digest]
+            let slowed: Set<WakeReason> = [.assigned, .continuationNeeded, .assignmentRecovery, .graphBackstop, .digest, .roleAsked]
             for reason in WakeReason.allCases { t.expectEqual(Throttle.applies(reason: reason, by: .lampd), slowed.contains(reason), reason.rawValue) }
         },
         // theirs: server/src/__tests__/issue-rewake-throttle.test.ts › computeIssueRewakeCooldownMs › starts at the base cooldown and doubles per extra no-progress run, capped
@@ -330,7 +330,7 @@ enum WakeRulesSuite {
             func flags(_ keep: (WakeReason) -> Bool) -> Set<String> { Set(WakeReason.allCases.filter(keep).map(\.rawValue)) }
             let derived: Set<String> = ["item_blocked", "problem_broken", "problem_back", "item_passed_on", "item_given", "item_delivered", "deadline_fell", "person_answered"]
             t.expectEqual(flags(\.carriesNewInput), derived.union(["person_message", "task_resumed", "decision_resolved", "approval_approved", "issue_blockers_resolved", "issue_recovery_action_restored"]))
-            t.expectEqual(flags(\.isThrottled), ["issue_assigned", "issue_continuation_needed", "issue_assignment_recovery", "issue_graph_liveness_backstop", "digest"])
+            t.expectEqual(flags(\.isThrottled), ["issue_assigned", "issue_continuation_needed", "issue_assignment_recovery", "issue_graph_liveness_backstop", "digest", "role_asked"])
             t.expectEqual(flags(\.isRecovery), ["issue_recovery_action_restored", "issue_continuation_needed"])
             t.expectEqual(flags(\.isPerson), ["task_retry", "person_message", "task_resumed"])
             t.expectEqual(flags { $0.needsFreshSession(scoped: true) }, ["issue_assigned", "execution_approval_requested", "execution_review_participant_recovery"])

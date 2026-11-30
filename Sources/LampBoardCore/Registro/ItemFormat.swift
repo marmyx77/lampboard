@@ -11,7 +11,8 @@ public enum ItemFormat {
 
     /// What it lacks, each as a sentence that says what to write. Empty for what
     /// is not for the person to act on, and for what the net or a rule wrote.
-    public static func lacks(_ item: RegistroItem) -> [String] {
+    /// - Parameter form: it asks with a form, which holds its own choices.
+    public static func lacks(_ item: RegistroItem, form: Bool = false) -> [String] {
         guard ["lampd item", "ask_person", "cli"].contains(item.source.via) else { return [] }
         var out: [String] = []
         let words = item.title.split(whereSeparator: \.isWhitespace).count
@@ -22,7 +23,7 @@ public enum ItemFormat {
         }
         switch ItemAsk.of(item) {
         case .decide:
-            if item.options.isEmpty, item.kind != .roleProposal { out.append("No options: give each choice with --option id=label.") }
+            if item.options.isEmpty, !form, item.kind != .roleProposal { out.append("No options: give each choice with --option id=label.") }
         case .do:
             if (item.steps ?? []).isEmpty, (item.slots ?? []).isEmpty, item.step == nil, item.link == nil {
                 out.append("No steps: say what to do with --do, in order, or ask for pictures with --ask-file.")
@@ -127,10 +128,22 @@ public struct DoneQuery: Codable, Sendable, Equatable {
     /// The cursor a page gave.
     public var before: String?
     public var limit: Int?
-    /// `done`, or `waiting`: what is folded past what the Inbox carries.
+    /// `done`, or `waiting`: what is folded past what the Inbox carries; `archived`,
+    /// `expired`, `blocked`.
     public var view: String?
+    /// Of Done: the reason it closed for (`DoneOutcome`), the agent it was with, where it
+    /// came from, and no earlier than.
+    public var outcome: String?
+    public var agent: String?
+    public var source: String?
+    public var since: Date?
 
-    public init(query: String? = nil, by: String? = nil, project: String? = nil, before: String? = nil, limit: Int? = nil, view: String? = nil) {
+    public init(query: String? = nil, by: String? = nil, project: String? = nil, before: String? = nil, limit: Int? = nil, view: String? = nil,
+                outcome: String? = nil, agent: String? = nil, source: String? = nil, since: Date? = nil) {
+        self.outcome = outcome
+        self.agent = agent
+        self.source = source
+        self.since = since
         self.query = query
         self.by = by
         self.project = project
@@ -144,7 +157,10 @@ public struct DoneQuery: Codable, Sendable, Equatable {
     public var problem: String? {
         if (query ?? "").count > 200 { return "a search is at most 200 characters" }
         if let by, !["all", "you", "others"].contains(by) { return "by is all, you or others" }
-        if let view, !["done", "waiting"].contains(view) { return "view is done or waiting" }
+        if let view, !["done", "waiting", "expired", "archived", "blocked"].contains(view) { return "view is done, waiting, expired, archived or blocked" }
+        if let outcome, DoneOutcome(rawValue: outcome) == nil { return "outcome is " + DoneOutcome.allCases.map(\.rawValue).joined(separator: ", ") }
+        if let source, AttentionSource(rawValue: source) == nil { return "not a place items come from: \(source)" }
+        if (agent ?? "").count > 200 { return "not an agent's name" }
         if let before, DonePage.cursor(before) == nil { return "not a cursor" }
         return nil
     }
@@ -169,15 +185,25 @@ public struct DonePage: Codable, Sendable, Equatable {
 
     public static func of(_ ask: DoneQuery, state: RegistroState, context: RegistroInbox.Context) -> DonePage {
         let words = (ask.query ?? "").lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
-        let found = state.all.compactMap { entry -> (row: RegistroInbox.Row, at: Double)? in
-            guard ask.project == nil || entry.item.owner.project == ask.project, matches(entry, words) else { return nil }
+        func found(_ entry: RegistroState.Entry, _ ask: DoneQuery, _ context: RegistroInbox.Context) -> RegistroInbox.Row? {
+            if ask.view == ItemPlace.View.blocked.rawValue { return RegistroInbox.blocked(entry, context: context) }
             // The route is asked only of what is on the page: here the place is enough.
             guard let row = RegistroInbox.row(entry, context: RegistroInbox.Context(now: context.now, heartbeat: context.heartbeat)),
                   row.place?.view == ask.view ?? ItemPlace.View.done.rawValue else { return nil }
+            return row
+        }
+        let found = state.all.compactMap { entry -> (row: RegistroInbox.Row, at: Double)? in
+            guard ask.project == nil || entry.item.owner.project == ask.project, matches(entry, words) else { return nil }
+            guard let row = found(entry, ask, context) else { return nil }
             let person = isPerson(entry)
             if ask.by == "you", !person { return nil }
             if ask.by == "others", person { return nil }
-            return (row, (entry.settledAt ?? entry.closed?.at ?? entry.openedAt).timeIntervalSince1970)
+            let at = entry.archive?.at ?? entry.settledAt ?? entry.closed?.at ?? entry.openedAt
+            if let since = ask.since, at < since { return nil }
+            if let outcome = ask.outcome, DoneOutcome.of(entry)?.rawValue != outcome { return nil }
+            if let agent = ask.agent, agent != (entry.item.owner.role ?? entry.item.owner.project) { return nil }
+            if let source = ask.source, row.facts?.source != source { return nil }
+            return (row, at.timeIntervalSince1970)
         }.sorted { $0.at != $1.at ? $0.at > $1.at : $0.row.id > $1.row.id }
         var rest = found[...]
         if let before = ask.before.flatMap(cursor) {
@@ -186,14 +212,16 @@ public struct DonePage: Codable, Sendable, Equatable {
         let limit = min(DoneQuery.maxLimit, max(1, ask.limit ?? 50))
         let page = rest.prefix(limit)
         let next = rest.count > limit ? page.last.map { "\($0.at)|\($0.row.id)" } : nil
-        let rows = page.compactMap { found in state[found.row.id].flatMap { RegistroInbox.row($0, context: context) } }
+        let rows = page.compactMap { found in state[found.row.id].flatMap { entry in
+            ask.view == ItemPlace.View.blocked.rawValue ? RegistroInbox.blocked(entry, context: context) : RegistroInbox.row(entry, context: context)
+        } }
         return DonePage(rows: rows.map(RegistroInboxJSON.row), next: next, total: found.count)
     }
 
     static func matches(_ entry: RegistroState.Entry, _ words: [String]) -> Bool {
         guard !words.isEmpty else { return true }
         let parts = [entry.item.title, entry.item.detail ?? "", entry.item.owner.project, entry.item.owner.role ?? "",
-                     entry.answer.map { ItemLog.label($0, entry) } ?? "", entry.result ?? ""] + entry.thread.map(\.message.text)
+                     entry.answer.map { ItemLog.label($0, entry) } ?? "", entry.result ?? ""] + entry.thread.map(\.message.text) + entry.signals.map(\.title)
         let text = parts.joined(separator: "\n").lowercased()
         return words.allSatisfy(text.contains)
     }

@@ -16,7 +16,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$HERE" || exit 2
-export PATH="$HOME/bin:$PATH"
+export PATH="$HOME/bin:/opt/homebrew/bin:$PATH"
 
 DERIVED="${LAMPBOARD_IOS_DERIVED:-/tmp/lbprobe-app-dd}"
 PREFIX="${LAMPBOARD_IOS_SIM_PREFIX:-lbprobe-app}"
@@ -48,7 +48,7 @@ case "$ONLY" in *[!A-Za-z0-9_/,]*) echo "remote-test: invalid --only"; exit 2 ;;
 # test runner as <name>. Without it those tests skip.
 for name in FAKE_NODE_HOST FAKE_NODE_PORT FAKE_NODE_USER FAKE_NODE_KEY FAKE_NODE_FINGERPRINT \
             LAMPD_NODE_HOST LAMPD_NODE_LIVE_PORT LAMPD_NODE_FILES_PORT LAMPD_NODE_USER LAMPD_NODE_READ_KEY \
-            LAMPD_NODE_ACTION_KEY LAMPD_NODE_FINGERPRINT PUSH_RELAY PUSH_TOKEN MAC_INVITE_B64; do
+            LAMPD_NODE_ACTION_KEY LAMPD_NODE_FINGERPRINT PUSH_RELAY PUSH_TOKEN MAC_INVITE_B64 INBOX_CONTROL; do
     value="$(eval "printf '%s' \"\${LAMPBOARD_$name:-}\"")"
     [ -n "$value" ] && export "TEST_RUNNER_LAMPBOARD_$name=$value"
 done
@@ -136,6 +136,34 @@ except Exception:
     print("0 0 0 0")'
 }
 
+failures() { # result bundle, log -> every failed test by name, and what it did last
+    xcrun xcresulttool get test-results summary --path "$1" --format json 2>/dev/null | python3 -c '
+import json, re, sys
+log = open(sys.argv[1], errors="replace").read().splitlines()
+try:
+    failed = json.load(sys.stdin).get("testFailures") or []
+except Exception:
+    failed = []
+# A log line names the place; the summary names every test, also one that failed with no line of its own.
+places = {}
+for line in log:
+    m = re.search(r"/([A-Za-z0-9+]+\.swift:[0-9]+): error: -\[[^ ]+ (\w+)\]", line)
+    if m: places.setdefault(m.group(2), m.group(1))
+for f in failed[:30]:
+    test = (f.get("testName") or "?").rstrip("()")
+    print("    %s %s: %s" % (test, places.get(test, ""), (f.get("failureText") or "")[:220]))
+    if "matching snapshots" in (f.get("failureText") or ""):
+        # What it was doing when the app stopped answering: its last steps.
+        start = next((i for i, l in enumerate(log) if "Test Case" in l and test in l and "started" in l), None)
+        if start is None: continue
+        end = next((i for i in range(start + 1, len(log)) if "Test Case" in log[i] and test in log[i]), len(log))
+        steps = [l.strip() for l in log[start:end] if re.match(r"\s*t = ", l)]
+        for l in steps[-12:]: print("        " + l[:200])
+if not failed:
+    for test, place in places.items(): print("    %s %s" % (test, place))
+' "$2"
+}
+
 run_tests() { # label udid only-testing (one, or several separated by commas)
     local label="$1" udid="$2" only="$3" bundle="$RESULTS/$1.xcresult" name
     local selected=()
@@ -147,7 +175,7 @@ run_tests() { # label udid only-testing (one, or several separated by commas)
     local status=$?
     read -r passed failed skipped total < <(summary "$bundle")
     echo "  $label: $passed passed, $failed failed, $skipped skipped of $total"
-    grep -E "error: -\[" "$RESULTS/$label.log" | sed 's/^.*error: /    /' | head -12
+    failures "$bundle" "$RESULTS/$label.log"
     if [ $status -ne 0 ] || [ "${failed:-1}" != 0 ] || [ "${total:-0}" = 0 ]; then FAILED=1; fi
 }
 

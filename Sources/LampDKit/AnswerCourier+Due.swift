@@ -4,13 +4,14 @@ import LampBoardCore
 /// What is still to carry.
 extension AnswerCourier {
 
-    /// The messages still to carry: the person's words and what takes an answer back.
+    /// The messages still to carry: the person's words, what takes an answer back, and that an
+    /// answer of theirs was not taken because what it was about had changed.
     /// - Parameter open: whether a trip is still to be made; by the Registro's own word when nil.
     static func messages(_ state: RegistroState, now: Date, only: Set<String>? = nil,
                          open: ((DeliveryDesk.Word, RegistroState.AnswerDelivery) -> Bool)? = nil) -> [(entry: RegistroState.Entry, word: RegistroState.Word)] {
         state.all.filter { only?.contains($0.item.id) ?? true }.flatMap { entry in
             entry.thread.filter { word in
-                word.message.by == "you" && (word.message.what == nil || word.message.what == "takeback")
+                (word.message.by == "you" && (word.message.what == nil || word.message.what == "takeback" || [ItemMessage.withdrawn, ItemMessage.askedBack].contains(word.message.what)) || word.message.what == RequestDesk.changedWord || word.message.what == RequestDesk.outcomeWord && word.message.by == "rule")
                     && now.timeIntervalSince(max(word.message.at, word.way.from ?? word.message.at)) <= window
                     && (open?(DeliveryDesk.message(word.message, word.way, entry), word.way)
                         ?? (!word.way.delivered && !word.way.unknown && word.way.failures < maxFailures))

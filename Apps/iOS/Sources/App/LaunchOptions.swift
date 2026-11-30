@@ -1,4 +1,5 @@
 import Foundation
+import LampBoardCore
 
 /// What the app was launched with: the demo's frozen second, and the switches the
 /// UI tests and the screenshots use.
@@ -31,6 +32,16 @@ struct LaunchOptions: Equatable, Sendable {
     /// `-found-mac <name>|<host>|<port>|<fp>`: a Mac Bonjour would have found,
     /// for the checks and the screenshots (no browse runs under `-ui-testing`).
     var foundMac: FoundMac?
+    /// `-demo-inbox <words>`: how the demo's Inbox behaves, for the tests: `quiet`
+    /// (no agent moves), `older` (a lampd of 2.6), `offline`, `unpaired`, `anew` and
+    /// `elsewhere` (the question changes, or is answered, under a held answer),
+    /// `slow` (the agents take their time), `fails` (the next check says not yet), `cut` (the link goes while an answer leaves),
+    /// `still` (a held answer waits for «Send now», however slow the Mac that tests).
+    var demoInbox: Set<String> = []
+    /// `-demo-project <words>`: the demo has a project's page, and how its team behaves,
+    /// for the tests and the pictures: `on`, `empty`, `loading`, `error`, `stale`, `offline`, `many`, `quiet` (a run
+    /// silent for 16 minutes), `noend` (it does not stop), `noface` (the face is refused).
+    var demoProject: Set<String> = []
 
     static func parse(_ arguments: [String]) -> LaunchOptions {
         var options = LaunchOptions()
@@ -66,6 +77,10 @@ struct LaunchOptions: Equatable, Sendable {
                     }
                     index += 1
                 }
+            case "-demo-inbox":
+                if let next { options.demoInbox = Set(next.split(separator: ",").map(String.init)); index += 1 }
+            case "-demo-project":
+                if let next { options.demoProject = Set(next.split(separator: ",").map(String.init)); index += 1 }
             case "-open-url":
                 if let next, let url = URL(string: next), url.scheme == DeepLink.scheme { options.openURL = url; index += 1 }
             default: break
@@ -92,13 +107,35 @@ enum DeepLink {
         switch destination {
         case .reading: components.queryItems = [URLQueryItem(name: "view", value: "reading")]
         case .terminal, .live: components.queryItems = [URLQueryItem(name: "view", value: "terminal")]
-        case .project: break
+        case .project, .pocket: break
         }
         return components.url ?? URL(string: "\(scheme)://session")!
     }
 
     /// `lampboard://inbox`, `lampboard://today`, `lampboard://sessions`: a tab of the window.
     static func url(for tab: AppTab) -> URL { URL(string: "\(scheme)://\(tab.rawValue)")! }
+
+    /// `lampboard://inbox/<source>/<item>`: an item of a machine's Inbox.
+    static func item(of url: URL) -> String? {
+        guard url.scheme == scheme, url.host == AppTab.inbox.rawValue else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.count == 2, parts.allSatisfy(V1Validation.isSessionId) else { return nil }
+        return parts.joined(separator: "/")
+    }
+
+    /// `lampboard://project/<name>`, `lampboard://project/<name>/<role>`,
+    /// `lampboard://usage`: a project's page, where there is one.
+    static func place(of url: URL) -> PocketPlace? {
+        guard url.scheme == scheme else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.allSatisfy(V1Validation.isSessionId) else { return nil }
+        switch (url.host, parts.count) {
+        case ("usage", 0): return .usage(from: nil)
+        case ("project", 1): return .project(parts[0])
+        case ("project", 2): return .role(parts[1], in: parts[0])
+        default: return nil
+        }
+    }
 
     static func tab(of url: URL) -> AppTab? {
         guard url.scheme == scheme, let host = url.host, url.path.isEmpty || url.path == "/" else { return nil }

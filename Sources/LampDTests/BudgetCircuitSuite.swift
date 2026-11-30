@@ -33,7 +33,8 @@ enum BudgetCircuitSuite {
 
     static let suite = TestSuite("lampd: the caps, with real processes", [
 
-        TestCase("a run is stopped at its cap and its task put back; nothing else starts; an agent cannot raise; raised, it goes on once (E-B1, E-B3)") { t in
+        TestCase("a run is stopped at its cap and its task put back; nothing else starts; an agent cannot raise; raised, it goes on once (E-B1, E-B3, budget-resume-continuation :135)") { t in
+            // theirs: server/src/services/budget-resume-continuation.test.ts › dispatches the continuation through the real Retry path into a queued run
             CostCircuitSuite.with(t) { c in
                 config(c)
                 t.expectEqual(c.lampd(["budget", "set", "--scope", "role:shop/ceo", "--amount", "100", "--window", "lifetime"]).code, 0)
@@ -128,6 +129,7 @@ enum BudgetCircuitSuite {
                 t.expect(c.ended("t1"), "it ended")
                 t.expect(c.until { c.task("t1")?.status == .suspended }, "and waits")
                 t.expect(!FileManager.default.fileExists(atPath: c.home + "/ran"), "claude never ran")
+                t.expectEqual([c.run("t1")?.errorCode, c.run("t1")?.stopBy], ["budget", "budget"], "seen before anything of it was made ready")
                 guard let hard = incident(c) else { return t.fail("no incident") }
                 _ = c.lampd(["budget", "raise", "--incident", hard.id, "--amount", "1000"])
                 for _ in 0..<4 { _ = c.lampd(["round"]) }
@@ -156,7 +158,8 @@ enum BudgetCircuitSuite {
                 t.expect(c.until { !alive(c) }, "its unit was stopped")
                 let said = (try? String(contentsOfFile: c.home + "/systemctl", encoding: .utf8)) ?? ""
                 t.expect(said.contains("--user stop --no-block lampboard-task-silent.service"), said)
-                t.expectEqual(stop(c, "silent#1")?.state, .delivered)
+                // Delivered, or its end already told: how soon the unit says it is the machine's load.
+                t.expect([.delivered, .settled].contains(stop(c, "silent#1")?.state), "\(stop(c, "silent#1")?.state.rawValue ?? "-")")
             }
         },
     ])

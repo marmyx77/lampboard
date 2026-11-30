@@ -69,6 +69,15 @@ public struct RegistroState: Sendable {
         public var probe = ProbeTrack()
         /// When this identity last opened (a reopening restarts it).
         public var openedAt: Date
+        /// Put away until it changes (D350); the snooze ends the same way.
+        public var archive: ItemArchive?
+        public var snoozePrint: String?
+        /// It changed while it was away, and is back since.
+        public var cameBackAt: Date?
+        public var keptAt: Date?
+        /// By when it is to be decided: who said it, the last one standing.
+        public var triage: [ItemTriage] = []
+        public var markedUnread = false
 
         public static func == (a: Entry, b: Entry) -> Bool {
             a.item == b.item && a.count == b.count && a.closed?.reason == b.closed?.reason && a.closed?.at == b.closed?.at
@@ -81,6 +90,8 @@ public struct RegistroState: Sendable {
                 && a.personSpokeLast == b.personSpokeLast && a.asked == b.asked && a.version == b.version && a.log == b.log && a.thread == b.thread && a.settledAt == b.settledAt
                 && a.result == b.result && a.wroteBackAt == b.wroteBackAt && a.ticks == b.ticks && a.redirect == b.redirect
                 && a.signals == b.signals && a.joinedTo == b.joinedTo
+                && a.archive == b.archive && a.snoozePrint == b.snoozePrint && a.cameBackAt == b.cameBackAt && a.keptAt == b.keptAt
+                && a.triage == b.triage && a.markedUnread == b.markedUnread
         }
 
         public func hash(into hasher: inout Hasher) { hasher.combine(item.id) }
@@ -207,6 +218,8 @@ public struct RegistroState: Sendable {
     public private(set) var entries: [String: Entry] = [:]
     public private(set) var order: [String] = []
     private var byIdempotency: [String: String] = [:]
+    /// What the first writing under each idempotency key asked.
+    private var saidUnder: [String: String] = [:]
     private var byIdentity: [String: String] = [:]
     /// Lines skipped: unreadable, or about an item nobody wrote.
     public private(set) var skipped = 0
@@ -237,21 +250,32 @@ public struct RegistroState: Sendable {
 
     public subscript(id: String) -> Entry? { entries[id] }
 
+    /// The item of this identity now, and what an idempotency key already wrote.
+    public func current(identity key: String) -> Entry? { byIdentity[key].flatMap { entries[$0] } }
+    public func written(under key: String) -> (entry: Entry, saying: String)? {
+        guard let entry = byIdempotency[key].flatMap({ entries[$0] }), let saying = saidUnder[key] else { return nil }
+        return (entry, saying)
+    }
+
     public var all: [Entry] { order.compactMap { entries[$0] } }
 
     public mutating func apply(_ event: RegistroEvent) {
-        let ids = subjects(event)
+        let ids = touched(by: event)
         let before = ids.map { entries[$0] }
         change(event)
         for (id, was) in zip(ids, before) {
-            guard let now = entries[id] else { continue }
+            guard var now = entries[id] else { continue }
+            if now.archive != nil || now.snoozePrint != nil {
+                now.comeBack(at: event.at)
+                entries[id] = now
+            }
             let lines = ItemLog.lines(event, was: was, now: now)
             if !lines.isEmpty { entries[id]?.log = Array((now.log + lines).suffix(ItemLog.kept)) }
         }
     }
 
     /// The items an event may change, before it does.
-    private func subjects(_ event: RegistroEvent) -> [String] {
+    func touched(by event: RegistroEvent) -> [String] {
         switch event.change {
         case .created(let item):
             if let key = item.idempotencyKey, byIdempotency[key] != nil { return [] }
@@ -263,7 +287,8 @@ public struct RegistroState: Sendable {
              .delivery(let id, _, _, _), .handed(let id, _, _, _), .did(let id, _), .checked(let id, _), .ran(let id, _, _, _),
              .split(let id, _), .reopened(let id, _),
              .said(let id, _, _), .carried(let id, _, _, _, _), .picked(let id, _), .nudged(let id, _), .settled(let id, _), .ticked(let id, _, _, _), .woken(let id, _),
-             .changed(let id, _), .retried(let id, _, _), .spoke(let id, _):
+             .changed(let id, _), .retried(let id, _, _), .spoke(let id, _), .archived(let id, _), .restored(let id, _), .kept(let id, _),
+             .triaged(let id, _, _), .unread(let id, _):
             return [id]
         case .joined(let id, let into, _): return [id, into]
         case .freeMessage, .relinked, .ownerGone: return order.filter { entries[$0]?.isOpen == true }
@@ -290,6 +315,7 @@ public struct RegistroState: Sendable {
                 entry.openedAt = at
                 entry.probe = entry.probe.reopened(at: at)
                 entry.closedBy = nil
+                entry.freezeGift()
                 entry.givenTo = nil
                 entry.givenAt = nil
                 entry.gift = AnswerDelivery()
@@ -298,13 +324,8 @@ public struct RegistroState: Sendable {
             entries[id] = entry
         case .answered(let item, let option, let text, let seq, let device, let version):
             update(item) { entry in
-                // A problem closes by its probe, never by an answer (§3.3). An
-                // answer that did not arrive in its time is replaced by a newer one.
-                guard entry.isOpen || entry.takesAnotherAnswer(at: at),
-                      entry.item.kind != .problem else { return }
-                // An answer to an older version of the item does not go
-                // (loopjacking, §7): it was read before the item last changed.
-                if let read = seq, let written = entry.item.seq, read < written { return }
+                // Open, or not arrived in its time, and not read before it changed (D206).
+                guard entry.takesAnswer(seq: seq, at: at) else { return }
                 // To an older version of what it asks: kept, and not an answer (D200).
                 if entry.stale(option: option, version: version) != nil {
                     let words = entry.stale(option: option, text: text, version: version, at: at, device: device)
@@ -352,17 +373,22 @@ public struct RegistroState: Sendable {
         case .withdrawn(let item, let by):
             update(item) { if $0.isOpen, $0.item.kind != .problem { $0.closed = (.superseded, at); $0.closedBy = by } }
         case .snoozed(let item, let until):
-            update(item) { $0.snoozedUntil = until }
+            update(item) { $0.putOff(until) }
+        case .archived, .restored, .kept, .triaged, .unread: hide(event)
         case .given(let item, let to):
             update(item) { entry in
                 guard entry.isOpen else { return }
+                entry.freezeGift()
                 entry.givenTo = to
                 entry.givenAt = at
                 entry.personSpokeLast = to != "you"
                 entry.gift = AnswerDelivery()
             }
         case .seen(let item, _):
-            update(item) { if $0.seenAt == nil { $0.seenAt = at } }
+            update(item) { entry in
+                if entry.seenAt == nil { entry.seenAt = at }
+                entry.markedUnread = false
+            }
         case .deadline(let item, let outcome):
             update(item) { entry in
                 entry.deadlineOutcome = outcome
@@ -454,12 +480,12 @@ public struct RegistroState: Sendable {
         case .reopened(let item, _):
             update(item) { entry in
                 guard entry.canOpenAgain else { return }
-                Self.open(&entry)
+                Self.open(&entry, at: at)
             }
         case .changed(let item, _):
             update(item) { entry in
                 guard entry.closed?.reason == .answered else { return }
-                Self.open(&entry)
+                Self.open(&entry, at: at)
             }
         case .said(let item, let message, let back):
             update(item) { entry in
@@ -468,14 +494,18 @@ public struct RegistroState: Sendable {
                 // What came too late is only there to be read.
                 if message.by == "you", message.what != "late" {
                     // Their words on a done item open it again.
-                    if message.what == nil, entry.canOpenAgain { Self.open(&entry) }
+                    if message.what == nil, entry.canOpenAgain { Self.open(&entry, at: at) }
                     entry.settledAt = nil
                     entry.settledBy = nil
-                    if message.what == nil { entry.personSpokeLast = true }
+                    if message.what == nil {
+                        entry.personSpokeLast = true
+                        // Their words hold what would run at its deadline, as an answer does.
+                        entry.messageAt = at
+                    }
                 } else if message.by == "agent", message.read != true {
                     entry.wroteBackAt = at
                     if back == true {
-                        if entry.canOpenAgain { Self.open(&entry) }
+                        if entry.canOpenAgain { Self.open(&entry, at: at) }
                         entry.personSpokeLast = false
                     }
                 }
@@ -526,7 +556,7 @@ public struct RegistroState: Sendable {
                 entry.ticks[step] = on ? by : nil
             }
         case .woken(let item, _):
-            update(item) { $0.snoozedUntil = nil }
+            update(item) { $0.snoozedUntil = nil; $0.snoozePrint = nil }
         case .retried(let item, let to, _):
             update(item) { entry in
                 if let to { entry.redirect = to }
@@ -563,13 +593,17 @@ public struct RegistroState: Sendable {
     }
 
     /// Open again, as it was asked: what the person did to it before stays in its
-    /// conversation, not in its state.
-    private static func open(_ entry: inout Entry) {
+    /// conversation, not in its state. Nothing runs by itself on what was closed once.
+    private static func open(_ entry: inout Entry, at: Date) {
+        entry.messageAt = at
         entry.freezeAnswer()
+        entry.freezeGift()
         entry.closed = nil
         entry.closedBy = nil
         entry.checkAskedAt = nil
         entry.snoozedUntil = nil
+        entry.archive = nil
+        entry.snoozePrint = nil
         entry.answer = nil
         entry.delivery = AnswerDelivery()
         entry.settledAt = nil
@@ -598,11 +632,6 @@ public struct RegistroState: Sendable {
         return into
     }
 
-    /// An answer or an undo that has not arrived.
-    private static func undelivered(_ entry: Entry) -> Bool {
-        (entry.closed?.reason == .answered || entry.closed?.reason == .undone) && !entry.delivery.delivered
-    }
-
     /// One answer of a problem's check, from its probe or from «I did it».
     private static func probed(_ entry: inout Entry, ok: Bool?, at: Date) {
         entry.probe.record(ok: ok, at: at)
@@ -628,8 +657,13 @@ public struct RegistroState: Sendable {
 
     private mutating func create(_ item: RegistroItem, at: Date) {
         guard ItemReserved.admits(item, known: entries[item.id] != nil) else { skipped += 1; return }
-        if let key = item.idempotencyKey, byIdempotency[key] != nil { return }
+        if let key = item.idempotencyKey {
+            if byIdempotency[key] != nil { return }
+            saidUnder[key] = item.saying
+        }
         if let key = item.identityKey, let id = byIdentity[key], var entry = entries[id] {
+            // Words already read, by another road or a later reading: nothing is asked.
+            if Self.readAgain(entry, item, at: at) { return }
             if let into = joined(entry) {
                 update(into) { Self.signal(&$0, item, at: at) }
                 if let ikey = item.idempotencyKey { byIdempotency[ikey] = id }
@@ -643,6 +677,8 @@ public struct RegistroState: Sendable {
                 if entry.asked.changed(by: item) {
                     entry.personSpokeLast = false
                     if item.steps != nil, entry.asked.steps != ItemAsked(item).steps { entry.ticks = [:] }
+                    // Put off, and it asks something else now: in front of the person again (D206).
+                    if item.edition != nil, entry.asked.shapeChanged(by: item) { entry.snoozedUntil = nil }
                     if item.edition != nil { entry.ask(item, at: at) }
                 }
                 entry.asked = entry.asked.told(item)
@@ -658,7 +694,7 @@ public struct RegistroState: Sendable {
                 // Asked again after the person answered: not asked again — the
                 // answer stands, and the agent reads it (§3.5, P16).
                 entry.count += 1
-            } else if at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow || entry.askedAnew(by: item, at: at) {
+            } else if at.timeIntervalSince(entry.closed!.at) <= Self.reopenWindow || entry.askedAnew(by: item, at: at), !Self.owedElsewhere(entry, item) {
                 // Asked anew, what this writing does not say is as it was.
                 let anew = entry.askedAnew(by: item, at: at)
                 let (options, steps, slots) = (entry.item.options, entry.item.steps, entry.item.slots)
@@ -666,6 +702,7 @@ public struct RegistroState: Sendable {
                 // The same thing again, a new episode: what the person did to
                 // the last one does not carry over (review, finding 8).
                 entry.freezeAnswer()
+                entry.freezeGift()
                 entry.closed = nil
                 entry.count += 1
                 entry.openedAt = at
@@ -682,7 +719,7 @@ public struct RegistroState: Sendable {
                 entry.redirect = nil
                 entry.deadlineOutcome = nil
                 entry.seenAt = nil
-                entry.snoozedUntil = nil
+                entry.askedFresh()
                 entry.answer = nil
                 entry.delivery = AnswerDelivery()
                 entry.givenTo = nil
@@ -700,6 +737,8 @@ public struct RegistroState: Sendable {
                 entry.item.options = anew && item.options.isEmpty ? options : item.options
                 entry.item.seq = item.seq
                 entry.item.createdAt = item.createdAt
+                entry.item.title = item.title
+                entry.item.detail = item.detail
                 entry.item.owner = item.owner
                 entry.item.source = item.source
                 // The page's words are those of the episode that is open now.
@@ -715,6 +754,8 @@ public struct RegistroState: Sendable {
                 entry.item.prior = item.prior
                 entry.item.suggested = item.suggested
                 entry.item.closesWhen = item.closesWhen
+                entry.item.links = item.links
+                entry.item.rule = item.rule ?? entry.item.rule
                 entry.item.lacks = item.lacks
                 if item.kind == .problem { entry.probe = entry.probe.reopened(at: at) }
             } else {
@@ -739,7 +780,7 @@ public struct RegistroState: Sendable {
         if let key = item.identityKey { byIdentity[key] = item.id }
     }
 
-    private mutating func update(_ id: String, _ change: (inout Entry) -> Void) {
+    mutating func update(_ id: String, _ change: (inout Entry) -> Void) {
         guard var entry = entries[id] else { skipped += 1; return }
         change(&entry)
         entries[id] = entry

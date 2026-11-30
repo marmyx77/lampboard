@@ -49,6 +49,9 @@ final class RemoteFleet: ObservableObject {
     @Published private(set) var inboxes: [String: RegistroInboxJSON.Payload] = [:]
     /// The actions on items a node did not take, with its reason.
     let refusals = PassthroughSubject<(host: String, refused: ItemRefusal), Never>()
+    /// The done items a node was asked for, and what became of a picture.
+    let pages = PassthroughSubject<(host: String, page: DonePage), Never>()
+    let pieces = PassthroughSubject<(host: String, piece: ItemPiece), Never>()
     /// The answers to the team pages' asks, each with its own id (D290).
     let crewAnswers = PassthroughSubject<CrewAnswer, Never>()
     let spendAnswers = PassthroughSubject<SpendAnswer, Never>()
@@ -285,6 +288,10 @@ final class RemoteFleet: ObservableObject {
             inboxes[host] = inbox
         case .refused(let refused):
             refusals.send((host, refused))
+        case .done(let page):
+            pages.send((host, page))
+        case .piece(let piece):
+            pieces.send((host, piece))
         case .crew(let answer):
             crewAnswers.send(answer)
         case .spend(let answer):

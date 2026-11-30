@@ -208,3 +208,24 @@ struct CrewLabel: View {
         }
     }
 }
+
+/// A control of the mock that lampd has no verb for: drawn as the button would be, off,
+/// and no button at all, so nothing can be pressed and nothing pretends (BRIEF rule 3,
+/// D222's gate). Its reason is on the page beside it, and on hover.
+struct CrewOffControl: View {
+    let title: String
+    let why: String
+    var ghost = false
+
+    var body: some View {
+        Text(title).css(11.5)
+            .foregroundStyle(ghost ? HubPalette.muted : HubPalette.ink)
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 7).fill(ghost ? Color.clear : HubPalette.soft))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(ghost ? Color.clear : HubPalette.line2, lineWidth: 1))
+            .opacity(0.45)
+            .fixedSize()
+            .help(why)
+            .accessibilityLabel("\(title), not available: \(why)")
+    }
+}

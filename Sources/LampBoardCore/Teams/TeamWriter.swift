@@ -2,8 +2,8 @@ import Foundation
 
 extension TeamPackage {
     /// A team made by a sheet, not read from a folder: no skills or tasks of its own.
-    public init(slug: String, name: String, description: String, summary: String, manager: String, roles: [TeamRole],
-                mode: RegistroRouting.Mode, director: String?, account: String, budget: Int? = nil) {
+    init(slug: String, name: String, description: String, summary: String, manager: String, roles: [TeamRole],
+         mode: RegistroRouting.Mode, director: String?, account: String, budget: Int? = nil) {
         self.init(slug: slug, name: name, description: description, summary: summary, manager: manager, roles: roles,
                   mode: mode, director: director, account: account, localSkills: [], tasks: 0, recurring: 0, budget: budget)
     }
@@ -44,25 +44,30 @@ public enum TeamWriter {
         if team.mode == .org, let director = team.director { lines.append("director: \(director)") }
         lines.append("account: \(team.account)")
         if let budget = team.budget { lines.append("budget: \(budget)") }
-        let standard = RoleSettings()
         var roles: [String] = []
         for role in team.roles {
-            let s = role.settings
-            var set: [String] = []
-            if s.agent != standard.agent { set.append("agent: \(s.agent.rawValue)") }
-            if s.wake != standard.wake { set.append("wake: \(s.wake.rawValue)") }
-            if let every = s.every { set.append("every: \(every)") }
-            if s.runs != standard.runs { set.append("runs: \(s.runs.rawValue)") }
-            // A consult role runs no tools: it says no permissions at all.
-            if s.permissions != standard.permissions, s.agent != .consult { set.append("permissions: \(s.permissions.rawValue)") }
-            if let tokens = s.tokens { set.append("tokens: \(tokens)") }
-            if s.host != standard.host { set.append("host: \(s.host.rawValue)") }
+            let set = settings(role.settings)
             guard !set.isEmpty else { continue }
             roles.append("  \(role.slug):")
             roles += set.map { "    " + $0 }
         }
         if !roles.isEmpty { lines += ["roles:"] + roles }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// A role's settings that differ from the defaults, one line each.
+    static func settings(_ s: RoleSettings) -> [String] {
+        let standard = RoleSettings()
+        var set: [String] = []
+        if s.agent != standard.agent { set.append("agent: \(s.agent.rawValue)") }
+        if s.wake != standard.wake { set.append("wake: \(s.wake.rawValue)") }
+        if let every = s.every { set.append("every: \(every)") }
+        if s.runs != standard.runs { set.append("runs: \(s.runs.rawValue)") }
+        // A consult role runs no tools: it says no permissions at all.
+        if s.permissions != standard.permissions, s.agent != .consult { set.append("permissions: \(s.permissions.rawValue)") }
+        if let tokens = s.tokens { set.append("tokens: \(tokens)") }
+        if s.host != standard.host { set.append("host: \(s.host.rawValue)") }
+        return set
     }
 
     static func document(_ fields: [String], body: String) -> String {
@@ -115,6 +120,9 @@ public enum TeamFolder {
     /// its root, and whatever sits under these three folders.
     public static let places = ["agents", "skills", "projects"]
 
+    /// Whether a file's text is read: the rest — scripts, pictures — is the team's and stays on the disk.
+    static func isText(_ path: String) -> Bool { [".md", ".yaml", ".yml"].contains { path.hasSuffix($0) } }
+
     /// What a whole write left behind when it was cut short: the half of it nobody reads.
     public static func isLeftover(_ name: String) -> Bool { name.hasPrefix(".dat.nosync") || name.hasPrefix(".lampboard-") }
 
@@ -142,7 +150,7 @@ public enum TeamFolder {
             let name = (path as NSString).lastPathComponent
             if size > TeamFormat.maxFileBytes {
                 problems.append(TeamProblem(path, "is larger than \(TeamFormat.maxFileBytes) bytes"))
-            } else if name.hasSuffix(".md") || name.hasSuffix(".yaml") || name.hasSuffix(".yml") {
+            } else if isText(name) {
                 if let data = fm.contents(atPath: full), let text = String(data: data, encoding: .utf8) {
                     files[path] = text
                 } else {
@@ -202,7 +210,7 @@ public enum TeamFolder {
     }
 
     /// Writes a team's files into `folder`, made when missing; each file whole,
-    /// or not at all. The folders of roles in `removing` are moved into
+    /// or not at all, and only one whose bytes change, with the mode it had. The folders of roles in `removing` are moved into
     /// `keep` (never deleted), under a name of their own.
     public static func write(_ files: [String: String], to folder: String, removing: [String] = [], keep: String? = nil,
                              now: Date = Date()) throws {
@@ -213,8 +221,15 @@ public enum TeamFolder {
                 throw TeamWriteError.outside(path)
             }
             let url = URL(fileURLWithPath: folder).appendingPathComponent(path)
+            let bytes = Data(files[path]!.utf8), there = fm.contents(atPath: url.path)
+            // What the team's reading holds empty — a script, a picture — is on the disk with
+            // its own bytes: never written over with nothing, whoever sends it (D223).
+            if bytes.isEmpty, !isText(path), there != nil { continue }
+            if there == bytes { continue }
+            let mode = (try? fm.attributesOfItem(atPath: url.path))?[.posixPermissions]
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(files[path]!.utf8).write(to: url, options: .atomic)
+            try bytes.write(to: url, options: .atomic)
+            if let mode { try fm.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path) }
         }
         guard !removing.isEmpty else { return }
         let stamp = Int(now.timeIntervalSince1970)

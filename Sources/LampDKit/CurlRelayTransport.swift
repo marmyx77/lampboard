@@ -48,7 +48,7 @@ public struct CurlRelayTransport: RelayTransport {
         process.standardOutput = output
         process.standardError = errors
         try process.run()
-        if let body { input.fileHandleForWriting.write(body) }
+        if let body { try? input.fileHandleForWriting.write(contentsOf: body) }
         try? input.fileHandleForWriting.close()
         let bytes = output.fileHandleForReading.readDataToEndOfFile()
         _ = errors.fileHandleForReading.readDataToEndOfFile()

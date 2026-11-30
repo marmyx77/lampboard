@@ -26,14 +26,14 @@ public struct TeamPackage: Sendable, Equatable {
     /// In Org chart, the role that filters what reaches the person (Q8).
     public var director: String?
     /// The account every role runs on: a role inherits it (D187).
-    public var account: String
+    public internal(set) var account: String
     /// Skills that ship inside the folder, `skills/<slug>/SKILL.md`.
     public var localSkills: [String]
     /// Starter tasks, `TASK.md` files, and how many recur.
     public var tasks: Int
     public var recurring: Int
     /// The team's budget, in tokens a week, when the sidecar says one.
-    public var budget: Int? = nil
+    public internal(set) var budget: Int? = nil
 
     public func role(_ slug: String) -> TeamRole? { roles.first { $0.slug == slug } }
 }
@@ -46,10 +46,10 @@ public struct TeamRole: Sendable, Equatable {
     public var skills: [String]
     /// AGENTS.md's body: the role's instructions.
     public var instructions: String
-    public var settings: RoleSettings
+    public internal(set) var settings: RoleSettings
 
-    public init(slug: String, name: String, title: String? = nil, reportsTo: String? = nil, skills: [String] = [],
-                instructions: String, settings: RoleSettings = RoleSettings()) {
+    init(slug: String, name: String, title: String? = nil, reportsTo: String? = nil, skills: [String] = [],
+         instructions: String, settings: RoleSettings = RoleSettings()) {
         self.slug = slug
         self.name = name
         self.title = title
@@ -61,7 +61,9 @@ public struct TeamRole: Sendable, Equatable {
 }
 
 /// How a role runs (§9). Every field has a default, so a role the sidecar does
-/// not name runs as a task with permissions denied, never asked.
+/// not name runs as a task with permissions denied, never asked. Read from a file and
+/// written back by the Core alone: nothing acts on them yet, so no app may set one
+/// (D222). The compiler holds it, whatever the control and the file.
 public struct RoleSettings: Sendable, Equatable {
     /// The program a role runs (§9, §21): `AgentChoice` says which a sheet offers.
     /// `command` is one of the person's own commands; `consult` runs no tools.
@@ -76,15 +78,15 @@ public struct RoleSettings: Sendable, Equatable {
     /// Where it runs: this machine (systemd) or the Mac (launchd), which sleeps.
     public enum Host: String, Sendable, CaseIterable { case node, mac }
 
-    public var agent: Agent = .claude
-    public var wake: Wake = .task
+    public internal(set) var agent: Agent = .claude
+    public internal(set) var wake: Wake = .task
     /// Minutes between timer wakes.
-    public var every: Int?
-    public var runs: Runs = .task
-    public var permissions: Permissions = .deny
+    public internal(set) var every: Int?
+    public internal(set) var runs: Runs = .task
+    public internal(set) var permissions: Permissions = .deny
     /// The role's cap, in tokens a week.
-    public var tokens: Int?
-    public var host: Host = .node
+    public internal(set) var tokens: Int?
+    public internal(set) var host: Host = .node
 
     public init() {}
 }
@@ -451,7 +453,7 @@ extension RoleSettings {
             problems.append("roles.\(role).permissions: a consult role runs no tools, so it has no permissions")
         }
         if s.host == .mac, s.wake == .timer {
-            notes.append("roles.\(role) wakes on a timer on the Mac, which sleeps: its wakes wait while the Mac does")
+            notes.append("roles.\(role) asks for a timer on the Mac, which sleeps: kept, and nothing starts it yet")
         }
         return (s, problems, notes)
     }

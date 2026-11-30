@@ -9,22 +9,29 @@ extension RegistroCommand {
     public static func action(_ args: [String], inSession: Bool = false) -> (action: RegistroAction, device: String)? {
         let o = Options(Array(args.dropFirst()))
         // `settle` is the person's `close`; `close` is 2.6's, with a reason.
-        let name = args.first == "settle" ? "close" : args.first == "close" ? nil : args.first
+        let name = args.first == "settle" ? "close" : args.first == "close" ? nil : args.first == "decide-by" ? "decide_by" : args.first
         guard let verb = name.flatMap(RegistroAction.Verb.init(rawValue:)), let item = o.value("item") else { return nil }
         let files = o.values("file")
         switch verb {
-        case .give, .did, .undo, .run, .split, .wake, .reopen, .change, .retry, .join, .close, .tick: break
+        case .give, .did, .undo, .run, .split, .wake, .reopen, .change, .retry, .join, .close, .tick, .step, .restore, .keep, .unread: break
+        // Putting away is the person's: an agent proposes, and does not.
+        case .archive, .withdraw: guard o.value("device") != nil, !inSession else { return nil }
+        case .decideBy: guard o.value("by") != nil else { return nil }
         // Words with a device are the person's, from outside a conversation; an
         // agent's are `item say` without one.
         case .say, .spoke: guard o.value("device") != nil, !inSession else { return nil }
-        // With pictures, an answer needs the desk; without, it is `voce`'s as ever.
-        case .answer: guard !files.isEmpty else { return nil }
+        // An answer is the desk's (D206); one without its words is refused by `voce`.
+        case .answer: guard o.value("device") != nil, !files.isEmpty || o.value("option") != nil || o.value("text") != nil else { return nil }
         default: return nil
         }
-        return (RegistroAction(item: item, verb: verb, option: o.value("option"), text: o.value("text"), to: o.value("to"),
+        // The words of a gift are the person's: never a conversation's.
+        let text = verb == .give && (inSession || o.value("device") == nil) ? nil : o.value("text")
+        return (RegistroAction(item: item, verb: verb, option: o.value("option"), text: text,
+                               to: verb == .decideBy ? o.value("by") : o.value("to"),
                                seq: o.value("seq").flatMap(Int.init), files: files.isEmpty ? nil : files,
                                step: o.value("step").flatMap(Int.init), on: o.flag("off") ? false : nil,
-                               version: o.value("version").flatMap(Int.init)), o.value("device") ?? "lampd item")
+                               version: o.value("version").flatMap(Int.init), holder: verb == .give ? o.value("holder") : nil),
+                verb == .decideBy && (inSession || o.value("device") == nil) ? ItemActor.agentPrefix + (o.value("as") ?? "an agent") : o.value("device") ?? "lampd item")
     }
 
     /// The id an action names when no item has it.
@@ -37,7 +44,8 @@ extension RegistroCommand {
                  .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _), .handed(let item, _, _, _),
                  .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _), .reopened(let item, _),
                  .said(let item, _, _), .carried(let item, _, _, _, _), .picked(let item, _), .nudged(let item, _), .settled(let item, _),
-                 .ticked(let item, _, _, _), .woken(let item, _), .changed(let item, _), .retried(let item, _, _), .spoke(let item, _):
+                 .ticked(let item, _, _, _), .woken(let item, _), .changed(let item, _), .retried(let item, _, _), .spoke(let item, _),
+                 .archived(let item, _), .restored(let item, _), .kept(let item, _), .triaged(let item, _, _), .unread(let item, _):
                 id = item
             case .ownerGone(let owner, _):
                 // An owner with nothing open is a name mistyped, not a success.
@@ -49,6 +57,15 @@ extension RegistroCommand {
             if let id, state[id] == nil { return id }
         }
         return nil
+    }
+
+    /// Why a write was dropped by its idempotency key, when it was not the same write.
+    public static func dropped(_ events: [RegistroEvent], in state: RegistroState) -> String? {
+        guard case .created(let item)? = events.first?.change, let key = item.idempotencyKey,
+              let (entry, saying) = state.written(under: key), saying != item.saying else { return nil }
+        let said = key.hasPrefix(item.owner.project + ":") ? String(key.dropFirst(item.owner.project.count + 1)) : key
+        return "not written: --idempotency \(said) already wrote \(entry.item.id) «\(PlainText.line(entry.item.title))», which says something else. "
+            + "Write it with another key; to ask the same question anew, with the same --identity."
     }
 
     /// The id the person or the agent should use: the new item's, or the one
@@ -63,7 +80,7 @@ extension RegistroCommand {
         let id = entry.item.id
         // Already answered: the agent gets the answer, not a new question (P16)
         // — by the fold's own rule, so the two never disagree (finding 8).
-        if RegistroState.answerStands(entry, again: item, at: item.createdAt), let answer = entry.answer {
+        if RegistroState.answerStands(entry, again: item, at: item.createdAt), let answer = entry.agentAnswer {
             return "\(id) already answered: \(answer)" + (entry.answeredTo(item.createdAt).map { "\n" + $0 } ?? "")
         }
         return echo.hasSuffix("(to the director)") ? "\(id) (to the director)" : id

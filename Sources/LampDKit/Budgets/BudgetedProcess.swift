@@ -4,13 +4,19 @@ import LampBoardCore
 /// A run's process, watched for the caps over it: looked at before it starts,
 /// what it spends written while it spends it, stopped at the line after its cap
 /// is reached or a stop is asked for. Around any process; knows nothing of it.
+///
+/// Under a cap every line that spends is looked at, in a write of its own. So at any
+/// moment a run has one line at most that no look has seen, and what is seen of N runs
+/// is past a cap of A by less than N lines: **A + N × the largest line** (D258). What
+/// a process spends while a look is made and until its stop lands is past that, and
+/// is the machine's time, not a figure of ours.
 final class BudgetedProcess: TaskProcess {
     let inner: TaskProcess
     let paths: LampDPaths
     let run: String
     let windows: BudgetBook.Windows
     let now: () -> Date
-    /// Between two writes of what it spends, unless the cap is nearer than that.
+    /// Between two looks with no cap over it: one may be set while it runs.
     let every: TimeInterval
 
     private let lock = NSLock()
@@ -19,7 +25,7 @@ final class BudgetedProcess: TaskProcess {
     private var meter = LiveMeter()
     private var writtenAt: Date?
     private var written = 0
-    private var room = Int.max
+    private var capped = true
     private var stopping = false
     /// Kept open while the run goes: a look is a transaction, not an opening.
     private var kept: Store?
@@ -62,47 +68,33 @@ final class BudgetedProcess: TaskProcess {
         let grew = meter.feed(text)
         let at = now()
         let due = writtenAt.map { at.timeIntervalSince($0) >= every } ?? true
-        // Near the cap every line is looked at: one that passes it is the last.
-        guard due || (grew && meter.tokens.total - written >= room) else { return false }
+        guard due || (grew && capped) else { return false }
         writtenAt = at
         seq += 1
         let receipt = meter.receipt, attempt = "\(self.attempt)", seq = self.seq, total = meter.tokens.total
         guard let look = try? look(receipt, attempt: attempt, seq: grew || written != total ? seq : nil) else { return false }
         written = total
-        room = look.room
+        capped = look.capped
         stopping = look.stop
         return stopping
     }
 
-    private func look(_ receipt: CostReceipt, attempt: String, seq: Int?) throws -> (stop: Bool, room: Int) {
+    private func look(_ receipt: CostReceipt, attempt: String, seq: Int?) throws -> (stop: Bool, capped: Bool) {
         let store = try store()
-        let out = try store.write { tx -> (Bool, Int) in
-            guard let row = try tx.get(Engine.Run.self, run) else { return (false, Int.max) }
+        let out = try store.write { tx -> (Bool, Bool) in
+            guard let row = try tx.get(Engine.Run.self, run) else { return (false, true) }
             let book = BudgetBook(tx, windows: windows)
             var said = receipt
             said.billing = try CostAccounts.billing(tx, account: row.account) ?? .unknown
             if let seq { try book.saw(run, said, attempt: attempt, seq: seq) }
             if try book.owed(run) != nil {
                 try book.told(run)
-                return (true, 0)
+                return (true, true)
             }
-            return (false, try book.room(BudgetWork(project: row.project, role: row.role, account: row.account)))
+            return (false, try book.policies(over: BudgetWork(project: row.project, role: row.role, account: row.account)).contains { $0.isActive && $0.hardStop && $0.amount > 0 })
         }
         _ = try? store.flush()
         return out
-    }
-}
-
-extension BudgetBook {
-    /// How many tokens a run may spend before it is looked at again: its part of
-    /// what is left under the nearest cap, with the others that go on under it.
-    func room(_ work: BudgetWork) throws -> Int {
-        let starting = RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")
-        return try policies(over: work).filter { $0.isActive && $0.hardStop && $0.amount > 0 && $0.metric == .tokens }.map { policy in
-            let (scope, values) = Self.condition(policy.scope, "r")
-            let going = try tx.query("SELECT count(*) AS n FROM runs r WHERE r.state IN (\(starting)) AND \(scope)", values).first?["n"]?.int ?? 1
-            return max(1, try (policy.amount - observe(policy).total) / max(1, going + 1))
-        }.min() ?? Int.max
     }
 }
 

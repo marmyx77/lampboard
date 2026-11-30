@@ -103,8 +103,10 @@ public struct BudgetRound {
 
     private func answers(_ store: Store, _ report: inout Report) throws {
         // What was committed and not yet told: a card on its way is not a card that is gone.
-        try store.flush()
-        guard try store.waiting() == 0 else { return }
+        do { try store.flush() } catch {
+            report.problems.append("the cards could not be told: \(error)")
+            return
+        }
         let state = RegistroStore(paths: paths).state()
         for (incident, card) in try store.read({ try BudgetBook($0).asking() }) {
             guard let id = incident.item else { continue }
@@ -175,7 +177,7 @@ public struct BudgetRound {
                 try BudgetBook(tx, windows: windows).take(row, holds: holds)
             }
             guard next == .resume else { continue }
-            let outcome = executor.resume(id: row.execution, now: clock(), onlyIf: .suspended)
+            let outcome = executor.resume(id: row.execution, now: clock(), onlyIf: .suspended, byPerson: false)
             try store.write { tx in
                 let book = BudgetBook(tx, windows: windows)
                 switch outcome {

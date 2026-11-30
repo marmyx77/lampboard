@@ -167,6 +167,8 @@ public final class LampDService: @unchecked Sendable {
     }
 
     public func stop() {
+        // Before anything is let go: nothing of the queue starts from here on (E-Q12).
+        EngineDrain.begin()
         state.lock()
         stopping = true
         state.broadcast()

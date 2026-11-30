@@ -701,18 +701,30 @@ were removed in favour of the Hub ([D165](docs/04-decisions.md#d165--one-place-f
 What waits on you that no row shows — a question an agent asked with its proposal
 and a deadline, a step only you can take, a problem that is still broken, what the
 agents decided or delivered while you were away — has one place: the **Inbox**, the
-first row of the Hub's column, with the number of things that need you, also on the
-Dock. It opens as a page in three sections, **Broken**, **Needs you** and **FYI**, and
-the **History** of what closed and why
-([D191](docs/04-decisions.md#d191--one-place-for-what-waits-on-the-person-the-registro-and-its-brake)).
+first row of the Hub's column, with the number of things to do, also on the
+Dock. It opens as a page in three views, **To do**, **Waiting** and **Done**
+([D191](docs/04-decisions.md#d191--one-place-for-what-waits-on-the-person-the-registro-and-its-brake),
+[D201](docs/04-decisions.md#d201--the-macs-inbox-three-views-and-an-item-is-a-conversation)).
 
+- **To do** asks one of three things: *Decide*, *Do*, or *Nobody is on it*, a problem no
+  conversation is working on. Each item says what happens if you leave it, with its choices, its
+  steps (Copy, a tick) or the pictures it asks for.
+- **An item is a conversation.** The field under it is always open, takes pictures, and
+  says where your words go before you send them. What you press waits six seconds, with
+  *Undo*; then the page says what is proved: sent, delivered, picked up, done.
+- **Waiting** holds what is with an agent, what waits for a check, what you put off, and, in
+  red, what did not arrive. Time closes nothing: an agent that says nothing is *no word back*.
+- **Done** is kept for good, searched, with whose word closed it, and opens again.
 - A problem is a state, not a message: it closes by itself when its check passes
   again, and a failure that comes back is the same item with a counter.
-- Nothing is capped: the noise goes by rule — duplicates merge, answered questions
-  are not asked again, a question you already wrote back to is not repeated.
-- Choosing an item marks it seen; its buttons answer with an option (only the true
-  default is drawn as one, and a step only you can take is never first), say you did
-  it, give it to an agent, put it off, or clear it. The phone shows the same Inbox, in its **Inbox** tab.
+- *Open conversation* brings the agent's own conversation to the centre, with the item over
+  it and *Back to Inbox*. The keys: `j` `k` move, `1`–`9` choose, `r` write, `d` done, `o` open, `n` next.
+
+The iPhone and the iPad show the same three views, in their **Inbox** tab: what you press waits
+its six seconds there, goes even if you put the phone away, and is kept and said when there is no
+link ([D203](docs/04-decisions.md#d203--the-iphones-inbox-the-same-three-views-and-nothing-sent-twice)).
+*Language agents write to you in*, in Settings › General and in the phone's Settings, is what they
+are asked to write in.
 
 The items live in `lampd`'s Registro on a Linux machine; agents write to it with
 `lampd item`, and `lampd guard`, as Claude Code's `PreToolUse` hook, holds the steps
@@ -1796,8 +1808,8 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 2340 domain tests, instantaneous
-swift run LampBoardE2E                # 252 end-to-end tests, ~1 minute
+swift run LampBoardTests              # 2768 domain tests, instantaneous
+swift run LampBoardE2E                # 304 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true
 ./Scripts/check-contract.sh            # the assumptions about Claude Code still hold

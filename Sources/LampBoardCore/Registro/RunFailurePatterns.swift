@@ -17,8 +17,18 @@ extension RunFailure {
 
     static func rx(_ pattern: String) -> NSRegularExpression? { try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) }
 
-    /// The beginnings of what Claude Code says itself.
-    static let claudeSentence = rx(#"^(?:error:\s*)?(?:API Error\b|not logged in|please (?:run /login|log in)|(?:invalid|missing) api key|failed to authenticate|oauth (?:refresh|token|authentication)|your (?:session|organization|account|credit)|you(?:'|’)?(?:ve|\s+have)\s+(?:hit|reached)|claude usage limit|credit balance|no conversation found with session id|--resume requires|(?:unknown model|there(?:'|’)s an issue with the selected model)|[\w .-]{1,40} requires usage credits)"#)
+    /// What Claude Code says itself, whole: a tool's sentence may begin the same
+    /// («Credit balance is too low (OpenAI)»), and does not end the same.
+    static let claudeSentence = rx(#"^(?:error:\s*)?(?:"#
+        + #"API Error: \d{3}(?:\s*\{[\s\S]*|\s+(?:[a-z]+_error|overloaded|internal server error|unauthorized|forbidden|too many requests|service unavailable)\b[^()\n]{0,40})?"#
+        + #"|API Error: (?:connection error|request timed out|the operation timed out|response stalled mid-stream|unable to connect to api)[^()\n]{0,80}"#
+        + #"|not logged in(?: · .{1,60}/login)?|please run /login(?: · .{0,80})?|invalid api key(?: · (?:please run /login|fix external api key))?|missing api key · run /login"#
+        + #"|failed to authenticate[.:]? ?(?:oauth session expired[^()\n]{0,60}|api error: 401[^()\n]{0,80})?|oauth refresh failed \(\d{3} [a-z_]+\)|oauth token (?:has expired|revoked)(?:[. ·].{0,60}/login.{0,10})?"#
+        + #"|your session has expired\.(?: run /login\.)?|your organization (?:has been disabled|does not have access to claude)[^()\n]{0,80}"#
+        + #"|you(?:'|’)?(?:ve|\s+have)\s+(?:hit|reached)\s+your\s+(?:(?!of\b)[^()\n]){0,60}?limit(?:[.!]?| [·-] .{0,120})"#
+        + #"|claude usage limit reached.{0,80}|credit balance is too low|no conversation found with session id:? ?\S*|--resume requires a valid session.{0,80}"#
+        + #"|there(?:'|’)s an issue with the selected model.{0,200}|[\w .-]{1,40} requires usage credits.{0,120}"#
+        + #")$"#)
     static let loginPrompt = rx(#"(?:not\s+logged\s+in|please\s+log\s+in|run\s+(?:`?claude\s+login`?|/login)|login\s+required|requires\s+login|unauthorized|authentication\s+required|invalid\s+api\s+key[\s\S]{0,120}(?:/login|claude\s+login|log\s+in)|oauth\s+refresh\s+failed|session\s+has\s+expired)"#)
     static let tokenFailure = rx(#"(?:authentication[_\s-](?:failed|error)|failed\s+to\s+authenticate|invalid\s+bearer\s+token|(?:invalid|expired|revoked)[\s\S]{0,40}(?:bearer|oauth|access)\s+token|(?:bearer|oauth|access)\s+token[\s\S]{0,40}(?:is\s+|has\s+)?(?:invalid|expired|revoked))"#)
     /// LampBoard's, from the corpus: an account no sign-in repairs.
@@ -54,6 +64,18 @@ extension RunFailure {
     /// The same, narrow, for a process that died before any record.
     static let unknownSessionOnStderr = rx(#"no conversation found with session id|--resume requires a valid session"#)
     static let poisoned = rx(#"diagnostics\.previous_message_id.*starts with `msg_`"#)
+    static let toolPath = rx(#"\btools(?:\.\d+|\[\d+\])(?:\.(?:custom|function))?\.(?:name|input_schema|parameters|description|type)\b"#)
+    static let toolProblem = rx(#"at most|too long|max(?:imum)?[_ ]?length|invalid|not valid|must|should|schema|validation|unsupported"#)
+    static let toolNamed = rx(#"(?:invalid|unsupported)\s+(?:tool|function)\s+(?:definition|schema|name)|invalid schema for (?:function|tool)"#)
+    static let toolCause = "provider_tool_definition_invalid"
+
+    /// A tool the run was started with is one the provider does not take: the same
+    /// run fails the same way until the tool, or who gives it, changes.
+    // theirs: packages/adapter-utils/src/acpx-engine/terminal-session-failure.ts#classifyToolDefinitionFailure at dadbc495
+    static func isToolDefinition(_ text: String) -> Bool {
+        (matches(toolPath, text) && matches(toolProblem, text)) || matches(toolNamed, text)
+    }
+
     static let image = rx(#"could not process image"#)
     /// Claude Code's own sentence on standard error, at the start of its line.
     static let tokenFailureOnStderr = rx(#"^(?:error:\s*)?failed\s+to\s+authenticate\b"#)
@@ -76,6 +98,7 @@ extension RunFailure {
     // MARK: the result's own words
 
     /// `errors`: strings, `{message|error|code}`, or the object's JSON.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#extractClaudeErrorMessages at dadbc495
     static func errorMessages(_ result: [String: Any]) -> [String] {
         ((result["errors"] as? [Any]) ?? []).compactMap { entry in
             if let text = entry as? String {
@@ -89,11 +112,13 @@ extension RunFailure {
     }
 
     /// The result's own messages: what the provider, or Claude Code, said.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#collectClaudeTerminalText at dadbc495
     static func ownMessages(_ result: [String: Any]) -> [String] {
         ([string(result["result"]).trimmingCharacters(in: .whitespacesAndNewlines),
           string(result["error"]).trimmingCharacters(in: .whitespacesAndNewlines)] + errorMessages(result)).filter { !$0.isEmpty }
     }
 
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeMaxTurnsResult at dadbc495
     static func isMaxTurns(_ result: [String: Any]) -> Bool {
         if lowered(result, ["subtype"]) == ["error_max_turns"] { return true }
         return lowered(result, ["stop_reason", "stopReason", "error_code", "errorCode", "terminal_reason"])
@@ -101,13 +126,17 @@ extension RunFailure {
     }
 
     /// A policy refusal exits cleanly: read from the structured fields alone.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeRefusalResult at dadbc495
     static func isRefusal(_ result: [String: Any]) -> Bool {
         if ["model_refusal", "refusal"].contains(lowered(result, ["subtype"])[0]) { return true }
         return lowered(result, ["stop_reason", "stopReason", "error_code", "errorCode"]).contains("refusal")
     }
 
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeUnknownSessionError at dadbc495
     static func isUnknownSession(_ result: [String: Any]) -> Bool { any(unknownSession, ownMessages(result)) }
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudePoisonedPreviousMessageIdError at dadbc495
     static func isPoisoned(_ result: [String: Any]) -> Bool { any(poisoned, ownMessages(result)) }
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeImageProcessingError at dadbc495
     static func isImage(_ result: [String: Any]) -> Bool { any(image, ownMessages(result)) }
 
     // MARK: where to sign in
@@ -119,6 +148,7 @@ extension RunFailure {
         providerLink(in: (own + trace.plain + [trace.stderr]).joined(separator: "\n"))
     }
 
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#extractClaudeLoginUrl at dadbc495
     static func providerLink(in text: String) -> String? {
         guard let url else { return nil }
         for match in url.matches(in: text, range: NSRange(text.startIndex..., in: text)) {

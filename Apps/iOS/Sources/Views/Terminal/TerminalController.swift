@@ -45,6 +45,12 @@ final class TerminalSession {
     @ObservationIgnored var onDroppedFiles: (([NSItemProvider]) -> Void)?
     @ObservationIgnored private var dropsTaken = false
     @ObservationIgnored private var appliedLook: LiveAppearance?
+    /// A line the person sent with keys of this terminal's own (D199): never one with
+    /// a paste, a file or an answer's button in it.
+    @ObservationIgnored var onLine: (() -> Void)? {
+        didSet { line = SpokeWatch() }
+    }
+    @ObservationIgnored private var line = SpokeWatch()
     /// When the attach asked from the foreground (or from a parked terminal shown
     /// again) drew its first bytes: «<count> <milliseconds>», for the UI tests.
     private(set) var firstFrame = ""
@@ -190,7 +196,19 @@ final class TerminalSession {
         case .typed: break
         }
         if controlArmed { controlArmed = false }
+        heard(bytes)
         deliver(bytes)
+    }
+
+    /// What the person's own key was, for the line they are writing.
+    private func heard(_ bytes: [UInt8]) {
+        switch TypedKey.of(bytes) {
+        case .foreign: line.wrote()
+        case .key(let key):
+            // Into an attach that ended, or one still on its way, nothing reached its agent.
+            let attached = opened && !parked && closedReason == nil && notice == nil
+            if line.press(key), attached, view?.terminalStateSnapshot().bracketedPasteMode == true { onLine?() }
+        }
     }
 
     func press(_ key: BarKey) {
@@ -206,6 +224,7 @@ final class TerminalSession {
             controlArmed = false
             view?.controlModifier = false
         }
+        heard(bytes)
         deliver(bytes)
     }
 
@@ -224,6 +243,7 @@ final class TerminalSession {
             controlArmed = false
             view?.controlModifier = false
         }
+        line.wrote()
         deliver(answer.bytes)
         if answer == .no, let view, !view.isFirstResponder {
             keyboardShown = view.becomeFirstResponder()
@@ -255,6 +275,7 @@ final class TerminalSession {
     /// mention. Claude Code asks for bracketed paste; before the screen has said
     /// so, it is assumed, as it is the session's own prompt that will read it.
     func paste(_ text: String) {
+        line.wrote()
         let bracketed = view?.terminalStateSnapshot().bracketedPasteMode ?? true
         deliver(LiveSurfaceText.bytes(text, bracketed: bracketed))
     }
@@ -293,6 +314,7 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
     }
     private var terminalView: TerminalView { session.terminalView }
     private var opened = false
+    private var appeared = false
     private var resetObserver: NSObjectProtocol?
 
     init(session: TerminalSession, appearance: LiveAppearance? = nil) {
@@ -307,17 +329,9 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor(RGBA(liveHex: appearance.theme.card))
-        // A kept terminal's view may still be in a controller given back.
-        terminalView.removeFromSuperview()
-        terminalView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(terminalView)
-        NSLayoutConstraint.activate([
-            terminalView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
-            terminalView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
-            terminalView.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-            terminalView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
-        terminalView.terminalDelegate = self
+        // A kept terminal's view may still be in a controller given back: it is taken on
+        // the next turn, never here (`takeLater`).
+        if terminalView.superview == nil { take() } else { takeLater() }
         session.apply(appearance)
         // Drops on the iPad (patch 4); the iPhone attaches from the terminal's menu.
         if UIDevice.current.userInterfaceIdiom == .pad { session.takeDrops() }
@@ -328,12 +342,43 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
         }
     }
 
+    /// This controller's, or another's that had it.
+    private var hasTerminal: Bool { terminalView.superview === view }
+
+    /// This is made and laid out inside SwiftUI's update. The view of another controller
+    /// may hold the keyboard, which UIKit gives back to it when its tab returns: taking
+    /// it here would send the keyboard away, and the keyboard's layout update the same
+    /// graph again, for good (the main thread's own stack, iOS 27, 29 November).
+    private func takeLater() {
+        DispatchQueue.main.async { [weak self] in
+            // Only a controller on screen: one made and not shown takes nothing from it.
+            guard let self, !self.hasTerminal, self.view.window != nil else { return }
+            self.take()
+            self.view.layoutIfNeeded()
+            if self.appeared { self.typeHere() }
+        }
+    }
+
+    private func take() {
+        terminalView.removeFromSuperview()
+        terminalView.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(terminalView)
+        NSLayoutConstraint.activate([
+            terminalView.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
+            terminalView.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
+            terminalView.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+            terminalView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        terminalView.terminalDelegate = self
+        view.setNeedsLayout()
+    }
+
     /// The columns and rows SwiftTerm draws now.
     var drawnSize: TerminalDimensions { terminalView.terminalDimensions }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard !opened, terminalView.bounds.width > 0 else { return }
+        guard !opened, hasTerminal, terminalView.bounds.width > 0 else { return }
         // SwiftTerm takes its new size in its own layoutSubviews, which UIKit runs
         // after this: until then it still has the 80×25 it was made with, and tmux
         // would draw 80 columns on a phone's 52 (build 6, the person's iPhone).
@@ -343,8 +388,24 @@ final class TerminalController: UIViewController, TerminalViewDelegate {
         session.mounted(cols: size.cols, rows: size.rows)
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // Another window may have shown it meanwhile.
+        if !hasTerminal { takeLater() }
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        appeared = true
+        if hasTerminal { typeHere() } else { takeLater() }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        appeared = false
+    }
+
+    private func typeHere() {
         // With `-hardware-keyboard` the screenshot shows the iPad as it is with its
         // keyboard: no software keyboard over the terminal.
         guard !HardwareKeyboard.shared.forced else { return }

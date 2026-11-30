@@ -28,6 +28,7 @@ enum RunHealSuite {
     @discardableResult
     static func exec(_ p: LampDPaths, _ ex: TaskExecutor, id: String, _ body: String, session: String? = nil, configDir: String? = nil) -> TaskResult? {
         let spec = TaskSpec(id: id, adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "Tidy the notes.", session: session, configDir: configDir)
+        if let configDir { try? FileManager.default.createDirectory(atPath: configDir, withIntermediateDirectories: true) }
         _ = ex.start(spec, origin: .person, now: Date())
         return ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, body), home: p.home)
     }
@@ -58,7 +59,29 @@ enum RunHealSuite {
             }
         },
 
+        TestCase("E-E12, E-E24: a fresh one that takes a dead one's place is told once what is left of it, asked before its transcript is put by") { t in
+            let p = home()
+            var ex = executor(p)
+            let config = p.home + "/account", asked = RunGrantedSuite.Collected()
+            let project = config + "/projects/" + String(ExecutorSuite.folder(p).map { $0.isASCII && ($0.isLetter || $0.isNumber) || $0 == "-" ? $0 : "-" })
+            try? FileManager.default.createDirectory(atPath: project, withIntermediateDirectories: true)
+            let file = project + "/\(FakeClaude.session).jsonl"
+            _ = FileManager.default.createFile(atPath: file, contents: Data("{}".utf8))
+            ex.history = { session in
+                asked.add(session + (FileManager.default.fileExists(atPath: file) ? " there" : " gone"))
+                return "We agreed on blue."
+            }
+            let r = exec(p, ex, id: "h1", resumes(FakeClaude.say(FakeClaude.result(poison, error: true))), session: FakeClaude.session, configDir: config)
+            t.expectEqual(r?.outcome, .pass)
+            t.expectEqual(asked.all, [FakeClaude.session + " there"])
+            let said = FakeClaude.stdin(p.home)
+            t.expect(said.contains("could not be gone on from") && said.contains("What is left of the conversation before:\n\nWe agreed on blue.\n\nTidy the notes."), said)
+            exec(p, ex, id: "h2", FakeClaude.say(FakeClaude.result("Done.")), session: FakeClaude.session)
+            t.expectEqual(FakeClaude.stdin(p.home), "Tidy the notes.", "one that goes on remembers")
+        },
+
         TestCase("E-E24, E-E26: a fresh one that fails the same way is not tried again, and no dead id is kept (claude-local-execute.test.ts:1942)") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › forces clearSession when the recovery retry also reports a poisoned previous_message_id
             let p = home()
             let ex = executor(p)
             let always = FakeClaude.say(FakeClaude.result(poison, error: true, session: "fffff111-0000-4000-8000-000000000003")) + "\nexit 1"
@@ -188,10 +211,10 @@ enum RunHealSuite {
             t.expectEqual(item?.link?.url, "https://claude.ai/oauth/authorize?code=true")
             t.expectEqual(item?.step, "claude /login")
             t.expectEqual(ExecutorSuite.task(p, "l1")?.status, .suspended)
-            exec(p, ex, id: "l2", FakeClaude.say(FakeClaude.result("Not logged in · Please run /login", error: true)) + "\nexit 1", configDir: "/home/dev/it's")
+            exec(p, ex, id: "l2", FakeClaude.say(FakeClaude.result("Not logged in · Please run /login", error: true)) + "\nexit 1", configDir: p.home + "/it's")
             let other = open(p, "executor:signin:").last?.item
             t.expectEqual(open(p, "executor:signin:").count, 2, "one per account")
-            t.expectEqual(other?.step, #"CLAUDE_CONFIG_DIR='/home/dev/it'\''s' claude /login"#)
+            t.expectEqual(other?.step, "CLAUDE_CONFIG_DIR='\(p.home)/it'\\''s' claude /login")
             t.expectNil(other?.link)
         },
 

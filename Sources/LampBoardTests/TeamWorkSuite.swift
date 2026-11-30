@@ -125,12 +125,15 @@ enum TeamWorkSuite {
         TestCase("Piece 3: with STOP on, everything waits on the person; an absence becomes one item with its identity") { t in
             let events = created(item("u", .blocked, role: "qa"))
             t.expectEqual(verdicts(events, stopped: true)["u"], .waiting(.userStop))
-            guard let finding = AssignedWork.violations(RegistroState(events: events), project: "shop", facts: .init(now: at(10))).first
-            else { return t.fail("no absence") }
-            let problem = AssignedWork.problem(finding, project: "shop", account: "default", now: at(10))
+            let findings = AssignedWork.violations(RegistroState(events: events), project: "shop", facts: .init(now: at(10)))
+            let problem = AssignedWork.problem(findings, project: "shop", account: "default", now: at(10))
             t.expectEqual(problem.kind, .problem)
-            t.expectEqual(problem.identityKey, "shop:absence:u")
-            t.expectEqual(problem.owner.role, "qa")
+            t.expectEqual(problem.identityKey, "shop:absence", "one signal for the project, whatever their number")
+            t.expectEqual(problem.detail, "u (qa): blocked, and nothing says why")
+            let blocks = (1...500).map { item("i\($0)", .blocked, role: "qa") }.map { RegistroEvent(at: $0.createdAt, .created($0)) }
+            let many = AssignedWork.violations(RegistroState(events: blocks), project: "shop", facts: .init(now: at(10)))
+            let all = AssignedWork.problem(many, project: "shop", account: "default", now: at(10)).detail
+            t.expect(all?.contains("and 497 more then") == true && (all?.count ?? 999) < 200, all ?? "-")
         },
     ])
 }

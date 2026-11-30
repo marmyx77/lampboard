@@ -4,6 +4,7 @@
 // Claude Code 2.1.332 gives its own children added, the run's mark. See
 // Ported/PAPERCLIP.md.
 import Foundation
+import LampBoardCore
 
 /// What a run's process gets of the environment it is started from.
 public enum RunEnvironment {
@@ -22,7 +23,8 @@ public enum RunEnvironment {
     /// The inherited variables, the invocation's over them (`nil` takes one
     /// away), and the strip last: neither side can bring one back.
     public static func child(of inherited: [String: String], over: [String: String?], mark value: String) -> [String: String] {
-        var out = inherited
+        // Who another run was, or whoever started the service, is nobody here.
+        var out = inherited.filter { !RunVariables.isOwn($0.key) }
         for (key, value) in over { out[key] = value }
         for key in nesting + serviceManager { out[key] = nil }
         out[mark] = value

@@ -20,11 +20,9 @@ public enum TeamCatalog {
         public var description: String { team?.description ?? "" }
 
         /// A draft from it: every role on, its skills and tasks carried.
-        public func draft(account: String = "default") -> TeamDraft? {
+        public func draft() -> TeamDraft? {
             guard let team else { return nil }
-            var draft = TeamDraft(team, extra: files.filter { $0.key.hasPrefix("skills/") || $0.key.hasPrefix("projects/") })
-            draft.account = account
-            return draft
+            return TeamDraft(team, files: files)
         }
     }
 

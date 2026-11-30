@@ -70,8 +70,13 @@ public enum AssignedWork {
         public var intents: [String: Intent]
         /// STOP is on: everything waits on the person.
         public var stopped: Bool
+        /// The project's director is woken with what is blocked (`RegistroDigest`),
+        /// and its last run did not fail: what it has not answered yet is its move,
+        /// and a silent one is «Director not responding».
+        public var directed: Bool
 
-        public init(now: Date, liveRuns: [String: String] = [:], intents: [String: Intent] = [:], stopped: Bool = false) {
+        public init(now: Date, liveRuns: [String: String] = [:], intents: [String: Intent] = [:], stopped: Bool = false, directed: Bool = false) {
+            self.directed = directed
             self.now = now
             self.liveRuns = liveRuns
             self.intents = intents
@@ -111,6 +116,8 @@ public enum AssignedWork {
     static func evaluate(_ entry: RegistroState.Entry, role: String, open: [RegistroState.Entry], facts: Facts) -> Verdict? {
         let item = entry.item
         if item.kind == .decided || (item.kind == .delivered && item.verified) { return nil }
+        // What the executor says of the role's own run is the signal already (D207, D215).
+        if item.kind == .problem, item.author == "lampd", item.identityKey?.hasPrefix("executor:") == true { return nil }
         // 1. A live run.
         if let run = facts.liveRuns[role] { return .liveRun(run) }
         // 2. A durable intent.
@@ -132,7 +139,10 @@ public enum AssignedWork {
             // Not verified: a review somebody holds, or nobody will wake it.
             return entry.givenTo == nil ? .violation(.inReviewWithoutActionPath) : .waiting(.review)
         case .blocked:
-            guard let reason = item.waiting else { return .violation(.unknownBlock) }
+            // With no reason of its own: with its director, or answered by it (D207).
+            guard let reason = item.waiting else {
+                return facts.directed || entry.directorNote != nil ? .waiting(.review) : .violation(.unknownBlock)
+            }
             guard reason == .dependency, let other = entry.givenTo else { return .waiting(reason) }
             return dependency(on: other, from: role, open: open, facts: facts)
         case .problem:
@@ -182,13 +192,18 @@ public enum AssignedWork {
         }
     }
 
-    /// The item an absence becomes: a problem with its own identity, so the
-    /// same absence found again is the same item with a counter.
-    public static func problem(_ finding: Finding, project: String, account: String, now: Date) -> RegistroItem {
-        RegistroItem(
-            id: "absence-\(finding.item)", kind: .problem, title: "Nobody will pick this up: \(finding.item)",
-            detail: finding.detail, owner: ItemOwner(project: project, role: finding.role),
-            account: account, author: "lampd", source: ItemSource(text: finding.detail, via: "invariant"),
-            createdAt: now, identityKey: "\(project):absence:\(finding.item)", probeEvery: 10 * 60)
+    /// The identity of a project's absences: one signal, whatever their number.
+    public static func key(_ project: String) -> String { "\(project):absence" }
+
+    /// The one item a project's absences become: a problem, closed by its probe
+    /// when there are none. Which they are now is on the project's team page.
+    public static func problem(_ findings: [Finding], project: String, account: String, now: Date) -> RegistroItem {
+        let shown = findings.prefix(3).map(\.detail)
+        let more = findings.count > shown.count ? "\nand \(findings.count - shown.count) more then; the project's team page lists them as they are now." : ""
+        let detail = shown.joined(separator: "\n") + more
+        return RegistroItem(
+            id: "absence-\(project)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: "Open work in \(project) that nobody will pick up",
+            detail: detail, owner: ItemOwner(project: project), account: account, author: "lampd",
+            source: ItemSource(text: detail, via: "invariant"), createdAt: now, identityKey: key(project), probeEvery: 10 * 60)
     }
 }

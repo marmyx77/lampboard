@@ -16,6 +16,7 @@ extension Preferences {
         static let hubLastColumn = "hub.lastColumn"
         static let hubCloseSaid = "hub.closeSaid"
         static let updateAt = "app.updateAt"
+        static let agentLanguage = "agents.language"
     }
 
     private var store: UserDefaults { Self.sharedDefaults }
@@ -65,6 +66,22 @@ extension Preferences {
         get { store.string(forKey: AppKey.hubLastColumn) }
         nonmutating set { store.set(newValue, forKey: AppKey.hubLastColumn) }
     }
+
+    /// «Language agents write to you in»: chosen here or on another device, with its
+    /// date; nil while nobody ever chose.
+    var agentLanguage: RowPreferences.Stamped<String>? {
+        get {
+            guard let kept = store.dictionary(forKey: AppKey.agentLanguage), let value = kept["value"] as? String, let at = kept["at"] as? Date else { return nil }
+            return RowPreferences.Stamped(value, at: at)
+        }
+        nonmutating set {
+            guard newValue != agentLanguage else { return }
+            store.set(newValue.map { ["value": $0.value, "at": $0.at] }, forKey: AppKey.agentLanguage)
+        }
+    }
+
+    /// This Mac's own languages, the first its own: what «system» means.
+    static var macLanguages: [String] { Locale.preferredLanguages }
 
     /// The first close of the Hub was explained.
     var hubCloseSaid: Bool {

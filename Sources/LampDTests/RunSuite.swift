@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 
@@ -62,6 +62,77 @@ enum RunSuite {
                 t.expectEqual(TaskLedger(paths: p).files().runs["t1"]?.last?.phase, .finished)
                 t.expectEqual(TaskLedger(paths: p).files().tasks["t1"]?.status, .done)
                 t.expectEqual(losses(p), [], "nobody lost")
+            }
+        },
+
+        TestCase("the run's own Stop is read again at the last look, and nothing of it is started; a later run starts on its scope's session and not on the one it was asked with") { t in
+            WorkF.with(t) { p in
+                guard let (m, run, record) = running(p, t) else { return }
+                t.expectNil(m.executor.lastGate(run, record))
+                _ = try m.executor.ledger.transact(now: t0 + 10) { try TaskExecutor.askStop($0, "t1", stop()) }
+                t.expectEqual(m.executor.lastGate(run, record), .stopAsked)
+            }
+            WorkF.with(t) { p in
+                let m = launched(p)
+                _ = m.run(t0 + 5)
+                t.expectEqual(get(p, "t1#1")?.session, "ses_1")
+                var asked = spec(p); asked.session = "ses_old"
+                try Store.open(p).write { try $0.put(TaskRecord(id: "t1", spec: asked, origin: .person, status: .done, at: t0 + 6)) }
+                _ = m.executor.resume(id: "t1", now: t0 + 10)
+                t.expectEqual(m.executor.claim(id: "t1", run: 2, now: t0 + 11)?.1.spec.session, "ses_1")
+            }
+        },
+
+        TestCase("a session that a run ended at its turn limit, or poisoned, is not the next run's, whoever kept it") { t in
+            for code in ["max_turns", "poisoned_session", "unknown_session", "image_processing", "busy"] {
+                WorkF.with(t) { p in
+                    let m = launched(p)
+                    _ = m.run(t0 + 5)
+                    _ = m.executor.resume(id: "t1", now: t0 + 10)
+                    _ = m.run(t0 + 15, failure: #"{"category":"other","code":"\#(code)","detail":"x","resetsAt":null}"#)
+                    guard let record = ExecutorSuite.task(p, "t1") else { return t.fail("no task") }
+                    t.expectEqual(m.executor.nextSession(of: record, prompt: nil).session, code == "busy" ? "ses_1" : nil, code)
+                }
+            }
+        },
+
+        TestCase("E-Q12: while lampd closes nothing of the queue starts, and it stays queued") { t in
+            WorkF.with(t) { p in
+                let m = Machine(p)
+                m.executor.draining = { true }
+                t.expectEqual(m.executor.start(spec(p), origin: .person, now: t0), .queued(run: 1, reason: "t1#1 waits: lampd is stopping"))
+                _ = m.look(t0 + 10)
+                t.expectEqual(m.launcher.units.count, 0)
+                m.executor.draining = { false }
+                _ = m.executor.dispatchDue(now: t0 + 60, enabled: [])
+                t.expectEqual(m.launcher.units.count, 1)
+            }
+        },
+
+        TestCase("E-Q11: nothing starts behind a run whose unit is still there, whatever its row says; it goes when the unit does") { t in
+            WorkF.with(t) { p in
+                let m = launched(p)
+                _ = m.run(t0 + 5)
+                t.expectEqual(get(p, "t1#1")?.state, .succeeded)
+                m.control.states["lampboard-task-t1"] = .active(invocation: nil)
+                t.expectEqual(m.executor.resume(id: "t1", now: t0 + 10), .queued(run: 2, reason: "t1#2 waits for t1#1, whose unit is still there, to end"))
+                t.expectEqual(m.executor.dispatchDue(now: t0 + 20, enabled: []).values.filter { if case .launched = $0 { return true }; return false }.count, 0)
+                t.expectEqual(m.launcher.units.count, 1)
+                m.control.states["lampboard-task-t1"] = .inactive
+                _ = m.executor.dispatchDue(now: t0 + 60, enabled: [])
+                t.expectEqual(m.launcher.units.count, 2, "\(get(p, "t1#2")?.state.rawValue ?? "-")")
+            }
+        },
+
+        TestCase("what it cost is written with its end, in one; settled after it, it is the same") { t in
+            WorkF.with(t) { p in
+                guard let (m, run, record) = running(p, t) else { return }
+                func charged() throws -> [Int] { try Store.open(p).read { try $0.query("SELECT input + output AS n FROM costEvents").compactMap { $0["n"]?.int } } }
+                t.expect(m.executor.finish(run, record, result(p, ExecutorSuite.answer("t1")), now: t0 + 20), "ended")
+                let first = try charged()
+                t.expectEqual(first.count, 1, "nothing settled it yet")
+                m.executor.settleCosts(run: run.id)
+                t.expectEqual(try charged(), first)
             }
         },
 
@@ -164,10 +235,47 @@ enum RunSuite {
             WorkF.with(t) { p in
                 guard let (m, run, _) = running(p, t) else { return }
                 m.control.other = .inactive
-                m.executor.spawnedAlive = { $0.id == run.id }
+                m.executor.spawned = { $0.id == run.id ? .alive : nil }
                 t.expectEqual(m.executor.reap(now: t0 + 60), [])
-                m.executor.spawnedAlive = { _ in false }
+                m.executor.spawned = { _ in .dead }
                 t.expectEqual(m.executor.reap(now: t0 + 61), ["t1"])
+            }
+            // One nobody can tell is not gone: a real process, recorded in another PID namespace. Its run is
+            // not ended, and no other starts; past any end it is the person's.
+            WorkF.with(t) { p in
+                guard let (m, run, _) = running(p, t) else { return }
+                let process = Foundation.Process()
+                process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+                process.arguments = ["60"]
+                try process.run()
+                defer { process.terminate() }
+                let identity = RunIdentity.of(process.processIdentifier)
+                try Store.open(p).write { tx in
+                    let words = (identity.column ?? "").split(separator: " ")
+                    guard words.count == 3 else { return t.fail("no identity here") }
+                    try tx.query("UPDATE runs SET pid = ?, processStart = ? WHERE id = ?", [.int(Int64(process.processIdentifier)), .text("\(words[0]) pid:[1] \(words[2])"), .text(run.id)])
+                }
+                m.control.other = .inactive
+                m.executor.spawned = { RunIdentity($0)?.verdict() }
+                t.expectEqual(get(p, run.id).flatMap { RunIdentity($0)?.verdict() }, .unsure)
+                t.expectEqual(m.executor.reap(now: t0 + 600), [], "not ended")
+                t.expectEqual(get(p, run.id)?.state, .running)
+                guard case .refused = m.executor.resume(id: "t1", now: t0 + 601) else { return t.fail("a second run beside it") }
+                t.expectEqual(m.executor.reap(now: t0 + 90_000), ["t1"])
+                t.expectEqual(get(p, run.id)?.state, .unknown, "the person's")
+            }
+            // Nobody to ask of the unit: the lock of who ran it, free, is proof; held, or with its agent alive, it is none.
+            WorkF.with(t) { p in
+                guard let (m, run, _) = running(p, t) else { return }
+                m.control.other = .unknown
+                guard case .held(let lock) = RunLock.take(p, "t1", 1) else { return t.fail("no lock") }
+                t.expectEqual(m.executor.reap(now: t0 + 60), [], "held")
+                lock.letGo()
+                m.executor.spawned = { $0.id == run.id ? .alive : nil }
+                t.expectEqual(m.executor.reap(now: t0 + 61), [], "its agent is alive")
+                m.executor.spawned = { _ in .dead }
+                t.expectEqual(m.executor.reap(now: t0 + 62), ["t1"])
+                t.expect(RegistroStore(paths: p).state().all.contains { $0.isOpen && $0.item.title == "Task t1 ended and said nothing" }, "said, once")
             }
             // A unit of the same name with another InvocationID is another run's.
             WorkF.with(t) { p in

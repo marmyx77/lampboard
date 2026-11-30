@@ -13,6 +13,7 @@ extension TaskExecutor {
                                     windows: ExecutorWindows.reader(paths: paths, name: config.name), environment: passed(environment))
         if let systemctl = SystemctlControl.locate(environment: environment) { executor.control = SystemctlControl(tool: systemctl) }
         executor.invocation = environment["INVOCATION_ID"].flatMap { $0.isEmpty ? nil : $0 }
+        executor.history = { session in RegistroCollect(paths: paths).handoff(session: session).flatMap { SessionHandoff.hasHistory($0) ? $0 : nil } }
         executor.circuit()
         return executor
     }
@@ -20,7 +21,7 @@ extension TaskExecutor {
     /// What the other lanes say of a role and of a run, asked by the engine.
     public mutating func circuit() {
         let paths = self.paths
-        spawnedAlive = { RunIdentity($0)?.verdict() == .alive }
+        spawned = { RunIdentity($0)?.verdict() }
         // STOP is asked by itself, and a run waits for it; the rest is the role's life.
         roleGate = { project, role in
             switch RoleGate(paths: paths).ask(project, role) {
@@ -38,6 +39,10 @@ extension TaskExecutor {
                 : "Before anything else, read agents/\(team.role)/\(RoleBundle.entry) in \(record.spec.folder): it says who you are. It is too long to be given to you here."
         }
         goal = { GoalStore(paths: paths).goal($0)?.line }
+        // A plan a run writes first is asked about when the run begins and when it ends (A-I43).
+        let review = PlanReview(paths: paths, planFile: { $0.planFile })
+        plan = RunPlan(began: { try review.began($0, run: $1, spec: $2) },
+                       ended: { end, spec in _ = try review.ended(end.execution, run: end.run, spec: spec, project: end.project, role: end.role, session: end.session, now: end.at) })
     }
 
     /// What the executor sets on a run's unit, of the environment it runs in.

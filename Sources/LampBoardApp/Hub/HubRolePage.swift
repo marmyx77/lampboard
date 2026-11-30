@@ -335,7 +335,7 @@ struct HubRoleRetire: View {
         Task {
             defer { working = false }
             guard let read = await teams.package(context.ref) else { crew.refused = "The team's files could not be read: nothing was done."; return }
-            var draft = TeamDraft(read.team, extra: read.extra)
+            var draft = TeamDraft(read.team, files: read.files)
             guard let at = draft.roles.firstIndex(where: { $0.slug == context.slug }) else { return }
             draft.roles[at].on = false
             let problems = draft.problems

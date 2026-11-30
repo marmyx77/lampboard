@@ -12,6 +12,7 @@ import Foundation
 public enum Untrusted {
 
     /// With no control characters but the newline and the tab.
+    // theirs: server/src/services/recovery/successful-run-handoff.ts#readUntrustedText at dadbc495
     public static func clean(_ text: String) -> String {
         let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         let kept = lines.unicodeScalars.filter { scalar in
@@ -22,16 +23,20 @@ public enum Untrusted {
     }
 
     /// On one line.
+    // theirs: server/src/services/recovery/successful-run-handoff.ts#readInlineUntrustedText at dadbc495
     public static func line(_ text: String) -> String {
         clean(text).split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     /// Between fences longer than any run of backticks inside.
+    // theirs: server/src/services/recovery/successful-run-handoff.ts#fenceUntrustedText at dadbc495
     public static func fence(_ text: String) -> String {
         let cleaned = clean(text)
         var longest = 2, run = 0
-        for character in cleaned {
-            run = character == "`" ? run + 1 : 0
+        // By scalars: to Swift a backtick with a mark that does not show after it is
+        // another character, and to whoever reads a fence it is a backtick.
+        for scalar in cleaned.unicodeScalars {
+            run = scalar == "`" ? run + 1 : 0
             longest = max(longest, run)
         }
         let fence = String(repeating: "`", count: longest + 1)

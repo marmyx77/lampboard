@@ -76,9 +76,12 @@ enum StoreChild {
                 // race <home> <event> <count>: the runs r0…, all seen running. Both processes pass a
                 // barrier at each; then, in turn, both go at once, or one holds the file until
                 // the other has come to it, and so wins.
-                let store = try Store.open(p)
+                let began = Date()
+                let store: Store
+                do { store = try Store.open(p) } catch { say("error open after \(Date().timeIntervalSince(began)) s: \(error)"); return 1 }
                 guard let event = RunState.Event(rawValue: args[2]) else { return 64 }
-                let me = args[2], other = me == "stop" ? "exited" : "stop"
+                // «hot» (p-hire): one process alone, as fast as it can, against the suite's own writes.
+                let me = args[2], other = me == "stop" ? "exited" : "stop", hot = args.count >= 5
                 func mark(_ what: String, _ i: Int) { _ = FileManager.default.createFile(atPath: "\(home)/\(what)-\(me)-\(i)", contents: nil) }
                 func wait(_ what: String, _ i: Int) -> Bool {
                     for _ in 0..<600_000 {
@@ -95,20 +98,47 @@ enum StoreChild {
                     if !wait("asks", i) { say("odd \(i) nobody asked") }
                     usleep(1000)
                 }
+                if hot {
+                    _ = FileManager.default.createFile(atPath: home + "/ready-" + me, contents: nil)
+                    while !FileManager.default.fileExists(atPath: home + "/go") { usleep(200) }
+                }
                 for i in 0..<n(3) {
-                    mark("at", i)
-                    guard wait("at", i) else { say("odd \(i) alone"); return 1 }
-                    if StoreChild.leads(i) == me { holds = i } else if StoreChild.leads(i) == other {
-                        guard wait("in", i) else { say("odd \(i) not held"); return 1 }
-                        mark("asks", i)
+                    if !hot {
+                        mark("at", i)
+                        guard wait("at", i) else { say("odd \(i) alone"); return 1 }
+                        if StoreChild.leads(i) == me { holds = i } else if StoreChild.leads(i) == other {
+                            guard wait("in", i) else { say("odd \(i) not held"); return 1 }
+                            mark("asks", i)
+                        }
                     }
-                    let out = try store.write { try $0.move(Engine.Run.self, "r\(i)#1", seen: .running, event: event, by: me) }
+                    let asked = Date()
+                    let out: MoveOutcome<Engine.Run>
+                    do { out = try store.write { try $0.move(Engine.Run.self, "r\(i)#1", seen: .running, event: event, by: me) } } catch {
+                        say("error write \(i) after \(Date().timeIntervalSince(asked)) s: \(error)"); return 1
+                    }
                     switch out {
                     case .moved: say("won \(i)")
                     case .lost: say("lost \(i)")
                     default: say("odd \(i) \(out)")
                     }
                 }
+            case "decide":
+                // decide <home> <item> [kill|pause] [fault] [nth]: a choice's effects, stopped at that point.
+                let home = LampDPaths.current(environment: ["HOME": args[1], "LAMPBOARD_HOME": args[1]])
+                if args.count > 4, let fault = StoreFault(rawValue: args[4]) {
+                    var left = n(5)
+                    let pause = args[3] == "pause"
+                    StoreFault.at = { point in
+                        guard point == fault else { return }
+                        left -= 1
+                        guard left == 0 else { return }
+                        if !pause { kill(getpid(), SIGKILL) }
+                        _ = FileManager.default.createFile(atPath: args[1] + "/paused", contents: nil)
+                        while !FileManager.default.fileExists(atPath: args[1] + "/release") { usleep(2000) }
+                    }
+                }
+                let done = try DecisionDesk(paths: home, environment: [:]).run(args[2], now: Date())
+                say("ran \(done.map { $0.state.rawValue } ?? "nothing")")
             case "full":
                 // full <home> <prefix> <bytes>: this process may not write past them.
                 var limit = rlimit(rlim_cur: rlim_t(n(3)), rlim_max: rlim_t(n(3)))
@@ -137,6 +167,14 @@ enum StoreChild {
                     StoreFault.at = { if $0 == fault { kill(getpid(), SIGKILL) } }
                 }
                 _ = try Store.open(p, migrations: StoreMigrations.all + StoreSuite.later)
+                say("migrated")
+            case "migrate-to":
+                // migrate-to <home> <number> [fault]: the steps up to one, killed in the last of them.
+                let steps = StoreMigrations.all.filter { $0.number <= n(2) }
+                if args.count > 3, let fault = StoreFault(rawValue: args[3]) {
+                    StoreFault.at = { if $0 == fault { kill(getpid(), SIGKILL) } }
+                }
+                _ = try Store.open(p, migrations: steps)
                 say("migrated")
             default:
                 return try CostChild.run(args, p)
@@ -175,7 +213,8 @@ enum StoreChild {
         process.standardOutput = Pipe()
         process.standardError = FileHandle.nullDevice
         start(process)
-        try? process.run()
+        // Not started, it says nothing, and is not waited for.
+        if (try? process.run()) == nil { (process.standardOutput as? Pipe)?.fileHandleForWriting.closeFile() }
         return process
     }
 
@@ -196,6 +235,7 @@ enum StoreChild {
 
     static func finish(_ process: Process) -> (said: [String], status: Int32, signalled: Bool) {
         let data = (process.standardOutput as? Pipe)?.fileHandleForReading.readDataToEndOfFile() ?? Data()
+        guard process.processIdentifier > 0 else { return ([], -1, false) }
         process.waitUntilExit()
         return (String(decoding: data, as: UTF8.self).split(separator: "\n").map(String.init), process.terminationStatus,
                 process.terminationReason == .uncaughtSignal)

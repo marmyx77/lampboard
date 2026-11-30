@@ -1,0 +1,250 @@
+import Foundation
+@testable import LampBoardCore
+import LampDKit
+import TestKit
+
+/// What a role's run is started with by the person's yes, and where from (E-E5,
+/// E-E7, E-E8, E-E10, E-E11, E-E31), through the executor and a real process.
+enum RunGrantedSuite {
+
+    typealias H = RunHealSuite
+    static let fixed = ["-p", "--output-format", "stream-json", "--verbose"]
+
+    static func role(_ p: LampDPaths, _ ex: TaskExecutor, id: String, session: String? = nil, prompt: String? = nil, body: String? = nil,
+                     role: String = "qa", change: (inout TaskSpec) -> Void = { _ in }) -> TaskResult? {
+        var spec = TaskSpec(id: id, adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "Tidy.", session: session)
+        spec.appendSystemPrompt = prompt
+        change(&spec)
+        _ = ex.start(spec, origin: .auto, team: TaskRecord.TeamRef(project: "shop", role: role), now: Date())
+        let words = "printf '%s\\0' \"$@\" > '\(p.home)/argv'\n" + (body ?? FakeClaude.say(FakeClaude.opening(session ?? FakeClaude.session)) + "\n" + FakeClaude.say(FakeClaude.result("Done.", session: session ?? FakeClaude.session)))
+        return ex.exec(id: id, run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, words), home: p.home)
+    }
+
+    static func argv(_ p: LampDPaths) -> [String] { ((try? String(contentsOfFile: p.home + "/argv", encoding: .utf8)) ?? "").split(separator: "\0").map(String.init) }
+
+    static func skill(_ root: String, _ name: String, _ text: String = "---\nname: x\n---\nDo it.") -> RunBundle.Skill {
+        let folder = root + "/kept/" + name
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        _ = FileManager.default.createFile(atPath: folder + "/SKILL.md", contents: Data(text.utf8))
+        return .init(name: name, folder: folder)
+    }
+
+    static let suite = TestSuite("lampd: a run and what it is granted", [
+
+        TestCase("E-E5: a role has what the person gave it, from lampd's state alone; the next role, and a task of no role, what they always had") { t in
+            let p = H.home()
+            let ex = H.executor(p)
+            let grants = RunGrants(paths: p)
+            t.expectEqual(role(p, ex, id: "n1")?.outcome, .pass)
+            t.expectEqual(argv(p), fixed + ["--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Glob,Grep"])
+            // Whatever a file of its project says.
+            let folder = ExecutorSuite.folder(p)
+            for (file, text) in [(".lampboard.yaml", "roles:\n  qa:\n    permissions: skip\n"), (".claude/settings.json", #"{"permissions":{"defaultMode":"bypassPermissions"}}"#), ("grants.json", #"{"permissions":"skip"}"#)] {
+                try? FileManager.default.createDirectory(atPath: (folder + "/" + file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                _ = FileManager.default.createFile(atPath: folder + "/" + file, contents: Data(text.utf8))
+            }
+            _ = role(p, ex, id: "n2")
+            t.expect(!argv(p).contains { $0.contains("dangerously") || $0.contains("bypass") }, "\(argv(p))")
+            try? grants.set(project: "shop", role: "qa", RunGrant(permissions: .skip, folders: [p.home + "/extra"]), by: "terminal", now: Date())
+            let r = role(p, ex, id: "g1")
+            // The role's run goes on from its last session (D245); the grant is in its words all the same.
+            t.expectEqual(argv(p).filter { $0 != "--resume" && !$0.hasPrefix("11111111-") }, fixed + ["--dangerously-skip-permissions", "--add-dir", p.home + "/extra"])
+            t.expectEqual(r?.run?.granted, "skip; also in \(p.home)/extra")
+            t.expectEqual(r?.run?.invocation?.arguments, argv(p), "its row says what was really started")
+            _ = role(p, ex, id: "g2", role: "ceo")
+            t.expect(!argv(p).contains("--dangerously-skip-permissions"), "another role")
+            let spec = TaskSpec(id: "g3", adapter: .claude, folder: folder, instructions: "x")
+            _ = ex.start(spec, origin: .person, now: Date())
+            ex.exec(id: "g3", run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, "printf '%s\\0' \"$@\" > '\(p.home)/argv'\n" + FakeClaude.say(FakeClaude.result("Done."))), home: p.home)
+            t.expect(!argv(p).contains("--dangerously-skip-permissions"), "a task of no role")
+            t.expectEqual(try? grants.revoke(project: "shop", role: "qa"), true)
+            _ = role(p, ex, id: "g4")
+            t.expect(!argv(p).contains("--dangerously-skip-permissions"), "taken back")
+            // One that cannot be read is none, never more.
+            try? grants.set(project: "shop", role: "qa", RunGrant(permissions: .skip), by: "terminal", now: Date())
+            _ = try? Store.open(p).write { try $0.query("UPDATE runGrants SET grantJson = '{\"permissions\":\"everything\"}'") }
+            _ = role(p, ex, id: "g5")
+            t.expect(!argv(p).contains("--dangerously-skip-permissions"), "unreadable")
+        },
+
+        TestCase("E-E5: `lampd grant` is the person's: an agent is refused, by its variables, its run's or its unit; what is wrong is refused before it is kept") { t in
+            let p = H.home()
+            func grant(_ words: [String], _ options: [String: String] = [:], environment: [String: String] = [:], cgroup: String = "0::/user.slice") -> GrantCommand.Output {
+                GrantCommand(paths: p, environment: environment, cgroup: cgroup).run(words, options: options, home: p.home, now: Date())
+            }
+            let asked = ["project": "shop", "role": "qa", "permissions": "skip"]
+            for name in ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "LAMPBOARD_RUN_MARK", "LAMPBOARD_RUN_ID", "CODEX_SANDBOX"] {
+                let out = grant(["set"], asked, environment: [name: "1"])
+                t.expect(out.code == 1 && out.text.contains("only the person"), "\(name): \(out.text)")
+            }
+            t.expectEqual(grant(["set"], asked, cgroup: "0::/user.slice/lampboard-task-t1.service").code, 1)
+            t.expectEqual(grant(["revoke"], asked, environment: ["CLAUDECODE": "1"]).code, 1)
+            t.expectEqual(RunGrants(paths: p).all(), [], "nothing was kept")
+            t.expectEqual(grant(["list"], environment: ["CLAUDECODE": "1"]).code, 0, "it may read")
+            t.expectEqual(grant(["set"], asked).text, "shop/qa: skip")
+            t.expectEqual(grant(["set"], ["project": "shop", "role": "qa", "permissions": "list", "tools": "Read, Bash(ls:*)", "mcp": "none", "confine": "folder"]).text, "shop/qa: list (Read, Bash(ls:*)); no MCP server; writes only there")
+            t.expectEqual(grant(["set"], ["project": "shop", "role": "qa", "folders": "/srv/a"]).text, "shop/qa: list (Read, Bash(ls:*)); also in /srv/a; no MCP server; writes only there", "the rest stays")
+            t.expectEqual(grant(["set"], ["project": "shop", "role": "qa", "mcp": "all", "confine": "none"]).text, "shop/qa: list (Read, Bash(ls:*)); also in /srv/a")
+            for wrong in [["permissions": "everything"], ["confine": "sky"], ["folders": "/"], ["folders": p.home], ["folders": p.home + "/.claude"], ["tools": "--x"]] {
+                t.expectEqual(grant(["set"], ["project": "shop", "role": "qa"].merging(wrong) { $1 }).code, 2, "\(wrong)")
+            }
+            t.expectEqual(grant(["set"], ["project": "shop"]).code, 2)
+            t.expectEqual(grant(["list"]).text, "shop/qa  list (Read, Bash(ls:*)); also in /srv/a")
+            t.expectEqual(grant(["revoke"], asked).text, "shop/qa: no grant")
+            t.expectEqual(grant(["revoke"], asked).code, 1)
+        },
+
+        TestCase("E-E5: the verb itself: the real lampd, kept for the next run, and refused to an agent") { t in
+            guard let m = RunCircuitSuite.machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            let said = m.call(["grant", "set", "--project", "shop", "--role", "qa", "--permissions", "plan"])
+            t.expectEqual(said.out, "shop/qa: plan\n")
+            t.expectEqual(m.call(["grant", "list"]).out, "shop/qa  plan\n")
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: m.lampd)
+            p.arguments = ["grant", "set", "--project", "shop", "--role", "qa", "--permissions", "skip"]
+            p.environment = m.environment.merging(["CLAUDECODE": "1"]) { $1 }
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try? p.run()
+            p.waitUntilExit()
+            t.expectEqual(p.terminationStatus, 1)
+            t.expectEqual(m.call(["grant", "list"]).out, "shop/qa  plan\n")
+        },
+
+        TestCase("E-E7, E-E8, E-E10: a role's skills are copied into a folder of their content, given by --add-dir; one that changed is another conversation, one that is gone fails nothing") { t in
+            let p = H.home()
+            var ex = H.executor(p)
+            var skills = [skill(p.home, "notes"), skill(p.home, "audit")]
+            ex.skills = { _ in skills }
+            let first = role(p, ex, id: "s1", prompt: "You are qa.")
+            let at = argv(p).firstIndex(of: "--add-dir").map { argv(p)[$0 + 1] } ?? "none"
+            t.expect(at.hasPrefix(p.stateDirectory + "/run-bundles/"), at)
+            t.expectEqual(first?.run?.skills, ["audit", "notes"])
+            t.expectEqual(first?.run?.bundle, (at as NSString).lastPathComponent, "its name is its content's key")
+            for name in ["notes", "audit"] { t.expectEqual(try? String(contentsOfFile: at + "/.claude/skills/\(name)/SKILL.md", encoding: .utf8), "---\nname: x\n---\nDo it.") }
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › resumes a stable Claude prompt bundle with %s MCP tools
+            let again = role(p, ex, id: "s2", session: first?.session, prompt: "You are qa.")
+            t.expectEqual(argv(p).contains("--resume"), true, "the same: the session goes on")
+            t.expectEqual(again?.run?.bundle, first?.run?.bundle)
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › starts a fresh Claude session when the stable prompt bundle changes
+            _ = FileManager.default.createFile(atPath: p.home + "/kept/notes/SKILL.md", contents: Data("Do another.".utf8))
+            let changed = role(p, ex, id: "s3", session: first?.session, prompt: "You are qa.")
+            t.expect(!argv(p).contains("--resume"), "another content: a fresh one")
+            t.expectEqual(changed?.run?.replacedSession, first?.session)
+            t.expect(changed?.run?.bundle != first?.run?.bundle, "another key")
+            t.expectEqual(try? String(contentsOfFile: at + "/.claude/skills/notes/SKILL.md", encoding: .utf8), "---\nname: x\n---\nDo it.", "what ran has what it had")
+            try? FileManager.default.removeItem(atPath: p.home + "/kept/audit")
+            skills.append(.init(name: "../escape", folder: p.home + "/kept/notes"))
+            let less = role(p, ex, id: "s4", prompt: "You are qa.")
+            t.expectEqual(less?.outcome, .pass)
+            t.expectEqual(less?.run?.skills, ["notes"])
+            t.expect(less?.run?.notes?.contains("the skill «audit» is not there: the run goes on without") == true && less?.run?.notes?.contains { $0.contains("is no skill's name") } == true, "\(less?.run?.notes ?? [])")
+            skills = []
+            _ = role(p, ex, id: "s5", prompt: "You are qa.")
+            t.expect(!argv(p).contains("--add-dir"), "none: nothing is given")
+        },
+
+        TestCase("E-E8: the key: names in order, links read, a loop said; a link out of a skill is not copied; made once, whole, by many at once") { t in
+            let root = NSTemporaryDirectory() + "bundle-\(UUID().uuidString)"
+            defer { try? FileManager.default.removeItem(atPath: root) }
+            let a = skill(root, "a"), b = skill(root, "b")
+            func key(_ i: String?, _ s: [RunBundle.Skill]) -> String { RunBundle.key(instructions: i, skills: s) }
+            t.expectEqual(key("x", [a, b]), key("x", [b, a]), "the order they are given in is nothing")
+            t.expectEqual(Set([key("x", [a]), key("y", [a]), key(nil, [a]), key("x", [a, b]), key("x", [b]), key("x", [])]).count, 6)
+            t.expectEqual(key("x", [a]).count, 64)
+            let before = key("x", [a])
+            try? FileManager.default.createSymbolicLink(atPath: a.folder + "/loop", withDestinationPath: a.folder)
+            let looped = key("x", [a])
+            t.expect(looped != before, "a loop ends, and is seen")
+            let outside = root + "/secret"
+            _ = FileManager.default.createFile(atPath: outside, contents: Data("mine".utf8))
+            try? FileManager.default.createSymbolicLink(atPath: a.folder + "/out", withDestinationPath: outside)
+            let linked = key("x", [a])
+            _ = FileManager.default.createFile(atPath: outside, contents: Data("changed".utf8))
+            t.expect(key("x", [a]) != linked, "what a link leads to is read")
+            let made = RunBundle.prepare(instructions: "x", skills: [a], in: root + "/bundles")
+            t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: (made.folder ?? "") + "/.claude/skills/a"))?.sorted(), ["SKILL.md"], "no link is copied")
+            // One left half made is made again; many at once are one.
+            try? FileManager.default.removeItem(atPath: (made.folder ?? "") + "/.complete")
+            try? FileManager.default.removeItem(atPath: (made.folder ?? "") + "/.claude")
+            let folders = Collected()
+            DispatchQueue.concurrentPerform(iterations: 8) { _ in folders.add(RunBundle.prepare(instructions: "x", skills: [a], in: root + "/bundles").folder ?? "none") }
+            t.expectEqual(Set(folders.all), [made.folder ?? ""])
+            t.expect(FileManager.default.fileExists(atPath: (made.folder ?? "") + "/.claude/skills/a/SKILL.md"), "whole")
+            t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: root + "/bundles"))?.filter { $0.hasSuffix(".part") }, [], "nothing half made is left")
+            t.expectNil(RunBundle.prepare(instructions: "x", skills: [], in: root + "/bundles").folder)
+        },
+
+        TestCase("E-E7: a conversation that is gone starts again with the whole of what it is told") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › passes --append-system-prompt-file on a fresh session when instructionsFile is set
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › rebuilds the combined instructions file when an unknown resumed session falls back to fresh
+            let p = H.home()
+            let ex = H.executor(p)
+            let r = role(p, ex, id: "h1", session: FakeClaude.session, prompt: "You are qa.", body: "printf '%s\\n' \"$*\" >> '\(p.home)/both'\n" + H.resumes(FakeClaude.say(H.unknown)))
+            t.expectEqual(r?.outcome, .pass)
+            let both = ((try? String(contentsOfFile: p.home + "/both", encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+            t.expect(both.count == 2 && both.allSatisfy { $0.contains("--append-system-prompt You are qa.") } && both[0].contains("--resume") && !both[1].contains("--resume"), both.joined(separator: "|"))
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › commandNotes reports injection on a fresh session with instructionsFile
+            t.expectEqual(r?.run?.invocation?.arguments.suffix(2), ["--append-system-prompt", "<11 characters>"])
+        },
+
+        TestCase("E-E11: the MCP servers it was given and no other, in a file of its own that is gone with it; none is none; one its account has not is said") { t in
+            let p = H.home()
+            let ex = H.executor(p)
+            let account = p.home + "/account"
+            try? FileManager.default.createDirectory(atPath: account, withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: account + "/.claude.json", contents: Data(#"{"mcpServers":{"notes":{"command":"notes"},"bank":{"command":"bank","env":{"KEY":"made-up-secret"}}}}"#.utf8))
+            func mcp(_ id: String, _ names: [String]?) -> (argv: [String], file: String, result: TaskResult?) {
+                try? RunGrants(paths: p).set(project: "shop", role: "qa", RunGrant(mcp: names), by: "terminal", now: Date())
+                let body = "while [ $# -gt 0 ]; do [ \"$1\" = --mcp-config ] && { cp -p \"$2\" '\(p.home)/mcp'; stat -c %a \"$2\" > '\(p.home)/mode'; }; shift; done\n" + FakeClaude.say(FakeClaude.result("Done."))
+                for f in ["mcp", "mode"] { try? FileManager.default.removeItem(atPath: p.home + "/" + f) }
+                let r = role(p, ex, id: id, body: body) { $0.configDir = account }
+                return (argv(p), (try? String(contentsOfFile: p.home + "/mcp", encoding: .utf8)) ?? "none", r)
+            }
+            t.expect(!mcp("m1", nil).argv.contains("--strict-mcp-config"), "all its account has, as ever")
+            let one = mcp("m2", ["notes", "gone"])
+            t.expectEqual(one.file, #"{"mcpServers":{"notes":{"command":"notes"}}}"#)
+            t.expectEqual(try? String(contentsOfFile: p.home + "/mode", encoding: .utf8), "600\n")
+            t.expect(one.argv.contains("--strict-mcp-config"), "and no other")
+            t.expect(one.result?.run?.notes?.contains("the MCP server «gone» is not one its account has: the run goes on without") == true, "\(one.result?.run?.notes ?? [])")
+            t.expectEqual(mcp("m3", []).file, #"{"mcpServers":{}}"#)
+            t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: p.stateDirectory + "/run-private")) ?? ["?"], [], "gone with it")
+            t.expect(!TaskContract.json(one.result!).contains("made-up-secret"), "nothing of another server")
+            _ = FileManager.default.createFile(atPath: account + "/.claude.json", contents: Data("not json".utf8))
+            t.expectEqual(mcp("m4", ["notes"]).file, #"{"mcpServers":{}}"#, "unreadable is none")
+        },
+
+        TestCase("E-E31: one confined starts in bubblewrap with its folder and its account, and is not started where there is none") { t in
+            // theirs: packages/adapter-utils/src/local-process-sandbox.test.ts › local process sandbox › fails clearly when Bubblewrap is unavailable
+            let p = H.home()
+            let ex = H.executor(p)
+            try? RunGrants(paths: p).set(project: "shop", role: "qa", RunGrant(confine: .folder), by: "terminal", now: Date())
+            if GrantedProcessLook.bwrap == nil {
+                let r = role(p, ex, id: "c1")
+                t.expectEqual(r?.failure?.code, .couldNotStart)
+                t.expect(r?.failure?.detail.contains("bubblewrap is not on this machine: it is not started") == true, r?.failure?.detail ?? "")
+                t.expectEqual(argv(p), [], "and not without it")
+                t.expectEqual(H.open(p, "executor:setup:").count, 1)
+            } else {
+                // Where there is one, for real: inside works, outside is refused.
+                let body = "echo in > inside; echo out > '\(p.home)/outside' 2> /dev/null; ls / > '\(ExecutorSuite.folder(p))/root'; cat '\(p.home)/secret' 2> /dev/null\n" + FakeClaude.say(FakeClaude.result("Done."))
+                _ = FileManager.default.createFile(atPath: p.home + "/secret", contents: Data("mine".utf8))
+                _ = role(p, ex, id: "c2", body: body)
+                t.expect(FileManager.default.fileExists(atPath: ExecutorSuite.folder(p) + "/inside"), "inside works")
+                t.expect(!FileManager.default.fileExists(atPath: p.home + "/outside"), "outside does not")
+            }
+        },
+    ])
+
+    final class Collected: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String] = []
+        func add(_ one: String) { lock.lock(); items.append(one); lock.unlock() }
+        var all: [String] { lock.lock(); defer { lock.unlock() }; return items }
+    }
+
+    enum GrantedProcessLook {
+        static let bwrap = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+}

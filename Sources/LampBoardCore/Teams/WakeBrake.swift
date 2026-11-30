@@ -116,7 +116,7 @@ public enum WakeBrake {
             self.held = held
         }
 
-        var isPerson: Bool { reason.isPerson || (actor == .person && comment) }
+        var isPerson: Bool { actor == .person && (reason.isPerson || comment) }
         var isThrottled: Bool { RewakeThrottle.applies(reason: reason, comment: comment, by: actor) }
     }
 

@@ -74,12 +74,10 @@ struct HubRoleProposalPage: View {
 
     static func fields(_ p: TeamLive.Proposal, _ live: TeamLive, agent: String, host: String?) -> [(String, String)] {
         let whole = p.whole
-        var settings = RoleSettings()
-        if let whole { settings.wake = whole.wake; settings.every = whole.every }
         let first = p.instructions.split(whereSeparator: \.isNewline).first.map(String.init) ?? p.why
         var out: [(String, String)] = [("What it does", first), ("Reports to", p.reportsTo.flatMap { slug in live.roles.first { $0.slug == slug }?.name } ?? p.reportsTo ?? "you"),
                                        ("Agent", "\(agent), on \(host ?? "this Mac")")]
-        if whole != nil { out.append(("Wakes", TeamChange.wake(settings).capitalizedFirst)) }
+        if let whole { out.append(("Wakes", TeamChange.wake(whole.wake, every: whole.every).capitalizedFirst)) }
         out.append(("Cap", "\(TeamChange.tokens(p.tokens)) tokens a week, only if you say yes"))
         if let skills = whole?.skills, !skills.isEmpty { out.append(("Skills", skills.joined(separator: ", "))) }
         if let whole { out.append(("May", whole.permissions == .skip ? "do everything without asking" : "what the settings let it, denied otherwise")) }
@@ -160,7 +158,7 @@ struct HubRoleDraftPage: View {
                 GridRow {
                     CrewLabelled(label: "Reports to") { CrewPick(label: "Reports to", value: $boss, choices: (teams.team(ref)?.live.roles ?? []).map { ($0.slug, $0.name) }) }
                     CrewLabelled(label: "Agent") {
-                        CrewPick(label: "Agent", value: $agent, choices: AgentChoice.offered(installed: HubAgents.installed(host: ref.host), current: agent).map { ($0, $0.label) })
+                        CrewPick(label: "Agent", value: $agent, choices: AgentChoice.allCases.map { ($0, $0.label) })
                     }
                 }
                 GridRow {
@@ -201,7 +199,13 @@ struct HubRoleDraftPage: View {
         (RoleTemplate.coder.rawValue, "Coder"), (RoleTemplate.qa.rawValue, "Tester"), (RoleTemplate.security.rawValue, "Security"), (RoleTemplate.ux.rawValue, "User experience"),
     ]
 
-    static func tokens(_ text: String) -> Int? { HubTeamEditor.tokens(text.replacingOccurrences(of: "tokens", with: "")) }
+    /// «2 M», «500k», «300000 tokens»: tokens; empty or unreadable is no cap.
+    static func tokens(_ text: String) -> Int? {
+        let t = text.lowercased().replacingOccurrences(of: "tokens", with: "").replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "")
+        if t.hasSuffix("m"), let n = Double(t.dropLast()) { return Int(n * 1_000_000) }
+        if t.hasSuffix("k"), let n = Double(t.dropLast()) { return Int(n * 1000) }
+        return Int(t).flatMap { $0 > 0 ? $0 : nil }
+    }
 
     private func load() async {
         look.begin()

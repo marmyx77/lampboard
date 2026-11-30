@@ -138,7 +138,7 @@ enum AppMenusSuite {
             t.expect(team.allSatisfy { $0.why == nil }, "it can stop")
             let away = SelectionMenus.project(project(team: true, teamHost: "node")).first { $0.title == "Stop this team… (node is not connected)" }
             t.expectEqual(away.map(enabled), false, "said in its own words, here as in the column")
-            t.expectEqual(SelectionMenus.project(project(team: true)).first { $0.title.contains("this Mac") }.map(enabled), false,
+            t.expectEqual(SelectionMenus.project(project(team: true)).first { $0.title.contains("no lampd runs this team") }.map(enabled), false,
                           "a team of this Mac has nobody to send a stop to")
             t.expectEqual(SelectionMenus.project(project(team: true, stopped: true, teamHost: "node", connected: true)).map(\.title)
                 .contains("Resume this team"), true)

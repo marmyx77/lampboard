@@ -11,7 +11,7 @@ import LampBoardCore
 /// - a director's session is rotated between wakes, from the handoff note,
 ///   when `SessionRotation` says so (Claude Code only: it reads the transcript);
 /// - the assigned-work invariant runs against the live runs the executor
-///   knows: an absence becomes one problem, closed by a passing probe.
+///   knows: a project's absences are one problem, closed by a passing probe.
 ///
 /// A director whose last start or run was cut short is not woken again by
 /// itself: the person resumes it, or «Director not responding» tells them.
@@ -58,6 +58,8 @@ public struct TeamWaker {
     @discardableResult
     public func start(now: Date, enabled: Set<String>, teams: TeamsConfig, stopped: Bool,
                       projectStopped: (String) -> Bool = { _ in false }) -> [String: Wake] {
+        guard !executor.draining() else { return [:] }
+        executor.endBroken(now: now)
         executor.reap(now: now)
         _ = try? WakeDesk(paths: paths).takeOver(now: now)
         // The deferred tasks whose answers are all in, before any new wake.
@@ -68,6 +70,8 @@ public struct TeamWaker {
         for (project, team) in teams.projects.sorted(by: { $0.key < $1.key }) where enabled.contains(project) {
             if team.mode == .org, let director = team.director { wakes[project] = wake(project: project, team: team, director: director, now: now) }
         }
+        wakes.merge(roles(now: now, enabled: enabled, teams: teams, stopped: stopped, projectStopped: projectStopped)) { director, _ in director }
+        executor.recover(now: now, enabled: enabled, teams: teams, stopped: stopped)
         return wakes
     }
 }

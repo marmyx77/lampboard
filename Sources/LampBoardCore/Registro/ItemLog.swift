@@ -106,7 +106,13 @@ public enum ItemLog {
             return ok ? ("You ran the act", nil) : ("You ran the act: \(detail ?? "it failed")", "bad")
         case .split:
             return was?.item.act != now.item.act ? ("Split: the reversible parts keep the deadline, the rest is yours", nil) : nil
-        case .seen, .relinked, .snoozed:
+        case .archived(_, let by):
+            guard was?.archive == nil, now.archive != nil else { return nil }
+            return (by == ItemArchive.rule ? "Archived by itself: nothing for 90 days" : "Archived " + ItemWords.who(by), nil)
+        case .restored: return was?.archive != nil ? ("Brought back by you", nil) : nil
+        case .kept: return was?.keptAt == nil ? ("Kept: never archived by itself", nil) : nil
+        case .triaged(_, let when, let by): return ("\(ItemActor(by).isAgent ? ItemWords.device(by) : "You"): \(ItemTriage.label(when))", nil)
+        case .seen, .relinked, .snoozed, .unread:
             return nil
         }
     }
@@ -171,6 +177,10 @@ public enum CloseText {
         case .undone: return "Undone"
         case .seenInConversation: return "Seen in the conversation"
         case .given: return "Given to an agent"
+        case .taskClosed: return "Closed with its task"
+        case .staleTarget: return "What it was about changed"
+        case .lapsed: return "Expired: nothing happened"
+        case .withdrawn: return "Withdrawn"
         }
     }
 }

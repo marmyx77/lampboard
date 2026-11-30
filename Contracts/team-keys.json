@@ -1,0 +1,557 @@
+{
+  "why": "Every key of a team and what reads it (D220, D222). Scripts/check-team-keys.py compares this with the code: 'engine' and 'act' keys have a reader that runs, holds, routes or makes something; 'file' keys promise only the file they make; 'none' keys are kept, locked in the Core, with the TeamStanding.Inactive case that says why, or why no control shows them. 'case' is the test that goes red when the reader stops; 'mac' is the sentence (TeamStanding.ThisMac) said where no lampd holds the team; 'seen' is what the engine is seen to do when the key changes (TeamKeysSuite drives each one); 'app': false is a key no app sets.",
+  "types": {
+    "NewProject": "Sources/LampBoardCore/Teams/NewProject.swift",
+    "Alone": "Sources/LampBoardCore/Teams/NewProject.swift",
+    "TeamDraft": "Sources/LampBoardCore/Teams/TeamDraft.swift",
+    "Role": "Sources/LampBoardCore/Teams/TeamDraft.swift",
+    "RoleSettings": "Sources/LampBoardCore/Teams/TeamFormat.swift",
+    "Team": "Sources/LampBoardCore/Teams/TeamsConfig.swift"
+  },
+  "keys": {
+    "NewProject.name": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "TeamFormat.slugify(name)"
+        ]
+      ],
+      "case": "New project: CLAUDE.md's three lines and its rules; what stops Create"
+    },
+    "NewProject.parent": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "let base = parent.hasSuffix"
+        ]
+      ],
+      "case": "New project: CLAUDE.md's three lines and its rules; what stops Create"
+    },
+    "NewProject.host": {
+      "effect": "act",
+      "reads": [
+        [
+          "Sources/LampBoardApp/Hub/HubTeams.swift",
+          "if let host = p.host"
+        ]
+      ],
+      "case": "New project: the machine's script makes the folder and its files, never over one that is there"
+    },
+    "NewProject.purpose": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "line(purpose"
+        ]
+      ],
+      "case": "New project: CLAUDE.md's three lines and its rules; what stops Create"
+    },
+    "NewProject.origin": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "line(origin"
+        ]
+      ],
+      "case": "New project: CLAUDE.md's three lines and its rules; what stops Create"
+    },
+    "NewProject.audience": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "line(audience"
+        ]
+      ],
+      "case": "New project: CLAUDE.md's three lines and its rules; what stops Create"
+    },
+    "NewProject.goal": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "line(goal"
+        ],
+        [
+          "Sources/LampBoardCore/Teams/ProjectPage.swift",
+          "value(\"Goal\")"
+        ]
+      ],
+      "case": "New project: CLAUDE.md's three lines and its rules; what stops Create"
+    },
+    "NewProject.git": {
+      "effect": "act",
+      "reads": [
+        [
+          "Sources/LampBoardApp/Hub/HubTeams.swift",
+          "guard p.git"
+        ]
+      ],
+      "case": "New project: the machine's script makes the folder and its files, never over one that is there"
+    },
+    "NewProject.remote": {
+      "effect": "act",
+      "reads": [
+        [
+          "Sources/LampBoardApp/Hub/HubTeams.swift",
+          "NewProject.remoteURL(p.remote)"
+        ]
+      ],
+      "case": "New project: the machine's script makes the folder and its files, never over one that is there"
+    },
+    "NewProject.account": {
+      "effect": "none",
+      "inactive": "account"
+    },
+    "NewProject.fallback": {
+      "effect": "none",
+      "inactive": "fallback"
+    },
+    "NewProject.alone": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "if alone.merge"
+        ]
+      ],
+      "case": "New project: CLAUDE.md's three lines and its rules; what stops Create"
+    },
+    "NewProject.budget": {
+      "effect": "none",
+      "inactive": "budget"
+    },
+    "NewProject.team": {
+      "effect": "act",
+      "reads": [
+        [
+          "Sources/LampBoardApp/Hub/HubTeams.swift",
+          "if let files = p.teamFiles"
+        ],
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "guard var team else"
+        ]
+      ],
+      "case": "New project: the team takes the sheet's account and budget, and its folder's slug"
+    },
+    "Alone.merge": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "if alone.merge"
+        ]
+      ],
+      "case": "New project: CLAUDE.md's three lines and its rules; what stops Create"
+    },
+    "Alone.previews": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "if alone.previews"
+        ]
+      ],
+      "case": "New project: CLAUDE.md's three lines and its rules; what stops Create"
+    },
+    "Alone.production": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "if alone.production"
+        ]
+      ],
+      "case": "The rules: read from the CLAUDE.md New project writes, the team's account and budget first"
+    },
+    "TeamDraft.name": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/TeamWriter.swift",
+          "quote(team.name)"
+        ]
+      ],
+      "case": "The writer: quotes, line breaks and a budget come back as they went"
+    },
+    "TeamDraft.description": {
+      "effect": "none",
+      "kept": "carried from the template or the folder; no control"
+    },
+    "TeamDraft.summary": {
+      "effect": "none",
+      "kept": "carried from the template or the folder; no control"
+    },
+    "TeamDraft.mode": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamCommand+Wakes.swift",
+          "guard team.mode == .org, let director = team.director else"
+        ],
+        [
+          "Sources/LampBoardCore/Registro/RegistroRules.swift",
+          "guard mode == .org"
+        ]
+      ],
+      "case": "team wake: a flat team has no director to wake, unless a role is named",
+      "mac": "shape",
+      "seen": [
+        "question of qa: question",
+        "units 0"
+      ]
+    },
+    "TeamDraft.director": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Registro/RegistroRules.swift",
+          "role != director, item.author != director else"
+        ]
+      ],
+      "case": "Q8: in Org chart a role's «only you» goes to the director as blocked; in Flat it reaches the person",
+      "mac": "manager",
+      "seen": [
+        "question of lead: blocked",
+        "run of qa: command"
+      ]
+    },
+    "TeamDraft.account": {
+      "effect": "none",
+      "inactive": "account"
+    },
+    "TeamDraft.budget": {
+      "effect": "none",
+      "inactive": "budget"
+    },
+    "TeamDraft.roles": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamCommand.swift",
+          "(previous?.roles ?? []).filter"
+        ]
+      ],
+      "case": "team apply: a role that leaves passes its open items to the director, and its folder is kept aside",
+      "mac": "leaving",
+      "seen": [
+        "left: qa to lead"
+      ]
+    },
+    "TeamDraft.extra": {
+      "effect": "none",
+      "kept": "carried from the template or the folder; no control"
+    },
+    "Role.slug": {
+      "effect": "none",
+      "kept": "made from the name"
+    },
+    "Role.name": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/TeamWriter.swift",
+          "quote(role.name)"
+        ]
+      ],
+      "case": "The writer: quotes, line breaks and a budget come back as they went"
+    },
+    "Role.title": {
+      "effect": "none",
+      "kept": "carried from the template or the folder; no control"
+    },
+    "Role.instructions": {
+      "effect": "none",
+      "kept": "carried from the template or the folder; no control"
+    },
+    "Role.reportsTo": {
+      "effect": "none",
+      "kept": "set from the shape; no control"
+    },
+    "Role.skills": {
+      "effect": "none",
+      "kept": "carried from the template or the folder; no control, and said under the template"
+    },
+    "Role.settings": {
+      "effect": "none",
+      "kept": "each of its own keys below"
+    },
+    "Role.on": {
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/TeamDraft.swift",
+          "roles.filter(\\.on)"
+        ]
+      ],
+      "case": "Change team: the diff in words, and a leaving role's items go to the director, or to you"
+    },
+    "RoleSettings.agent": {
+      "effect": "none",
+      "inactive": "agent"
+    },
+    "RoleSettings.wake": {
+      "effect": "none",
+      "inactive": "when"
+    },
+    "RoleSettings.every": {
+      "effect": "none",
+      "inactive": "when"
+    },
+    "RoleSettings.runs": {
+      "effect": "none",
+      "inactive": "runs"
+    },
+    "RoleSettings.permissions": {
+      "effect": "none",
+      "inactive": "permissions"
+    },
+    "RoleSettings.tokens": {
+      "effect": "none",
+      "inactive": "cap"
+    },
+    "RoleSettings.host": {
+      "effect": "none",
+      "inactive": "host"
+    },
+    "Team.mode": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker.swift",
+          "if team.mode == .org, let director = team.director"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "question of qa: question"
+      ]
+    },
+    "Team.director": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker.swift",
+          "let director = team.director"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "run of qa: command"
+      ]
+    },
+    "Team.directorSession": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/ItemReach.swift",
+          "let session = team.directorSession { return current(session) }"
+        ],
+        [
+          "Sources/LampDKit/RegistroRound.swift",
+          "if let session = team.directorSession"
+        ]
+      ],
+      "case": "Give to…: the item reaches the agent's conversation once, then leaves the list as given",
+      "mac": "conversation",
+      "seen": [
+        "gift reaches 11111111-2222-4333-8444-555555555555",
+        "told: problem Director not responding"
+      ]
+    },
+    "Team.account": {
+      "effect": "none",
+      "inactive": "account"
+    },
+    "Team.folder": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "guard team.folder != nil"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "units 0"
+      ]
+    },
+    "Team.roles": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamCommand.swift",
+          "(previous?.roles ?? []).filter"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "left: qa to lead"
+      ]
+    },
+    "Team.adapter": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "team.adapter ?? .claude"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "run of lead: claude"
+      ]
+    },
+    "Team.command": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "team.command : nil"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "command /bin/false"
+      ]
+    },
+    "Team.configDir": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "configDir: team.configDir"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "config /srv/.claude-studio"
+      ]
+    },
+    "Team.maxTurns": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "maxTurns: team.maxTurns"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "turns 7"
+      ]
+    },
+    "Team.tokens": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "tokenBudget: team.tokens"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "tokens 9"
+      ]
+    },
+    "Team.timeoutSeconds": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "timeoutSeconds: team.timeoutSeconds"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "timeout 11"
+      ]
+    },
+    "Team.inactivitySeconds": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "inactivitySeconds: team.inactivitySeconds"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "still 120"
+      ]
+    },
+    "Team.model": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "model: adapter == .claude ? team.model"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "model sonnet"
+      ]
+    },
+    "Team.effort": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamWaker+Director.swift",
+          "effort: adapter == .claude ? team.effort"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "effort low"
+      ]
+    },
+    "Team.onHired": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/Roles/RoleHiredHook.swift",
+          "team?.onHired"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "hired: Your program for new roles was told."
+      ]
+    }
+  },
+  "shown": {
+    "digest": "How it works, the manager's kept timer",
+    "fresh": "How it works, the manager's kept way of running"
+  },
+  "carries": [
+    "team.account = account",
+    "team.budget = budget",
+    "settings.agent = RoleSettings.Agent(rawValue: proposal.agent) ?? .claude",
+    "settings.tokens = proposal.tokens",
+    "if let n = raw.int, n > 0 { s.every = n } else { problems.append(\"\") }",
+    "if let n = raw.int, n > 0 { s.tokens = n } else { problems.append(\"\") }",
+    "if let v = pick(\"\", Agent.self) { s.agent = v }",
+    "if let v = pick(\"\", Wake.self) { s.wake = v }",
+    "if let v = pick(\"\", Runs.self) { s.runs = v }",
+    "if let v = pick(\"\", Permissions.self) { s.permissions = v }",
+    "s.agent = agent",
+    "s.wake = wake",
+    "s.every = every",
+    "s.runs = runs",
+    "s.permissions = permissions",
+    "s.tokens = tokens",
+    "if let there = now.role(role.slug) { role.settings.tokens = there.settings.tokens }",
+    "role.settings.permissions = now.role(role.slug)?.settings.permissions ?? .deny"
+  ],
+  "others": [],
+  "preferences": {
+    "Sources/LampBoardApp/Runtime/Preferences.swift": "SettingsPanes|SettingsView",
+    "Apps/iOS/Sources/Data/Preferences.swift": "SettingsView"
+  }
+}

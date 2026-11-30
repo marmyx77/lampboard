@@ -15,12 +15,20 @@ enum QuotaResetSuite {
     static let suite = TestSuite("Quota resets", [
 
         TestCase("E-F7: the Claude adapter's own reader (parse.test.ts:470-488)") { t in
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › extractClaudeRetryNotBefore › parses the 'resets 4pm' hint in its explicit timezone
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › extractClaudeRetryNotBefore › rolls forward past midnight when the reset time has already passed today
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › extractClaudeRetryNotBefore › returns null when no reset hint is present
             t.expectEqual(reset("You're out of extra usage · resets 4pm (America/Chicago)", "2026-04-22T15:15:00Z"), "2026-04-22T21:00:00Z", ":470")
             t.expectEqual(reset("Usage limit reached. Resets at 3:15 AM (UTC).", "2026-04-22T23:30:00Z"), "2026-04-23T03:15:00Z", ":479")
             t.expectNil(reset("Overloaded. Try again later.", "2026-04-22T15:15:00Z"), ":488")
         },
 
         TestCase("E-F7: parseProviderQuotaClockReset (provider-quota-reset.test.ts:20-49)") { t in
+            // theirs: server/src/services/provider-quota-reset.test.ts › parseProviderQuotaClockReset › reads a weekly limit's calendar reset, as Claude's ACP agent reports it
+            // theirs: server/src/services/provider-quota-reset.test.ts › parseProviderQuotaClockReset › reads a calendar reset in a named time zone, with minutes and an ordinal
+            // theirs: server/src/services/provider-quota-reset.test.ts › parseProviderQuotaClockReset › rolls a calendar reset that already passed into next year, and rejects impossible dates
+            // theirs: server/src/services/provider-quota-reset.test.ts › parseProviderQuotaClockReset › reads a calendar reset that already passed as expired, never as a year away
+            // theirs: server/src/services/provider-quota-reset.test.ts › parseProviderQuotaClockReset › keeps reading a clock-only reset as the next matching time
             t.expectEqual(reset("ACP agent reported a terminal limit failure.\nYou've hit your weekly limit · resets Nov 12, 6pm (UTC)", "2026-11-10T20:06:33Z"), "2026-11-12T18:00:00Z", ":20")
             t.expectEqual(reset("resets Jul 17th at 4:30 PM (America/Chicago)", "2026-07-15T20:00:00Z"), "2026-07-17T21:30:00Z", ":27")
             t.expectEqual(reset("Resets on August 2, 9am (UTC)", "2026-07-15T20:00:00Z"), "2026-08-02T09:00:00Z", ":27")
@@ -35,6 +43,14 @@ enum QuotaResetSuite {
         },
 
         TestCase("E-F7: dated resets (provider-quota-reset.test.ts:63-120)") { t in
+            // theirs: server/src/services/provider-quota-reset.test.ts › dated provider quota reset compatibility › reads a dated reset as that day, not as an unparsed limit
+            // theirs: server/src/services/provider-quota-reset.test.ts › dated provider quota reset compatibility › reads %s
+            // theirs: server/src/services/provider-quota-reset.test.ts › dated provider quota reset compatibility › rolls a dated reset without a year into the next year at the year boundary
+            // theirs: server/src/services/provider-quota-reset.test.ts › dated provider quota reset compatibility › keeps a recently passed dated reset in the past instead of a year later
+            // theirs: server/src/services/provider-quota-reset.test.ts › dated provider quota reset compatibility › keeps stale calendar dates expired and rejects a far-future explicit year
+            // theirs: server/src/services/provider-quota-reset.test.ts › dated provider quota reset compatibility › rejects the invalid dated reset %s
+            // theirs: server/src/services/provider-quota-reset.test.ts › dated provider quota reset compatibility › keeps clock-only resets on the next matching wall clock
+            // theirs: server/src/services/provider-quota-reset.test.ts › dated provider quota reset compatibility › returns null when no reset is stated
             let now = "2026-11-07T00:50:37Z"
             t.expectEqual(reset(weekly, now), "2026-11-10T15:00:00Z", ":63")
             for (words, expected) in [("resets Nov 10 at 3:30pm (UTC)", "2026-11-10T15:30:00Z"), ("resets November 10, 3 PM UTC", "2026-11-10T15:00:00Z"),
@@ -80,6 +96,8 @@ enum QuotaResetSuite {
             t.expectEqual(local("resets 9pm UTC"), "2026-07-15T21:00:00Z")
             t.expectEqual(local("resets Jul 17, 6am"), "2026-07-17T04:00:00Z")
             t.expectNil(local("resets 9pm (Not/AZone)"), "named and unknown is no date")
+            t.expectEqual(local("resets 9pm est"), "2026-07-15T19:00:00Z", "a zone is written as one")
+            t.expectEqual(local("resets\n9pm (UTC)\nYou can wait"), "2026-07-15T21:00:00Z", "its clock on the next line")
             // A run's words are read in the zone of the machine it ran on.
             let twice = RunTrace(result: ["type": "result", "subtype": "success", "is_error": true, "result": "You've hit your limit · resets 9pm"],
                                  error: ClaudeErrorEvidence(text: "You've hit your limit · resets 9pm"), exitCode: 1)

@@ -197,6 +197,38 @@ enum BudgetEdgeSuite {
                 t.expectEqual(ExecutorSuite.task(b.p, "fails")?.status, .failed, "said, not hidden")
             }
         },
+        TestCase("killed between its row and its unit: the claim is still owed, and it goes on once (cost2, cost3)") { t in
+            with(t) { b in
+                try b.cap(.project("shop"), 100)
+                try b.run("r")
+                try b.charge("x", 100)
+                try b.write { try $0.told("r#1") }; try b.end("r", .cancelled, by: "budget"); try b.suspend("r")
+                _ = b.round()
+                guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
+                try b.write { try $0.raise(hard, to: 500, by: "person") }
+                // The dispatcher took the claim, wrote the row, and died before systemd-run.
+                try b.write { book in
+                    guard let row = try book.pendingClaims().first else { return t.fail("no claim") }
+                    t.expectEqual(try book.take(row) { _, _ in [] }, .resume)
+                }
+                let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
+                var ex = b.executor(launcher)
+                let control = WorkF.Control()
+                control.other = .inactive
+                ex.control = control
+                try ex.ledger.transact(now: b.clock.now) { tx in
+                    guard let record = try tx.record("r") else { return t.fail("no task") }
+                    let run = try TaskExecutor.queue(tx, record, by: "admission")
+                    _ = try tx.move(Engine.Run.self, run.id, seen: .queued, event: .dispatch, by: "dispatcher")
+                }
+                b.clock.tick(BudgetStop.claimStale + TaskExecutor.launchLost)
+                t.expectEqual(ex.reap(now: b.clock.now), ["r"])
+                t.expectEqual(b.round(ex).resumed, ["r"])
+                b.clock.tick(BudgetStop.claimStale * 2)
+                t.expectEqual(b.round(ex).resumed, [])
+                t.expectEqual(launcher.units.count, 1, "once")
+            }
+        },
         TestCase("one that fails once and then starts goes on once") { t in
             with(t) { b in
                 try b.cap(.project("shop"), 100)
@@ -302,6 +334,187 @@ enum BudgetEdgeSuite {
                 t.expectEqual(after?.operation, before?.operation)
                 t.expectEqual(try b.see { [try $0.observe(policy).live, try $0.observe(policy).ledger] }, [0, 1_200_000])
                 t.expectEqual(try L.rows(b.store).count, 2)
+            }
+        },
+        TestCase("a Registro that cannot be written: no card is asked twice for it, and the stops are delivered all the same") { t in
+            with(t) { b in
+                try b.cap(.project("shop"), 100)
+                try b.run("r")
+                try b.charge("x", 100)
+                let card = try b.open(.hard).first?.item
+                let file = RegistroStore(paths: b.p).path
+                try FileManager.default.createDirectory(atPath: file, withIntermediateDirectories: true)
+                b.clock.tick(BudgetRound.grace)
+                let report = b.round()
+                t.expect(report.problems.contains { $0.hasPrefix("the cards could not be told") }, "\(report.problems)")
+                t.expectEqual(try b.open(.hard).first?.item, card)
+                t.expectEqual(b.stopper.units, ["u"], "what is owed is owed")
+                try FileManager.default.removeItem(atPath: file)
+                _ = b.round()
+                t.expectEqual(try b.items().filter { $0.item.kind == .onlyYou }.map(\.item.id), [card ?? "-"])
+            }
+        },
+        TestCase("a card that says something else than what was written is not answered: it asks anew, by another; what is joined to a card, or a card to another, is not") { t in
+            with(t) { b in
+                try b.cap(.project("shop"), 100)
+                try b.charge("x", 100)
+                guard let hard = try b.open(.hard).first, let card = hard.item, let option = try b.items().first(where: { $0.item.id == card })?.item.options.first?.id else { return t.fail("no card") }
+                let mine = RegistroItem(id: "q1", kind: .question, title: "Which?", owner: ItemOwner(project: "shop"), account: "a", author: "ceo", source: ItemSource(text: "", via: "x"), createdAt: t0)
+                try RegistroStore(paths: b.p).append([RegistroEvent(at: t0, .created(mine)), RegistroEvent(at: t0, .joined(item: "q1", into: card, by: "x")), RegistroEvent(at: t0, .joined(item: card, into: "q1", by: "x"))])
+                t.expectEqual(try b.items().filter(\.isOpen).map(\.item.id).sorted(), [card, "q1"].sorted(), "neither")
+                // Kept with the incident, the card is another than the one before the person.
+                try b.store.write { try $0.query("UPDATE budgetIncidents SET card = replace(card, 'reached', 'nearly reached')") }
+                try RegistroStore(paths: b.p).append([RegistroEvent(at: t0, .answered(item: card, option: option, text: nil, seq: nil, device: "phone"))])
+                t.expectEqual(b.round().answered, [])
+                t.expectEqual(try b.see { try $0.policies().first?.amount }, 100)
+                let next = try b.open(.hard).first?.item
+                t.expect(next != nil && next != card, "by another card")
+                t.expectEqual(try b.items().filter { $0.isOpen && $0.item.kind == .onlyYou }.map(\.item.id), [next ?? "-"])
+            }
+        },
+        TestCase("raised and reached again before its stop was looked at: it is a new stop, and nothing of the old raise is on it") { t in
+            with(t) { b in
+                try b.cap(.project("shop"), 100)
+                try b.run("r")
+                try b.charge("x", 100)
+                guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
+                try b.write { try $0.raise(hard, to: 200, by: "person") }
+                t.expectEqual(try b.stops("r")?.claim, .pending)
+                try b.charge("y", 100)
+                t.expectEqual([try b.stops("r")?.claim.rawValue, try b.stops("r")?.state.rawValue], ["none", "asked"])
+            }
+        },
+        TestCase("budget-resume-continuation :154 every task of a large scope goes on, once") { t in
+            // theirs: server/src/services/budget-resume-continuation.test.ts › continues every task of a large scope
+            with(t) { b in
+                try b.cap(.project("shop"), 100)
+                let ids = (0..<30).map { "t\($0)" }
+                for id in ids { try b.run(id) }
+                try b.charge("x", 100)
+                for id in ids { try b.write { try $0.told(id + "#1") }; try b.end(id, .cancelled, by: "budget"); try b.suspend(id) }
+                _ = b.round()
+                guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
+                try b.write { try $0.raise(hard, to: 500, by: "person") }
+                let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
+                t.expectEqual(b.round(b.executor(launcher)).resumed.sorted(), ids.sorted())
+                t.expectEqual(b.round(b.executor(launcher)).resumed, [])
+            }
+        },
+        TestCase("budget-evaluation-work :43 many charges at once, from many processes: every one recorded, one incident, one card (real processes)") { t in
+            // theirs: server/src/__tests__/budget-evaluation-work.test.ts › records every concurrent charge, then coalesces one recoverable hard-stop transition
+            with(t) { b in
+                try b.cap(.project("shop"), 100, .tokens, .lifetime)
+                for i in 0..<9 { try b.run("r\(i)"); try L.result(b.p, "r\(i)", models: [("m", 30, 0)]); try b.end("r\(i)", .succeeded) }
+                let group = DispatchGroup()
+                for _ in 0..<4 {
+                    group.enter()
+                    DispatchQueue.global().async { _ = StoreChild.finish(StoreChild.spawn(["budget-round", b.p.home])); group.leave() }
+                }
+                group.wait()
+                t.expectEqual(try L.rows(b.store).count, 9)
+                t.expectEqual(try b.see { try $0.incidents() }.map(\.threshold).filter { $0 == .hard }.count, 1)
+                t.expectEqual(try b.items().filter { $0.item.kind == .onlyYou }.count, 1)
+            }
+        },
+        TestCase("work held at its start, and gone on by hand after it: the raise does not start it too; held and not touched, it does") { t in
+            with(t) { b in
+                try b.cap(.project("shop"), 100)
+                for id in ["hand", "held"] { try b.run(id, .succeeded) }
+                b.clock.tick(60)
+                try b.charge("x", 100)
+                guard let hard = try b.open(.hard).first, let block = try b.see({ try $0.recheck(BudgetBookSuite.ceo) }) else { return t.fail("no incident") }
+                try b.write { for id in ["hand", "held"] { try $0.park(id, block) } }
+                for id in ["hand", "held"] { try b.suspend(id) }
+                try b.write { try $0.raise(hard, to: 500, by: "person") }
+                b.clock.tick(60)
+                try b.run("hand", .succeeded, n: 2)
+                try b.store.write { tx in
+                    guard var run = try tx.get(Engine.Run.self, "hand#2") else { return }
+                    run.createdAt = b.clock.now
+                    try tx.save(run)
+                }
+                let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
+                t.expectEqual(b.round(b.executor(launcher)).resumed, ["held"])
+                t.expectEqual(try b.stops("hand")?.outcome, "work_continued_or_task_changed")
+            }
+        },
+        TestCase("a start lost before its unit ran nothing, and is put back; one that had started, or a task the person ended, is not") { t in
+            with(t) { b in
+                try b.cap(.project("shop"), 100)
+                let ids = ["never", "started", "ended", "thrice"]
+                for id in ids { try b.run(id) }
+                try b.charge("x", 100)
+                for id in ids { try b.write { try $0.told(id + "#1") }; try b.end(id, .cancelled, by: "budget"); try b.suspend(id) }
+                _ = b.round()
+                guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
+                try b.write { try $0.raise(hard, to: 500, by: "person") }
+                for id in ids {
+                    try b.run(id, .unknown, n: 2)
+                    try b.store.write { tx in
+                        guard var run = try tx.get(Engine.Run.self, id + "#2"), var x = try tx.get(Engine.Execution.self, id) else { return }
+                        run.launchedAt = nil
+                        run.startedAt = id == "started" ? b.clock.now : nil
+                        x.status = id == "ended" ? TaskRecord.Status.done.rawValue : TaskRecord.Status.unknown.rawValue
+                        try tx.save(run); try tx.save(x)
+                        if id == "thrice" { try tx.query("UPDATE budgetStops SET attempts = 2 WHERE execution = 'thrice'") }
+                    }
+                }
+                let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
+                t.expectEqual(b.round(b.executor(launcher)).resumed, [], "not at once")
+                b.clock.tick(120)
+                t.expectEqual(b.round(b.executor(launcher)).resumed, ["never"])
+                t.expectEqual(try ids.map { try b.stops($0)?.outcome }, ["went on", "work_continued_or_task_changed", "work_continued_or_task_changed", "its start failed: its dispatcher ended before the unit started"])
+                t.expectEqual(try b.store.read { tx in try ["ended", "started"].map { try tx.get(Engine.Execution.self, $0)?.status ?? "-" } }, ["done", "unknown"], "not put back")
+            }
+        },
+        TestCase("a role that ended: its incident and its card go with its cap, and what was stopped of it, raised or not, never goes on under the name") { t in
+            with(t) { b in
+                try b.cap(role, 100)
+                try b.cap(.project("shop"), 1000)
+                for id in ["raised", "kept"] { try b.run(id) }
+                try b.run("other", role: "cto")
+                try b.charge("x", 100)
+                for id in ["raised", "kept"] { try b.write { try $0.told(id + "#1") }; try b.end(id, .cancelled, by: "budget"); try b.suspend(id) }
+                guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
+                try b.write { try $0.raise(hard, to: 500, by: "person") }
+                try b.charge("y", 900)
+                try b.write { try $0.close(role, by: "lampd") }
+                t.expectEqual(try b.see { try $0.incidents() }.filter { $0.policy.hasPrefix("role:") && $0.state != .resolved }.count, 0)
+                t.expectEqual(try b.items().filter { $0.isOpen && $0.item.kind == .onlyYou }.count, 1, "the project's only")
+                t.expectEqual(try ["raised", "kept"].map { id -> String? in try b.stops(id)?.outcome }, ["shop/ceo is gone", "shop/ceo is gone"])
+                t.expectEqual(try b.stops("other")?.claim, BudgetStop.Claim.none, "another role's waits for the project's raise")
+                // Its name hired again: the cap over the project raised takes nothing of the one before.
+                guard let project = try b.open(.hard).first else { return t.fail("no incident") }
+                try b.write { try $0.raise(project, to: 5000, by: "person") }
+                let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
+                t.expectEqual(b.round(b.executor(launcher)).resumed, [])
+            }
+        },
+        TestCase("a live run billed nobody knows how, and by whom, is owed at its card's price: never nothing") { t in
+            with(t) { b in
+                let policy = try b.cap(.project("shop"), 1_000_000, .owed)
+                try b.run("r")
+                let tokens = TaskTokens(output: 200_000)
+                try b.write { try $0.saw("r#1", CostReceipt(complete: false, billing: .unknown, model: "claude-sonnet-5", tokens: tokens), seq: 1) }
+                let price = RateCard.listValue(model: "claude-sonnet-5", tokens: tokens)?.microUsd
+                t.expect((price ?? 0) > 1_000_000, "\(price ?? -1)")
+                t.expectEqual(try b.see { try $0.observe(policy).live }, price)
+                t.expectNotNil(try b.blocked())
+            }
+        },
+        TestCase("a run that ended and was charged is not live any more, whatever it was last seen at") { t in
+            with(t) { b in
+                let policy = try b.cap(.project("shop"), 1000)
+                try b.run("r")
+                try b.write { try $0.saw("r#1", CostReceipt(complete: false, billing: .meteredApi, model: "m", tokens: TaskTokens(input: 900), microUsd: 0), seq: 1) }
+                try b.end("r", .succeeded)
+                try b.store.write { tx in
+                    let receipt = CostReceipt(complete: true, billing: .meteredApi, model: "m", tokens: TaskTokens(input: 300), microUsd: 0)
+                    let scope = CostLedger.Scope(run: "r#1", project: "shop", role: "ceo", account: "claude:default", source: "import")
+                    _ = try CostLedger(tx: tx).insert(CostLedger.event(receipt.shares[0], of: receipt, scope: scope, key: "k", supersedes: nil, occurredAt: b.clock.now, at: b.clock.now), receipt: receipt, scope: scope)
+                }
+                let seen = try b.see { try $0.observe(policy) }
+                t.expectEqual([seen.ledger, seen.live], [300, 0])
             }
         },
         TestCase("a month straddled is thrown away as a week is") { t in

@@ -23,7 +23,7 @@ extension TeamWaker {
     }
 
     /// What is known of a director now, for the gates and for what it would read.
-    static func role(_ paths: LampDPaths, _ scope: WakeDesk.Scope, team: TeamsConfig.Team, now: Date) -> WakeDesk.Role {
+    static func role(_ paths: LampDPaths, _ scope: WakeDesk.Scope, team: TeamsConfig.Team, asked: [Engine.Wake] = [], now: Date) -> WakeDesk.Role {
         let desk = WakeDesk(paths: paths)
         // What the engine has told the Registro and a killed process did not write.
         if let store = try? Store.open(paths) { _ = try? store.flush([.registro]) }
@@ -32,6 +32,10 @@ extension TeamWaker {
         var facts = WakeAdmission.Facts()
         facts.stopped = stopped
         facts.paused = (try? Store.open(paths).read { try $0.pause(of: scope) }) ?? nil
+        // It stands and answers to nobody who does: its wakes wait until it is mended (T-C03).
+        let gate = RoleGate(paths: paths)
+        if facts.paused == nil, case .no(let why) = gate.ask(scope.project, scope.role), gate.mayWait(scope.project, scope.role) { facts.paused = why }
+        facts.limitUntil = LimitDesk(paths: paths).until(spec("-", team: team), scope: scope, asked: asked, now: now)
         facts.budget = TaskExecutor.budgetBlocks(paths, project: scope.project, role: scope.role, account: TaskExecutor.accountKey(spec("-", team: team)))
         facts.notInvokable = (try? Store.open(paths).read { try $0.notInvokable(scope) }) ?? nil
         let last = ((try? Store.open(paths).read { try $0.lastEnd(scope) }) ?? nil)

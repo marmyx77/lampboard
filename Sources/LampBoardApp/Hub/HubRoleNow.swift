@@ -64,7 +64,7 @@ struct HubRoleNow: View {
     private func cut(_ run: CrewRun) -> some View {
         CrewNote(look: .warn, icon: .know, title: "Not known how the last run ended", text: "\(run.title). Nothing was repeated by itself.") {
             Button("Go on from there") { act(.init(.again, project: project, role: slug, task: run.task), "It goes on from where it was") }.crew(.primary, .small).disabled(!context.canAct)
-            Button("Drop it") {}.crew(.plain, .small).disabled(true).help(CrewOff.drop)
+            CrewOffControl(title: "Drop it", why: CrewOff.drop)
             Text(CrewOff.drop).css(12).foregroundStyle(HubPalette.muted)
         }
     }
@@ -180,7 +180,7 @@ struct HubRoleNow: View {
                 CrewBoxHead(title: "In line") {
                     Text(waiting.isEmpty ? "nothing waits" : "\(waiting.count) waiting").css(12).foregroundStyle(HubPalette.muted)
                     if canGive { Button("Give it a task…") { look.giving.toggle() }.crew(.ghost, .small).disabled(!context.canAct).accessibilityIdentifier("hub.role.give") }
-                    else { Button("Give it a task…") {}.crew(.ghost, .small).disabled(true).help(CrewOff.giveTask(context.live.director)) }
+                    else { CrewOffControl(title: "Give it a task…", why: CrewOff.giveTask(context.live.director), ghost: true) }
                 }
                 ForEach(Array(waiting.enumerated()), id: \.offset) { index, one in
                     CrewRow(title: one.title, small: one.why, first: index == 0) {
@@ -232,7 +232,7 @@ struct HubRoleNow: View {
                 ForEach(Array(page.messages.enumerated()), id: \.element.wake) { index, message in
                     CrewRow(title: message.text, small: "\(message.by), \(CrewWords.Clock().hm(message.at))" + (message.taken ? ", with the run in line" : ""), first: index == 0) {
                         if !message.taken {
-                            ForEach(["Send now", "Up", "Edit"], id: \.self) { name in Button(name) {}.crew(.ghost, .small).disabled(true).help(CrewOff.messages) }
+                            ForEach(["Send now", "Up", "Edit"], id: \.self) { name in CrewOffControl(title: name, why: CrewOff.messages, ghost: true) }
                             Button("Discard") { act(.init(.discard, project: project, role: slug, wake: message.wake), "Message discarded") }.crew(.ghost, .small)
                                 .disabled(!context.canAct || message.by != "you")
                         }
@@ -352,7 +352,7 @@ struct HubRoleTest: View {
                 CrewBoxFoot { Text(retries(failure)) }
                 if failure.cause == .login {
                     CrewBoxFoot {
-                        Button("Log in on \(context.machine)") {}.crew(.plain, .small).disabled(true).help(CrewOff.login(context.machine))
+                        CrewOffControl(title: "Log in on \(context.machine)", why: CrewOff.login(context.machine))
                         Text(CrewOff.login(context.machine))
                     }
                 }

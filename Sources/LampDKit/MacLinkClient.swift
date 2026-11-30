@@ -216,12 +216,13 @@ public final class MacLinkClient: @unchecked Sendable {
         }
         // The done items and the pictures: read and kept here, answered on the link.
         // Apart, so that a picture never holds a beat.
-        if line.done != nil || line.upload != nil || line.fetch != nil {
+        if line.done != nil || line.upload != nil || line.fetch != nil || line.request != nil {
             let files = ItemFiles(paths: paths)
             var answer = NodeToMac(at: line.at)
             if let query = line.done { answer.done = ItemReach.done(paths: paths, query, now: line.at) }
             if let upload = line.upload { answer.piece = files.take(upload) }
             if let fetch = line.fetch { answer.piece = files.give(fetch) }
+            if let fetch = line.request { answer.piece = RequestDesk(paths: paths).give(fetch) }
             if let text = MacNodeLink.encode(answer) { _ = write(text) } else { tooLarge(line) }
             return
         }

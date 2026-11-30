@@ -311,7 +311,7 @@ final class AppUnderTest {
         process.standardError = FileHandle.nullDevice
 
         guard (try? process.run()) != nil else { return -1 }
-        input.fileHandleForWriting.write(
+        try? input.fileHandleForWriting.write(contentsOf:
             (try? JSONSerialization.data(withJSONObject: payload)) ?? Data()
         )
         try? input.fileHandleForWriting.close()

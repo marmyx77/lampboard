@@ -2,7 +2,8 @@ import Foundation
 
 extension StoreMigrations {
     /// Steps 40–49: lane 4, costs.
-    static let costs: [StoreMigration] = [StoreMigration(40, "costs", costTables), StoreMigration(41, "budgets", budgetTables)]
+    static let costs: [StoreMigration] = [StoreMigration(40, "costs", costTables), StoreMigration(41, "budgets", budgetTables),
+                                          StoreMigration(42, "hellos", helloTables)]
 
     /// Beside `costEvents`: every receipt a run had, how a run stands, what an
     /// event says besides its columns, and how far each transcript was read.
@@ -49,6 +50,14 @@ extension StoreMigrations {
     ) STRICT, WITHOUT ROWID;
     CREATE TRIGGER costAccountRevisionsKept BEFORE UPDATE ON costAccountRevisions BEGIN SELECT RAISE(ABORT, 'a price that was is never changed'); END;
     CREATE TRIGGER costAccountRevisionsStay BEFORE DELETE ON costAccountRevisions BEGIN SELECT RAISE(ABORT, 'a price that was is never deleted'); END;
+    """
+
+    /// The hellos of the roles' tests: paid, and no run's (T-K16).
+    private static let helloTables = """
+    CREATE TABLE costHellos (
+        id TEXT PRIMARY KEY NOT NULL, project TEXT NOT NULL, role TEXT, account TEXT NOT NULL, state TEXT NOT NULL, session TEXT, at TEXT NOT NULL, endedAt TEXT
+    ) STRICT;
+    CREATE INDEX costHellosOpen ON costHellos(state) WHERE state = 'waiting';
     """
 
     /// The caps and what they did, in lampd's own state.

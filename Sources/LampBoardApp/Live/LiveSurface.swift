@@ -49,6 +49,25 @@ protocol LiveSurface: AnyObject {
 /// SwiftTerm's terminal, with what the program prints handed on as well.
 final class SharedTerminalView: LocalProcessTerminalView {
     var onOutput: (([UInt8]) -> Void)?
+    /// Something that is not a key of the person's wrote here: a paste, a drop, the
+    /// phone, a text proposed. What the Inbox calls theirs is keys alone (D199).
+    static let wrote = Notification.Name("lampboard.terminal.wrote")
+    /// It did, and the line it is in has not left since.
+    var hasForeign = false
+    func say() {
+        hasForeign = true
+        NotificationCenter.default.post(name: Self.wrote, object: self)
+    }
+
+    override func paste(_ sender: Any) {
+        say()
+        super.paste(sender)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        say()
+        return super.performDragOperation(sender)
+    }
 
     override func dataReceived(slice: ArraySlice<UInt8>) {
         super.dataReceived(slice: slice)
@@ -91,6 +110,7 @@ final class SwiftTermSurface: NSObject, LiveSurface, LocalProcessTerminalViewDel
 
     func type(_ bytes: [UInt8]) {
         guard isRunning, !ended else { return }
+        terminal.say()
         terminal.send(data: bytes[...])
     }
 
@@ -113,6 +133,7 @@ final class SwiftTermSurface: NSObject, LiveSurface, LocalProcessTerminalViewDel
     /// becomes a space.
     func paste(_ text: String) {
         guard isRunning else { return }
+        terminal.say()
         terminal.send(LiveSurfaceText.bytes(text, bracketed: terminal.getTerminal().bracketedPasteMode))
     }
 

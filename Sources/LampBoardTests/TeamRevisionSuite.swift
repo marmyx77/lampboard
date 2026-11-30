@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import TestKit
 
 /// T-L23, T-L21's words: what changed of a team, field by field, and in a line.

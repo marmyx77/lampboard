@@ -122,9 +122,10 @@ extension BudgetBook {
     /// Looked at again before the process starts: what was admitted goes on
     /// unless its cap was reached meanwhile (E-B1's final handoff).
     // theirs: server/src/services/budgets.ts#recheckAdmittedRunBudgetReadOnly at dadbc495
-    public func recheck(_ work: BudgetWork) throws -> Block? {
+    /// - Parameter admitted: false for what was never admitted: what the runs that go on hold is not its to take.
+    public func recheck(_ work: BudgetWork, admitted: Bool = true) throws -> Block? {
         for policy in try policies(over: work) where policy.isActive {
-            guard let why = policy.refusal(try observe(policy), admitted: true) else { continue }
+            guard let why = policy.refusal(try observe(policy), admitted: admitted) else { continue }
             try evaluate([policy])
             return Block(policy: policy, reason: why, incident: try openIncident(policy))
         }

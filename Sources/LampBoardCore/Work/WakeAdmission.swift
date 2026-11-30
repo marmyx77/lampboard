@@ -74,6 +74,8 @@ public enum WakeAdmission {
         public var dependencyUnchanged = false
         public var cooldownUntil: Date?
         public var dailyCapUntil: Date?
+        /// The account is at its provider's limit until then (E-L1).
+        public var limitUntil: Date?
         public init() {}
     }
 
@@ -93,11 +95,12 @@ public enum WakeAdmission {
             return .skip(.onDemandDisabled)
         }
         // A look at the clock, or at nothing in particular, with nothing to look at.
-        if f.noWork && (reason == .timer || reason == .digest) { return .skip(.noWork) }
+        if f.noWork && (reason == .timer || reason == .digest || reason == .roleAsked) { return .skip(.noWork) }
         if f.stopped { return .hold(.stopped, until: nil) }
         if f.dependencyUnchanged { return .skip(.dependencyUnchanged) }
         if let until = f.cooldownUntil { return .hold(.cooldown, until: until) }
         if let until = f.dailyCapUntil { return .hold(.dailyCap, until: until) }
+        if let until = f.limitUntil { return .hold(.quota, until: until) }
         return .admit
     }
 }

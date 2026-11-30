@@ -53,6 +53,8 @@ public enum TeamCommand {
                              + "runs as \(role.settings.runs.rawValue), permissions \(role.settings.permissions.rawValue)"
                              + (role.settings.tokens.map { ", \($0) tokens a week" } ?? ""))
             }
+            lines.append("  Checked and kept, not active yet: agent, wake, every, runs, permissions, tokens, host, account and budget. "
+                         + "lampd wakes an org chart's director only, where `executor` is on and `teams` names the project.")
             return Output(text: lines.joined(separator: "\n"), code: 0)
         }
         lines.append("\(problems.count) problem\(problems.count == 1 ? "" : "s") in \(trimmed)")
@@ -151,7 +153,7 @@ extension TeamCommand {
             let previous = try updateTeams(paths) { config -> TeamsConfig.Team? in
                 let old = config.projects[project]
                 var entry = only.map { $0.entry(team, previous: old) } ?? TeamsConfig.entry(team, folder: folder, previous: old)
-                if only?.shape ?? true { entry.configDir = TeamAccount.folder(team.account, previous: old, paths: paths) }
+                if only?.shape ?? true { entry = entry.on(configDir: TeamAccount.folder(team.account, previous: old, paths: paths)) }
                 if let session = change?.directorSession, team.mode == .org { entry.directorSession = session }
                 config.projects[project] = entry
                 return old
@@ -208,18 +210,7 @@ extension TeamCommand {
         }
 
         func entry(_ team: TeamPackage, previous: TeamsConfig.Team?) -> TeamsConfig.Team {
-            var entry = previous ?? TeamsConfig.Team(mode: team.mode, director: team.director, account: team.account)
-            let known = entry.roles ?? []
-            let there = team.roles.map(\.slug)
-            // In the team's order; one whose folder is gone stays until it is asked to leave.
-            entry.roles = there.filter { known.contains($0) || joining.contains($0) } + known.filter { !there.contains($0) && !leaving.contains($0) }
-            guard shape else { return entry }
-            // A manager that is no role is nobody's word.
-            let manager = team.director.flatMap { entry.roles?.contains($0) == true ? $0 : nil }
-            if entry.director != manager || entry.mode != team.mode { entry.directorSession = nil }
-            (entry.mode, entry.account) = (team.mode, team.account)
-            if team.mode == .flat || manager != nil { entry.director = manager }
-            return entry
+            TeamsConfig.registered(team, previous: previous, joining: joining, leaving: leaving, shape: shape)
         }
     }
 
@@ -268,7 +259,7 @@ extension TeamCommand {
     }
 
     /// Every team of teams.json with a folder, as it runs now (`TeamLive`).
-    public static func live(paths: LampDPaths, now: Date, spend: TeamSpend = .shared) -> [TeamLive] {
+    public static func live(paths: LampDPaths, now: Date) -> [TeamLive] {
         let teams = TeamsConfig.load(paths.teamsFile)
         let state = RegistroStore(paths: paths).state()
         let ledgers = WakeDesk(paths: paths).ledgers()
@@ -286,9 +277,9 @@ extension TeamCommand {
             live.filesLookedAt = TeamEdits.lookedAt(paths, project)
             // What each role spent, where this machine can count it, and where it ran.
             if let team = teams.projects[project] {
-                let measures = spend.measures(paths: paths, project: project, team: team, now: now)
+                let measures = TeamSpend.measures(paths: paths, project: project, now: now)
                 let sessions = TeamSpend.sessions(tasks, project: project)
-                live.measuredSince = now.addingTimeInterval(-TeamSpend.span)
+                live.measuredSince = TeamSpend.range(now: now).from
                 live.roles = live.roles.map { role in
                     var role = role
                     role.measure = measures[role.slug]

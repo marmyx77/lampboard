@@ -242,7 +242,8 @@ enum CrewWordsSuite {
             t.expectEqual(CrewChart.filtered(nodes, .bad).map(\.slug), [])
             t.expectEqual(CrewChart.filtered(nodes, .all, find: "GROW").map(\.slug), ["growth"])
             // An older lampd: the team as it says it, and nothing of a life nobody told.
-            t.expectEqual(CrewChart.nodes(live).map(\.text).first, "resting · wakes when given a task")
+            // «wakes when given a task» is no more said: no engine reads a role's wake (D220).
+            t.expectEqual(CrewChart.nodes(live).map(\.text).first, "resting")
         },
 
         TestCase("the log's lines, its foot and its tries") { t in

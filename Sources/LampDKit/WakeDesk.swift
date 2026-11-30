@@ -88,6 +88,9 @@ public struct WakeDesk {
                           actor: RewakeThrottle.Actor(rawValue: wake.actorKind) ?? .lampd, held: wake.state == .held ? hold(wake) : nil)
     }
 
+    /// The person's own, asked for by them: not what something calls theirs.
+    static func isPersons(_ wake: Engine.Wake) -> Bool { reason(wake).isPerson && wake.actorKind == RewakeThrottle.Actor.person.rawValue }
+
     // MARK: moving
 
     /// Held, with its reason; the same reason again only moves the moment.
@@ -170,7 +173,7 @@ public struct WakeDesk {
         if run.stopBy == BudgetBook.stopBy, run.state == .cancelled { return .budget }
         if run.stopBy == RoleDriverLive.stopBy { return .paused }
         // Nothing read it: it goes again by itself, as what never happened.
-        if run.stopRequestedAt != nil { return run.stopSource == RunCancellation.Source.operator.rawValue ? .stoppedByPerson : .retryOff }
+        if run.stopRequestedAt != nil { return TaskExecutor.stoppedByPerson(run) ? .stoppedByPerson : .retryOff }
         return run.startedAt == nil || run.workStarted == false ? .gathering : .retryOff
     }
 }

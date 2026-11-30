@@ -23,9 +23,18 @@ extension TaskExecutor {
     }
 
     private func keepLastSeen(_ run: Engine.Run, now: Date) {
-        guard let seen = RunCheckpoints(paths: paths).load(run.execution, run.n) else { return }
-        var evidence = RunEvidence(model: seen.model, usageComplete: seen.complete)
-        if let known = (try? Store.open(paths).read({ try $0.evidence(run.id) })) ?? nil { evidence = known; evidence.model = seen.model; evidence.usageComplete = seen.complete }
+        var evidence = ((try? Store.open(paths).read { try $0.evidence(run.id) }) ?? nil) ?? RunEvidence()
+        if let seen = RunCheckpoints(paths: paths).load(run.execution, run.n) {
+            evidence.model = seen.model
+            evidence.usageComplete = seen.complete
+        }
+        // Nobody asked it to stop, and it wrote no end (p-run's word for it).
+        if run.state != .stopping {
+            evidence.stopReason = .processLost
+            if let spec = ((try? Store.open(paths).read { try $0.record(run.execution) }) ?? nil)?.spec {
+                evidence.timeout = RunTimeoutPolicy.of(spec, else: deadline, fired: false)
+            }
+        }
         _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) }
     }
 
@@ -38,7 +47,9 @@ extension TaskExecutor {
         let live = (try? store.read { tx in
             try tx.all(Engine.Run.self, where: "state IN (\(RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")))", order: "createdAt, n")
         }) ?? []
-        return live.compactMap { settle(live: $0, now: now) ? $0.execution : nil }
+        let ended = live.compactMap { settle(live: $0, now: now) ? $0.execution : nil }
+        sweepScratch(now: now)
+        return ended
     }
 
     /// One live run looked at. True when it was ended or given up.
@@ -51,10 +62,14 @@ extension TaskExecutor {
         case .alive: return false
         case .none:
             let spec = ((try? Store.open(paths).read { try $0.record(run.execution) }) ?? nil)?.spec
-            let limit = run.state == .launching ? Self.launchLost : Self.lostLimit(spec.map { TaskRunner.deadline($0, else: deadline) } ?? deadline)
+            // Not claimed by its exec within a start's own time: it never will be, since a claim of
+            // a run that is given up is refused.
+            let limit = run.startedAt == nil ? Self.launchLost : Self.lostLimit(spec.map { TaskRunner.deadline($0, else: deadline) } ?? deadline)
             return now.timeIntervalSince(run.updatedAt) > limit && giveUp(run, now: now)
         }
     }
+
+    static let neverStartedCode = "never_started"
 
     enum Proof: Equatable { case dead(String), alive, none }
 
@@ -63,14 +78,20 @@ extension TaskExecutor {
     func proof(_ run: Engine.Run) -> Proof {
         if let boot = run.bootId, let bootId, boot != bootId { return .dead("the machine was restarted") }
         switch control.state(run.unit) {
-        case .inactive: return spawnedAlive(run) ? .alive : .dead("its process ended and said nothing")
+        case .inactive:
+            switch spawned(run) {
+            case .alive: return .alive
+            // Its process may live where this one cannot look (another PID namespace).
+            case .unsure: return .none
+            case .dead, nil: return .dead("its process ended and said nothing")
+            }
         case .active(let now):
             if let mine = run.invocation, let now, mine != now { return .dead("its unit is another run's") }
             return .alive
         // Nobody to ask of the unit: the lock of who ran it, let go by the kernel, is proof
         // that nobody will write its end; what it spawned is asked too.
         case .unknown:
-            guard [.running, .stopping, .settling].contains(run.state), RunLock.isFree(paths, run.execution, run.n) == true, !spawnedAlive(run) else { return .none }
+            guard [.running, .stopping, .settling].contains(run.state), RunLock.isFree(paths, run.execution, run.n) == true, [.dead, nil].contains(spawned(run)) else { return .none }
             return .dead("its process ended and said nothing")
         }
     }
@@ -94,18 +115,28 @@ extension TaskExecutor {
             // A task started again for its answers, and never started, waits for them still.
             after.status = claimed ? .failed : !record.waitingOn.isEmpty ? .deferred : record.team == nil ? .failed : .ready
             after.reason = claimed ? "its run was cut short: \(why)" : "it never started: \(why)"
+            // What a raise was letting go on, and never started, is put back: the claim is still owed.
+            if !claimed, let owed = (try? Store.open(paths).read({ try BudgetBook($0).stops("execution = ? AND claim = 'pending'", [.text(record.id)]).last })) ?? nil {
+                after.status = .suspended
+                after.reason = owed.reason
+            }
         }
         keepLastSeen(run, now: now)
         let outcome = end(run, seen: run.state, event: .provenDead, by: "sweep", record: after, result: nil,
                           registro: claimed && run.state != .stopping ? [lostEvent(record, run, why: why, now: now)] : [], now: now) {
-            $0.errorCode = claimed ? "process_lost" : "never_started"
+            $0.errorCode = claimed ? "process_lost" : Self.neverStartedCode
             $0.detail = why
             lastSeen(run, &$0)
             if claimed { $0.outcome = .cantTell }
             // Nothing is spawned before the claim.
             if !claimed { $0.workStarted = false }
         }
-        if outcome?.won != nil { forget(run) }
+        if outcome?.won != nil {
+            // Killed between the two: whoever proves it dead closes what it opened.
+            if claimed { _ = planEnded(record, run: run.n, session: outcome?.won?.session, at: now) }
+            forget(run)
+            _ = RunMailbox(paths: paths, task: run.execution, run: run.n).settle(paths, owner: Self.mailOwner(record))
+        }
         return outcome?.won != nil
     }
 
@@ -120,14 +151,14 @@ extension TaskExecutor {
         keepLastSeen(run, now: now)
         return ((try? ledger.transact(now: now) { tx -> Bool in
             let moved = try tx.move(Engine.Run.self, run.id, seen: run.state, event: .unsure, by: "sweep") {
-                $0.detail = "never said it ended"
+                $0.detail = run.startedAt == nil ? "it was started and never began" : "never said it ended"
                 lastSeen(run, &$0)
             }
             guard let won = moved.won else { return false }
             try tx.tell(won)
             guard var after = try tx.record(run.execution) else { return true }
             after.status = .unknown
-            after.reason = "its run never said it ended"
+            after.reason = run.startedAt == nil ? "its run never began: nothing was done" : "its run never said it ended"
             after.at = tx.at
             try tx.put(after)
             // Not silent: the person is told, with what it had spent.

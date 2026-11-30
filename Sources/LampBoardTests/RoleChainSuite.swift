@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import TestKit
 
 /// T-C13, and the part of T-C01 a resume and an end need: who answers to whom.

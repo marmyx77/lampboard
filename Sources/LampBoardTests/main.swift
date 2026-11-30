@@ -1,5 +1,13 @@
 import Foundation
 import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+// A script that ends before it reads its input ends nobody else.
+signal(SIGPIPE, SIG_IGN)
 
 // Suite entry point: `swift run LampBoardTests [filter]`.
 // The filter is optional and selects by suite or case name.
@@ -88,20 +96,46 @@ let suites: [TestSuite] = [
     RegistroSuite.suite,
     RegistroTeamSuite.suite,
     InboxModelSuite.suite,
+    InboxPageSuite.suite,
+    ItemStatsSuite.suite,
+    AgentManualSuite.suite,
+    RequestSuite.suite,
+    RequestCardSuite.suite,
+    CardStepPageSuite.suite,
+    DecisionSuite.suite,
+    ResolverPolicySuite.suite,
+    ProductSuite.suite,
+    ProductArtSuite.suite,
+    RequiredReviewSuite.suite,
+    SurvivorSuite.suite,
+    RuntimeQuestionSuite.suite,
+    WakeWordsSuite.suite,
+    PocketSuite.suite,
     ItemPageSuite.suite,
     TodaySuite.suite,
     TaskContractSuite.suite,
     RunErrorSuite.suite,
     OrderPinSuite.suite,
+    InboxHideSuite.suite,
+    InboxDeskSuite.suite,
     UntrustedSuite.suite,
     RunErrorTablesSuite.suite,
     SecretRedactionSuite.suite,
+    RedactionRecordedSuite.suite,
     RunStreamSuite.suite,
+    RunLivenessSuite.suite,
+    RunStopSuite.suite,
+    RunGrantSuite.suite,
+    MonitorRulesSuite.suite,
     RunLogSuite.suite,
     RunLogPageSuite.suite,
     RunSilenceSuite.suite,
     QueuedRunSuite.suite,
     QuotaResetSuite.suite,
+    LimitRulesSuite.suite,
+    RetryRulesSuite.suite,
+    RetryAskSuite.suite,
+    AttentionSuite.suite,
     ProbeSafetySuite.suite,
     ProbeTablesSuite.suite,
     RoleProposalSuite.suite,
@@ -118,8 +152,10 @@ let suites: [TestSuite] = [
     EngineSuite.suite,
     TeamWorkSuite.suite,
     TeamSheetsSuite.suite,
+    TeamMergeSuite.suite,
     ProjectPageSuite.suite,
     TurnCaptureSuite.suite,
+    AnswerOnceSuite.suite,
     LampStyleSuite.suite,
     HoldSuite.suite,
     SpokenAlertSuite.suite,
@@ -254,5 +290,4 @@ let suites: [TestSuite] = [
     QuotaRowSuite.suite,
 ] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites
 
-let filter = CommandLine.arguments.dropFirst().first
-exit(TestRunner.runAndReport(suites, filter: filter))
+exit(TestRunner.runAndReport(suites, filters: TestRunner.filters(in: Array(CommandLine.arguments.dropFirst()))))

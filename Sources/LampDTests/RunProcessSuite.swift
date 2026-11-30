@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import LampDKit
 import TestKit
 
@@ -32,6 +32,7 @@ enum RunProcessSuite {
     static let suite = TestSuite("lampd: a run's process", [
 
         TestCase("E-E14: a deadline of 0 arms no timeout (server-utils.test.ts:746)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › does not arm a timeout when timeoutSec is 0
             with { folder in
                 let r = FakeClaude.run(folder, "sleep 0.15\n" + finished, deadline: 0)
                 t.expectEqual(r.outcome, .pass, r.failure?.detail ?? "")
@@ -39,6 +40,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E14: past the deadline the whole group is stopped, children and all, and the tokens so far are kept (server-utils.test.ts:841)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › kills descendant processes on timeout via the process group
             with { folder in
                 let begin = Date()
                 let r = FakeClaude.run(folder, FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.assistant("Working."))
@@ -56,6 +58,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E14: one that ignores SIGTERM is killed when the grace is over (server-utils.test.ts:876)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › force-kills a child that ignores SIGTERM once the grace window elapses
             with { folder in
                 let out = try? LiveTaskProcess().run(
                     TaskInvocation(tool: "/bin/sh", arguments: ["-c", "trap '' TERM; echo $$ > '\(folder)/pid'; while :; do sleep 0.1; done"], directory: folder,
@@ -85,6 +88,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E14: a child that left the group, led a session of its own and ignores SIGTERM is stopped by the run's mark (server-utils.test.ts:914, adapted)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › signalRunningProcess escalates SIGKILL on the direct-child fallback after SIGTERM is sent
             // Theirs is the fallback for a child with no group; here there is
             // always one, and what escapes it is a tool's own session.
             with { folder in
@@ -97,6 +101,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E4: no variable of a Claude session or of systemd reaches a run, inherited or given (server-utils.test.ts:798)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › strips systemd service-manager vars (NOTIFY_SOCKET/LISTEN_FDS/LISTEN_PID/LISTEN_FDNAMES) from both inherited and caller-supplied env
             let names = ["NOTIFY_SOCKET", "LISTEN_FDS", "LISTEN_PID", "LISTEN_FDNAMES", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION",
                          "CLAUDE_CODE_PARENT_SESSION", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_SESSION_ID",
                          "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_CHILD_NOTES_DIR",
@@ -122,6 +127,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E15: what is left in the group after the last word and the exit is stopped, and said (server-utils.test.ts:969)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › cleans up a lingering process group after terminal output and child exit
             with { folder in
                 let begin = Date()
                 let r = FakeClaude.run(folder, "sleep 60 & echo $! > '\(folder)/child'\n" + finished)
@@ -134,6 +140,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E15: one that stays after its last word is stopped, and its answer stands (server-utils.test.ts:1017)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › cleans up a still-running child after terminal output
             with { folder in
                 let r = FakeClaude.run(folder, finished + "\nsleep 60")
                 t.expectEqual(r.outcome, .pass, r.failure?.detail ?? "")
@@ -146,6 +153,7 @@ enum RunProcessSuite {
         },
 
         TestCase("E-E15: noise is no last word, and a turn after one takes it back (server-utils.test.ts:1058, adapted)") { t in
+            // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › does not clean up noisy runs that have no terminal output
             // Theirs waits for the pipes of a child whose parent has gone, with
             // no end. Here a run with no process of its own is over: it can say
             // nothing more. While its process lives, noise stops nothing.
@@ -329,6 +337,84 @@ enum RunProcessSuite {
                                    environment: [:], input: Data(), limits: RunLimits()), deadline: 30) { _ in false }
                 t.expectEqual(out?.stdout.utf8.count, 4 << 20)
                 t.expect(out?.stdout.hasSuffix("aend") == true, "its end")
+            }
+        },
+
+        TestCase("E-E14: a guard dismissed stops nobody; one whose word never comes stops what carries the mark, and not a group that is another's; one that cannot start is said") { t in
+            with { folder in
+                func sleeper(_ name: String, mark: String?) -> pid_t? {
+                    let p = Process()
+                    p.executableURL = URL(fileURLWithPath: "/usr/bin/setsid")
+                    p.arguments = ["sh", "-c", "echo $$ > '\(folder)/\(name)'; exec sleep 60"]
+                    p.environment = ["PATH": "/usr/bin:/bin"].merging(mark.map { ["LAMPBOARD_RUN_MARK": $0] } ?? [:]) { $1 }
+                    try? p.run()
+                    return FakeClaude.pid(folder + "/" + name)
+                }
+                func guarded(_ group: pid_t, _ mark: String, word: String?) {
+                    let pipe = Pipe()
+                    if let word { pipe.fileHandleForWriting.write(Data(word.utf8)) }
+                    try? pipe.fileHandleForWriting.close()
+                    let fd = dup(pipe.fileHandleForReading.fileDescriptor)
+                    defer { close(fd) }
+                    RunGuard.watch(group: group, mark: mark, grace: 0.5, input: fd)
+                }
+                guard let mine = sleeper("mine", mark: "m-1"), let other = sleeper("other", mark: "m-2"), let bare = sleeper("bare", mark: nil) else { return t.fail("not running") }
+                guarded(mine, "m-1", word: ".")
+                t.expect(FakeClaude.alive(mine), "dismissed")
+                guarded(other, "m-1", word: nil)
+                t.expect(FakeClaude.alive(other), "a group whose number is another's now is left alone")
+                t.expect(FakeClaude.gone(mine, within: 1), "what carries the mark is stopped, wherever it is")
+                guarded(bare, "m-1", word: nil)
+                t.expect(FakeClaude.alive(bare), "so is one with no mark")
+                guarded(other, "m-2", word: "x")
+                t.expect(FakeClaude.gone(other, within: 1), "another word is no dismissal")
+                kill(bare, SIGKILL)
+                let claude = FakeClaude.write(in: folder, finished)
+                let spec = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: "x")
+                let r = TaskRunner.run(spec, process: LiveTaskProcess(guardian: "/no/such/lampd"), claude: claude, home: "/home/dev", limits: RunLimits(grace: 1, terminalGrace: 0.3))
+                t.expectEqual(r.outcome, .pass)
+                t.expect(r.run?.notes?.contains { $0.contains("guard could not start (No such file") } == true, "\(r.run?.notes ?? [])")
+            }
+        },
+
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › does not crash when the child closes stdin before a delayed write
+        TestCase("E-E2: a child that closes its input at once is judged by what it says") { t in
+            with { folder in
+                let script = TaskRunnerSuite.script(in: folder, "closes", "exec 0<&-\nsleep 0.5\n" + finished)
+                var spec = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: String(repeating: "word ", count: 400_000))
+                t.expectEqual(TaskRunner.run(spec, process: LiveTaskProcess(), claude: script, home: "/home/dev", limits: RunLimits(grace: 1, terminalGrace: 0.3)).outcome, .pass)
+                let dies = TaskRunnerSuite.script(in: folder, "dies", "exec 0<&-\nexit 23")
+                spec.id = "t2"
+                t.expectEqual(TaskRunner.run(spec, process: LiveTaskProcess(), claude: dies, home: "/home/dev", limits: RunLimits(grace: 1, terminalGrace: 0.3)).failure?.cause, "exit_code_23")
+            }
+        },
+
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › runChildProcess › waits for onSpawn before sending stdin to the child
+        TestCase("E-E2: who it is is written before it reads a word") { t in
+            final class Slow: RunOutputTap, @unchecked Sendable {
+                let folder: String
+                var before: Bool?
+                init(_ folder: String) { self.folder = folder }
+                func attached() {}
+                func began(_ invocation: TaskInvocation, pid: pid_t) {
+                    usleep(400_000)
+                    before = !FileManager.default.fileExists(atPath: folder + "/stdin.read")
+                    t0 = pid
+                }
+                var t0: pid_t = 0
+                func took(_ stream: RunStream, _ bytes: ArraySlice<UInt8>) {}
+                func ended(_ stream: RunStream) {}
+            }
+            with { folder in
+                let slow = Slow(folder)
+                var live = LiveTaskProcess()
+                live.tap = slow
+                let claude = TaskRunnerSuite.script(in: folder, "claude", "IFS= read -r first\necho \"$first\" > '\(folder)/stdin.read'\necho $$ > '\(folder)/me'\ncat > /dev/null\n" + finished)
+                let spec = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: "Tidy.")
+                let r = TaskRunner.run(spec, process: live, claude: claude, home: "/home/dev", limits: RunLimits(grace: 1, terminalGrace: 0.3))
+                t.expectEqual(r.outcome, .pass)
+                t.expectEqual(slow.before, true, "nothing had been read")
+                t.expectEqual(FakeClaude.pid(folder + "/me"), slow.t0)
             }
         },
     ])

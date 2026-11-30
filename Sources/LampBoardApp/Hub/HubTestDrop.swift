@@ -64,7 +64,27 @@ enum HubTestDrop {
         }
     }
 
-    /// Pressed on one view, carried to another, let go. The handle reads the pointer, so
+    /// The menu a right click there opens, as it is written when it opens: opened with the
+    /// app's own event, read, and closed.
+    static fileprivate(set) var menu: [String] = []
+    private static let reader = TestMenuReader()
+
+    static func readMenu(of view: NSView, in window: NSWindow) {
+        menu = []
+        Presence.activate()
+        window.makeKeyAndOrderFront(nil)
+        view.scrollToVisible(view.bounds)
+        let box = view.convert(view.bounds, to: nil), at = NSPoint(x: box.minX + min(box.width / 2, 60), y: box.midY)
+        reader.listen()
+        Diagnostics.log("test menu: \(Int(at.x)),\(Int(at.y)) of \(Int(window.frame.height)), active \(NSApp.isActive)")
+        for type in [NSEvent.EventType.rightMouseDown, .rightMouseUp] {
+            guard let event = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { continue }
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
+
+    /// Pressed on one view, carried to another and a little past it, let go. The handle reads the pointer, so
     /// it is told where it is by hand.
     static func carry(_ view: NSView, to target: NSView, in window: NSWindow) {
         func at(_ view: NSView) -> NSPoint {
@@ -72,16 +92,71 @@ enum HubTestDrop {
             return NSPoint(x: box.minX + 60, y: box.midY)
         }
         guard let handle = window.contentView?.hitTest(at(view)) as? PanelHeadingHandle.HandleView else { return Diagnostics.log("test carry: no handle") }
-        let travelled = at(view).y - at(target).y
+        // Past it: where a tall project lands on a short one is nearer to the next.
+        let travelled = at(view).y - at(target).y + 60
         handle.carried(by: travelled)
     }
 
-    static func key(_ code: UInt16, _ characters: String, in window: NSWindow) {
+    /// A point of the screen from its top left, in AppKit's.
+    static func point(_ o: [String: Any]) -> NSPoint? {
+        guard let x = o["x"] as? Double, let y = o["y"] as? Double, let screen = NSScreen.screens.first else { return nil }
+        return NSPoint(x: x, y: screen.frame.maxY - y)
+    }
+
+    /// Files carried over a point of the window and let go there, as AppKit hands them to
+    /// the deepest view that takes them.
+    static func drop(files: [String], at screen: NSPoint, in host: NSView) -> Bool {
+        guard let window = host.window else { return false }
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("lampboard.test.files"))
+        pasteboard.clearContents()
+        pasteboard.writeObjects(files.map { URL(fileURLWithPath: $0) as NSURL })
+        let info = TestDraggingInfo(pasteboard: pasteboard, window: window, at: window.convertPoint(fromScreen: screen))
+        func takers(_ view: NSView) -> [NSView] { (view.registeredDraggedTypes.isEmpty ? [] : [view]) + view.subviews.flatMap(takers) }
+        for taker in takers(host).filter({ $0.convert($0.bounds, to: nil).contains(info.draggingLocation) }).reversed() {
+            _ = taker.draggingEntered(info)
+            guard taker.draggingUpdated(info) != [] else { continue }
+            return taker.prepareForDragOperation(info) && taker.performDragOperation(info)
+        }
+        return false
+    }
+
+    static func key(_ code: UInt16, _ characters: String, keys: NSEvent.ModifierFlags = [], in window: NSWindow) {
         for type in [NSEvent.EventType.keyDown, .keyUp] {
-            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: keys, timestamp: ProcessInfo.processInfo.systemUptime,
                                                windowNumber: window.windowNumber, context: nil, characters: characters,
                                                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { continue }
             NSApp.postEvent(event, atStart: false)
+        }
+    }
+}
+
+/// Reads the next menu that opens, with its submenus, and closes it.
+@MainActor
+private final class TestMenuReader: NSObject {
+    private var opened: NSMenu?
+
+    func listen() {
+        NotificationCenter.default.removeObserver(self)
+        NotificationCenter.default.addObserver(self, selector: #selector(began), name: NSMenu.didBeginTrackingNotification, object: nil)
+    }
+
+    @objc private func began(_ note: Notification) {
+        NotificationCenter.default.removeObserver(self)
+        opened = note.object as? NSMenu
+        perform(#selector(read), with: nil, afterDelay: 0, inModes: [.eventTracking, .default])
+    }
+
+    @objc private func read() {
+        guard let opened else { return }
+        HubTestDrop.menu = titles(opened)
+        opened.cancelTracking()
+        self.opened = nil
+    }
+
+    private func titles(_ menu: NSMenu) -> [String] {
+        menu.items.flatMap { item -> [String] in
+            if let inner = item.submenu { inner.delegate?.menuNeedsUpdate?(inner) }
+            return [item.title] + (item.submenu.map(titles) ?? [])
         }
     }
 }

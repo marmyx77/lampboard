@@ -8,8 +8,19 @@ extension TaskExecutor {
     /// its last session, told what they answered meanwhile. What waits for it goes
     /// with it, whatever it waited for.
     /// - Parameter onlyIf: refused when it stands otherwise by then.
-    public func resume(id: String, now: Date, onlyIf: TaskRecord.Status? = nil) -> Outcome {
+    public func resume(id: String, now: Date, onlyIf: TaskRecord.Status? = nil, byPerson: Bool = true) -> Outcome {
         guard let known = (try? Store.open(paths).read { try $0.record(id) }) ?? nil else { return .refused("no task \(id)") }
+        // Nobody but the person lifts a person's Stop.
+        if !byPerson, let last = (try? Store.open(paths).read({ try $0.all(Engine.Run.self, where: "execution = ?", [.text(id)], order: "n").last })) ?? nil,
+           Self.stoppedByPerson(last) {
+            return .refused("\(id) was stopped by the person: theirs to start again")
+        }
+        // Nor ends for them a run nobody can prove (one lost before its unit ran nothing, and
+        // never will: its exec does not claim it), nor starts a retry before its time.
+        if !byPerson, let open = (try? Store.open(paths).read({ tx in
+            try tx.all(Engine.Run.self, where: "execution = ? AND state IN ('unknown', 'launch_unsure', 'scheduled') AND NOT (\(BudgetBook.neverRan))", [.text(id)]).last })) ?? nil {
+            return .refused("\(open.id) is \(open.state.rawValue): the person's to start again")
+        }
         // A run given up without proof is ended by the person's word, not by a guess of ours.
         if let onlyIf, known.status != onlyIf { return .refused("\(id) is \(known.status.rawValue)") }
         settleUnsure(id, now: now)
@@ -21,15 +32,17 @@ extension TaskExecutor {
         record.at = now
         let scope = WakeDesk.Scope.of(record)
         return launch(record, now: now, attaching: { tx, run in
-            for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) { try WakeDesk.attach(tx, wake, to: run.id) }
+            for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) where byPerson || WakeDesk.hold(wake) != .stoppedByPerson { try WakeDesk.attach(tx, wake, to: run.id) }
             // What it waited on, told with it; read again when it starts.
             for item in known.waitingOn {
-                let wake = WakeDesk.make(scope, .taskResumed, source: .onDemand, item: item, by: .person, "task resume", at: tx.at)
+                let wake = WakeDesk.make(scope, .taskResumed, source: .onDemand, item: item, by: byPerson ? .person : .lampd, "task resume", at: tx.at)
                 try tx.insert(wake)
                 try WakeDesk.attach(tx, wake, to: run.id)
             }
         }) { found in onlyIf == nil || found?.status == onlyIf ? nil : "\(id) is \(found?.status.rawValue ?? "not there")" }
     }
+
+    static func stoppedByPerson(_ run: Engine.Run) -> Bool { run.stopRequestedAt != nil && run.stopSource == RunCancellation.Source.operator.rawValue }
 
     /// Its runs whose process is gone, ended; one with no proof either way is the
     /// person's to end, and starting it again is how they say so.
@@ -114,11 +127,11 @@ extension TaskExecutor {
             guard let entry = state[id] else { continue }
             if let answer = entry.answer {
                 let said = entry.item.options.first { $0.id == answer }?.label ?? answer
-                lines.append("- \(entry.item.title) → the person answered: \(said)")
+                lines.append("- \(Untrusted.line(entry.item.title)) → the person answered: \(said)")
             } else if entry.isOpen {
-                lines.append("- \(entry.item.title) → not answered yet")
+                lines.append("- \(Untrusted.line(entry.item.title)) → not answered yet")
             } else {
-                lines.append("- \(entry.item.title) → closed (\(entry.closed?.reason.rawValue ?? "?"))")
+                lines.append("- \(Untrusted.line(entry.item.title)) → closed (\(entry.closed?.reason.rawValue ?? "?"))")
             }
         }
         let head = lines.isEmpty ? "You were stopped and are started again." : "Since you stopped:\n" + lines.joined(separator: "\n")

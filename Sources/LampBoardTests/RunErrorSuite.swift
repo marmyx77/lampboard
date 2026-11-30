@@ -128,6 +128,7 @@ enum RunErrorSuite {
         },
 
         TestCase("E-E27: a result that says success is a success whatever the exit, and its words are nobody's login") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › treats subtype=success results as successful even when the process exits nonzero
             // claude-local-execute.test.ts:1679 — treats subtype=success results as successful even when the process exits nonzero
             let done = RunErrorCorpus.json(["type": "result", "subtype": "success", "is_error": false, "session_id": "s-1",
                                             "result": "Implemented the requested change."])
@@ -155,6 +156,8 @@ enum RunErrorSuite {
         },
 
         TestCase("E-E28: the order of the classes") { t in
+            // theirs: packages/adapters/claude-local/src/server/execute.max-turns-classification.test.ts › claude_local failure classification precedence › keeps max_turns_exhausted when stdout mentions model_not_found
+            // theirs: packages/adapters/claude-local/src/server/execute.max-turns-classification.test.ts › claude_local failure classification precedence › still reports model_not_found when the provider returns it
             // execute.max-turns-classification.test.ts:86 — keeps max_turns_exhausted when stdout mentions model_not_found
             let poisonedOutput = #"execute.ts:1199: : failed && isClaudeModelNotFoundError({ ... ? "model_not_found""#
             let spoken = RunErrorCorpus.json(["type": "assistant", "session_id": "s-1",
@@ -177,6 +180,16 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F1: login required (parse.test.ts, detectClaudeLoginRequired)") { t in
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › classifies Claude's invalid API key login prompt as auth required
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › does not classify a bare invalid API key as the Claude login flow
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › classifies an invalid or expired OAuth bearer token as login required
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › does not route an invalid token to the transient or quota classifiers
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › classifies an expired or revoked token in the parsed result as login required
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › does not classify a successful probe whose assistant text repeats a token phrase
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › does not classify a success whose result text repeats a token phrase
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › keeps a transient failure with an assistant token phrase on the transient lane
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › detectClaudeLoginRequired › does not treat a bare token phrase in raw stdout with no parsed result as login required
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › does not classify login/auth failures as transient
             // :17 — classifies Claude's invalid API key login prompt as auth required
             let prompt = diagnose(nil, stderr: "Invalid API key · Please run /login")
             t.expectEqual(prompt?.cls, .loginRequired, ":17")
@@ -239,6 +252,11 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F2: provider quota (parse.test.ts, isClaudeProviderQuotaError; claude-local-execute.test.ts:1612)") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › classifies Claude 'out of extra usage' failures as provider quota errors
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › classifies the 'out of extra usage' subscription window failure as provider quota
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › classifies Claude session-limit windows as provider quota and extracts the retry time
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › classifies the qualifier-less limit wording as provider quota and extracts the retry time
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › classifies the subscription 5-hour / weekly limit wording as provider quota
             // :170 — classifies the 'out of extra usage' subscription window failure as provider quota
             let extra = diagnose(["is_error": true, "result": "You're out of extra usage. Resets at 4pm (America/Chicago)."])
             t.expectEqual(extra?.cls, .quota, ":170")
@@ -285,11 +303,28 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F3, E-F4: transient and model (parse.test.ts, isClaudeTransientUpstreamError and isClaudeModelNotFoundError)") { t in
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › classifies Anthropic API rate_limit_error and overloaded_error as transient
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › does not classify max-turns or unknown-session as transient
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › does not classify deterministic validation errors as transient
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeModelNotFoundError › detects model resolution failures from structured and fallback output
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeModelNotFoundError › does not classify unrelated provider failures as model resolution errors
             // :215 — classifies Anthropic API rate_limit_error and overloaded_error as transient
             t.expectEqual(cls(["is_error": true, "errors": [["type": "rate_limit_error", "message": "Rate limit reached for requests."]]]), .busy)
             t.expectEqual(cls(["is_error": true, "errors": [["type": "overloaded_error", "message": "Overloaded"]]]), .busy)
             t.expectEqual(cls(nil, stderr: "HTTP 429: Too Many Requests"), .busy)
             t.expectEqual(cls(nil, stderr: "Bedrock ThrottlingException: slow down"), .busy)
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › classifies rate-limit / overloaded failures without reset metadata as transient
+            let overloaded = diagnose(["subtype": "error", "is_error": true, "result": "Overloaded", "errors": [["type": "overloaded_error", "message": "Overloaded"]]])
+            t.expectEqual(overloaded?.cls, .busy)
+            t.expectNil(overloaded?.resetsAt)
+            t.expectEqual(overloaded?.cls.family, .transientUpstream)
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › does not reclassify deterministic Claude failures (auth, max turns) as transient
+            t.expectEqual(cls(["subtype": "error_max_turns", "is_error": true, "result": "Maximum turns reached. 429 Too Many Requests"]), .maxTurns)
+            t.expectEqual(cls(["subtype": "error", "is_error": true, "result": "Please run `claude login` (503)"]), .loginRequired)
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeTransientUpstreamError › does not classify poisoned previous_message_id errors as transient
+            for status in [400, 429, 529] {
+                t.expectEqual(cls(["is_error": true, "api_error_status": status, "result": "API Error: \(status) diagnostics.previous_message_id: must be the `id` from a prior /v1/messages response (starts with `msg_`) rate_limit_error"]), .poisonedSession, "\(status)")
+            }
             // does not classify max-turns or unknown-session as transient
             t.expectEqual(cls(["subtype": "error_max_turns", "result": "Maximum turns reached."]), .maxTurns)
             t.expectEqual(cls(["result": "No conversation found with session id abc-123", "errors": [["message": "No conversation found with session id abc-123"]]]), .unknownSession)
@@ -303,6 +338,9 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F5: max turns from structured fields (claude-local-adapter.test.ts)") { t in
+            // theirs: server/src/__tests__/claude-local-adapter.test.ts › claude_local max-turn detection › detects max-turn exhaustion by subtype
+            // theirs: server/src/__tests__/claude-local-adapter.test.ts › claude_local max-turn detection › detects max-turn exhaustion by stop_reason
+            // theirs: server/src/__tests__/claude-local-adapter.test.ts › claude_local max-turn detection › returns false for non-max-turn results
             t.expectEqual(cls(["subtype": "error_max_turns", "result": "Reached max turns"]), .maxTurns, ":7 — detects max-turn exhaustion by subtype")
             t.expectEqual(cls(["stop_reason": "max_turns"], exit: 0), .maxTurns, ":16 — detects max-turn exhaustion by stop_reason")
             t.expectEqual(cls(["stop_reason": "end_turn", "stopReason": "max_turns_exhausted"], exit: 0), .maxTurns,
@@ -313,6 +351,18 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F5: a poisoned previous_message_id, an unknown session, an image (parse.test.ts:302-464)") { t in
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudePoisonedPreviousMessageIdError › detects the previous_message_id 400 error in the result field
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudePoisonedPreviousMessageIdError › detects the error in the errors array
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudePoisonedPreviousMessageIdError › returns false for unrelated errors
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudePoisonedPreviousMessageIdError › returns false for empty parsed result
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeUnknownSessionError › detects the legacy 'no conversation found' message
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeUnknownSessionError › detects 'session ... not found' style errors
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeUnknownSessionError › detects '--resume requires a valid session' validation error from non-UUID input
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeUnknownSessionError › returns false for unrelated error text
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeImageProcessingError › detects the 'Could not process image' 400 error in the result field
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeImageProcessingError › detects the error in the errors array
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeImageProcessingError › is case-insensitive
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeImageProcessingError › returns false for unrelated errors
             let poison = "400 diagnostics.previous_message_id: must be the `id` from a prior /v1/messages response (starts with `msg_`)"
             t.expectEqual(cls(["subtype": "success", "is_error": true, "result": "API Error: " + poison]), .poisonedSession, ":302")
             t.expectEqual(cls(["is_error": true, "result": "", "errors": [["message": poison]]]), .poisonedSession, ":312")
@@ -337,6 +387,13 @@ enum RunErrorSuite {
         },
 
         TestCase("E-E30: a refusal is a failure with its family even at exit 0 (parse.test.ts:337-379)") { t in
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › detects stop_reason: refusal even on a clean (is_error=false) result
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › detects the camelCase stopReason variant
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › detects subtype: model_refusal
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › is case-insensitive and tolerant of surrounding whitespace
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › returns false for ordinary successful turns
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › returns false for max-turns and other stop reasons
+            // theirs: packages/adapters/claude-local/src/server/parse.test.ts › isClaudeRefusalResult › returns false for null/empty parsed result
             t.expectEqual(cls(["subtype": "success", "is_error": false, "stop_reason": "refusal", "result": ""], exit: 0), .refusal, ":337")
             t.expectEqual(cls(["stopReason": "refusal"], exit: 0), .refusal, ":349")
             t.expectEqual(cls(["subtype": "model_refusal", "is_error": false], exit: 0), .refusal, ":353")
@@ -351,6 +408,10 @@ enum RunErrorSuite {
         },
 
         TestCase("E-F9: a closed cause (run-failure-cause.test.ts)") { t in
+            // theirs: server/src/services/heartbeat/run-failure-cause.test.ts › run failure cause › reads the first safe code from the error and at most three nested causes
+            // theirs: server/src/services/heartbeat/run-failure-cause.test.ts › run failure cause › prefers the provider's HTTP status, then its category
+            // theirs: server/src/services/heartbeat/run-failure-cause.test.ts › run failure cause › never returns message text and falls back for non-errors
+            // theirs: server/src/services/heartbeat/run-failure-cause.test.ts › run failure cause › names adapter results by family, signal, cancellation, exit code, or reported error
             func wrap(_ code: POSIXErrorCode, _ depth: Int) -> NSError {
                 depth == 0 ? NSError(domain: NSPOSIXErrorDomain, code: Int(code.rawValue))
                     : NSError(domain: "wrapper", code: depth, userInfo: [NSUnderlyingErrorKey: wrap(code, depth - 1)])
@@ -405,6 +466,7 @@ enum RunErrorSuite {
         },
 
         TestCase("E-E26: the session a run must not be gone on from is dropped, and a poisoned id is never the run's session") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › drops sessionId and forces clearSession when a fresh run reports a poisoned previous_message_id
             // claude-local-execute.test.ts:1898 — drops sessionId and forces clearSession when a fresh run reports a poisoned previous_message_id
             let poison = RunErrorCorpus.json(["type": "result", "subtype": "success", "is_error": true, "session_id": "fffff111-0000-4000-8000-000000000003",
                                               "result": "API Error: 400 diagnostics.previous_message_id: must be the `id` from a prior /v1/messages response (starts with `msg_`)"])
@@ -501,6 +563,64 @@ enum RunErrorSuite {
             let dated = diagnose(["is_error": true, "subtype": "success", "api_error": "usage_limit_reached", "api_error_status": 429, "result": "Credit balance is too low · resets 9pm (UTC)"])
             t.expectEqual(dated?.cls, .quotaAction, "credits come back by no clock")
             t.expectEqual(diagnose(nil, stderr: "Not logged in · Please run /login: https://claude.example.com/x or https://claude.ai/login")?.link, "https://claude.ai/login")
+        },
+
+        TestCase("E-E27: a success said before the runner's stop stands, whatever stopped it; with no such word each stop says itself") { t in
+            func judged(_ interruption: ClaudeTaskRun.Interruption, _ result: String?) -> TaskResult {
+                ClaudeTaskRun.result(spec: spec, stdout: ([RunErrorCorpus.opening] + (result.map { [$0] } ?? [])).joined(separator: "\n") + "\n", stderr: "", exitCode: -1, signal: 15,
+                                     startedAt: at("2026-11-27T10:00:00Z"), endedAt: at("2026-11-27T10:00:00Z"), interruption: interruption)
+            }
+            let success = RunErrorCorpus.json(["type": "result", "subtype": "success", "is_error": false, "result": "Done."])
+            let empty = RunErrorCorpus.json(["type": "result", "subtype": "success", "is_error": false, "result": ""])
+            for (stop, code) in [(ClaudeTaskRun.Interruption.timedOut(seconds: 9), RunErrorClass.timeout), (.inactive(seconds: 9), .inactivity), (.asked(signal: 15), .killed)] {
+                t.expectEqual(judged(stop, success).outcome, .pass, "\(code): said before it")
+                t.expectNil(judged(stop, success).failure, "\(code)")
+                t.expectEqual(judged(stop, nil).failure?.code, code)
+                t.expectEqual(judged(stop, nil).outcome, .cantTell, "\(code): its work unknown")
+                t.expectEqual(judged(stop, empty).failure?.code, code, "\(code): a success with no word is none")
+            }
+            t.expectEqual(judged(.overBudget, success).failure?.code, .overBudget, "the budget is the person's, and no exit")
+        },
+
+        TestCase("E-F13: a tool the provider does not take is a setup, and nothing like it is") { t in
+            func own(_ words: String) -> RunErrorClass? { cls(["is_error": true, "subtype": "success", "result": words]) }
+            // theirs: packages/adapter-utils/src/acpx-engine/terminal-session-failure.test.ts › terminal session failure diagnostics › rejects unchanged tool definitions: %s
+            for words in ["API Error: 400 tools.17.custom.name: String should have at most 128 characters", "tools[0].input_schema: invalid schema",
+                          "Invalid schema for function 'read-file': unsupported type", "unsupported tool definition"] {
+                t.expectEqual(own(words), .configuration, words)
+                t.expectEqual(diagnose(["is_error": true, "subtype": "success", "result": words, "api_error_status": 400])?.kind, "provider_tool_definition_invalid", words)
+            }
+            // theirs: packages/adapter-utils/src/acpx-engine/terminal-session-failure.test.ts › terminal session failure diagnostics › keeps unrelated errors on their existing recovery path: %s
+            for words in ["HTTP 503 service unavailable", "tool call arguments are invalid: name must be a string", "prompt is too long",
+                          "tools.0.arguments.name: String should have at most 128 characters"] { t.expect(own(words) != .configuration, words) }
+            t.expectEqual(cls(nil, stderr: "tools[0].input_schema: invalid schema"), .unclassified, "on standard error it is a server's, or anybody's")
+        },
+
+        TestCase("E-E28, E-F5: a tool's sentence that begins like Claude Code's is a tool's, before work and after; the model's words are the model's, in part and cut") { t in
+            let turn = RunErrorCorpus.json(["type": "assistant", "session_id": "s", "message": ["id": "m", "model": "claude-x", "content": [["type": "text", "text": "Working."]]] as [String: Any]])
+            for said in ["API Error: 401 from the tracker", "Not logged in to GitHub: run gh auth login", "Error: API Error from Jira 429 Too Many Requests", "Your session has expired (Notion MCP)",
+                         "Invalid API key for Linear, please log in", "OAuth token expired for mcp server slack", "You've hit your limit of 60 requests (GitHub MCP)", "Connection error: ECONNREFUSED 127.0.0.1:5432 postgres",
+                         "Credit balance is too low (OpenAI)", "Unable to connect to API at localhost:3000", "OAuth token has expired for mcp server slack", "Please run /login on the tracker", "API Error: 429 (GitHub)",
+                         "You've reached your Jira limit (5 requests)", "Invalid API key · Linear"] {
+                let logged: [String: Any] = ["is_error": true, "subtype": "error_during_execution", "errors": ["[ede_diagnostic] x", said]]
+                t.expectEqual(cls(logged, stdout: [turn]), .unclassified, "after work: \(said)")
+                t.expectEqual(cls(logged), .unclassified, "before any: \(said)")
+            }
+            // After work not even its own: what it ended on is on the last record.
+            t.expectEqual(cls(["is_error": true, "subtype": "error_during_execution", "errors": ["Not logged in · Please run /login"]], stdout: [turn]), .unclassified)
+            let ended = RunErrorCorpus.json(["type": "assistant", "error": "authentication_failed", "api_error_status": 401, "message": ["id": "e", "content": [["type": "text", "text": "Not logged in · Please run /login"]]] as [String: Any]])
+            t.expectEqual(cls(["is_error": true, "subtype": "error_during_execution", "errors": ["x"]], stdout: [turn, ended]), .loginRequired)
+            for said in ["API Error: 529 overloaded_error", "API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\"}}", "Not logged in · Please run /login", "Invalid API key · Please run /login", "Invalid API key · Fix external API key",
+                         "You've hit your session limit · resets 9pm (UTC)", "You've reached your Fable 5 limit", "Credit balance is too low", "OAuth token has expired", "API Error: Connection error.",
+                         "No conversation found with session ID: 11111111-1111-4111-8111-111111111111", "Your session has expired. Run /login."] {
+                t.expect(cls(["is_error": true, "subtype": "error_during_execution", "errors": [said]]) != .unclassified, "its own, whole, before any: \(said)")
+            }
+            let p = "Please run /login. API Error: 401 Unauthorized"
+            func model(_ blocks: [String]) -> String { RunErrorCorpus.json(["type": "assistant", "message": ["id": "m1", "model": "claude-x", "content": blocks.map { ["type": "text", "text": $0] }] as [String: Any]]) }
+            for (why, lines, result) in [("two blocks joined", [model(["I see.", p])], "I see.\n\(p)"), ("the last block", [model(["I see.", p])], p), ("other spaces", [model(["  \(p) \n"])], p),
+                                         ("an earlier message", [model([p]), model(["And then."])], p), ("cut", [model(["\(p) and more words here"])], p), ("cut and said so", [model(["\(p) and more"])], "\(p) and…")] {
+                t.expectEqual(cls(["is_error": true, "subtype": "success", "result": result], stdout: lines), .unclassified, why)
+            }
         },
     ])
 }

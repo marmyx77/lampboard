@@ -399,7 +399,7 @@ final class PanelController {
         // a long column walks the panel off the bottom of the screen, which is the
         // same defect as hiding a row, only harder to notice. Past that the column
         // scrolls, which is the honest answer for somebody with twenty sessions.
-        let ceiling = (panel.screen ?? NSScreen.main)?.visibleFrame.height ?? wanted.height
+        let ceiling = self.ceiling ?? wanted.height
         let size = NSSize(width: wanted.width, height: min(wanted.height, ceiling))
 
         guard size != panel.frame.size else { return }

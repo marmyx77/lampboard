@@ -24,6 +24,10 @@
 # is set: the invitation link, in base64, of `MacSourceTests serve-phone` running
 # on the test Mac's loopback (Scripts/mac-phone-serve.sh starts it).
 #
+# The Inbox's tests against lampd (InboxNodeUITests) also need LAMPBOARD_INBOX_CONTROL,
+# the line `lampd-node.sh control` prints: they file items there, cut the node off,
+# and read what its conversation's box took.
+#
 # The UI tests against lampd (LampDNodeUITests) run when the variables
 # Scripts/lampd-node.sh prints are set (LAMPBOARD_LAMPD_NODE_*): two fake
 # machines with lampd, its service running on one and stopped on the other.
@@ -35,6 +39,9 @@
 #   LAMPBOARD_IOS_DIR=/tmp/lbprobe-app   the copy on the Mac
 #   LAMPBOARD_IOS_DERIVED=/tmp/lbprobe-app-dd
 #   LAMPBOARD_IOS_SIM_PREFIX=lbprobe-app the simulators' names
+#   LAMPBOARD_IOS_IPHONE, LAMPBOARD_IOS_IPAD the device types made, as
+#                                        `xcrun simctl list devicetypes` names them: give
+#                                        another SIM_PREFIX too, a simulator keeps its type
 #
 # What it sends is the working tree of the repository (the app needs the Core and
 # NodeLink beside it, D173), not a commit. The last line is
@@ -95,14 +102,22 @@ for name in LAMPBOARD_FAKE_NODE_HOST LAMPBOARD_FAKE_NODE_PORT LAMPBOARD_FAKE_NOD
             LAMPBOARD_FAKE_NODE_FINGERPRINT LAMPBOARD_LAMPD_NODE_HOST LAMPBOARD_LAMPD_NODE_LIVE_PORT \
             LAMPBOARD_LAMPD_NODE_FILES_PORT LAMPBOARD_LAMPD_NODE_USER LAMPBOARD_LAMPD_NODE_READ_KEY \
             LAMPBOARD_LAMPD_NODE_ACTION_KEY LAMPBOARD_LAMPD_NODE_FINGERPRINT LAMPBOARD_PUSH_RELAY LAMPBOARD_PUSH_TOKEN \
-            LAMPBOARD_MAC_INVITE_B64; do
+            LAMPBOARD_MAC_INVITE_B64 LAMPBOARD_INBOX_CONTROL; do
     value="${!name:-}"
     case "$value" in *[!A-Za-z0-9@._:/+=-]*) echo "build: invalid $name"; exit 2 ;; esac
     [ -n "$value" ] && FAKE="$FAKE $name='$value'"
 done
 
+# Another device than remote-test.sh's own (a small iPhone).
+DEVICES=""
+for name in LAMPBOARD_IOS_IPHONE LAMPBOARD_IOS_IPAD; do
+    value="${!name:-}"
+    case "$value" in *[!A-Za-z0-9.-]*) echo "build: invalid $name"; exit 2 ;; esac
+    [ -n "$value" ] && DEVICES="$DEVICES $name='$value'"
+done
+
 bounded 7200 ssh -o BatchMode=yes "$HOST" \
-    "$FAKE LAMPBOARD_IOS_DERIVED='$DERIVED' LAMPBOARD_IOS_SIM_PREFIX='$PREFIX' bash '$REMOTE/Apps/iOS/Scripts/remote-test.sh' ${ARGS[*]:-}"
+    "$FAKE $DEVICES LAMPBOARD_IOS_DERIVED='$DERIVED' LAMPBOARD_IOS_SIM_PREFIX='$PREFIX' bash '$REMOTE/Apps/iOS/Scripts/remote-test.sh' ${ARGS[*]:-}"
 STATUS=$?
 
 if [ -n "$SHOTS_TO" ]; then

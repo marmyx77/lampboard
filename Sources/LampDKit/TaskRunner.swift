@@ -30,8 +30,12 @@ public enum TaskRunner {
         if let configDir = spec.configDir { environment["CLAUDE_CONFIG_DIR"] = configDir }
         var limits = limits
         limits.endsWithResult = true
-        return TaskInvocation(tool: claude, arguments: arguments, directory: spec.folder, environment: environment,
-                              input: Data(spec.instructions.utf8), limits: limits)
+        var input = Data(spec.instructions.utf8)
+        if spec.steer == true {
+            arguments += RunMail.arguments
+            input = RunMail.line(spec.instructions, id: UUID().uuidString.lowercased())
+        }
+        return TaskInvocation(tool: claude, arguments: arguments, directory: spec.folder, environment: environment, input: input, limits: limits)
     }
 
     /// The `command` adapter's command line: the executable alone, no words, the
@@ -77,31 +81,38 @@ public enum TaskRunner {
     }
 
     public static func run(_ spec: TaskSpec, process: TaskProcess, claude: String?, home: String, deadline: TimeInterval = defaultDeadline,
-                           limits: RunLimits = RunLimits(), checkpoint: ((UsageCheckpoint) throws -> Void)? = nil,
+                           limits: RunLimits = RunLimits(), checkpoint: ((UsageCheckpoint) throws -> Void)? = nil, poisoned: String? = nil, mailbox: RunMailbox? = nil, history: ((String) -> String?)? = nil,
                            installed: @escaping (String) -> String? = TaskRunner.installedVersion,
                            now: @escaping () -> Date = Date.init) -> TaskResult {
         let started = now()
         let deadline = Self.deadline(spec, else: deadline)
         let limits = Self.limits(spec, else: limits)
-        func unrun(_ why: String) -> TaskResult {
+        func unrun(_ why: String, cause: String? = nil) -> TaskResult {
             ClaudeTaskRun.result(spec: spec, stdout: "", stderr: "", exitCode: -1, startedAt: started, endedAt: now(),
-                                 interruption: .couldNotStart(why), account: account(spec))
+                                 interruption: .couldNotStart(why, cause: cause), account: account(spec))
         }
         if let problem = spec.problem { return unrun(problem) }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: spec.folder, isDirectory: &isDirectory), isDirectory.boolValue else {
-            return unrun("\(spec.folder) is not a folder here")
+            return unrun("\(spec.folder) is not a folder here", cause: "folder_missing")
         }
         // The same rule as the frozen acts': a task works in a folder of its own.
         let folder = (spec.folder as NSString).standardizingPath
         guard folder != "/", folder != (home as NSString).standardizingPath else {
             return unrun("\(spec.folder) is not a folder of its own to work in")
         }
+        // The account's folder not there is a setting, not a sign-in: Claude Code
+        // would make an empty one and ask to sign in to nobody.
+        if let config = spec.configDir {
+            guard FileManager.default.fileExists(atPath: config, isDirectory: &isDirectory), isDirectory.boolValue else {
+                return unrun("the account's folder \(config) is not there", cause: "config_dir_missing")
+            }
+        }
         if spec.adapter == .command, let command = spec.command {
             return runCommand(spec, command: command, process: process, deadline: deadline, limits: limits, started: started, now: now)
         }
-        guard let claude else { return unrun("no claude on this machine") }
+        guard let claude else { return unrun("no claude on this machine", cause: "agent_missing") }
         return ClaudeRunner(spec: spec, process: process, claude: claude, deadline: deadline, limits: limits, started: started, now: now,
-                            checkpoint: checkpoint, installed: installed).run()
+                            checkpoint: checkpoint, history: history, mailbox: mailbox, poisoned: poisoned, installed: installed).run()
     }
 }

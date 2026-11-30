@@ -220,6 +220,32 @@ enum RegistroStoreSuite {
                           "asked again: the same item, its alert says so")
         },
 
+        TestCase("Push lines: a reply rings once by its own words and names its item; what did not arrive names it too (D203)") { t in
+            let q = wrote(RegistroCommand.voce(["new", "--kind", "question", "--project", "mk", "--title", "Pause Acme?", "--id", "q1"], now: t0))
+            func box(_ events: [RegistroEvent], _ minutes: Double, route: ItemRoute?) -> RegistroInbox {
+                let now = t0.addingTimeInterval(minutes * 60)
+                return RegistroInbox(state: RegistroState(events: events), context: .init(now: now, heartbeat: now, route: { _ in route }))
+            }
+            func said(_ id: String, by: String, _ minutes: Double, _ text: String) -> RegistroEvent {
+                let at = t0.addingTimeInterval(minutes * 60)
+                return RegistroEvent(at: at, .said(item: "q1", message: ItemMessage(id: id, by: by, name: by == "you" ? nil : "mk", text: text, at: at), back: by == "you" ? nil : true))
+            }
+            let live = ItemRoute(.live, name: "mk", session: "s1")
+            let asked = box(q, 1, route: live)
+            t.expectEqual(RegistroRound.pushLines(asked).map(\.item), ["q1"], "an alert names its item, for its tap")
+            let one = q + [said("m1", by: "you", 2, "And when?"), said("a1", by: "agent", 3, "On Monday.")]
+            let replied = box(one, 4, route: live)
+            t.expectEqual(RegistroRound.news(before: asked, after: replied),
+                          [RegistroPushLine(id: "q1#a1", title: "Pause Acme?", body: "On Monday.", item: "q1")])
+            t.expect(!RegistroRound.pushLines(replied).map(\.id).contains("q1"), "one alert, not two")
+            t.expect(RegistroRound.news(before: replied, after: replied).isEmpty, "once")
+            let two = box(one + [said("m2", by: "you", 5, "Sure?"), said("a2", by: "agent", 6, "Yes.")], 7, route: live)
+            t.expectEqual(RegistroRound.news(before: replied, after: two).map(\.body), ["Yes."], "each reply rings")
+            // Nobody to take it: past the patience it is said, and its tap opens it.
+            let stuck = box(q + [said("m1", by: "you", 2, "And when?")], 2 + 11, route: ItemRoute(.none, name: "mk", why: "mk has no conversation"))
+            t.expectEqual(RegistroRound.pushLines(stuck).first { $0.title.hasPrefix("Your message did not arrive") }?.item, "q1", "\(RegistroRound.pushLines(stuck))")
+        },
+
         TestCase("Push lines: Needs you and Broken while broken; a problem back is withdrawn, and news again if it breaks again") { t in
             let p = wrote(RegistroCommand.voce(["new", "--kind", "problem", "--project", "mk", "--title", "Feed down", "--id", "p1",
                                                 "--identity", "feed", "--every", "300"], now: t0))

@@ -26,6 +26,13 @@ public struct TaskExecutor {
     /// What the unit's process gets of this one's environment.
     public var environment: [String: String]
     public var deadline: TimeInterval
+    /// Who asks about the plan a run leaves.
+    public var plan = RunPlan.none
+    /// What is left of a conversation, for a fresh one to start from; nil for none.
+    public var history: ((String) -> String?)?
+    /// The skills a task's runs have, from where the person keeps them; injected,
+    /// since who gives a role its skills is not who runs it.
+    public var skills: (TaskRecord) -> [RunBundle.Skill] = { _ in [] }
     /// The grace, the inactivity limit and the rest of a run's process.
     public var limits = RunLimits()
     /// Looks at a run's unit and stops it.
@@ -34,10 +41,12 @@ public struct TaskExecutor {
     public var bootId: String? = BootId.current()
     /// What systemd calls the unit this process is, when it is one.
     public var invocation: String?
-    /// What the process a run spawned says of itself, when something recorded it: alive
-    /// is never called gone, whatever systemd says. Gone is no proof that the run is over:
-    /// its own exec outlives it to write the end.
-    public var spawnedAlive: (Engine.Run) -> Bool = { _ in false }
+    /// What can be told of the process a run spawned, when something recorded it: one that
+    /// is alive, or that nobody can tell, is never called gone, whatever systemd says. Gone
+    /// is no proof that the run is over: its own exec outlives it to write the end.
+    public var spawned: (Engine.Run) -> RunIdentity.Verdict? = { _ in nil }
+    /// lampd is closing: what is queued stays queued (E-Q12).
+    public var draining: () -> Bool = { EngineDrain.isOn }
     /// Why a role may not run now, as its life says (lane 3: `RoleGate`); nil when it may.
     /// What its row in the store says is asked whatever this answers.
     public var roleGate: (_ project: String, _ role: String) -> String? = { _, _ in nil }

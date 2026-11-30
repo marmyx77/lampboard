@@ -51,6 +51,7 @@ public enum ClaudeTaskRun {
         var evidence = RunEvidence(model: stream.modelName, usageComplete: stream.lines == 0 ? nil : stream.complete && !stream.malformed,
                                    signal: signal.map { RunFailureCause.signalName($0) })
         evidence.receipts = stream.receipts
+        evidence.actions = stream.actions > 0 ? stream.actions : nil
         var session = stream.session
         // A session the provider refuses for ever, or that does not exist, is
         // never one to go on from (E26).
@@ -72,7 +73,7 @@ public enum ClaudeTaskRun {
         guard !text.isEmpty else { return [] }
         return TurnCapture.events(from: TurnCapture.Turn(
             session: session ?? spec.id, project: (spec.folder as NSString).lastPathComponent, account: account,
-            messageId: messageId ?? "task:\(spec.id)", text: text, at: at)).compactMap {
+            messageId: messageId ?? "task:\(spec.id)", text: text, at: at, providerId: messageId)).compactMap {
             if case .created(let item) = $0.change { return item }
             return nil
         }
@@ -83,6 +84,7 @@ public enum ClaudeTaskRun {
     /// alone and undercounts a run with sub-agents (six times over, measured on
     /// a real run); the per-message ledger misses them too. Nil when absent.
     /// The cache written stays apart from the input (Paperclip adds it in).
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#claudeModelUsageTotals at dadbc495
     static func modelUsageTotals(_ modelUsage: Any?, calls: Int) -> TaskTokens? {
         guard let byModel = modelUsage as? [String: Any] else { return nil }
         var out = TaskTokens(calls: calls)
@@ -141,6 +143,7 @@ public enum ClaudeTaskRun {
         TaskFailure(code: .overBudget, detail: (spec.tokenBudget.map { "token budget of \($0) exceeded" } ?? "its cap stopped it") + ": \(tokens.total) spent")
     }
 
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#describeClaudeFailure at dadbc495
     static func describe(_ found: RunDiagnosis, stream: ClaudeStreamReader, stderr: String, exitCode: Int32, signal: Int32?, known: [String]) -> TaskFailure {
         // What the person reads: the provider's words, else whatever was said, but
         // never Claude Code's own diagnostic, which it keeps to itself.
@@ -155,7 +158,7 @@ public enum ClaudeTaskRun {
         let sentence = RunWords.sentence(found.cls, exitCode: exitCode, signal: signal)
         return TaskFailure(code: found.cls, detail: evidence.isEmpty ? sentence : "\(sentence): \(evidence)", resetsAt: found.resetsAt,
                            source: found.source,
-                           cause: RunFailureCause.of(status: found.status, kind: found.kind, family: found.cls.family, signal: signal,
+                           cause: found.kind == RunFailure.toolCause ? RunFailure.toolCause : RunFailureCause.of(status: found.status, kind: found.kind, family: found.cls.family, signal: signal,
                                                      exitCode: exitCode, said: !evidence.isEmpty),
                            link: found.link)
     }

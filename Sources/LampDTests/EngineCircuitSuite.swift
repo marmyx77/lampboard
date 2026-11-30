@@ -148,12 +148,63 @@ enum EngineCircuitSuite {
                     return t.fail("started under STOP")
                 }
                 t.expectEqual(runs(c).map(\.state), [.queued])
-                c.lampd(["role", "terminate", "--project", project, "--role", "qa"])
+                t.expectEqual(c.lampd(["role", "terminate", "--project", project, "--role", "qa", "--yes"]).code, 0)
                 t.expectEqual(c.lampd(["resume"]).code, 0)
                 round(c, 3)
                 t.expectEqual(runs(c).map { "\($0.state.rawValue) \($0.errorCode ?? "-")" }, ["cancelled role_ended"])
                 t.expectEqual(BudgetCircuitSuite.units(c), 0)
                 t.expectEqual(TeamCommand.queueWake(paths: c.paths, project: project, role: "qa", now: Date()).code, 3)
+            }
+        },
+
+        TestCase("admitted, and its cap reached while it was queued: not launched, kept, and it goes on after the raise; what a cap holds for one run is held once") { t in
+            with(t) { c in
+                t.expectEqual(c.lampd(["budget", "set", "--scope", "role:\(project)/qa", "--amount", "100", "--reserve", "60", "--window", "lifetime"]).code, 0)
+                agent(c, [CostCircuit.ended(1)])
+                let executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary, windows: { _ in .none },
+                                            environment: ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
+                func start(_ id: String) -> TaskExecutor.Outcome {
+                    executor.start(TaskSpec(id: id, adapter: .claude, folder: c.home + "/work/" + project, instructions: "x"), origin: .person, team: .init(project: project, role: "qa"), now: Date())
+                }
+                guard case .launched = start("one") else { return t.fail("held by its own hold") }
+                t.expect(c.ended("one"), "ended")
+                t.expectEqual(c.lampd(["stop"]).code, 0)
+                guard case .queued = start("two") else { return t.fail("not queued") }
+                t.expectEqual(c.lampd(["budget", "set", "--scope", "project:\(project)", "--amount", "1", "--window", "lifetime"]).code, 0)
+                t.expectEqual(c.lampd(["resume"]).code, 0)
+                round(c, 2)
+                t.expectEqual(c.run("two").map { "\($0.state.rawValue) \($0.errorCode ?? "-") \($0.stopBy ?? "-")" }, "cancelled budget budget")
+                t.expectEqual(BudgetCircuitSuite.units(c), 1, "its unit was never asked for")
+                guard let hard = BudgetCircuitSuite.incident(c) else { return t.fail("no incident") }
+                t.expectEqual(c.lampd(["budget", "raise", "--incident", hard.id, "--amount", "1000"]).code, 0)
+                t.expect(c.until(60) { round(c); return c.run("two", 2)?.state.isEnded == true }, "it goes on: \(runs(c).map { "\($0.id) \($0.state)" })")
+                t.expectEqual(c.runs("two"), 2, "once")
+            }
+        },
+
+        TestCase("its manager is taken away while it works: the run is stopped as its role's, nothing of it starts again, and it goes on when it answers to somebody (T-C03, T-L15)") { t in
+            with(t) { c in
+                agent(c, ["sleep 60"])
+                var executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary, windows: { _ in .none },
+                                            environment: ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
+                executor.circuit()
+                let spec = TaskSpec(id: "q", adapter: .claude, folder: c.home + "/work/" + project, instructions: "x")
+                guard case .launched = executor.start(spec, origin: .person, team: .init(project: project, role: "qa"), now: Date()), going(c) else { return t.fail("not running") }
+                // Whom it answers to, up to the top, is over.
+                let chain = TeamFolder.check(folder: c.home + "/work/" + project).team?.roles.first { $0.slug == "qa" }?.reportsTo ?? "ceo"
+                _ = try EngineRoleStore(Store.open(c.paths)).update("\(project)/\(chain)") { _ in RoleStanding(id: "\(project)/\(chain)", state: .terminated, updatedAt: Date()) }
+                t.expect(RoleEligibility.of("qa", among: RoleMembers.live(project, paths: c.paths)).endsRuns, "\(chain) is over: \(RoleEligibility.of("qa", among: RoleMembers.live(project, paths: c.paths)))")
+                round(c)
+                t.expect(c.until { !BudgetCircuitSuite.alive(c) } && c.ended("q"), "its process is gone")
+                t.expectEqual(c.run("q").map { "\($0.state.rawValue) \($0.stopBy ?? "-")" }, "cancelled role")
+                t.expectEqual(executor.resume(id: "q", now: Date()).exitCode, 1, "not from here")
+                round(c, 2)
+                t.expectEqual(c.runs("q"), 1)
+                // Its manager stands again: it may be started.
+                _ = try Store.open(c.paths).write { try $0.query("DELETE FROM roles WHERE id = ?", [.text("\(project)/\(chain)")]) }
+                agent(c, [CostCircuit.ended(1)])
+                guard case .launched = executor.resume(id: "q", now: Date()) else { return t.fail("not started again") }
+                t.expect(c.ended("q", 2), "it goes on")
             }
         },
 

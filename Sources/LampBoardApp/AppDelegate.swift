@@ -310,8 +310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panelController = controller
         // The Hub (D149), where the Plancia was.
         hub = HubSetup.make(store: store, panel: controller, live: live, server: server, port: port,
-                            inboxes: Self.inboxes(fleet.$inboxes.eraseToAnyPublisher()),
-                            refusals: fleet.refusals.eraseToAnyPublisher(),
+                            inbox: Self.inboxLink(fleet),
                             teams: fleet.$teams.eraseToAnyPublisher(),
                             todays: HubTodayFeed.withLocal(fleet.$todays.eraseToAnyPublisher()),
                             isConnected: { [weak self] host in self?.fleet.lampdHealthy.contains(host) == true },
