@@ -665,7 +665,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
                     teams.lastChange = change
                     leaving = change.diff.leaving
                 }
-                if await teams.apply(r, files: draft.files(slug: slug), removing: leaving, directorSession: o["directorSession"] as? String) {
+                guard let files = teams.written(draft, r) else { return }
+                if await teams.apply(r, files: files, removing: leaving, directorSession: o["directorSession"] as? String) {
                     self?.model.revealTeam?(r)
                 }
             }

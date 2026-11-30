@@ -143,10 +143,13 @@ extension TeamStanding {
             Kept(setting: .agent, label: "Agent", value: s.agent == .consult ? "Claude Code, no tools" : AgentChoice(s.agent).label),
             Kept(setting: .when, label: "When", value: when(s)),
             Kept(setting: .runs, label: "Runs", value: TeamPickers.runs(s.runs)),
-            Kept(setting: .permissions, label: "Permissions",
-                 value: TeamPickers.permissions(attended: attended).first { $0.value == s.permissions }?.label ?? "Ask every time"),
             Kept(setting: .cap, label: "Cap, tokens a week", value: TeamChange.tokens(s.tokens)),
         ]
+        // A consult role runs no tools: it has no permissions to show (D224).
+        if s.agent != .consult {
+            out.insert(Kept(setting: .permissions, label: "Permissions",
+                            value: TeamPickers.permissions(attended: attended).first { $0.value == s.permissions }?.label ?? "Ask every time"), at: 3)
+        }
         if s.host == .mac { out.append(Kept(setting: .host, label: "Where", value: "on the Mac")) }
         return out
     }
