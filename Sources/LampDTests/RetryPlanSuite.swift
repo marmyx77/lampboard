@@ -9,18 +9,20 @@ extension RetrySuite {
     static let due = TestSuite("lampd: retries when their time comes", [
 
         // theirs: server/src/__tests__/heartbeat-retry-scheduling.test.ts › heartbeat bounded retry scheduling › orders due retries by due time, honors the cutoff, and caps a sweep at 50 runs
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › does not publish effects when promotion rejects
         TestCase("E-T5: in the order of their times, fifty a look, none before its own") { t in
             WorkF.with(t) { p in
                 let m = machine(p)
                 try Store.open(p).write { try RetryDesk.set($0, "machine", .configured(nil), by: "check") }
                 for n in 1...60 { taskFailed(p, m, "t\(n)", at: t0 + Double(n) / 100, failure: WorkF.busy) }
                 t.expectEqual(m.states().filter { $0 == "scheduled" }.count, 60)
-                m.executor.dispatchDue(now: t0 + 35.5, enabled: [])
-                t.expectEqual(m.states().filter { $0 == "scheduled" }.count, 10, "the last fifty wait for the next look")
+                // All sixty are due by now: a look takes fifty of them.
+                m.executor.dispatchDue(now: t0 + 40, enabled: [])
+                t.expectEqual(m.states().filter { $0 == "scheduled" }.count, 10, "the last ten wait for the next look")
                 let left = m.runs().filter { $0.state == .scheduled }.compactMap(\.notBefore).min() ?? t0
                 let gone = m.runs().filter { $0.lane != nil && $0.state != .scheduled }.compactMap(\.notBefore).max() ?? t0
                 t.expect(gone <= left, "the earliest first")
-                m.executor.dispatchDue(now: t0 + 35.6, enabled: [])
+                m.executor.dispatchDue(now: t0 + 40.1, enabled: [])
                 t.expectEqual(m.states().filter { $0 == "scheduled" }.count, 0)
             }
         },
@@ -43,6 +45,7 @@ extension RetrySuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module database wiring › reuses one successor across concurrent factories and keeps writes committed before callbacks
         TestCase("E-T4: a run that has somebody behind it already gets no second successor") { t in
             WorkF.with(t) { p in
                 let m = machine(p)
@@ -159,6 +162,7 @@ extension RetrySuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module database wiring › re-checks the task's hourly cap under the task lock when the sweep records an attempt while the retry is being prepared
         TestCase("E-T9 at the launch: a repair nothing scheduled (recovery's) is counted there, the seventh in an hour waits") { t in
             WorkF.with(t) { p in
                 let m = machine(p)

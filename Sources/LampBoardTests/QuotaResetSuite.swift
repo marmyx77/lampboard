@@ -109,5 +109,17 @@ enum QuotaResetSuite {
             t.expectNil(reset("resets Aug 29, 11am", now), "and an hour more")
             t.expectNil(reset("resets Aug 30, 10am", now), "46")
         },
+
+        TestCase("a reset said by the clock, across the zone's own changes: the hour the clocks go back over is the one still ahead; the hour they skip, the moment after it") { t in
+            let rome = TimeZone(identifier: "Europe/Rome")!
+            // 25 October 2026: 03:00 CEST becomes 02:00 CET at 01:00Z. At 02:40 the first time (00:40Z), 02:30 comes again.
+            t.expectEqual(reset("resets 2:30am (Europe/Rome)", "2026-10-25T00:40:00Z"), "2026-10-25T01:30:00Z", "the second 02:30, not tomorrow's")
+            t.expectEqual(reset("resets 2:30am (Europe/Rome)", "2026-10-25T01:40:00Z"), "2026-10-26T01:30:00Z", "at 02:40 the second time it has gone by")
+            t.expectEqual(reset("resets 1:30am (Europe/Rome)", "2026-10-24T22:00:00Z"), "2026-10-24T23:30:00Z")
+            // 29 March 2026: 02:00 CET becomes 03:00 CEST at 01:00Z; 02:30 is never read on a clock.
+            t.expectEqual(reset("resets 2:30am (Europe/Rome)", "2026-03-29T00:50:00Z"), "2026-03-29T01:30:00Z", "the moment the clocks jump to, 03:30")
+            t.expectEqual(reset("resets 4am (Europe/Rome)", "2026-03-29T00:50:00Z"), "2026-03-29T02:00:00Z", "after the change, its new offset")
+            _ = rome
+        },
     ])
 }

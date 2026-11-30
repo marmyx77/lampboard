@@ -96,5 +96,40 @@ extension LimitSuite {
                 t.expectEqual(quotaCards(m).count, 0)
             }
         },
+
+        TestCase("E-L1: the other role does not start before a second after the reset; the person's word asked before the limit waits; lampd's own resume is not the person's") { t in
+            WorkF.with(t) { p in
+                two(p)
+                let m = Machine(p)
+                item(p, "b1", project: "shop", at: t0)
+                look(m, t0 + 1); look(m, t0 + 61)
+                _ = m.run(t0 + 70, failure: quota(t0 + 1800))
+                item(p, "y1", project: "yard", at: t0 + 80)
+                look(m, t0 + 150); look(m, t0 + 1800.5)
+                t.expectEqual(m.launcher.units.count, 1, "half a second after the reset: still held")
+            }
+            WorkF.with(t) { p in
+                two(p)
+                let m = Machine(p)
+                // The person's word to yard, held by STOP, before shop meets the limit.
+                try RegistroSwitches(paths: p).setStopped(true)
+                _ = TeamCommand.queueWake(paths: p, project: "yard", role: nil, now: t0 + 10)
+                item(p, "b1", project: "shop", at: t0)
+                try RegistroSwitches(paths: p).setStopped(false)
+                look(m, t0 + 20); look(m, t0 + 80)
+                let shopRun = m.launcher.units.count
+                _ = m.run(t0 + 90, failure: quota(t0 + 1800))
+                try RegistroSwitches(paths: p).setStopped(false)
+                look(m, t0 + 200); look(m, t0 + 300)
+                t.expect(m.launcher.units.count <= shopRun, "asked before the limit was met: it waits for the reset")
+                // lampd resumes a task of yard's by itself: not the person's word.
+                try Store.open(p).write { tx in
+                    let wake = WakeDesk.make(.init(project: "yard", role: "ceo"), .taskResumed, source: .onDemand, by: .lampd, "task resume", at: t0 + 400)
+                    try tx.insert(wake)
+                }
+                look(m, t0 + 401); look(m, t0 + 600)
+                t.expect(m.launcher.units.count <= shopRun, "lampd's own resume waits too")
+            }
+        },
     ])
 }

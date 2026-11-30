@@ -20,6 +20,9 @@ enum RetryDesk {
         return try tx.query("SELECT 1 FROM runEvents WHERE run = ? AND by = 'person' LIMIT 1", [.text(run.id)]).isEmpty
     }
 
+    /// The actor of the wakes lampd's own cards cause (part B's `WakeDesk.cardActor`, D329): their runs
+    /// are repairs. The same word; at the merge, the one constant.
+    static let cardActor = "lampd-card"
     static let repairKind = "work.repair"
     static let automaticKind = "work.automatic"
 
@@ -29,7 +32,9 @@ enum RetryDesk {
     static func isRepair(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
         if let lane = run.lane { return repairs.contains(lane) }
         if try !tx.query("SELECT 1 FROM runEvents WHERE run = ? AND kind = ? LIMIT 1", [.text(run.id), .text(repairKind)]).isEmpty { return true }
-        return try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed, .delivered, .returned]).contains { WakeDesk.reason($0).isRecovery || WakeDesk.reason($0) == .retryFailedRun }
+        return try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed, .delivered, .returned]).contains {
+            WakeDesk.reason($0).isRecovery || WakeDesk.reason($0) == .retryFailedRun || $0.actor == cardActor
+        }
     }
 
     /// The automatic starts of the same piece of work: the role's for the same item, or the task's (E-T9).

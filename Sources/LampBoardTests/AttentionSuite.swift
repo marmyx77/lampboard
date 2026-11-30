@@ -229,7 +229,8 @@ enum AttentionSuite {
             let other = card(.decision, "d", at: 20)
             let ordered = AttentionObligation.together(([other] + out).sorted(by: Card.before))
             let leadAt = ordered.firstIndex { $0.id == stop.id } ?? 0
-            t.expectEqual(Set(ordered[(leadAt + 1)...(leadAt + 2)].map(\.id)), [run.id, approval.id], "right after it")
+            let after = ordered.count >= leadAt + 3 ? Set(ordered[(leadAt + 1)...(leadAt + 2)].map(\.id)) : []
+            t.expectEqual(after, [run.id, approval.id], "right after it: \(ordered.map(\.id))")
             t.expect(ordered.firstIndex { $0.id == other.id }! < leadAt, "the lead keeps its own place")
         },
 

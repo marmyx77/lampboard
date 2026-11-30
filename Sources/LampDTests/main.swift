@@ -71,6 +71,7 @@ let suites: [TestSuite] = [
     RetrySuite.suite,
     RetrySuite.brakes,
     RetrySuite.due,
+    RetrySuite.verified,
     AttentionDeskSuite.suite,
     InboxCountsSuite.suite,
     LimitSuite.suite,
