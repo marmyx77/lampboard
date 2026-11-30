@@ -362,13 +362,18 @@ final class InboxDeskTests: XCTestCase {
         XCTAssertEqual(source.registro.state["spend"]?.answer, "ok")
     }
 
-    /// A gift goes with its words, which are in the conversation; taken back, an answer
-    /// that its machine has not shown yet is not shown as sent.
+    /// A gift goes with its words, which are in the conversation, and with who had it
+    /// when it was read, on a machine that keeps the first gift (A-A09: `archive` in
+    /// its `can`); taken back, an answer that its machine has not shown yet is not
+    /// shown as sent.
     func testAGiftKeepsItsWordsAndAnAnswerIsTakenBack() async throws {
-        desk.say(try row("disk"), .give, "Please take this one.", choice: "node/keeper")
+        let read = try row("disk")
+        XCTAssertTrue(desk.item(read).here.can.contains(InboxClose.word), "this machine keeps the first gift")
+        desk.say(read, .give, "Please take this one.", choice: "node/keeper")
         wait(6.1)
         await settle { self.local("disk") == nil }
-        XCTAssertEqual(source.asked.last, RegistroAction(item: "disk", verb: .give, text: "Please take this one.", to: "node/keeper"))
+        XCTAssertEqual(source.asked.last, RegistroAction(item: "disk", verb: .give, text: "Please take this one.", to: "node/keeper",
+                                                         holder: read.facts?.holder ?? ""))
         XCTAssertEqual(try row("disk").facts?.thread?.last?.message.what, "give")
         desk.say(try row("spend"), .option, "Cap at 60 $", choice: "cap")
         wait(6.1)
