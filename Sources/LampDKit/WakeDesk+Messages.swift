@@ -1,12 +1,12 @@
-import Foundation
-import LampBoardCore
-
 // Ported from Paperclip (github.com/paperclipai/paperclip) at dadbc495: the rules of
 // server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of
 // server/src/modules/wake-queue/domain/policy.ts (292-372). MIT, Copyright (c) 2025 Paperclip
 // AI. Changed: a message is a wake of its own, so there is no batch to rewrite; the person is
 // the one author; what is steered into a running turn is not (no such road here). See
 // Ported/PAPERCLIP.md.
+
+import Foundation
+import LampBoardCore
 
 /// What the person said to a role, waiting behind a run (E-W23): read, changed, put in
 /// another order, taken back, or sent now, until a run has read it.

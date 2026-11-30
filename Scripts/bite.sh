@@ -843,6 +843,13 @@ s = open(p).read()
 open(p, "w").write(s.replace("due <= tx.at else { continue }", "due <= tx.at.addingTimeInterval(3600) else { continue }", 1))
 PY
 
+protect Sources/LampDKit/CheckoutDesk.swift
+attack_platform Scripts/test-lampd.sh "every wake checking out its item whatever its reason" "no work of its own does not take it" <<'PY'
+p = "Sources/LampDKit/CheckoutDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard auto else { continue }", "_ = auto", 1))
+PY
+
 chapter "One protocol, every source"
 
 # The conformance battery holds every source of the `v1` protocol to a contract
