@@ -1,19 +1,16 @@
 import Foundation
 import LampBoardCore
 
-/// `lampd grant`: what a role's runs may do. The person's alone: an agent asking is
-/// refused, and what it is refused by is what it cannot easily shed — its program's
-/// variables, its run's, its unit. A fence, not a wall: a program of the same
-/// account writes the same files.
+/// `lampd grant`: what a role's runs may do. The person's alone: who asks is the one
+/// `Caller`, fail closed (D267), and what cannot be shown to be the person is refused.
+/// A fence, not a wall: a program of the same account writes the same files.
 public struct GrantCommand {
     public let paths: LampDPaths
-    public let environment: [String: String]
-    public let cgroup: String
+    public let caller: Caller
 
-    public init(paths: LampDPaths, environment: [String: String], cgroup: String? = nil) {
+    public init(paths: LampDPaths, caller: Caller) {
         self.paths = paths
-        self.environment = environment
-        self.cgroup = cgroup ?? ((try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? "")
+        self.caller = caller
     }
 
     public struct Output: Equatable, Sendable {
@@ -25,12 +22,12 @@ public struct GrantCommand {
         }
     }
 
-    static let agents = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", RunEnvironment.mark, RunVariables.run, RunVariables.project, "CODEX_SANDBOX", "OPENCODE"]
+    public var refusal: String? { Self.refusal(caller, "gives a role more") }
 
-    public var refusal: String? {
-        if let name = Self.agents.first(where: { !(environment[$0] ?? "").isEmpty }) { return "only the person gives a role more: this is run from an agent's session (\(name) is set)" }
-        if cgroup.contains(TaskExecutor.unitPrefix) { return "only the person gives a role more: this is run inside a role's run" }
-        return nil
+    /// The words of a verb that is the person's, to anybody else (`grant`, `task say`).
+    public static func refusal(_ caller: Caller, _ what: String) -> String? {
+        guard case .agent(let why) = caller else { return nil }
+        return "only the person \(what): this is \(why)"
     }
 
     /// `grant list`, `grant set --project p --role r …`, `grant revoke --project p --role r`.

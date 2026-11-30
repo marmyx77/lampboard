@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         14,861 lines · 135 files   lampd: the Linux machine's service
+  LampDKit/         14,933 lines · 136 files   lampd: the Linux machine's service
   LampD/              748 lines · 1 files   lampd's command line
-  LampDTests/         9,931 lines · 40 files   lampd's suite, on Linux
+  LampDTests/         9,952 lines · 40 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3801,6 +3801,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LiveTaskProcess.swift` · `RunSupervision.swift` · `RunSpawn.swift` · `RunProcessTable.swift` · `RunSignals.swift` · `RunLock.swift` · `RunLimits.swift` · `RunEnvironment.swift` | the real process (D216): `posix_spawn` at the head of a group, its streams read as they come and not held, the reason first and then SIGTERM, the grace, SIGKILL to the group and to what carries the run's mark; the cleanup after the last record, the inactivity monitor from `/proc`; what of the environment a run gets; a stop kept from the start of `exec`; the lock by which a run whose process died is known dead |
 | `RunGuard.swift` · `RunScratch.swift` · `PoisonedSession.swift` | who stops a run whose `exec` was killed; a run's temporary folder; the conversation the provider refuses, put by (D216, D217) |
 | `RunGrants.swift` · `GrantCommand.swift` · `GrantedProcess.swift` · `RunBundle.swift` · `ToldProcess.swift` | the roles' grants in the store and their verb; a run's process with its grant, its skills, and who it is (D270) |
+| `Caller.swift` | who runs a command, the person or an agent, fail closed (D232, D267): lane agents' file, taken whole from p-agents d237e0c3 |
 | `MonitorDesk.swift` | the monitors' rows and their sweep, which nothing calls yet (D272) |
 | `RunPlan.swift` | who is told when a run that plans begins and ends, whatever its end (A-I43); nobody by default |
 | `RunMailbox.swift` | the messages for one run (D271) |

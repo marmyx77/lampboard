@@ -333,7 +333,7 @@ case "today":
     print(NodeToday.text(page.today, skipped: page.skipped))
 
 case "grant":
-    let output = GrantCommand(paths: paths, environment: environment).run(
+    let output = GrantCommand(paths: paths, caller: Caller.current(environment: environment)).run(
         Array(arguments.dropFirst().prefix { !$0.hasPrefix("-") }),
         options: ["project", "role", "permissions", "tools", "folders", "mcp", "confine"].reduce(into: [:]) { $0[$1] = option($1) },
         home: environment["HOME"] ?? paths.home, now: Date())
@@ -392,7 +392,7 @@ case "task":
         exit(result.outcome.exitCode)
     case "say":
         guard let id = option("id"), let text = option("text") else { fail("task say --id <task> --text <words> [--now]") }
-        if let refusal = GrantCommand(paths: paths, environment: environment).refusal { fail(refusal.replacingOccurrences(of: "gives a role more", with: "speaks to a run"), code: 1) }
+        if let refusal = GrantCommand.refusal(Caller.current(environment: environment), "speaks to a run") { fail(refusal, code: 1) }
         let said = executor().say(text, to: id, now: arguments.contains("--now"), at: Date())
         if !said.hasPrefix("said ") { fail(said, code: 1) }
         print(said)

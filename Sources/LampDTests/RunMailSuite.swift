@@ -209,7 +209,7 @@ enum RunMailSuite {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: m.lampd)
             p.arguments = ["task", "say", "--id", "plain", "--text", "x", "--now"]
-            p.environment = m.environment.merging(["LAMPBOARD_RUN_ID": "other#1"]) { $1 }
+            p.environment = m.environment.merging(["LAMPBOARD_RUN_MARK": "other"]) { $1 }
             let out = Pipe()
             p.standardError = out
             p.standardOutput = out

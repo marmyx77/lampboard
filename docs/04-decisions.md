@@ -8084,6 +8084,8 @@ its own folder says so is nobody's decision.
 
 **Signal to revisit.** A program of the same account that writes the store: this is a fence.
 
+**Who asks, 30 Nov.** `grant set|revoke` and `task say` ask the one `Caller` (D267, lane agents' `Caller.swift`), never a variable of their own: what cannot be shown to be the person is refused. `grant list` reads, and reading is anybody's.
+
 ## D271 · The person may speak to a run while it goes, when its task says so
 
 **Decided, in part.** Which engine (E33: the CLI, or Paperclip's ACP lane) is the owner's to say, and he

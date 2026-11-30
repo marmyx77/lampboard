@@ -66,17 +66,38 @@ enum RunGrantedSuite {
             t.expect(!argv(p).contains("--dangerously-skip-permissions"), "unreadable")
         },
 
-        TestCase("E-E5: `lampd grant` is the person's: an agent is refused, by its variables, its run's or its unit; what is wrong is refused before it is kept") { t in
+        TestCase("E-E5: `lampd grant` and `task say` are the person's, by the one Caller, fail closed: env -u, env -i, setsid and unshare are refused; what is wrong is refused before it is kept") { t in
             let p = H.home()
-            func grant(_ words: [String], _ options: [String: String] = [:], environment: [String: String] = [:], cgroup: String = "0::/user.slice") -> GrantCommand.Output {
-                GrantCommand(paths: p, environment: environment, cgroup: cgroup).run(words, options: options, home: p.home, now: Date())
+            let pane = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/tmux-spawn-1.scope"
+            func grant(_ words: [String], _ options: [String: String] = [:], environment: [String: String] = [:], cgroup: String = pane,
+                       ancestors: [String] = ["bash"], apart: Bool = false, parent: String? = pane, unreadable: Bool = false) -> GrantCommand.Output {
+                let caller = Caller.of(environment: environment, cgroup: cgroup, ancestors: ancestors, apart: apart, parentCgroup: parent, unreadable: unreadable)
+                return GrantCommand(paths: p, caller: caller).run(words, options: options, home: p.home, now: Date())
             }
             let asked = ["project": "shop", "role": "qa", "permissions": "skip"]
-            for name in ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "LAMPBOARD_RUN_MARK", "LAMPBOARD_RUN_ID", "CODEX_SANDBOX"] {
+            for name in ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "LAMPBOARD_RUN_MARK", "CODEX_SANDBOX"] {
                 let out = grant(["set"], asked, environment: [name: "1"])
                 t.expect(out.code == 1 && out.text.contains("only the person"), "\(name): \(out.text)")
             }
-            t.expectEqual(grant(["set"], asked, cgroup: "0::/user.slice/lampboard-task-t1.service").code, 1)
+            // The roads verifiers took (BRIEF, 30 Nov 00:35), each as /proc leaves it; the same for `task say`.
+            let unit = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/lampboard-task-t1.service"
+            let manager = "0::/user.slice/user-1000.slice/user@1000.service/init.scope"
+            let roads: [(String, Caller)] = [
+                ("env -u CLAUDECODE, in a run", Caller.of(environment: ["LAMPBOARD_RUN_MARK": ""], cgroup: unit, ancestors: ["env", "bash", "claude"])),
+                ("env -i, in a run, nothing above read", Caller.of(environment: [:], cgroup: unit, ancestors: ["env"])),
+                ("setsid -f, reparented to the manager", Caller.of(environment: [:], cgroup: unit, ancestors: ["systemd"], parentCgroup: manager)),
+                ("unshare -U -C, its own namespace", Caller.of(environment: [:], cgroup: "0::/", ancestors: [], apart: true)),
+                ("unshare -C, a root cgroup under one that is not", Caller.of(environment: [:], cgroup: "0::/", ancestors: [], parentCgroup: manager)),
+                ("a /proc it cannot read", Caller.of(environment: [:], cgroup: "", ancestors: [], unreadable: true)),
+            ]
+            for (road, caller) in roads {
+                let out = GrantCommand(paths: p, caller: caller).run(["set"], options: asked, home: p.home, now: Date())
+                t.expect(out.code == 1 && out.text.hasPrefix("only the person gives a role more: this is "), "\(road): \(out.text)")
+                t.expect(GrantCommand.refusal(caller, "speaks to a run")?.hasPrefix("only the person speaks to a run") == true, "task say, \(road)")
+            }
+            t.expectNil(GrantCommand.refusal(.person, "speaks to a run"))
+            t.expectEqual(grant(["set"], asked, cgroup: unit).code, 1)
+            t.expectEqual(grant(["set"], asked, cgroup: "0::/", ancestors: [], parent: manager).code, 1, "fail closed")
             t.expectEqual(grant(["revoke"], asked, environment: ["CLAUDECODE": "1"]).code, 1)
             t.expectEqual(RunGrants(paths: p).all(), [], "nothing was kept")
             t.expectEqual(grant(["list"], environment: ["CLAUDECODE": "1"]).code, 0, "it may read")
