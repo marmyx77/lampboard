@@ -38,6 +38,7 @@ extension TaskExecutor {
         var spec = placed(heard, run)
         // Where the last look found it, not where a link points by now (E-C1).
         if isAgents(record), case .success(let folder) = SpecGate.folder(spec.folder, paths: paths) { spec.folder = folder }
+        else if let folder = SpecGate.real(spec.folder) { spec.folder = folder }
         // A Codex retry after a passing failure goes down its ladder (E-T10).
         let fallback = CodexFallback.of(adapter: spec.adapter, lane: run.lane, attempt: run.attempt)
         spec = fallback?.applied(spec) ?? spec
@@ -107,6 +108,14 @@ extension TaskExecutor {
     func isAgents(_ record: TaskRecord) -> Bool {
         guard let store = try? Store.open(paths) else { return record.origin == .auto }
         return ((try? store.read { try $0.setting(Self.agentKey(record.id)) }) ?? nil) != nil
+    }
+
+    /// Why a task, anybody's, is not run in its folder now: it leads into a protected place (E-C1,
+    /// verify3 c5.py, c5b.py: a person's task and a director's folder swapped for a link to ~/.ssh).
+    /// A folder that is not there is left to the run to say. Lane D's FolderGuard is to ask the same.
+    func protectedFolder(_ record: TaskRecord) -> String? {
+        guard SpecGate.real(record.spec.folder) != nil, let why = SpecGate.protectedRefusal(record.spec.folder, paths: paths) else { return nil }
+        return "\(why) (asked again where it starts)"
     }
 
     /// Why an agent's task is not run in its folder now (E-C1, D370), at every launch: start,

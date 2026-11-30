@@ -108,6 +108,22 @@ enum RunTokenCircuitSuite {
             t.expectNil(check(p, "item answer --item q --option a --device iphone", seen(above: [me])), "what is below a process that had one is the person's again")
             t.expect(!RunTokens(paths: p).wasGiven(task: "t1") && RunTokens(paths: p).wasGiven(task: "t2"))
         },
+        TestCase("which run asks is proved by its parents, never by a cgroup's name: one named after another run, or after one that ended, proves nothing (verify7, forge.py; lane roles' RoleAssignDesk.actor)") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            guard let (token, _) = running(p, "t1", role: "qa") else { return t.fail("no token") }
+            let tester = RunIdentity(pid: 4_000_001, start: "1", space: RunIdentity.spaceNow()), worker = RunIdentity(pid: 4_000_002, start: "1", space: RunIdentity.spaceNow())
+            let binding = RunBinding(paths: p)
+            t.expectEqual(binding.proved(seen(token: token, unit: "t1", above: [tester]), now: Date())?.role, "qa", "the tester's own process, below the unit's")
+            t.expectEqual(binding.proved(seen(unit: "t1", above: [tester]), now: Date())?.role, "qa", "its token cleaned away: its parents say it")
+            t.expectNil(binding.proved(seen(unit: "t1", above: [worker]), now: Date()), "a cgroup named after the tester's unit, by a worker")
+            t.expectNil(binding.proved(seen(token: token, unit: "w1", above: [worker]), now: Date()), "the tester's token, stolen")
+            t.expectNil(binding.proved(seen(token: token, unit: "w1", above: [tester]), now: Date()), "a unit's name that is not the proved run's")
+            t.expectNil(binding.proved(seen(unit: "t1"), now: Date()), "nothing above to read")
+            // The tester's run ends: its unit's name proves nothing after.
+            _ = try? Store.open(p).write { tx in try tx.query("UPDATE runs SET state = 'succeeded' WHERE execution = 't1'") }
+            t.expectNil(binding.proved(seen(token: token, unit: "t1", above: [tester]), now: Date()), "a run that ended")
+        },
         TestCase("in a namespace of its own making, with no unit and no run above to read, nothing is its own; a container's user namespace of its own is one too") { t in
             let p = ExecutorSuite.home()
             defer { try? FileManager.default.removeItem(atPath: p.home) }

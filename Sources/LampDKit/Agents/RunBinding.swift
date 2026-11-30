@@ -38,6 +38,21 @@ public struct RunBinding {
         return RunScope(project: record.project, role: record.role, run: record.run)
     }
 
+    /// Which run asks, proved (verify7, forge.py): the live run whose own process, the unit's
+    /// `task exec` that made its token, is this process or above it. A cgroup's name is never enough:
+    /// one named after another run, or after a run that ended, proves nothing, and neither does a
+    /// unit's name that is not the proved run's, nor a token that is another run's. Nil: no run's.
+    func proved(_ seen: Seen, now: Date) -> RunScope? {
+        let tokens = RunTokens(paths: paths)
+        guard let run = tokens.run(above: seen.above), run.state.isLive else { return nil }
+        if let unit = seen.unit, unit != run.execution { return nil }
+        if let token = seen.environment[RunToken.variable], !token.isEmpty {
+            guard case .success(let record) = tokens.verify(token, now: now), record.run == run.id else { return nil }
+        }
+        guard let scope = RunScope.of(task: run.execution, paths: paths) else { return nil }
+        return RunScope(project: scope.project, role: scope.role, run: run.id)
+    }
+
     /// The verbs of an item that only read.
     static let reads: Set<String> = ["digest", "list", "show", "file", "done", "prior", "stats", "revision"]
 
@@ -91,6 +106,12 @@ public struct RunBinding {
 }
 
 extension RunScope {
+    /// Which run, and so which role, this process is, proved by its parents and not by any name it
+    /// can choose; nil when it cannot be proved (lane roles: RoleAssignDesk.actor's `.stranger`).
+    public static func proved(environment: [String: String], paths: LampDPaths, now: Date = Date()) -> RunScope? {
+        RunBinding(paths: paths).proved(RunBinding.seen(environment: environment), now: now)
+    }
+
     /// This process's, by the unit, by the run above it and by what it was told; and why what
     /// it writes is not taken, when it is not.
     public static func current(_ arguments: [String], environment: [String: String], paths: LampDPaths, now: Date = Date()) -> (scope: RunScope?, refusal: String?) {
