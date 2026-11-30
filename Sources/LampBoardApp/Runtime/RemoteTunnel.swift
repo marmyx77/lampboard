@@ -59,6 +59,12 @@ final class RemoteTunnel {
         case teams(TeamsWire)
         /// The node's readings for the Today page (D4).
         case today(TodayJSON.Payload)
+        case routines(RoutinesWire)
+        case routine(RoutineAnswer)
+        case stopped(MacRunStopped)
+        case skills(SkillsWire)
+        case skill(SkillAnswer)
+        case interview(InterviewAnswer)
     }
 
     enum State: Equatable {
@@ -179,6 +185,12 @@ final class RemoteTunnel {
         if let answer = line.spend { onLink(.spend(answer)) }
         if let teams = line.teams { onLink(.teams(teams)) }
         if let today = line.today { onLink(.today(today)) }
+        if let routines = line.routines { onLink(.routines(routines)) }
+        if let skills = line.skills { onLink(.skills(skills)) }
+        if let answer = line.skill { onLink(.skill(answer)) }
+        if let answer = line.interview { onLink(.interview(answer)) }
+        if let answer = line.routine { onLink(.routine(answer)) }
+        if let stopped = line.stopped { onLink(.stopped(stopped)) }
         follow(at: now)
     }
 

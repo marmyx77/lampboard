@@ -234,3 +234,59 @@ enum TeamInstallVerbSuite {
         },
     ])
 }
+
+/// The Hub's road to a team's install: the script it sends over ssh, run here
+/// against the real binary.
+enum TeamInstallLineSuite {
+    static func sh(_ script: String, home: String) -> String {
+        let here = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("LampD").path
+        let lampd = ProcessInfo.processInfo.environment["LAMPD_BIN"] ?? here
+        let p = Process(), pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", script.replacingOccurrences(of: TeamInstallLine.lampd, with: lampd)]
+        p.environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "/usr/bin:/bin"]
+        p.standardOutput = pipe
+        p.standardError = pipe
+        try? p.run()
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static let suite = TestSuite("lampd: a ready-made team from the Hub", [
+        TestCase("Previewed by the real lampd: the plan comes back and nothing is written; installed by the person alone, what was ticked") { t in
+            let home = F.home("team-line").home, folder = home + "/work/shop"
+            defer { try? FileManager.default.removeItem(atPath: home) }
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            let line = TeamInstallLine(team: "core-exec-team", folder: folder, roles: ["ceo", "qa"])
+            let (plan, why) = TeamInstallLine.plan(sh(line.script(install: false), home: home))
+            t.expectNil(why)
+            t.expectEqual(plan?.roles.map(\.slug).sorted(), ["ceo", "qa"])
+            t.expect(!FileManager.default.fileExists(atPath: folder + "/TEAM.md"), "a preview writes nothing")
+            // With no login of the person's above it, the binary installs nothing (D307).
+            let refused = TeamInstallLine.read(sh(line.script(install: true), home: home))
+            t.expectEqual(refused.done, false)
+            t.expect(refused.text.hasPrefix("only the person installs a team"), refused.text)
+            t.expect(!FileManager.default.fileExists(atPath: folder + "/TEAM.md"), "nothing written")
+            // The person's: the same words, through the same command.
+            let paths = LampDPaths(home: home, stateDirectory: home + "/.local/state/lampd", configDirectory: home + "/.config/lampd", runtimeDirectory: home + "/.local/state/lampd/run/lampd")
+            let done = TeamFolderCommand.run(line.words(install: true), paths: paths, input: { Data() }, asker: .person)
+            t.expectEqual(done?.code, 0, done?.text ?? "")
+            let written = TeamFolder.check(folder: folder).team?.roles.map(\.slug).sorted()
+            t.expectEqual(written, ["ceo", "qa"], "what was unticked is not written: \(done?.text ?? "")")
+            let again = TeamInstallLine.plan(sh(TeamInstallLine(team: "core-exec-team", folder: folder, same: .skip).script(install: false), home: home))
+            t.expect(again.plan?.roles.contains { $0.action == .skip } == true, "\(again)")
+        },
+        TestCase("A word that is an option, a path that climbs, a team that is none: refused before anything is sent, or by lampd in its words") { t in
+            t.expectNotNil(TeamInstallLine(team: "-x", folder: "/w").problem)
+            t.expectNotNil(TeamInstallLine(team: "a", folder: "/w/../etc").problem)
+            t.expectNotNil(TeamInstallLine(team: "a", folder: "/w", roles: ["--apply"]).problem)
+            let home = F.home("team-line-2").home
+            defer { try? FileManager.default.removeItem(atPath: home) }
+            let out = TeamInstallLine.plan(sh(TeamInstallLine(team: "nothing-such", folder: home + "/x").script(install: false), home: home))
+            t.expectNil(out.plan)
+            t.expect(out.why?.contains("no carried team") == true, out.why ?? "")
+            t.expectEqual(TeamInstallLine.read("half").done, false)
+        },
+    ])
+}

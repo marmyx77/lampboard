@@ -220,6 +220,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "mainStalls": MainThreadWatch.shared.snapshot.stalls,
             "shellRunning": model.files.source.map { model.shells.isRunning(root: $0.root, host: $0.host) } ?? false,
             "teams": teamReport(),
+            "recurring": model.deps.recurring?.report ?? [:],
+            "skills": model.deps.skills?.report ?? [:],
+            "interview": model.deps.interview?.report ?? [:],
             "projectRows": HubProjectsSection.report(model: model),
             "menus": ["plus": MenuEntriesView.report(HubPlusMenu.entries), "foot": MenuEntriesView.report(HubColumnFoot.entries(model.deps.footState())),
                       "header": model.session.flatMap { model.conversationMenu($0) }.map { MenuEntriesView.report($0.entries) } ?? []],
@@ -245,6 +248,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         guard let teams = model.deps.teams else { return [:] }
         var out: [String: Any] = ["result": teams.result ?? NSNull(), "busy": teams.busy,
                                   "lastAnswer": teams.lastAnswer.map { "\($0.item) \($0.option ?? "")" } ?? NSNull(),
+                                  "addedPaused": teams.addedPaused.map(\.root).sorted(),
                                   "lastAction": teams.lastAction.map { "\($0.verb.rawValue) \($0.project)" + ($0.role.map { "/" + $0 } ?? "") } ?? NSNull()]
         switch teams.page {
         case .newProject?: out["page"] = "newProject"
@@ -264,6 +268,11 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case .project(let ref)?:
             out["page"] = "project:" + ref.root
             out["project"] = HubProjectPage.report(teams: teams, store: model.deps.store, inbox: model.deps.inbox, ref: ref)
+        case .recurring?: out["page"] = "recurring"
+        case .routine(let ref)?: out["page"] = "routine:" + ref.id
+        case .newRoutine?: out["page"] = "newRoutine"
+        case .craft(let page)?: out["page"] = page.word
+        case .interview(_, let task)?: out["page"] = "interview:" + task
         case nil: out["page"] = NSNull()
         }
         out["crew"] = HubCrewTestMachine.report(teams)
@@ -606,6 +615,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if wish["backToInbox"] as? Bool == true { model.backToInbox() }
         // The Inbox's page, as a click on its rows and buttons.
         if let press = wish["inbox"] as? [String: Any], model.deps.inbox?.applyTest(press) != true { return false }
+        if let press = wish["recurring"] as? [String: Any], model.deps.recurring?.applyTest(press, open: { [model] in model.openRecurring($0) }) != true { return false }
+        if let press = wish["interview"] as? [String: Any], model.deps.interview?.applyTest(press, open: { [model] in model.openRecurring($0) }) != true { return false }
+        if let press = wish["skills"] as? [String: Any], model.deps.skills?.applyTest(press, open: { [model] in model.openRecurring($0) }) != true { return false }
         applyTeamWish(wish)
         if wish["bringBack"] as? Bool == true { model.bringBack() }
         if let preview = wish["preview"] as? Bool, let active = model.files.active {
@@ -645,6 +657,9 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if let o = wish["teamAct"] as? [String: Any], let r = ref(o), let verb = (o["verb"] as? String).flatMap(TeamAction.Verb.init(rawValue:)) {
             teams.act(TeamAction(verb: verb, project: r.name, role: o["role"] as? String), ref: r)
         }
+        // A team added paused, and the «Resume all» its page then shows.
+        if let o = wish["addedPaused"] as? [String: Any], let r = ref(o) { teams.addedPaused.insert(r) }
+        if let o = wish["resumeAll"] as? [String: Any], let r = ref(o) { teams.resumeAll(r) }
         if let width = wish["sidebarWidth"] as? Double { split?.splitView.setPosition(width, ofDividerAt: 0) }
         if let o = wish["createProject"] as? [String: Any] {
             var p = NewProject(name: o["name"] as? String ?? "", parent: o["parent"] as? String ?? "", host: o["host"] as? String,

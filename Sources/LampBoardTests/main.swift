@@ -172,6 +172,8 @@ let suites: [TestSuite] = [
     TeamTravelSuite.suite,
     SkillsSuite.suite,
     CronSuite.suite,
+    RecurringSuite.suite,
+    SkillsScreenSuite.suite,
     RoutineVariablesSuite.suite,
     RoutineRulesSuite.suite,
     TeamInstallSuite.suite,

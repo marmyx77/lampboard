@@ -1,0 +1,343 @@
+import AppKit
+import LampBoardCore
+import SwiftUI
+
+/// «New project…» ⇧⌘N (parity mock 7, choice c6): what it is, who runs it, and
+/// how to start. Everything the sheet had stays under «More».
+struct HubStartPage: View {
+    enum Door: Int, CaseIterable {
+        case talk, task, team, none
+        var title: String { ["Talk it through", "Give it one task", "Take a ready-made team", "Start empty"][rawValue] }
+        var about: String {
+            ["3 or 4 questions, then a proposal. Nothing is created before your yes.", "Say what you need first. The team comes later, if it is worth it.",
+             "Five of them, and yours.", "A folder and a conversation."][rawValue]
+        }
+        var create: String { ["Create and talk", "Create and give the task", "Choose a team", "Create"][rawValue] }
+        var icon: RecIcon { [.send, .tick, .team, .folder][rawValue] }
+        /// Why it is not here: a first conversation is kept by a machine's lampd, with a team's chief.
+        func why(machine: String) -> String? {
+            guard self == .talk || self == .task, machine.isEmpty else { return nil }
+            return "On a machine: its lampd keeps the first conversation. This Mac keeps none"
+        }
+    }
+
+    @ObservedObject var teams: HubTeams
+    let hosts: [String]
+    let gallery: (NewProject) -> Void
+    var done: (HubProjectRef) -> Void = { _ in }
+    @State private var p: NewProject
+    @State private var machine: String
+    @State private var budget: String
+    @State private var fallback: String
+    @State private var door = Door.none
+    @State private var start: HubTeamStart = .none
+    @State private var more = false
+    @State private var task = ""
+    @State private var tried = false
+    @ObservedObject var interview: HubInterview
+    let talk: (String, String) -> Void
+
+    init(teams: HubTeams, hosts: [String], kept: NewProject?, interview: HubInterview, gallery: @escaping (NewProject) -> Void, talk: @escaping (String, String) -> Void,
+         done: @escaping (HubProjectRef) -> Void) {
+        self.teams = teams
+        self.interview = interview
+        self.talk = talk
+        self.hosts = hosts
+        self.gallery = gallery
+        self.done = done
+        let p = kept ?? NewProject(parent: HubNewProjectPage.defaultParent)
+        _p = State(initialValue: p)
+        _machine = State(initialValue: p.host ?? "")
+        _budget = State(initialValue: p.budget.map { TeamChange.tokens($0) } ?? "")
+        _fallback = State(initialValue: p.fallback ?? "")
+    }
+
+    private var accounts: [String] { ["default"] + NewSession.Account.found(in: AppConfig.homeDirectory.path).map(\.name) }
+
+    private var project: NewProject {
+        var out = p
+        out.host = machine.isEmpty ? nil : machine
+        out.budget = HubTeamEditor.tokens(budget)
+        out.fallback = fallback.isEmpty ? nil : fallback
+        if var team = out.team {
+            team.name = p.name.isEmpty ? team.name : p.name
+            out.team = team
+        }
+        return out
+    }
+
+    var body: some View {
+        CraftPage(toast: nil, closeToast: {}) {
+            Text("New project").css(13, .bold)
+        } content: {
+            CraftCard(title: "What it is") {
+                CraftField(label: "Name") { RecInput(placeholder: "shop", text: $p.name, wide: true, id: "hub.np.name") }
+                CraftField(label: "What it is for") { RecInput(placeholder: "", text: $p.purpose, wide: true) }
+                CraftField(label: "Goal") { RecInput(placeholder: "", text: $p.goal, wide: true, id: "hub.np.goal") }
+                CraftField(label: "Folder") {
+                    Text(project.folderName.isEmpty ? "—" : "\(project.folder), on \(machine.isEmpty ? "this Mac" : machine)")
+                        .font(.system(size: 11.5, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            CraftCard(title: "Who runs it") {
+                CraftField(label: "Machine") {
+                    RecSelect(options: [(value: "", title: "This Mac")] + hosts.map { (value: $0, title: $0) }, value: $machine, wide: true, id: "hub.np.machine")
+                        .onChange(of: machine) { _, host in p.parent = host.isEmpty ? HubNewProjectPage.defaultParent : "" }
+                }
+                CraftField(label: "Account") {
+                    HStack(spacing: 8) {
+                        RecSelect(options: accounts.map { (value: $0, title: $0) }, value: $p.account, least: 188, id: "hub.np.account")
+                        Button("Test it") {}.buttonStyle(RecButtonStyle(size: .small)).why("Not here yet: no machine tests an account when it is asked")
+                    }
+                }
+            }
+            Text("How to start").css(13, .semibold).padding(.top, 4).padding(.bottom, 8)
+            VStack(spacing: 8) { ForEach(Door.allCases, id: \.self) { doorRow($0) } }.frame(maxWidth: 640)
+            if door == .task {
+                RecArea(text: $task, lines: 2, id: "hub.np.task").frame(maxWidth: 640).padding(.top, 10)
+                if tried, task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { RecWrong(text: "Write the task.") }
+            }
+            if let why = interview.why { RecWrong(text: why).padding(.top, 8) }
+            if door == .none, start != .none || more { teamSection }
+            moreSection
+            HubPageProblems(problems: p.name.isEmpty ? [] : project.problems).padding(.top, 10)
+            if let result = teams.result, !teams.busy { Text(result).wraps(12).foregroundStyle(HubPalette.muted).padding(.top, 10) }
+            HStack(spacing: 6) {
+                Button(door.create) { create() }.buttonStyle(RecButtonStyle(kind: .primary))
+                    .why(door.why(machine: machine) ?? (project.problems.first.map { p.name.isEmpty ? "It needs a name" : $0 })).disabled(teams.busy || interview.asking)
+                    .accessibilityIdentifier("hub.np.create")
+                Button("Cancel") { teams.close() }.buttonStyle(RecButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction).accessibilityIdentifier("hub.page.cancel")
+                if teams.busy { ProgressView().controlSize(.small) }
+            }
+            .padding(.top, 14)
+        }
+        .background(RecKeys { key in
+            guard let n = Int(key), let next = Door(rawValue: n - 1), next.why(machine: machine) == nil else { return false }
+            door = next
+            return true
+        })
+        .accessibilityIdentifier("hub.newProject")
+    }
+
+    private func doorRow(_ d: Door) -> some View {
+        Button { door = d } label: {
+            HStack(alignment: .top, spacing: 11) {
+                RecIconView(d.icon).frame(width: 22, height: MockLine.box(13.5), alignment: .leading)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(d.title).css(13.5, .semibold)
+                    Text(d.why(machine: machine) ?? d.about).wraps(12.5).foregroundStyle(door == d ? Color(hub: 0xB4C9DD) : HubPalette.muted)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 13)
+            .background(RoundedRectangle(cornerRadius: 10).fill(door == d ? HubPalette.accentSoft : HubPalette.panel))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(door == d ? RecInk.accentLine : HubPalette.line2, lineWidth: 1))
+            .contentShape(Rectangle())
+            .opacity(d.why(machine: machine) == nil ? 1 : 0.45)
+        }
+        .buttonStyle(.plain).disabled(d.why(machine: machine) != nil)
+        .accessibilityIdentifier("hub.np.door.\(d)").accessibilityAddTraits(door == d ? .isSelected : [])
+    }
+
+    private func create() {
+        switch door {
+        case .team: gallery(project)
+        case .none:
+            let made = project
+            Task { if await teams.create(made) { done(HubProjectRef(root: made.folder, host: made.host)) } }
+        case .talk, .task:
+            tried = true
+            let words = task.trimmingCharacters(in: .whitespacesAndNewlines)
+            if door == .task, words.isEmpty { return }
+            // A project with one lead role, its chief, then its first conversation.
+            var made = project
+            if made.team == nil { made.team = TeamDraft.blank(name: made.name) }
+            let host = machine
+            Task {
+                guard await teams.create(made) else { return }
+                interview.start(host, project: made.folderName, way: door == .task ? .task : .ask, words: door == .task ? words : nil) { task in talk(host, task) }
+            }
+        }
+    }
+
+    // MARK: everything the sheet had
+
+    private var teamSection: some View {
+        HubPageSection(title: "Team", sub: "start from blank, or from none") {
+            HubTeamEditor(draft: $p.team, start: $start, starts: [.none, .blank] + TeamCatalog.templates.map { .template($0.slug) }, account: p.account, host: machine.isEmpty ? nil : machine)
+        }
+        .frame(maxWidth: 860).padding(.top, 12)
+        .onChange(of: start) { _, next in
+            switch next {
+            case .none, .interview, .current: p.team = nil
+            case .blank: p.team = TeamDraft.blank(name: p.name.isEmpty ? "project" : p.name)
+            case .template(let slug): p.team = TeamCatalog.template(slug)?.draft()
+            }
+        }
+    }
+
+    @ViewBuilder private var moreSection: some View {
+        Button(more ? "Less" : "More: where it goes, its repository, the rules, the budget") { more.toggle() }.buttonStyle(MockLinkStyle(size: 12, weight: .regular))
+            .padding(.top, 14).accessibilityIdentifier("hub.np.more")
+        if more {
+            VStack(alignment: .leading, spacing: 12) {
+                HubPageSection(title: "Where it goes") {
+                    HubPageField(label: "In the folder", hint: machine.isEmpty ? nil : "An absolute path on \(machine).") {
+                        HStack {
+                            TextField(machine.isEmpty ? "/Users/you/Development" : "/home/you/Development", text: $p.parent).textFieldStyle(.roundedBorder).accessibilityIdentifier("hub.np.parent")
+                            if machine.isEmpty { Button("Choose…", action: choose).buttonStyle(HubButtonStyle()) }
+                        }
+                    }
+                    HubPageField(label: "Where it comes from") { TextField("", text: $p.origin).textFieldStyle(.roundedBorder) }
+                    HubPageField(label: "Who it is for") { TextField("", text: $p.audience).textFieldStyle(.roundedBorder) }
+                    HubPageField(label: "Repository", hint: "LampBoard adds the remote; it does not create the repository on GitHub.") {
+                        HStack {
+                            Toggle("Start a git repository", isOn: $p.git).toggleStyle(.checkbox)
+                            if p.git { TextField("remote: owner/name (optional)", text: $p.remote).textFieldStyle(.roundedBorder) }
+                        }
+                    }
+                }
+                HubPageSection(title: "Who pays", sub: "one account per project; every role inherits it") {
+                    HubPageField(label: "When it runs out", hint: fallback.isEmpty ? "With none, a limit stops the project and says so in your Inbox." : nil) {
+                        Picker("", selection: $fallback) {
+                            Text("none").tag("")
+                            ForEach(accounts.filter { $0 != p.account }, id: \.self) { Text($0).tag($0) }
+                        }
+                        .labelsHidden().fixedSize()
+                    }
+                }
+                HubPageSection(title: "Rules", sub: "what agents decide alone, what stays yours") {
+                    Toggle("Merge to main after green checks and the reviewer's pass", isOn: $p.alone.merge).toggleStyle(.checkbox)
+                    Toggle("Deploy previews", isOn: $p.alone.previews).toggleStyle(.checkbox)
+                    Toggle("Deploy to production (it can be rolled back)", isOn: $p.alone.production).toggleStyle(.checkbox)
+                    (Text("Always yours: ").bold() + Text(NewProject.alwaysYours) + Text(" · with a step and a reason").foregroundColor(HubPalette.faint))
+                        .font(.system(size: 12.5)).fixedSize(horizontal: false, vertical: true)
+                    HubPageField(label: "Weekly budget", hint: "In tokens, not dollars: 3M, 500k. A task parks at 80% of the window and never stops halfway.") {
+                        TextField("none", text: $budget).textFieldStyle(.roundedBorder).frame(maxWidth: 200).accessibilityIdentifier("hub.np.budget")
+                    }
+                }
+                HubPageSection(title: "What happens when you press \(door.create)") {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(project.plan.enumerated()), id: \.offset) { i, line in
+                            Text("\(i + 1). \(line)").font(.system(size: 12.5)).foregroundStyle(HubPalette.inkSoft).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 860, alignment: .leading).padding(.top, 10)
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url { p.parent = url.path }
+    }
+}
+
+/// The pages of teams and skills at the centre.
+struct HubCraftSwitch: View {
+    @ObservedObject var model: HubModel
+    @ObservedObject var teams: HubTeams
+    let page: HubCraftPage
+
+    var body: some View {
+        switch page {
+        case .skills(let host, let ref):
+            if let skills = model.deps.skills {
+                HubSkillsPage(skills: skills, host: host, project: ref, back: { back(ref) }, open: { id in
+                    skills.open(host, id)
+                    teams.page = .craft(.skill(host, id, ref))
+                })
+            }
+        case .skill(let host, let id, let ref):
+            if let skills = model.deps.skills {
+                HubSkillPage(skills: skills, host: host, id: id, roles: roles(host), list: { go(.skills(host, ref), skills) }, gone: { go(.skills(host, ref), skills) }).id(id)
+            }
+        case .gallery(let ref):
+            HubGalleryPage(project: ref, back: { if ref == nil { teams.page = .newProject } else { back(ref) } }, open: { teams.page = .craft(.team($0, ref)) })
+        case .team(let id, let ref):
+            HubReadyTeamPage(id: id, gallery: { teams.page = .craft(.gallery(ref)) }, use: { teams.page = .craft(.plan(id, ref)) }).id(id)
+        case .plan(let id, let ref) where !id.hasPrefix("mine/") && (ref?.host ?? (ref == nil ? teams.fresh?.host : nil)) != nil:
+            HubTeamPlanRemote(teams: teams, id: id, host: ref?.host ?? teams.fresh?.host ?? "", project: ref, fresh: ref == nil ? teams.fresh : nil,
+                              gallery: { teams.page = .craft(.gallery(ref)) }, team: { teams.page = .craft(.team(id, ref)) },
+                              done: { made in teams.fresh = nil; model.openProject(made); model.revealTeam?(made) }).id(id)
+        case .plan(let id, let ref):
+            HubTeamPlanPage(teams: teams, id: id, project: ref, fresh: ref == nil ? teams.fresh : nil, gallery: { teams.page = .craft(.gallery(ref)) },
+                            team: { teams.page = .craft(.team(id, ref)) }, done: { made in teams.fresh = nil; model.openProject(made); model.revealTeam?(made) }).id(id)
+        }
+    }
+
+    private func back(_ ref: HubProjectRef?) { if let ref { model.openProject(ref) } else { teams.page = nil } }
+    private func go(_ page: HubCraftPage, _ skills: HubSkills) {
+        skills.opened(list: true)
+        teams.page = .craft(page)
+    }
+
+    private func roles(_ host: String) -> [(key: String, name: String)] {
+        let all = teams.nodes[host]?.teams ?? []
+        return all.flatMap { t in t.roles.map { (key: "\(t.project)/\($0.slug)", name: all.count > 1 ? "\($0.name), \(t.project)" : $0.name) } }
+    }
+}
+
+/// The project page's own part: the skills its roles have, saving its team.
+struct HubCraftSection: View {
+    @ObservedObject var skills: HubSkills
+    @ObservedObject var teams: HubTeams
+    let ref: HubProjectRef
+    let host: String?
+    let all: () -> Void
+    @State private var name: String?
+    @State private var said: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let host {
+                let rows = (skills.machine(host)?.wire?.skills ?? []).filter { s in s.usedBy.contains { $0.hasPrefix(ref.name + "/") } }
+                MockSectionHeading(title: "Skills") { Button("All skills", action: all).buttonStyle(MockLinkStyle()).accessibilityIdentifier("hub.project.skills") }
+                RecBox(most: 760) {
+                    if rows.isEmpty { Text("No role here has one yet.").css(12.5).foregroundStyle(HubPalette.muted).padding(.horizontal, 16).padding(.vertical, 10) }
+                    ForEach(Array(rows.prefix(6).enumerated()), id: \.element.id) { index, s in
+                        if index > 0 { RecRule() }
+                        CraftLine(title: s.slug, small: "used by " + s.usedBy.filter { $0.hasPrefix(ref.name + "/") }.map { String($0.dropFirst(ref.name.count + 1)) }.joined(separator: ", ")) { EmptyView() }
+                    }
+                }
+            }
+            if teams.team(ref) != nil { save }
+        }
+        .padding(.bottom, 18)
+    }
+
+    @ViewBuilder private var save: some View {
+        Button("Save as template…") { name = name == nil ? "\(ref.name) team" : nil; said = nil }.buttonStyle(MockLinkStyle(size: 12, weight: .regular))
+            .padding(.top, 10).accessibilityIdentifier("hub.project.saveTemplate")
+        if let current = name {
+            RecBox {
+                Text("Save this team as a template").css(12.5, .bold).padding(.horizontal, 12).padding(.vertical, 9)
+                RecRule()
+                VStack(alignment: .leading, spacing: 9) {
+                    RecField(label: "Name") { RecInput(placeholder: "Name", text: Binding(get: { current }, set: { name = $0 }), wide: true, id: "hub.project.templateName") }
+                    RecHint("Takes: its roles and their instructions, its own skills, its recurring work. Leaves out: values of secrets (names stay), folders, accounts, conversations, costs.")
+                    HStack(spacing: 6) {
+                        Button("Save") { Task { await keep(current) } }.buttonStyle(RecButtonStyle(kind: .primary, size: .small)).accessibilityIdentifier("hub.project.templateSave")
+                        Button("Cancel") { name = nil }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
+                    }
+                }
+                .padding(.horizontal, 13).padding(.vertical, 11)
+            }
+            .padding(.top, 10)
+        }
+        if let said { Text(said).wraps(12).foregroundStyle(HubPalette.muted).padding(.top, 8) }
+    }
+
+    private func keep(_ name: String) async {
+        guard let files = await teams.files(ref) else { said = "The team could not be read: nothing was saved."; return }
+        let out = await Task.detached { TeamShelf.save(files, name: name) }.value
+        if let problem = out.problem { said = problem } else {
+            self.name = nil
+            said = (["Saved in Ready-made teams, Mine."] + out.warnings).joined(separator: " ")
+        }
+    }
+}

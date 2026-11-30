@@ -1,3 +1,4 @@
+import Combine
 import LampBoardCore
 import SwiftUI
 
@@ -413,7 +414,9 @@ struct HubTeamPageSwitch<Content: View>: View {
     var body: some View {
         switch teams.page {
         case .newProject?:
-            HubNewProjectPage(teams: teams, hosts: model.deps.hosts()) { ref in model.revealTeam?(ref) }
+            HubStartPage(teams: teams, hosts: model.deps.hosts(), kept: teams.fresh, interview: model.deps.interview ?? HubInterview(answers: Empty().eraseToAnyPublisher()) { _, _ in false },
+                         gallery: { teams.fresh = $0; teams.page = .craft(.gallery(nil)) }, talk: { host, task in teams.page = .interview(host, task) },
+                         done: { ref in teams.fresh = nil; model.revealTeam?(ref) })
         case .attach?:
             HubAttachPage(teams: teams, hosts: model.deps.hosts(),
                           recent: { host in NewSession.recentFolders(in: model.deps.store.state, host: host) },
@@ -451,6 +454,17 @@ struct HubTeamPageSwitch<Content: View>: View {
         case .project(let ref)?:
             HubProjectPage(model: model, teams: teams, store: model.deps.store, inbox: model.deps.inbox ?? HubNoInbox.feed, ref: ref)
                 .id("project" + ref.root + (ref.host ?? ""))
+        case .recurring?, .routine?, .newRoutine?:
+            HubRecurringSwitch(model: model, teams: teams)
+        case .interview(let host, let task)?:
+            if let interview = model.deps.interview {
+                HubInterviewPage(interview: interview, host: host, task: task) { name in
+                    if let p = teams.projects.attached.first(where: { $0.host == host && ($0.path as NSString).lastPathComponent == name }) { model.openProject(HubProjectRef(root: p.path, host: host)) }
+                }
+                .id(task)
+            }
+        case .craft(let page)?:
+            HubCraftSwitch(model: model, teams: teams, page: page)
         case nil:
             content()
         }

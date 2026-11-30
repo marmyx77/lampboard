@@ -13,6 +13,9 @@ enum HubSetup {
         inbox: HubInboxLink? = nil,
         teams: AnyPublisher<[String: TeamsWire], Never>? = nil,
         todays: AnyPublisher<[String: TodayJSON.Payload], Never>? = nil,
+        recurring: HubRecurring? = nil,
+        skills: HubSkills? = nil,
+        interview: HubInterview? = nil,
         isConnected: @escaping (String) -> Bool = { _ in false },
         sendToNode: @escaping (MacToNode, String) -> Bool = { _, _ in false },
         crewAnswers: AnyPublisher<CrewAnswer, Never> = Empty().eraseToAnyPublisher(),
@@ -119,6 +122,9 @@ enum HubSetup {
         deps.teams?.spend = spend
         deps.teams?.allowance = { [weak panel] in panel?.allowance.reports ?? [] }
         deps.teams?.readAllowance = { [weak panel] in panel?.allowance.readAgain() }
+        deps.recurring = recurring
+        deps.skills = skills
+        deps.interview = interview
         deps.today = todays.map { publisher in
             HubTodayFeed(todays: publisher,
                          inbox: deps.inbox?.$inbox.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher(),

@@ -35,6 +35,14 @@ enum HubTeamPage: Equatable {
     case role(HubProjectRef, String)
     /// What was spent, the caps, the accounts (mock 5): no project's.
     case usage
+    /// Recurring work, one of it, and the sheet that makes one (parity mock 6).
+    case recurring
+    case routine(RecurringRef)
+    case newRoutine
+    /// The ready-made teams and the skills (parity mock 7).
+    case craft(HubCraftPage)
+    /// A project's first conversation on a machine, by its task.
+    case interview(String, String)
 }
 
 /// The teams in the Hub (§4.3, §4.7, §9): what the machines' `lampd` say of
@@ -95,6 +103,10 @@ final class HubTeams: ObservableObject {
     private let send: (String, RegistroAction) -> Bool
     private let sendTeam: (String, TeamAction) -> Bool
     private var watch: AnyCancellable?
+    /// Projects whose team was just added paused: their page offers «Resume all».
+    @Published var addedPaused: Set<HubProjectRef> = []
+    /// The new project a ready-made team is being chosen for.
+    var fresh: NewProject?
     /// «Stop this team…» asked: the project page shows its confirmation.
     @Published var stopAsk: HubProjectRef?
     /// What the last team action sent, for the tests' report.
@@ -336,9 +348,10 @@ final class HubTeams: ObservableObject {
     /// Stop, resume or wake a team on its machine (`lampd stop|resume --project`,
     /// `lampd team wake`): over the Mac link, as the Inbox's answers go. A team
     /// of this Mac's disk runs nothing, so there is nothing to stop or wake there.
-    func act(_ action: TeamAction, ref: HubProjectRef) {
+    @discardableResult
+    func act(_ action: TeamAction, ref: HubProjectRef) -> Bool {
         stopAsk = nil
-        guard let host = team(ref)?.host else { result = "No lampd runs this team: there is nothing of it to change from here."; return }
+        guard let host = team(ref)?.host else { result = "No lampd runs this team: there is nothing of it to change from here."; return false }
         lastAction = action
         let went = sendTeam(host, action)
         let what: String
@@ -353,6 +366,22 @@ final class HubTeams: ObservableObject {
         }
         result = went ? "Sent to \(host): \(what)." : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
         Diagnostics.log("teams: \(action.verb.rawValue) \(action.project)\(action.role.map { "/" + $0 } ?? "") → \(host): \(went ? "sent" : "not sent")")
+        return went
+    }
+
+    /// «Resume all» under a team added paused: every role the person paused resumes on its machine.
+    /// Not sent (the machine away), the note stays to be pressed again.
+    func resumeAll(_ ref: HubProjectRef) {
+        if act(TeamAction(verb: .rolesResume, project: ref.name), ref: ref) { addedPaused.remove(ref) }
+    }
+
+    /// What a machine said of a team put in, under the buttons.
+    func said(_ text: String) { result = text }
+
+    /// The same for a project whose team is not written yet.
+    func act(_ action: TeamAction, host: String) {
+        lastAction = action
+        _ = sendTeam(host, action)
     }
 
     /// What the tests and the screenshots draw without a `lampd`: under a fake

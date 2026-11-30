@@ -10137,6 +10137,59 @@ task comes of a run until the admission of lane 2 carries it out (`RoutineDesk.D
 
 **Signal to revisit.** The brakes are in.
 
+## D295 · Recurring work in the Hub draws what the engine holds, and is off until a person turns it on
+
+**Decided.** The Hub's Recurring pages (the approved mock 6, its link at the foot of the column)
+read `NodeToMac.routines` and ask with `MacToNode.routine`, which `lampd mac-link` does through
+the same `RoutineDesk` as `lampd routine`, with no right more, and answers by the question's own
+name. `RoutinesWire.can` is the list of what that machine's `lampd` does: a control whose verb is
+not in it is drawn off and says why; the lane that writes the verb adds it to `RoutineLink.can`.
+What is made from the Mac is made paused. A run asked for is received: it is called running only
+when its item exists (`item_created`). While no timer looks at the times, the list and the page
+say that nothing starts by itself.
+
+A machine that is silent about recurring work is not an empty list, and a store that cannot be
+read is not one either. A question unanswered for eight seconds is said as unanswered, never as
+done. «Pause all» is the machine's own, which remembers which it paused: «Resume all» turns on those
+alone. An edit is one change of words and time against the revision that was read (D301). Only the
+person asks from the Mac: `lampd mac-link` changes something only with a login of the person's
+above it (D307), which the Mac's ssh is; an agent's own reads and changes nothing. The same holds
+for the skills (D296) and a team installed over ssh. A key made anew
+is shown once, and no list carries one. The clock's switch (D300) is not on these pages.
+
+**Why.** Engines were once reported done that nothing called, and screens that nothing answered.
+
+**Signal to revisit.** The timer is on.
+
+## D296 · A machine's skills are read and changed from the Hub by `lampd skill`'s own functions
+
+**Decided.** `NodeToMac.skills` carries the shelf's list, never a text; `MacToNode.skill` asks, and
+`SkillLink` does it through the functions and the checks of `lampd skill`, answered by the
+question's own name. No word of a question may read as an option; a folder of the machine is
+reached by looking in a project, never by its path, and an address is read only when a person asks,
+apart from the link's beats. A skill is looked at (`look`, `SkillAudit`) before it can be added, and
+what stops it stops it there. A carried or fetched skill's text is changed in a copy. Opening a page
+asks the network nothing: an origin in a repository is compared only on the person's press.
+
+**Why.** A skill is text that agents obey (D228).
+
+**Signal to revisit.** Versions are kept on a role (T-S05), a skill is tried (T-S14), a run is given
+its skills (T-S10).
+
+## D297 · New project asks how to start, and says which ways are not there yet
+
+**Decided.** The sheet is the approved mock's: what it is (with a goal, written in CLAUDE.md where
+the project page reads it), who runs it, and four ways to start. «Talk it through» and «Give it one
+task» are drawn and off, with why: nothing in the engine carries an interview or a first task, and a
+conversation that pretends to is not shown. «Take a ready-made team» looks first and writes after;
+«Start empty» is as before, and what the old sheet had is under «More». A team is not added to a
+project that has one until the engine merges them (T-F17, T-F23). The person's own templates are
+folders of this Mac, written by `TeamExport` and judged each time they are read.
+
+**Why.** The owner approved the four ways; a control with no effect does not exist.
+
+**Signal to revisit.** The interview is carried (T-O03 to T-O13).
+
 ## D300 · Nothing of a routine starts by itself until the person turns it on
 
 **Decided.** One switch for a machine, in `lampd`'s own state, off from the start: `lampd routine
@@ -10289,6 +10342,33 @@ over the Mac's link as `InterviewAction`, and each asks who sent it (D307).
 
 **Signal to revisit.** The progress of what is made after a yes ("making") is told by the run's
 own items once the run carries them out (lane work).
+
+## D298 · A project's first conversation is the machine's, and the Hub only shows it and asks
+
+**Decided.** «Talk it through» and «Give it one task» are on for a project on a machine: the Hub
+makes the project with one lead role, then asks its `lampd` to start the first task (D308) over the
+Mac's link (`MacToNode.interview`), and opens the conversation. Its stage, questions and proposal
+are read again every four seconds while the page is open, and are the machine's alone: the Hub
+keeps only the person's own lines, as they were sent. A yes is for the version that was read; an
+older one is refused in the machine's words. On this Mac, which keeps no first conversation, the two
+doors are off with why. What the chief made after a yes is not listed here yet.
+
+**Why.** The owner approved the four ways (c6); a conversation that pretends is worse than none.
+
+**Signal to revisit.** The engine says what was made, or the chief's run is seen end to end.
+
+## D299 · Stop on a recurring run is the run's task stopped, and nothing is drawn as stopped before the machine says so
+
+**Decided.** «Stop» on a run going now sends the person's Stop of the run's task over the Mac's link
+(`MacToNode.stop`, lane run's D334) and waits for `NodeToMac.stopped`. «Stopped» (and «it had not
+started») shows the mock's toast; «stopping» shows the machine's own sentence, and the run stays drawn
+as going; a refusal, or silence for eight seconds, is said on the page in the machine's words. The
+button is on only where the machine's recurring work lists `stop` in what it does, which `lampd`
+says only where it can stop a run (`RoutineLink.stops`), and only while the run has a task.
+
+**Why.** A Stop that draws a run gone while its process still works is worse than no button.
+
+**Signal to revisit.** The machine says a stopped run's end on the routine's own history.
 
 ## D290 · The Hub's team pages ask over the Mac's link, and an act is the person's by who runs the process
 

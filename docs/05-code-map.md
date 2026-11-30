@@ -1,23 +1,23 @@
 # Code map
 
-~272,700 lines of Swift across fourteen targets. For each file: what it contains, why
+~280,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  80,879 lines · 560 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    49,260 lines · 252 files   shell: AppKit, network, windows
-  LampBoardTests/  47,868 lines · 254 files   3131 cases, instantaneous
-  LampBoardE2E/    9,416 lines · 37 files   304 cases, the real binary
+  LampBoardCore/  82,728 lines · 569 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    53,676 lines · 267 files   shell: AppKit, network, windows
+  LampBoardTests/  48,364 lines · 256 files   3168 cases, instantaneous
+  LampBoardE2E/    9,799 lines · 39 files   325 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         38,391 lines · 311 files   lampd: the Linux machine's service
+  LampDKit/         38,909 lines · 314 files   lampd: the Linux machine's service
   LampD/              978 lines · 4 files   lampd's command line
-  LampDTests/         37,131 lines · 139 files   lampd's suite, on Linux
+  LampDTests/         37,722 lines · 142 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2127,7 +2127,7 @@ of the Mac's own `known_hosts`, read by `MacSSHFacts`, a revoked line never).
 **What you would break**: a parse that accepts a line it does not name is a
 command from the phone on the Mac.
 
-### `MacNodeLink.swift` · 296
+### `MacNodeLink.swift` · 342
 The Mac and a node's `lampd` on the tunnel's own ssh connection (W5, §2.3,
 §2.12): the tunnel runs `lampd mac-link` on the node, or a silent wait where
 there is none. Down it, one JSON line each (`MacToNode`): where the person is
@@ -2799,6 +2799,33 @@ as a project installs it, a failure of its own read as «let it go». Categories
 directives switch off. Everyday work — builds, a push of one's branch, an internal
 TestFlight upload, reading mail — goes on.
 
+## The skills' and the teams' pages
+
+### `SkillsWire.swift`, `SkillsScreen.swift`
+A machine's skills as they travel, what is asked of them, and what the Skills pages say (D296).
+
+### `TeamInstallLine.swift`
+A ready-made team put into a project of a machine by its own `lampd team preview|install`: the script, its words, what came back.
+
+### `TeamGallery.swift`
+The ready-made teams as cards: their kind, their trust, all that is wrong, what they bring, what is left out.
+
+## `Recurring/`
+
+Recurring work on the screen (the approved mock 6, D295): pure, for the Mac and the phone.
+
+### `RoutineWire.swift`
+What a machine says of its recurring work on the Mac's link, what the person asks, what came of it.
+
+### `RecurringWords.swift`
+A schedule, a moment, a run and a routine in words.
+
+### `RecurringList.swift`, `RecurringPage.swift`
+The list across projects, and one routine's page: rows, notes, states, what a button asks and why it is off.
+
+### `RecurringForm.swift`
+The sheet that makes or changes one: its time, its words in braces, what is wrong, what Save asks.
+
 ## `Schedule/`
 
 When something runs by the clock, and what is done again and again. Pure: nothing here starts
@@ -2896,6 +2923,11 @@ copied, removed; and where a project's own are looked for.
 What a project's first agent says before any model is called: the greeting, the persona,
 and the card with two ways to start, refused when broken. The card's ids are fixed.
 
+### `InterviewWire.swift`
+An interview as a screen shows it: its stage worked out from what was said and decided, its
+questions and answers, the latest proposal's rows and version; and `InterviewAction`, what the
+person does to it over the Mac's link (D308). `InterviewAsk` and `InterviewAnswer` carry them on the Mac's link (D298).
+
 ### `FirstTask.swift`, `FirstTaskSkill.swift`
 
 What may be done on a first task before the person's yes, from what is written alone; its brief, and
@@ -2903,11 +2935,6 @@ the skill it follows (O03–O07, D305).
 
 ### `StandingChat.swift`
 The one conversation with a project's chief: what it is told, and that it is talk, not work.
-
-### `InterviewWire.swift`
-An interview as a screen shows it: its stage worked out from what was said and decided, its
-questions and answers, the latest proposal's rows and version; and `InterviewAction`, what the
-person does to it over the Mac's link (D308).
 
 ## `Teams/`
 
@@ -3705,6 +3732,33 @@ starts its conversation again, starts a session, makes a project or attaches one
 LampMaster has no row in the Hub: its cards waiting, or a round that failed, come in
 the band.
 
+### `HubRecurring.swift`, `HubRecurringTest.swift`
+Recurring work in the Hub: what each machine said, what was asked and what came back; the tests' machine.
+
+### `HubRecurringStop.swift`
+«Stop» on a run going now: the run's task stopped over the Mac's link (D334, D299), said only when the machine says what became of it.
+
+### `RecurStyle.swift`, `RecurParts.swift`
+The parity mock's colours, icons, buttons, notes, fields, tabs, toast and bare keys.
+
+### `RecurListPage.swift`, `RecurRoutinePage.swift`, `RecurTabs.swift`
+The list and the project's part; a routine's page and Now; History, Changes, Edit and the new one.
+
+### `HubSkills.swift`, `SkillsPages.swift`
+The skills in the Hub (D296): what each machine keeps, what is asked of it; the list and one skill.
+
+### `TeamGalleryPages.swift`
+The ready-made teams: the gallery, one team with its files, what joins before it is written; the person's own, in `~/.lampboard/catalog`.
+
+### `TeamPlanRemote.swift`
+What joins, before anything is written, as a machine's lampd plans it; and added there.
+
+### `HubInterview.swift`, `InterviewPage.swift`
+A project's first conversation (D298): what its machine says of it, read again while it is open, and the page: questions, proposal, yes, change, no, later.
+
+### `HubStartPage.swift`
+New project with its four ways to start (D297), and everything the old sheet had under «More».
+
 ### `HubTeamHow.swift`
 «How it works» (the mock's `teamView`): who reports to whom, the director as the
 filter, and how the manager wakes — what is so ticked, what is not unticked with its
@@ -4093,7 +4147,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3131 cases
+## `LampBoardTests/` — 3168 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4375,7 +4429,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 304 cases
+## `LampBoardE2E/` — 325 cases
 
 | Suite | Covers |
 |---|---|

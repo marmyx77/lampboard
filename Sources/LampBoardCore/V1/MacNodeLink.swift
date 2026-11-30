@@ -152,11 +152,19 @@ public struct MacToNode: Codable, Equatable, Sendable {
     /// What a team page asks (D290), and what a caps or usage page does (D293).
     public var crew: CrewAsk?
     public var spend: SpendAsk?
+    /// A run that goes, stopped by the person from the Mac (D334).
+    public var stop: MacRunStop?
+    /// What the person asks of the machine's recurring work.
+    public var routine: RoutineAction?
+    /// What the person asks of the machine's skills.
+    public var skill: SkillAsk?
+    /// What the person does in a project's first conversation.
+    public var interview: InterviewAsk?
     public var at: Date
 
     public init(presence: MacPresence? = nil, settings: MacNodeSettings? = nil, command: V1Command? = nil,
                 migration: RowPreferencesWire? = nil, item: RegistroAction? = nil, team: TeamAction? = nil,
-                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, request: ItemRequestFetch? = nil, crew: CrewAsk? = nil, spend: SpendAsk? = nil, at: Date) {
+                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, request: ItemRequestFetch? = nil, crew: CrewAsk? = nil, spend: SpendAsk? = nil, stop: MacRunStop? = nil, routine: RoutineAction? = nil, skill: SkillAsk? = nil, interview: InterviewAsk? = nil, at: Date) {
         self.presence = presence
         self.settings = settings
         self.command = command
@@ -169,21 +177,49 @@ public struct MacToNode: Codable, Equatable, Sendable {
         self.request = request
         self.crew = crew
         self.spend = spend
+        self.stop = stop
+        self.routine = routine
+        self.skill = skill
+        self.interview = interview
         self.at = at
     }
 
     /// Why the line cannot be taken, or `nil`.
     public var problem: String? {
         let set = [presence != nil, settings != nil, command != nil, migration != nil, item != nil, team != nil,
-                   done != nil, upload != nil, fetch != nil, request != nil, crew != nil, spend != nil].filter { $0 }.count
+                   done != nil, upload != nil, fetch != nil, request != nil, crew != nil, spend != nil, stop != nil, routine != nil, skill != nil, interview != nil].filter { $0 }.count
         if set != 1 { return "a line from the Mac carries exactly one thing" }
         if let command, let problem = command.problem { return problem }
         if command?.action == .focus { return "focus is a device's, not the Mac's" }
         if let item, let problem = item.problem { return problem }
         if let team, let problem = team.problem { return problem }
-        if let problem = done?.problem ?? upload?.problem ?? fetch?.problem ?? request?.problem ?? crew?.problem ?? spend?.problem { return problem }
+        if let problem = routine?.problem ?? skill?.problem ?? interview?.problem { return problem }
+        if let problem = done?.problem ?? upload?.problem ?? fetch?.problem ?? request?.problem ?? crew?.problem ?? spend?.problem ?? stop?.problem { return problem }
         return nil
     }
+}
+
+/// The person's Stop of a run, from the Mac: the task whose open run it is, and why.
+public struct MacRunStop: Codable, Equatable, Sendable {
+    public var task: String
+    public var reason: String?
+    public init(task: String, reason: String? = nil) { (self.task, self.reason) = (task, reason) }
+
+    public var problem: String? {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+        if task.isEmpty || task.utf8.count > 128 || task.unicodeScalars.contains(where: { !allowed.contains($0) }) { return "a stop names a task by its id" }
+        if let reason, reason.utf8.count > 500 { return "a stop's reason is at most 500 bytes" }
+        return nil
+    }
+}
+
+/// What became of the person's Stop: said back, so the page never shows «stopping» for nothing.
+public struct MacRunStopped: Codable, Equatable, Sendable {
+    public var task: String
+    /// `stopped`, `stopping`, `never` (it had not started), `nothing` (no run open), `refused`.
+    public var outcome: String
+    public var words: String
+    public init(task: String, outcome: String, words: String) { (self.task, self.outcome, self.words) = (task, outcome, words) }
 }
 
 /// One line from `lampd mac-link` to the Mac.
@@ -222,12 +258,23 @@ public struct NodeToMac: Codable, Equatable, Sendable {
     /// The answer to a team page's ask, and to a usage page's.
     public var crew: CrewAnswer?
     public var spend: SpendAnswer?
+    /// What became of a Stop the Mac asked for. A Mac that predates it ignores the field.
+    public var stopped: MacRunStopped?
+    /// The machine's recurring work, when it changed and once a minute, and what
+    /// came of what the person asked of it. A Mac that predates them ignores both.
+    public var routines: RoutinesWire?
+    public var routine: RoutineAnswer?
+    /// The skills it keeps, and what came of what was asked of them.
+    public var skills: SkillsWire?
+    public var skill: SkillAnswer?
+    public var interview: InterviewAnswer?
     public var at: Date
 
     public init(serving: Bool? = nil, journal: String? = nil, seq: Int? = nil, reason: String? = nil,
                 hooks: Bool? = nil, preferences: RowPreferencesWire? = nil, inbox: RegistroInboxJSON.Payload? = nil,
                 teams: TeamsWire? = nil, today: TodayJSON.Payload? = nil, refused: ItemRefusal? = nil,
-                done: DonePage? = nil, piece: ItemPiece? = nil, crew: CrewAnswer? = nil, spend: SpendAnswer? = nil, at: Date) {
+                done: DonePage? = nil, piece: ItemPiece? = nil, crew: CrewAnswer? = nil, spend: SpendAnswer? = nil, stopped: MacRunStopped? = nil, routines: RoutinesWire? = nil,
+                routine: RoutineAnswer? = nil, skills: SkillsWire? = nil, skill: SkillAnswer? = nil, interview: InterviewAnswer? = nil, at: Date) {
         self.serving = serving
         self.journal = journal
         self.seq = seq
@@ -242,6 +289,12 @@ public struct NodeToMac: Codable, Equatable, Sendable {
         self.piece = piece
         self.crew = crew
         self.spend = spend
+        self.stopped = stopped
+        self.routines = routines
+        self.routine = routine
+        self.skills = skills
+        self.skill = skill
+        self.interview = interview
         self.at = at
     }
 }

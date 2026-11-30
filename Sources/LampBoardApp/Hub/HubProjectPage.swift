@@ -123,6 +123,13 @@ struct HubProjectPage: View {
             // The mock's `.stopbanner` and `.confirm`.
             if stopped { stopBanner }
             if teams.stopAsk == ref { stopConfirm }
+            if teams.addedPaused.contains(ref) {
+                RecNote(tone: .plain, icon: .pause, title: "The new roles are paused", text: "They were added paused, with their recurring work. Recurring work is turned on in Recurring.") {
+                    Button("Resume all") { teams.resumeAll(ref) }
+                    .buttonStyle(RecButtonStyle(kind: .primary)).accessibilityIdentifier("hub.project.resumeAll")
+                }
+                .padding(.horizontal, 24).padding(.top, 12)
+            }
             ScrollViewReader { reader in
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -146,6 +153,14 @@ struct HubProjectPage: View {
                             list(page.fyi)
                         }
                         .padding(.bottom, 16)
+                    }
+                    recurring(page, stopped: stopped).id("recurring")
+                    if let skills = model.deps.skills {
+                        HubCraftSection(skills: skills, teams: teams, ref: ref, host: teams.team(ref)?.host ?? ref.host) {
+                            let host = teams.team(ref)?.host ?? ref.host ?? ""
+                            skills.opened(list: true)
+                            teams.page = .craft(.skills(host, ref))
+                        }
                     }
                     rulesSection(page).id("rules")
                 }
@@ -256,6 +271,10 @@ struct HubProjectPage: View {
     private func teamSection(_ page: HubProjectPageData) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             MockSectionHeading(title: page.teamHeading, withLink: page.hasTeam) {
+                if page.hasTeam, teams.team(ref)?.host != nil {
+                    Button("Add a ready-made team") { teams.page = .craft(.gallery(ref)) }.buttonStyle(MockLinkStyle())
+                        .accessibilityIdentifier("hub.project.readyMadeMore")
+                }
                 if page.hasTeam {
                     HStack(spacing: 14) {
                         if let found = teams.team(ref), let crew = teams.crew {
@@ -276,6 +295,8 @@ struct HubProjectPage: View {
                     ForEach(page.conversations, id: \.id) { conversation($0) }
                     VStack(alignment: .leading, spacing: 0) {
                         Text("No team yet: only your conversations.").css(12.5).foregroundStyle(HubPalette.muted)
+                        Button("Add a ready-made team") { teams.page = .craft(.gallery(ref)) }
+                            .buttonStyle(MockButtonStyle(kind: .ghost)).padding(.top, 8).accessibilityIdentifier("hub.project.readyMade")
                         Button("Add a team…") { teams.open(.addTeam(ref), from: .project(ref)) }
                             .buttonStyle(MockButtonStyle(kind: .primary)).padding(.top, 8)
                             .accessibilityIdentifier("hub.project.addTeam")
@@ -352,6 +373,19 @@ struct HubProjectPage: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(HubPalette.panel))
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HubPalette.line, lineWidth: 1))
+    }
+
+    // MARK: - Recurring (parity mock 6)
+
+    /// Shown where a machine keeps some, or could: elsewhere nothing is said of it.
+    @ViewBuilder private func recurring(_ page: HubProjectPageData, stopped: Bool) -> some View {
+        if let recurring = model.deps.recurring, !recurring.rows(ref.name).isEmpty || teams.team(ref)?.host != nil {
+            HubRecurringSection(recurring: recurring, project: ref.name, stopped: stopped,
+                                pause: teams.team(ref)?.host == nil ? nil : {
+                                    if stopped { teams.act(TeamAction(verb: .resume, project: ref.name), ref: ref) } else { teams.stopAsk = ref }
+                                },
+                                all: { model.openRecurring() }, open: { model.openRecurring(.routine($0)) })
+        }
     }
 
     // MARK: - Rules (`.charter`)

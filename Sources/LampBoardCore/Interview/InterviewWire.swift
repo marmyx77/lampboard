@@ -102,3 +102,35 @@ public struct InterviewAction: Codable, Sendable, Equatable {
         (self.verb, self.task, self.project, self.role, self.way, self.words, self.answers, self.version, self.rows) = (verb, task, project, role, way, words, answers, version, rows)
     }
 }
+
+/// A question about an interview on the Mac's link: an action, or with none the
+/// interview's state read again. Its answer carries its name.
+public struct InterviewAsk: Codable, Sendable, Equatable {
+    public var ask: String
+    public var task: String?
+    public var action: InterviewAction?
+    public init(ask: String = UUID().uuidString, task: String? = nil, action: InterviewAction? = nil) {
+        self.ask = ask
+        self.task = task ?? action?.task
+        self.action = action
+    }
+
+    /// Why it cannot be taken, or nil: no word of it may read as an option, no name as a path.
+    public var problem: String? {
+        if ask.isEmpty || ask.utf8.count > 64 { return "a question about an interview has a name of its own" }
+        if let task, !TeamAction.isName(task) { return "not an interview's name" }
+        guard let a = action else { return task == nil ? "which interview" : nil }
+        if let p = a.project, !TeamAction.isName(p) { return "a project is named by its folder's name" }
+        if let r = a.role, !TeamAction.isName(r) { return "not a role's name" }
+        if (a.rows ?? []).contains(where: { $0.isEmpty || $0.utf8.count > 200 }) { return "not a row of the proposal" }
+        if (a.words ?? "").utf8.count > 20_000 { return "too many words" }
+        return a.verb == .start ? (a.project == nil ? "a first task is of a project" : nil) : (a.task == nil ? "which interview" : nil)
+    }
+}
+
+public struct InterviewAnswer: Codable, Sendable, Equatable {
+    public var ask: String
+    public var why: String?
+    public var wire: InterviewWire?
+    public init(ask: String, why: String? = nil, wire: InterviewWire? = nil) { (self.ask, self.why, self.wire) = (ask, why, wire) }
+}
