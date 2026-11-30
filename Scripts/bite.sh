@@ -1874,6 +1874,14 @@ s = open(p).read()
 open(p, "w").write(s.replace('back >= sent.addingTimeInterval(-sent.timeIntervalSince1970.truncatingRemainder(dividingBy: 1))', 'back > sent', 1))
 PY
 
+# One obligation, one row (A-A22).
+protect Sources/LampBoardCore/Registro/InboxList.swift
+attack_platform Scripts/test-linux.sh "what comes with a lead drawn as a row of its own" "counted once" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxList.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('host + "/" + lead != row.id, ids.contains(host + "/" + lead) { return false }', 'host + "/" + lead != row.id, ids.contains(host + "/" + lead), lead.isEmpty { return false }', 1))
+PY
+
 # Red on Waiting is only what did not arrive (D201).
 protect Sources/LampBoardCore/Registro/InboxList.swift
 attack_platform Scripts/test-linux.sh "a red number for what merely waits" "waiting is not red" <<'PY'

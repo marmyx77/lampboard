@@ -168,6 +168,16 @@ on, until it closes or is written as a new item.
 
 A refusal comes back as today: `NodeToMac.refused`, `v1` `bad_request`.
 
+## One obligation, one card *(D363)*
+
+Rows that are one obligation carry `facts.obligation`, an addition: an app that does not know it
+draws each row as ever. The rows stay where they are, all of them; an app folds.
+
+| field of `facts.obligation` | |
+|---|---|
+| `lead` | the id of the row that leads it; on the lead, its own id |
+| `evidence` | on the lead only, what comes with it in order, each `id`, `label` («Blocked by this run»…), `title`, `detail`; empty elsewhere |
+
 ## A request: a form beside the row *(D237)*
 
 An item that asks with a form has `facts.request`; `payload.can` says `request`. Without
@@ -233,7 +243,8 @@ what it can first (`QuestionPattern`).
 | `noWithdraw` | why it is not withdrawn, and what to do instead |
 | `waiting` | of a `blocked` view: what it waits for |
 | `holder` | who has it, by id |
-| `holds` | the tasks deferred on it, while it is open: «holds 4 tasks», the heaviest first |
+| `holds` | the tasks deferred on it, while it is open: «holds 4 tasks», the heaviest first; of lampd's card of what holds blocked work, the work it holds |
+| `blocks` | of lampd's card of what holds blocked work, the item of that work: an app draws the card on that item's row when it has one |
 
 No Inbox carries `place.view` `archived` (put away) or `blocked` (somebody's stopped work, with
 somebody): both are pages of `inbox.done`, as `expired`. Its query has `outcome` (`answered`,

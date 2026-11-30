@@ -459,6 +459,22 @@ enum InboxDeskSuite {
             t.expectEqual(list.todoCount, 3)
         },
 
+        // theirs: ui/src/lib/attention-obligations.test.ts › folds evidence into its lead and keeps every other card
+        // theirs: ui/src/lib/attention-obligations.test.ts › keeps evidence as its own card when its lead is not in the list
+        TestCase("One obligation, one row: what comes with a lead is drawn under it and counted once; a lead not in the list leaves its rows alone") { t in
+            func joined(_ json: String) -> ItemObligation { try! JSONDecoder().decode(ItemObligation.self, from: Data(json.utf8)) }
+            var run = row("run", kind: .problem, born: 1, mark: "red")
+            run.facts?.obligation = joined(#"{"lead":"run","evidence":[{"id":"blk","label":"Blocked by this run","title":"Release waits"}]}"#)
+            var blk = row("blk", kind: .problem, born: 2, mark: "red")
+            blk.facts?.obligation = joined(#"{"lead":"run","evidence":[]}"#)
+            var orphan = row("other", kind: .problem, born: 3, mark: "red")
+            orphan.facts?.obligation = joined(#"{"lead":"gone","evidence":[]}"#)
+            let list = list([run, blk, orphan, row("plain")])
+            t.expectEqual(Set(ids(list)), ["run", "other", "plain"])
+            t.expectEqual(list.todoCount, 3, "counted once")
+            t.expectEqual(list.rows.first { $0.id == "lab/run" }?.facts?.obligation?.evidence.map(\.title), ["Release waits"])
+        },
+
         TestCase("A limit goes on by itself: in Waiting, and not counted") { t in
             let limit = row("lim", kind: .quotaExhausted, source: "lim")
             var known = limit

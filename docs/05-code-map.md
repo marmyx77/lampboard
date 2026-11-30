@@ -1,13 +1,13 @@
 # Code map
 
-~215,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~215,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  64,078 lines · 430 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  64,157 lines · 431 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    43,936 lines · 229 files   shell: AppKit, network, windows
-  LampBoardTests/  39,240 lines · 216 files   2570 cases, instantaneous
+  LampBoardTests/  39,280 lines · 216 files   2572 cases, instantaneous
   LampBoardE2E/    8,915 lines · 35 files   288 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         25,793 lines · 222 files   lampd: the Linux machine's service
+  LampDKit/         25,797 lines · 222 files   lampd: the Linux machine's service
   LampD/              894 lines · 3 files   lampd's command line
-  LampDTests/         23,868 lines · 92 files   lampd's suite, on Linux
+  LampDTests/         23,895 lines · 92 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2934,6 +2934,7 @@ lanes ui-cards and ui-lists.
 | File | What it holds |
 |---|---|
 | `AttentionCard.swift` | a card, its order, and one obligation one card: the lead, one placement, evidence folded (D363) |
+| `AttentionInbox.swift` | the Inbox's rows as obligations: lampd's failed run leads its role's blocked work, `facts.obligation` (D363) |
 | `AttentionHide.swift` | a hide of evidence is its lead's; a search finds a card through its evidence |
 | `RequestCollapse.swift` | only the newest ordinary confirmation of an item and addressee (D364) |
 | `AttentionExcerpt.swift` | a card's excerpt: its words, not its markdown (D365) |
@@ -3728,7 +3729,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2570 cases
+## `LampBoardTests/` — 2572 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4275,5 +4276,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/smoke-clicks.sh` | does a click still land where the row promises. `--live` raises windows and asks the window server who came forward; without it, recognition only and nothing moves. Writes `docs/smoke-clicks.md` |
 | `Scripts/check-docs.sh` | the figures, links, event counts and suite registrations the docs state, the WORKLOG's status table against the repository, the credit of the code ported from Paperclip, and no private name in a tracked file (only its salted fingerprints, `Scripts/private-names.sha256`, are tracked) |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits three hundred and eighty-five violations and demands three hundred and eighty-five catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits three hundred and eighty-six violations and demands three hundred and eighty-six catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

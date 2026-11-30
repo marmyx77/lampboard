@@ -123,6 +123,8 @@ public struct RegistroInbox: Sendable {
         }
         rows = Self.sorted(out)
         relate(state)
+        let joined = AttentionInbox.join(rows + more, state: state)
+        (rows, more) = (Array(joined.prefix(rows.count)), Array(joined.dropFirst(rows.count)))
     }
 
     public static let relatedShown = 3

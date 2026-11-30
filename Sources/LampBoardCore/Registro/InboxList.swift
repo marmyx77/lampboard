@@ -87,7 +87,10 @@ public struct InboxList: Sendable {
         let ids = Set(rows.map(\.id))
         var held: [String: Int] = [:]
         self.rows = rows.filter { row in
-            guard let leaf = row.facts?.blocks, let host = row.id.split(separator: "/").first.map(String.init) else { return true }
+            let host = row.id.split(separator: "/").first.map(String.init) ?? ""
+            // One obligation, one row (A-A22): what comes with a lead in the list is drawn under it.
+            if let lead = row.facts?.obligation?.lead, host + "/" + lead != row.id, ids.contains(host + "/" + lead) { return false }
+            guard let leaf = row.facts?.blocks else { return true }
             let id = host + "/" + leaf
             guard ids.contains(id) else { return true }
             held[id] = row.facts?.holds
