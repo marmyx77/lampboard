@@ -84,6 +84,9 @@ public struct ProbeConfig: Equatable, Sendable {
     public var environment: [String: String]
     /// `command`'s executable.
     public var command: String?
+    /// Whose it is: what its hello spends is theirs.
+    public var project: String?
+    public var role: String?
     /// The executor's agent, when the executor runs it, and its settings.
     public var adapter: TaskAdapter?
     public var settings: [String: Engine.JSON]?

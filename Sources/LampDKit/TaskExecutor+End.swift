@@ -30,7 +30,10 @@ extension TaskExecutor {
             registro += standing(&after, result: result, created: effects.created, state: effects.state, now: now)
             registro += failureEvents(result, record: after, failed: after.status == .failed, state: effects.state, now: now)
         }
-        if let evidence = result.run { _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) } }
+        var evidence = ended(result, record: after, waits: after.status == .deferred, items: effects.created.count)
+        // A Stop somebody asked for by name: the row knows who.
+        if let by = settling.stopBy, evidence.stoppedBy == nil { evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: result.failure?.code, stopBy: by) }
+        do { _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) } }
         let cancellation = event == .cancel || event == .interrupt ? Self.cancellation(settling, result, interrupted: event == .interrupt, now: now) : nil
         if capped != nil { _ = try? Store.open(paths, now: { now }).write { try BudgetBook($0).carriedByWakes(run.id) } }
         let outcome = end(settling, seen: .settling, event: event, by: by, record: after, result: result, registro: registro, now: now) { row in
@@ -43,6 +46,7 @@ extension TaskExecutor {
             row.tokens = result.tokens
             row.costUsd = result.costUsd
             row.items = effects.created
+            row.liveness = evidence.liveness?.state.rawValue
             row.workStarted = row.workStarted ?? (result.session != nil || result.tokens.total > 0 ? true : nil)
             if let capped {
                 row.stopRequestedAt = now

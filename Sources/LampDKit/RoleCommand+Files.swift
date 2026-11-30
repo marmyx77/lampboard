@@ -6,9 +6,10 @@ extension RoleCommand {
 
     /// The team as a tree, or the managers above one role.
     public static func chart(paths: LampDPaths, project: String, role: String?, json: Bool) -> TeamCommand.Output {
-        guard let folder = TeamsConfig.load(paths.teamsFile).projects[project]?.folder, let roles = TeamFolder.check(folder: folder).team?.roles else {
+        guard let team = TeamsConfig.load(paths.teamsFile).projects[project], let folder = team.folder, let all = TeamFolder.check(folder: folder).team?.roles else {
             return .init(text: "\(project) has no team that can be read", code: 2)
         }
+        let roles = all.filter { team.roles?.contains($0.slug) ?? true }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         if let role {
@@ -34,18 +35,9 @@ extension RoleCommand {
         return .init(text: found.instructions(name: role, project: project), code: 0)
     }
 
-    /// Why the team could not be read with these words in the role's entry. A team that is
-    /// wrong already is not made worse by being mended.
-    static func broken(_ folder: String, role: String, _ text: String) -> String? {
-        var (files, _) = TeamFolder.read(folder: folder)
-        let name = (folder as NSString).lastPathComponent
-        guard TeamFormat.check(files: files, folder: name).team != nil else { return nil }
-        files["agents/\(role)/\(RoleBundle.entry)"] = text
-        let after = TeamFormat.check(files: files, folder: name)
-        return after.team == nil ? "nothing was written: " + after.problems.map(\.description).joined(separator: "; ") : nil
-    }
-
-    public enum FileAsk: Equatable { case list(json: Bool), read(String), write(String, Data), remove(String) }
+    /// - Parameter expect: the file as it was read (`role files`), or `none` for one that was
+    ///   not there.
+    public enum FileAsk: Equatable { case list(json: Bool), read(String), write(String, Data, expect: String? = nil), remove(String, expect: String? = nil) }
 
     /// A role's files. Read by anybody; changed by the person (D232).
     public static func files(paths: LampDPaths, project: String, role: String, ask: FileAsk, caller: Caller) -> (output: TeamCommand.Output, data: Data?) {
@@ -54,6 +46,7 @@ extension RoleCommand {
         guard let files = RoleFiles(folder: folder, role: role), FileManager.default.fileExists(atPath: files.root) else {
             return said("\(role) is not a role of \(project)", 2)
         }
+        let desk = TeamDesk(paths: paths, folder: folder), home = "agents/\(role)/"
         if case .agent(let why) = caller {
             switch ask {
             case .write, .remove: return said("a role's files are the person's to change (\(why))", 2)
@@ -64,26 +57,59 @@ extension RoleCommand {
             switch ask {
             case .list(let json):
                 let list = try files.list()
+                let there = desk.disk()
+                let key = try RoleProof.machineKey(paths)
+                struct Wire: Encodable { let path: String, size: Int, updatedAt: Date?, binary: Bool, token: String?, writer: String?, run: String?, savedAt: Date? }
+                let rows = try list.map { f -> Wire in
+                    let save = try desk.writer(of: home + f.path)
+                    return Wire(path: f.path, size: f.size, updatedAt: f.updatedAt, binary: f.binary, token: there[home + f.path].map { TeamDesk.fileToken($0, home + f.path, key) },
+                                writer: save?.by, run: save?.run, savedAt: save?.at)
+                }
                 if json {
                     let encoder = JSONEncoder()
                     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
                     encoder.dateEncodingStrategy = .iso8601
-                    return said(String(decoding: try encoder.encode(list), as: UTF8.self), 0)
+                    return said(String(decoding: try encoder.encode(rows), as: UTF8.self), 0)
                 }
                 let iso = ISO8601DateFormatter()
-                return said(list.map { f in
-                    "\(f.path)  \(f.size) bytes\(f.binary ? ", binary" : "")  \(RoleBundle.dateLabel(f) { iso.string(from: $0) })"
+                return said(zip(list, rows).map { f, row in
+                    "\(f.path)  \(f.size) bytes\(f.binary ? ", binary" : "")  \(RoleBundle.dateLabel(f) { iso.string(from: $0) })  \(row.token ?? "")"
                 }.joined(separator: "\n"), 0)
             case .read(let path): return (.init(text: "", code: 0), try files.read(path))
-            case .write(let path, let data):
+            case .write(let path, let data, let expect):
                 guard let text = String(data: data, encoding: .utf8), !data.contains(0) else { return said("a role's file is text", 2) }
-                if path == RoleBundle.entry, let why = broken(folder, role: role, text) { return said(why, 2) }
-                try files.write(path, text)
-                return said("\(path) written", 0)
-            case .remove(let path):
-                try files.delete(path)
+                try files.writable(path, text)
+                let receipt = try save(desk, home + path, text, expect: expect, paths: paths)
+                return said(receipt.changed ? "\(path) written" : "\(path) is that already", 0)
+            case .remove(let path, let expect):
+                try files.removable(path)
+                try save(desk, home + path, nil, expect: expect, paths: paths)
                 return said("\(path) removed", 0)
             }
-        } catch let refusal as RoleFiles.Refusal { return said(refusal.description, 2) } catch { return said("\(error)", 1) }
+        } catch let refusal as RoleFiles.Refusal { return said(refusal.description, 2) } catch let refusal as TeamDesk.Refusal {
+            return said((refusal.problems.isEmpty ? [refusal.description] : refusal.problems.map { "nothing was written: " + $0 }).joined(separator: "; "), refusal.stale ? 3 : 2)
+        } catch { return said("\(error)", 1) }
+    }
+
+    // theirs: server/src/services/agent-instruction-revisions.ts#commitInternal at dadbc495
+    /// One file saved by the team's door, as it was read by who saves it: a file that is
+    /// there is not written over unread.
+    @discardableResult
+    static func save(_ desk: TeamDesk, _ path: String, _ text: String?, expect: String?, paths: LampDPaths) throws -> TeamDesk.Receipt {
+        let key = try RoleProof.machineKey(paths)
+        let there = desk.disk()[path]
+        // The same words again are the same file, whoever sends them.
+        if let text, there?.text == text { return try desk.commit(.init(write: [path: text]), by: "person", source: "write", check: { _, _ in nil }) }
+        let now = there.map { TeamDesk.fileToken($0, path, key) } ?? "none"
+        guard let expect = expect ?? (there == nil ? "none" : nil) else {
+            throw TeamDesk.Refusal("\(path) is there: read it, and say which one you change (--expect, from lampd role files)", stale: true)
+        }
+        guard expect == now else { throw TeamDesk.Refusal("\(path) changed since you read it: read it again, and save your change of it", stale: true) }
+        var edit = text.map { TeamDesk.Edit(write: [path: $0]) } ?? TeamDesk.Edit(delete: [path])
+        edit.base = there?.text.map { [path: $0] } ?? [:]
+        // A team that is wrong already is not made worse by being mended.
+        return try desk.commit(edit, by: "person", source: text == nil ? "remove" : "write", check: { old, new in
+            new.isValid || !old.isValid ? nil : .init("the team would have problems", problems: new.problems.map(\.description))
+        })
     }
 }

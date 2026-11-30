@@ -40,4 +40,35 @@ public enum RunWords {
             return exitCode == 0 ? "Claude run failed" : "Claude run failed (exit \(exitCode))"
         }
     }
+
+    /// What a person does about a run whose setup is wrong (E-F13).
+    public struct Remedy: Equatable, Sendable {
+        public var title: String
+        public var say: String
+        /// A command that does it.
+        public var step: String?
+    }
+
+    public static func remedy(_ failure: TaskFailure, spec: TaskSpec) -> Remedy {
+        switch (failure.code, failure.cause) {
+        case (.modelNotFound, _):
+            let model = spec.model.map { "«\($0)»" } ?? "its model"
+            return Remedy(title: "\(model) is not a model of the account", say: "Choose one the account has.")
+        case (_, "provider_tool_definition_invalid"):
+            return Remedy(title: "a tool it is given is one the provider does not take", say: "Take that tool, or the server that gives it, away from its account.")
+        case (_, "claude_cli_version_incompatible"):
+            return Remedy(title: "Claude Code there is too old", say: "Update it on that machine.", step: "claude update")
+        case (_, "config_dir_missing"):
+            return Remedy(title: "the account's folder is not there", say: "Sign the account in again, or choose another.",
+                          step: spec.configDir.map { "CLAUDE_CONFIG_DIR='\($0.replacingOccurrences(of: "'", with: #"'\''"#))' claude /login" })
+        case (_, "folder_missing"):
+            return Remedy(title: "its folder is not there", say: "Put the project's folder back, or choose another.")
+        case (_, "agent_missing"), (_, "ENOENT"), (_, "EACCES"), (_, "ENOEXEC"):
+            return Remedy(title: "its program is not there, or is not one that runs", say: "Install it on that machine, or correct its path.")
+        case (.networkAction, _):
+            return Remedy(title: "the network between here and the provider refuses", say: "Waiting does not change it: look at the proxy or the certificate.")
+        default:
+            return Remedy(title: "what it is started with is wrong", say: "Correct it, and it can go on.")
+        }
+    }
 }

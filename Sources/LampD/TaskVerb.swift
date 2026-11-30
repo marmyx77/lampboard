@@ -19,13 +19,20 @@ func taskVerb() {
         // result out, both in the contract every adapter shares. Exit 0 pass,
         // 1 fail, 3 can't tell.
         RunSignals.shared.listen()
-        let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(signals: .shared), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
+        let spec = readSpec()
+        if let why = TaskRoads.runRefusal(spec, paths: paths, environment: environment) { fail(why, code: 1) }
+        let result = TaskRunner.run(spec, process: SkilledProcess(LiveTaskProcess(signals: .shared, guardian: RunGuard.here), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
                                     home: environment["HOME"] ?? paths.home, agents: AgentFolders.load(paths), origins: config.agentOrigins)
         print(TaskContract.json(result))
         exit(result.outcome.exitCode)
     case "start":
         // The task as a transient unit (D179): its row first, then systemd-run.
-        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") || Caller.current(environment: environment) != .person ? .auto : .person, now: Date())
+        let road = TaskRoads.start(paths: paths, environment: environment, scope: bound?.scope)
+        if let why = road.refusal { fail(why, code: 1) }
+        let caller = Caller.current(environment: environment)
+        let startedBy: String? = caller == .person ? nil : road.team.map { "\($0.project)/\($0.role)" } ?? "agent"
+        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") || caller != .person ? .auto : .person, team: road.team,
+                                       startedBy: startedBy, now: Date())
         print(outcome.line)
         exit(outcome.exitCode)
     case "resume":
@@ -47,7 +54,7 @@ func taskVerb() {
         guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
         RunSignals.shared.listen()
         guard let result = executor().exec(id: id, run: run,
-                                           process: SkilledProcess(LiveTaskProcess(signals: .shared), paths: paths, selfPath: selfPath,
+                                           process: SkilledProcess(LiveTaskProcess(signals: .shared, guardian: RunGuard.here), paths: paths, selfPath: selfPath,
                                                                    scope: RunScope.of(task: id, paths: paths)),
                                            claude: TaskRunner.locateClaude(environment: environment),
                                            home: environment["HOME"] ?? paths.home, interrupted: { RunSignals.shared.asked != nil }) else {
@@ -61,6 +68,17 @@ func taskVerb() {
         // One line for the unit's journal; the whole result is kept in the state directory.
         print("run \(run) of \(id): \(result.outcome.rawValue)\(result.failure.map { ", " + $0.detail } ?? ""), \(result.tokens.total) tokens")
         exit(result.outcome.exitCode)
+    case "say":
+        guard let id = option("id"), let text = option("text") else { fail("task say --id <task> --text <words> [--now]") }
+        if let refusal = GrantCommand(paths: paths, environment: environment).refusal { fail(refusal.replacingOccurrences(of: "gives a role more", with: "speaks to a run"), code: 1) }
+        let said = executor().say(text, to: id, now: arguments.contains("--now"), at: Date())
+        if !said.hasPrefix("said ") { fail(said, code: 1) }
+        print(said)
+    case "guard":
+        // Beside a run, for when whoever runs it is killed outright; not for the person.
+        guard let group = option("group").flatMap(pid_t.init), group > 1, let mark = option("mark"), !mark.isEmpty else { fail("task guard --group <n> --mark <word>") }
+        RunGuard.watch(group: group, mark: mark, grace: option("grace").flatMap(Double.init) ?? RunLimits().grace)
+        exit(0)
     case "list":
         let executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "",
                                     settings: config.caps, windows: { _ in .unknown })

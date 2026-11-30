@@ -32,18 +32,21 @@ extension TaskExecutor {
             return nil
         }
         let checkpoints = RunCheckpoints(paths: paths)
-        let (heard, left) = Self.heard(record.spec, in: ledger.snapshot())
+        let bundle = RunBundle.prepare(instructions: record.spec.appendSystemPrompt, skills: record.spec.adapter == .claude ? skills(record) : [],
+                                       in: paths.stateDirectory + "/run-bundles")
+        let (heard, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
         var spec = placed(heard, run)
         // Where the last look found it, not where a link points by now (E-C1).
-        if Self.isAgents(record), case .success(let folder) = SpecGate.folder(spec.folder, paths: paths) { spec.folder = folder }
+        if isAgents(record), case .success(let folder) = SpecGate.folder(spec.folder, paths: paths) { spec.folder = folder }
         // A Codex retry after a passing failure goes down its ladder (E-T10).
         let fallback = CodexFallback.of(adapter: spec.adapter, lane: run.lane, attempt: run.attempt)
         spec = fallback?.applied(spec) ?? spec
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: agents.find(spec.adapter)?.descriptor.streams != true)
         recorder.start()
+        let unplanned = planBegan(record, run: n)
         // Its own token, for what it writes; without one it is refused nothing (D267).
-        let name = RunName(execution: id, n: n), startedAt = now()
+        let name = RunName(execution: id, n: n), startedAt = run.startedAt ?? now()
         let token = try? RunTokens(paths: paths).issue(name, project: Self.project(record), role: record.team?.role, now: startedAt)
         // Asked again where it starts: a spec, a file or a grant may have changed since (D262).
         var barred: String?
@@ -53,24 +56,33 @@ extension TaskExecutor {
             case .refused(let why): barred = why
             }
         }
-        let inner = placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run)
+        let (told, scratch) = told(TokenedProcess(inner: placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), token: token),
+                                   record: record, run: n, home: home, bundle: bundle, now: startedAt)
         var result = barred.map { TaskRunner.unrun(spec, $0, cause: Self.notAllowed, started: startedAt, now: now()) }
-            ?? TaskRunner.run(spec, process: TokenedProcess(inner: inner, token: token), claude: claude, home: home,
-                              deadline: deadline, limits: limits, checkpoint: { try checkpoints.save($0, task: id, run: n) },
+            ?? TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
+                              checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
+                              mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history,
                               agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
+        // Nothing of it lives: its supervision saw to it, or says what it left.
+        scratch?.clean()
         // Closed before anything says the run ended: its last words are in it.
         recorder.finish()
-        if let fallback {
-            var evidence = result.run ?? RunEvidence()
-            evidence.note(fallback.note)
-            result.run = evidence
-        }
+        var evidence = result.run ?? RunEvidence()
+        bundle.notes.forEach { evidence.note($0) }
+        [unplanned, planEnded(record, run: n, session: result.session, at: now())].forEach { why in why.map { evidence.note($0) } }
+        if !bundle.skills.isEmpty { (evidence.skills, evidence.bundle) = (bundle.skills, bundle.key) }
+        evidence.granted = grant(record)?.line
+        fallback.map { evidence.note($0.note) }
         if let left {
-            var evidence = result.run ?? RunEvidence()
             evidence.replacedSession = left
-            evidence.note("«\(left)» was given another system prompt: a fresh session")
-            result.run = evidence
+            evidence.note("«\(left)» was given another system prompt, or other skills: a fresh session")
         }
+        let unheard = RunMailbox(paths: paths, task: id, run: n).settle(paths, owner: Self.mailOwner(record))
+        if !unheard.isEmpty {
+            evidence.unheard = unheard.count
+            evidence.note(unheard.count == 1 ? "one message to it was not taken: it is kept for its next run" : "\(unheard.count) messages to it were not taken: they are kept for its next run")
+        }
+        result.run = evidence.isEmpty ? nil : evidence
         WorkFault.reach(.answered)
         let end = now()
         keep(result, run: n)
@@ -87,13 +99,20 @@ extension TaskExecutor {
         return result
     }
 
-    /// A task an agent handed in: started by no rule of a team's and by nobody's hand.
-    static func isAgents(_ record: TaskRecord) -> Bool { record.origin == .auto && record.team == nil }
+    /// The engine setting that says an agent handed a task in, and whose it is.
+    static func agentKey(_ execution: String) -> String { "agent-started:\(execution)" }
+
+    /// A task an agent handed in, as lampd marked it when it was started (D370): whatever team
+    /// it was given since (TaskRoads), never by what its own spec says.
+    func isAgents(_ record: TaskRecord) -> Bool {
+        guard let store = try? Store.open(paths) else { return record.origin == .auto }
+        return ((try? store.read { try $0.setting(Self.agentKey(record.id)) }) ?? nil) != nil
+    }
 
     /// Why an agent's task is not run in its folder now (E-C1, D370), at every launch: start,
     /// resume, retry, recovery.
     func agentFolder(_ record: TaskRecord) -> String? {
-        guard Self.isAgents(record), case .failure(let why) = SpecGate.folder(record.spec.folder, paths: paths) else { return nil }
+        guard isAgents(record), case .failure(let why) = SpecGate.folder(record.spec.folder, paths: paths) else { return nil }
         return "\(why) (asked again where it starts)"
     }
 

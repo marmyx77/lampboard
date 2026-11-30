@@ -40,7 +40,9 @@ Only what a lane writes is a behaviour. What is here and live today is said unde
 `~/.local/state/lampd/engine.db` (D210): SQLite 3.54.1, in `lampd` alone
 (`Vendor/SQLite`). WAL; `synchronous=FULL`, so the journal is synced before a commit is
 told; foreign keys on; `BEGIN IMMEDIATE` for a write, so that there is one writer at a time
-and it knows it before it reads; a writer waits ten seconds for another. Mode `0600`, and
+and it knows it before it reads; a writer waits ten seconds for another,
+looking every millisecond or so (SQLite's own waits grow to a tenth of a second, and a writer
+that takes the file again sooner kept another out for the ten seconds: 3 in 120 races, measured). Mode `0600`, and
 its two companions with it.
 
 - **Opening.** The service opens it before it says it is ready, reads it whole
@@ -328,6 +330,16 @@ Part A's (steps 21–23): `limitReleases` (what ended an account's limit early: 
 Its events: `retry.scheduled`, `retry.off`, `retry.exhausted`, `retry.never`, `retry.capped`, `work.automatic` and `work.repair`
 (a launch that nobody asked for, and one made because an earlier did not end well).
 
+### Part D's own (step 70)
+
+`folderPolicies` (`scope`, `policy`, `by`, `at`): what the person set of the machine, a project, a folder or a task.
+`folderWorktrees`: every worktree made, or begun; written before git is asked, never deleted. `state` is `preparing`,
+`ready`, `left` (as it was, another was made), `gone`, `failed`, `removing`, `removed`; one `preparing`, `ready` or
+`removing` a task, one line a path. `folderRuns`: where each run works (`spot`, taken in the launch's own transaction),
+what its folder was when it was given (`given`), and what it left (`report`, `leftHead`, `leftChanges`, `leftBy`), read
+before its end is written. `folderWaits` (`run`, `askedAt`): who waits for a folder; a line counts while its run is
+`queued`. Event: `folder.changed`. Part D writes them, with `FolderFault` for the checks; no other table.
+
 A writer of one column beside a state (lane 1's recorder) names that column alone. A `move`
 writes the whole row from the one it has just read in its own transaction, never from an older
 copy, so neither undoes the other.
@@ -601,8 +613,14 @@ line.
 - **Files**: in the Core `RoleProposal.swift`, `TeamFormat.swift`, `TeamDraft.swift`,
   `TeamWriter.swift`, `TeamsConfig.swift`; in the kit `TeamCommand.swift`, and new ones for
   the lifecycle and its worker.
-- **Writes**: `roles`, and tables of its own for revisions (30–39).
-- **Gives** one function to put and to take away a hold, for lane 4 and for STOP.
+- **Writes**: `roles`, and tables of its own. Step 32: `teamSaves`, `teamSaveFiles`,
+  `teamHeads`, `teamLooks` (a team's files and who changed them, D270), `roleSwitches` (what
+  the person allows a role, D272), `roleDrafts` (D274).
+- **Gives** one function to put and to take away a hold, for lane 4 and for STOP; to lane 2
+  `RoleAssignDesk.given` (what giving an item does, and the key its wake is made with, T-C12)
+  and `RoleAssignDesk.assign` (whether a role may be given work, a routine among it).
+- **Asks** lane 4's `BudgetBook.set` for the cap a role was hired with, or that its team's
+  settings change, in the transaction that says it.
 - **Not**: whether a wake runs (lane 2 asks the role's state); the STOP files, which the
   guard reads when the service does not answer, and which stay.
 
@@ -615,7 +633,8 @@ line.
   `none`, `debt`), `costDetails` (what an event says besides its columns), `costTranscripts`
   and `costMessages` (how far each transcript was read; headless messages kept aside),
   `costAccounts` and `costAccountRevisions`. Step 41: `budgetPolicies`, `budgetIncidents`,
-  `budgetReservations`, `budgetLive`, `budgetStops`, `budgetLog`.
+  `budgetReservations`, `budgetLive`, `budgetStops`, `budgetLog`. Step 42: `costHellos` (a hello
+  of a role's test, from before it to its figure).
 - **Gives** lane 2 the cost events of a run, to put in `RunEnd.costs`: they are in the run's
   own transaction (`RunCosts.forEnd`). Not given, the run is settled after its end
   (`RunCosts.settle`), by the same keys: both is as one. **Reads** lane 1's kept files:

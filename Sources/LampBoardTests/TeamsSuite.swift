@@ -343,7 +343,7 @@ enum TeamsSuite {
             }
             t.expectEqual(stage(.answered(item: "hire", option: "add", text: nil, seq: nil, device: "phone")), .preparing)
             t.expectEqual(stage(.answered(item: "hire", option: "not_now", text: nil, seq: nil, device: "phone")), .notNow)
-            t.expectEqual(stage(.answered(item: "hire", option: nil, text: "maybe next month", seq: nil, device: "mac")), .rejected)
+            t.expectEqual(stage(.answered(item: "hire", option: nil, text: "maybe next month", seq: nil, device: "mac")), .revisionRequested, "words are what to change of it (T-H08)")
             t.expectEqual(stage(.withdrawn(item: "hire", by: "ceo")), .withdrawn)
         },
 
@@ -376,6 +376,21 @@ enum TeamsSuite {
             t.expectNil(go(.proposed, .notNow, .rule), "not before the week")
             t.expectEqual(go(.proposed, .notNow, .rule, now: at(7 * 24 * 60)), .notNow)
             t.expectEqual(go(.proposed, .withdraw, .agent("ceo")), .withdrawn)
+            // theirs: server/src/services/approvals.ts#requestRevision, resubmit at dadbc495
+            t.expectEqual(go(.proposed, .requestRevision), .revisionRequested)
+            t.expectNil(go(.proposed, .requestRevision, .agent("ceo")), "the person's to ask")
+            t.expectNil(go(.proposed, .requestRevision, .rule))
+            for stage in RoleProposal.Stage.allCases where stage != .proposed { t.expectNil(go(stage, .requestRevision), "only what is proposed: \(stage)") }
+            t.expectEqual(go(.revisionRequested, .resubmit, .agent("ceo")), .proposed)
+            t.expectEqual(go(.revisionRequested, .resubmit), .proposed)
+            t.expectNil(go(.revisionRequested, .resubmit, .rule))
+            for stage in RoleProposal.Stage.allCases where stage != .revisionRequested { t.expectNil(go(stage, .resubmit, .agent("ceo")), "only one whose changes were asked for: \(stage)") }
+            t.expectEqual(go(.revisionRequested, .approve), .preparing)
+            t.expectNil(go(.revisionRequested, .approve, .agent("ceo")))
+            t.expectEqual(go(.revisionRequested, .reject), .rejected)
+            t.expectEqual(go(.revisionRequested, .withdraw, .agent("ceo")), .withdrawn)
+            t.expectEqual(RoleProposal.Stage.allCases.filter(\.isFinal), [.ready, .rejected, .notNow, .withdrawn])
+            t.expectEqual(Set(RoleProposal.Stage.allCases.map(\.words)).count, RoleProposal.Stage.allCases.count, "each said in its own words")
             t.expectNil(go(.ready, .approve))
             t.expectNil(go(.rejected, .approve))
             t.expect(RoleProposal.Stage.ready.isFinal && !RoleProposal.Stage.failed.isFinal, "a failed check can be tried again")

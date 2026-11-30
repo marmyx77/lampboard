@@ -380,7 +380,95 @@ enum RoleProbeSuite {
             t.expect(!test.ran)
             t.expectEqual(bench.calls, ["version"])
         },
-    ] + command + same
+    ] + command + same + found
+
+    /// What the verifier found unguarded (T-L07, T-L08, T-L11, T-L14).
+    final class Recorder: TaskProcess, @unchecked Sendable {
+        var calls: [(words: [String], deadline: TimeInterval, environment: [String: String?])] = []
+        var answer: ([String]) -> TaskProcessOutput
+        init(_ answer: @escaping ([String]) -> TaskProcessOutput) { self.answer = answer }
+        func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
+            calls.append((invocation.arguments, deadline, invocation.environment))
+            return answer(invocation.arguments)
+        }
+    }
+
+    static let found: [TestCase] = [
+        TestCase("the version is asked for twenty seconds and the hello forty-five, opencode's sixty; a version of a --version that failed, or did not end, is no version") { t in
+            let bench = Bench()
+            defer { bench.remove() }
+            for name in ["claude", "codex", "opencode"] { bench.fake(name) }
+            func said(_ status: Int32, _ late: Bool) -> (EnvironmentTest, Recorder) {
+                let r = Recorder { words in
+                    words == ["--version"] ? TaskProcessOutput(status: status, stdout: "2.1.286 (Claude Code)\n", stderr: "", timedOut: late)
+                        : TaskProcessOutput(status: 0, stdout: hello + "\n", stderr: "", timedOut: false)
+                }
+                return (bench.test(model: "claude-opus-5-5", process: r), r)
+            }
+            let (good, r) = said(0, false)
+            t.expectEqual(good.status, .pass)
+            t.expectEqual(r.calls.map(\.deadline), [20, 45])
+            for (status, late) in [(Int32(1), false), (0, true)] {
+                let (bad, calls) = said(status, late)
+                t.expectEqual(calls.calls.count, 1, "no hello of a version nobody knows")
+                t.expect(!bad.ran && bad.status != .pass, "\(status) \(late): \(bad.checks.map(\.code))")
+            }
+            let codex = Recorder { words in words == ["--version"] ? TaskProcessOutput(status: 1, stdout: "codex-cli 0.160.0", stderr: "", timedOut: false) : TaskProcessOutput(status: 0, stdout: AgentProbesSuite.codexHello.joined(separator: "\n"), stderr: "", timedOut: false) }
+            t.expect(!bench.test(.codex, model: "gpt-6.1-sol", environment: ["OPENAI_API_KEY": "fake"], process: codex).has("codex_cli_version_compatible"))
+            t.expectEqual(codex.calls.first?.deadline, 20)
+            t.expectEqual(codex.calls.count, 1, "nor a hello of one")
+            let plain = Recorder { _ in TaskProcessOutput(status: 0, stdout: AgentProbesSuite.codexHello.joined(separator: "\n"), stderr: "", timedOut: false) }
+            _ = bench.test(.codex, model: "", environment: ["OPENAI_API_KEY": "fake"], process: plain)
+            t.expectEqual(plain.calls.map(\.deadline), [45])
+            let open = Recorder { _ in TaskProcessOutput(status: 0, stdout: "", stderr: "", timedOut: false) }
+            _ = bench.test(.opencode, model: "", process: open)
+            t.expectEqual(open.calls.map(\.deadline), [20, 60], "\(open.calls.map(\.words))")
+            t.expect(open.calls.allSatisfy { $0.environment["CLAUDECODE"] == .some(nil) }, "an agent's own marker is taken from every agent's test")
+        },
+        TestCase("lampd role test: a warn is exit 3, a fail 1, a pass 0; the team's turns, and a model said for the test, are the hello's; below its floor codex is not asked; a model opencode does not list is said") { t in
+            let bench = Bench()
+            defer { bench.remove() }
+            bench.fake(stdout: [initLine, hello])
+            let paths = F.home("role-test-2")
+            defer { F.remove(paths) }
+            let folder = bench.root + "/core-exec-team"
+            try? FileManager.default.copyItem(atPath: TeamSuite.fixtures + "/core-exec-team", toPath: folder)
+            try? FileManager.default.createDirectory(atPath: paths.configDirectory, withIntermediateDirectories: true)
+            var entry = TeamsConfig.Team(mode: .org, director: "ceo", folder: folder, roles: ["ceo", "cto", "qa"])
+            entry.maxTurns = 7
+            try? (try? TeamsConfig(projects: ["example": entry]).encoded())?.write(to: URL(fileURLWithPath: paths.teamsFile))
+            func run(_ trusted: [String: String]) -> TeamCommand.Output {
+                RoleCommand.test(paths: paths, project: "example", role: "qa", hello: true, json: false, probe: RoleProbe(process: LiveTaskProcess(), trusted: trusted))
+            }
+            t.expectEqual(run(bench.trusted).code, 0)
+            let args = bench.read("args").split(separator: "\n").map(String.init)
+            t.expectEqual(args.firstIndex(of: "--max-turns").map { args[$0 + 1] }, "7")
+            let warn = run(bench.trusted.merging(["ANTHROPIC_API_KEY": "fake"]) { $1 })
+            t.expectEqual(warn.code, 3, warn.text); t.expect(warn.text.contains("(claude): warn"), warn.text)
+            bench.fake(stdout: [initLine], stderr: "x", exit: 1)
+            t.expectEqual(run(bench.trusted).code, 1)
+            // The model is said for the test alone (--draft).
+            func draft(_ json: String) -> TeamCommand.Output {
+                RoleTrial.test(paths: paths, project: "example", role: "qa", data: Data(json.utf8), hello: true, json: false, probe: RoleProbe(process: LiveTaskProcess(), trusted: bench.trusted), unsure: [], caller: .person)
+            }
+            bench.fake("codex", stdout: AgentProbesSuite.codexHello, version: "codex-cli 0.156.0")
+            let before = bench.calls.count
+            let floor = draft(#"{"agent":"codex","model":"gpt-6.1-sol","credentials":{"OPENAI_API_KEY":"fake"}}"#)
+            t.expect(floor.code == 1 && floor.text.contains("gpt-6.1-sol requires Codex CLI 0.159.0"), floor.text)
+            t.expectEqual(Array(bench.calls.dropFirst(before)), ["version"])
+            bench.install("opencode", "PATH=/usr/bin:/bin; [ \"$1\" = models ] && echo 'acme/one'; exit 0")
+            let model = draft(#"{"agent":"opencode","model":"acme/two"}"#)
+            t.expect(model.code == 1 && model.text.contains("the agent was not started") && model.text.contains("Discovered 1 model(s)") && model.text.contains("\n✗ "), model.text)
+        },
+        TestCase("systemd's quoted values are read as they were: a line break, a tab, a quote and a backslash in them; one that is not quoted is as it stands") { t in
+            t.expectEqual(RunSurroundings.parse(#"A=$'one\ntwo'"# + "\n" + #"B=$'x\ty'"# + "\n" + #"C=$'a\\b'"# + "\n" + #"D=$'it\'s'"# + "\n" + #"E=$x'y'"# + "\n" + #"F=a\nb"# + "\n" + "G=$'"),
+                          ["A": "one\ntwo", "B": "x\ty", "C": #"a\b"#, "D": "it's", "E": "$x'y'", "F": #"a\nb"#, "G": "$'"])
+        },
+        TestCase("a role that stands with a hold on it is held, whatever else it is (T-L02)") { t in
+            t.expectEqual(RoleGate.answer(RoleStanding(id: "p/r", state: .ready, holds: [.budget], updatedAt: Date())), .held([.budget]))
+            t.expectEqual(RoleGate.answer(RoleStanding(id: "p/r", state: .ready, updatedAt: Date())), .go)
+        },
+    ]
 
     /// The test is the run's own: what the agent saw of each, compared.
     static let same: [TestCase] = [
@@ -389,6 +477,9 @@ enum RoleProbeSuite {
                           ["CLAUDE_CODE_OAUTH_TOKEN": "fake-token"], ["HTTPS_PROXY": "http://proxy.example:3128", "NODE_EXTRA_CA_CERTS": "/ca.pem"]] as [[String: String]] {
                 let bench = Bench()
                 defer { bench.remove() }
+                // A run is refused an account's folder that is not there (config_dir_missing).
+                let account = bench.root + "/.claude-work"
+                try? FileManager.default.createDirectory(atPath: account, withIntermediateDirectories: true)
                 bench.fake(stdout: [initLine, hello])
                 // The unit's environment, as `task exec` would have it: this process's, whole.
                 for (key, value) in extra { setenv(key, value, 1) }
@@ -397,17 +488,17 @@ enum RoleProbeSuite {
                 setenv("PATH", bench.bin, 1)
                 defer { for key in extra.keys { unsetenv(key) }; unsetenv("CLAUDECODE"); setenv("PATH", path, 1) }
                 let unit = ProcessInfo.processInfo.environment
-                let spec = TaskSpec(id: "t", adapter: .claude, folder: bench.folder, instructions: Probe.prompt, maxTurns: 7, configDir: "/home/dev/.claude-work")
+                let spec = TaskSpec(id: "t", adapter: .claude, folder: bench.folder, instructions: Probe.prompt, maxTurns: 7, configDir: account)
                 _ = TaskRunner.run(spec, process: LiveTaskProcess(), claude: TaskRunner.locateClaude(environment: unit), home: bench.home)
                 let run = ["env", "args", "pwd", "stdin"].map { bench.read($0).split(separator: "\n").sorted() }
-                t.expect(run[0].contains("CLAUDE_CONFIG_DIR=/home/dev/.claude-work"), "the run ran")
+                t.expect(run[0].contains("CLAUDE_CONFIG_DIR=\(account)"), "the run ran")
                 bench.trusted = unit
                 // Asked from a shell of its own, with less and with more than the unit has.
                 for key in extra.keys { unsetenv(key) }
                 setenv("LAMPBOARD_TEST_SHELL", "1", 1)
                 defer { unsetenv("LAMPBOARD_TEST_SHELL") }
                 for name in ["env", "args", "pwd", "stdin"] { try? FileManager.default.removeItem(atPath: bench.root + "/" + name) }
-                let test = bench.test(model: "", environment: ["CLAUDE_CONFIG_DIR": "/home/dev/.claude-work"], maxTurns: 7)
+                let test = bench.test(model: "", environment: ["CLAUDE_CONFIG_DIR": account], maxTurns: 7)
                 t.expect(test.ran, bench.text(test))
                 let tested = ["env", "args", "pwd", "stdin"].map { bench.read($0).split(separator: "\n").sorted() }
                 // Each process has a mark of its own, and has one.

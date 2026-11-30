@@ -511,6 +511,19 @@
         "effort low"
       ]
     },
+    "Team.onHired": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/Roles/RoleHiredHook.swift",
+          "team?.onHired"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "hired: Your program for new roles was told."
+      ]
+    },
     "Team.settings": {
       "effect": "engine",
       "reads": [
@@ -545,7 +558,9 @@
     "s.every = every",
     "s.runs = runs",
     "s.permissions = permissions",
-    "s.tokens = tokens"
+    "s.tokens = tokens",
+    "if let there = now.role(role.slug) { role.settings.tokens = there.settings.tokens }",
+    "role.settings.permissions = now.role(role.slug)?.settings.permissions ?? .deny"
   ],
   "others": [],
   "preferences": {

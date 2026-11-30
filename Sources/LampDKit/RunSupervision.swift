@@ -72,7 +72,8 @@ struct RunSupervision {
         if shared.wasAsked != nil { return .asked }
         if shared.isOver { return .budget }
         if let until, now >= until, shared.sawResultAt == nil { return .deadline }
-        if let at = shared.sawResultAt ?? endedAt, now.timeIntervalSince(at) >= limits.terminalGrace { return .leftovers }
+        if let at = shared.sawResultAt ?? endedAt, now.timeIntervalSince(at) >= limits.terminalGrace,
+           endedAt != nil || !shared.hasMail || now.timeIntervalSince(at) >= limits.mailGrace { return .leftovers }
         if endedAt == nil, shared.sawResultAt == nil, idle(now: now) { return .inactivity }
         return nil
     }

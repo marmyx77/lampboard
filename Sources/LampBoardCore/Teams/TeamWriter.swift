@@ -122,6 +122,8 @@ public enum TeamFolder {
 
     /// Whether a file's text is read: the rest — scripts, pictures — is the team's and stays on the disk.
     static func isText(_ path: String) -> Bool { [".md", ".yaml", ".yml"].contains { path.hasSuffix($0) } }
+    /// What a whole write left behind when it was cut short: the half of it nobody reads.
+    public static func isLeftover(_ name: String) -> Bool { name.hasPrefix(".dat.nosync") || name.hasPrefix(".lampboard-") }
 
     /// Whether the folder has a team.
     public static func hasTeam(_ folder: String) -> Bool {
@@ -163,7 +165,7 @@ public enum TeamFolder {
                 problems.append(TeamProblem(relative, "could not be read"))
                 return
             }
-            for name in names.sorted() where name != ".git" && name != ".DS_Store" {
+            for name in names.sorted() where name != ".git" && name != ".DS_Store" && !TeamFolder.isLeftover(name) {
                 let path = relative + "/" + name
                 guard let attributes = try? fm.attributesOfItem(atPath: folder + "/" + path),
                       let type = attributes[.type] as? FileAttributeType else { continue }

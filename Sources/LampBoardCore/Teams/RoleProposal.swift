@@ -69,6 +69,9 @@ public struct RoleProposal: Codable, Sendable, Hashable {
         case role, name, why, instructions, tools, tokens, reportsTo, agent, estimatedTokens, title, skills, wake, every, runs, permissions, host, from
     }
 
+    /// Every field of a proposal, by its name.
+    public static let fieldNames = Set(CodingKeys.allCases.map(\.rawValue))
+
     /// The tools and the agent may be left out: none, and Claude Code.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -160,7 +163,7 @@ public struct RoleProposal: Codable, Sendable, Hashable {
     ///   conversation of the person's that belongs to no role.
     public func item(id: String, project: String, by proposer: String?, account: String, session: String? = nil,
                      now: Date) -> RegistroItem {
-        return RegistroItem(
+        var item = RegistroItem(
             id: id, kind: .roleProposal, title: "Add a role: \(name)", detail: words,
             owner: ItemOwner(project: project, role: proposer, chain: session.map { [$0] } ?? []),
             account: account, author: proposer ?? "agent",
@@ -168,6 +171,8 @@ public struct RoleProposal: Codable, Sendable, Hashable {
             createdAt: now, identityKey: identity(project),
             options: options,
             proposal: self)
+        item.steps = Self.steps
+        return item
     }
 
     /// Why a `role_proposal` item may not be written as it is, or nil: a proposal
@@ -198,12 +203,31 @@ extension RoleProposal {
         case rejected
         case notNow = "not_now"
         case withdrawn
+        /// The person said what to change, and it is its proposer's to propose again (T-H08).
+        case revisionRequested = "revision_requested"
 
         public var isFinal: Bool { [.ready, .rejected, .notNow, .withdrawn].contains(self) }
+
+        /// As a list says it.
+        public var words: String {
+            switch self {
+            case .proposed: return "waits for your yes"
+            case .preparing: return "said yes to, being made"
+            case .verifying: return "said yes to, being tested"
+            case .ready: return "in the team"
+            case .failed: return "not made: its test failed"
+            case .rejected: return "not added"
+            case .notNow: return "not now"
+            case .withdrawn: return "taken back"
+            case .revisionRequested: return "changes asked for"
+            }
+        }
     }
 
     public enum Command: String, Sendable, CaseIterable {
         case approve, reject, notNow = "not_now", withdraw
+        /// The person asks for changes; its proposer proposes it again.
+        case requestRevision = "request_revision", resubmit
         /// Preparing finished, or the check passed.
         case complete
         /// The check failed.
@@ -231,7 +255,7 @@ extension RoleProposal {
                                   proposedAt: Date, now: Date) -> Result<Stage, Conflict> {
         func no(_ why: String) -> Result<Stage, Conflict> { .failure(Conflict(description: why)) }
         switch command {
-        case .approve, .reject, .retry:
+        case .approve, .reject, .retry, .requestRevision:
             guard actor == .person else { return no("only the person may \(command.rawValue) a role proposal") }
         case .notNow:
             if actor == .rule, now.timeIntervalSince(proposedAt) < RegistroSweep.proposalLife {
@@ -240,8 +264,8 @@ extension RoleProposal {
             if case .agent = actor { return no("an agent withdraws its proposal; Not now is the person's") }
         case .withdraw:
             if actor == .rule { return no("a rule does not withdraw a proposal") }
-        case .complete, .fail:
-            break
+        case .complete, .fail, .resubmit:
+            if command == .resubmit, actor == .rule { return no("a rule does not propose a role") }
         }
         switch (stage, command) {
         case (.proposed, .approve): return .success(.preparing)
@@ -253,22 +277,56 @@ extension RoleProposal {
         case (.preparing, .fail), (.verifying, .fail): return .success(.failed)
         case (.failed, .retry): return .success(.preparing)
         case (.failed, .reject): return .success(.rejected)
+        // theirs: server/src/services/approvals.ts#requestRevision at dadbc495
+        case (.proposed, .requestRevision): return .success(.revisionRequested)
+        // theirs: server/src/services/approvals.ts#resubmit at dadbc495
+        case (.revisionRequested, .resubmit): return .success(.proposed)
+        case (.revisionRequested, .approve): return .success(.preparing)
+        case (.revisionRequested, .reject): return .success(.rejected)
+        case (.revisionRequested, .withdraw): return .success(.withdrawn)
         default: return no("cannot \(command.rawValue) a role proposal that is \(stage.rawValue)")
         }
     }
 
+    /// A role's own proposal in an org chart: it waits for its director. The person's yes
+    /// to it, when they come to it first, is a yes all the same (D273).
+    public static func isRouted(_ item: RegistroItem) -> Bool { item.kind == .blocked && item.proposal != nil }
+
     /// The decision, read from the Registro: open is proposed; the person's
     /// answer `add` is the one yes (preparing); `not_now` by the person or by the
-    /// week's rule is «Not now»; taken back is withdrawn; anything else is a no.
-    /// nil for an item that is not a role proposal.
+    /// week's rule is «Not now»; taken back is withdrawn; their words are what to change;
+    /// anything else is a no. nil for an item that is not a role proposal, and for one
+    /// that still waits for its director.
     public static func stage(of entry: RegistroState.Entry) -> Stage? {
-        guard entry.item.kind == .roleProposal else { return nil }
-        guard let closed = entry.closed else { return .proposed }
+        let routed = isRouted(entry.item)
+        guard entry.item.kind == .roleProposal || routed else { return nil }
+        guard let closed = entry.closed else { return routed ? nil : .proposed }
         switch closed.reason {
-        case .answered: return entry.answer == add ? .preparing : (entry.answer == notNow ? .notNow : .rejected)
+        case .answered:
+            if entry.answer == add { return entry.settledAt == nil ? .preparing : entry.settledBy == Self.maker ? .ready : .withdrawn }
+            if entry.answer == notNow { return .notNow }
+            // An option that is not one of these two says nothing to change.
+            if entry.item.options.contains(where: { $0.id == entry.answer }) { return .rejected }
+            return entry.settledAt == nil ? .revisionRequested : .withdrawn
         case .notNow: return .notNow
         case .superseded: return .withdrawn
+        // Said not ready, and ready since by the person's retry.
+        case .resolved where entry.settledBy == Self.maker: return .ready
         default: return .rejected
         }
     }
+
+    /// Who says that a yes was carried out.
+    public static let maker = "lampd"
+
+    /// What the person asked to be changed, while nobody has proposed it again.
+    public static func note(of entry: RegistroState.Entry) -> String? { stage(of: entry) == .revisionRequested ? entry.answer : nil }
+
+    /// What a yes does, as the item's steps (T-L27): each ticked by the machine as it is done.
+    public static let steps = [
+        ItemStep(text: "Write the role into the team", who: "agent"),
+        ItemStep(text: "Say hello, to test its agent and its account", who: "agent"),
+        ItemStep(text: "The role is ready", who: "agent"),
+    ]
+    public enum Step: Int, Sendable { case written, tested, ready }
 }

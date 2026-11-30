@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 #if canImport(Glibc)
@@ -407,8 +407,12 @@ enum AgentRunSuite {
                 }
             }
             t.expect(!FileManager.default.fileExists(atPath: m.home + "/argv"), "nothing was started")
-            t.expectEqual(start("codex", #","settings":{"readOnly":true}"#, verb: "run").code, 0)
-            t.expect(FakeCodex.read(m.home, "argv").contains("--sandbox read-only"), FakeCodex.read(m.home, "argv"))
+            // What its spec may carry is let (the list), and still an agent's `task run` starts nothing: it has no
+            // row for its caps to stop (p-hire, D258, the stricter); its road is `task start`, as its role.
+            let readOnly = TaskSpec(id: "c-ro", adapter: .codex, folder: m.home + "/work", instructions: "x", settings: ["readOnly": .bool(true)])
+            t.expect((try? SpecGate.checked(readOnly, caller: .agent("x"), paths: m.paths).get()) != nil, "the list lets it")
+            t.expectEqual(start("codex", #","settings":{"readOnly":true}"#, verb: "run").code, 1, "an agent's task run, refused")
+            t.expect(!FileManager.default.fileExists(atPath: m.home + "/argv"), "and nothing ran")
             t.expectEqual(start("codex", #","settings":{"bypassSandbox":true}"#, agent: false, verb: "run").code, 0, "the person's own hands")
             t.expect(FakeCodex.read(m.home, "argv").contains("--dangerously-bypass-approvals-and-sandbox"))
         },
@@ -438,28 +442,48 @@ enum AgentRunSuite {
             t.expect(!FileManager.default.fileExists(atPath: h + "/ran"), "nothing was started: \(FakeCodex.read(h, "ran"))")
             t.expect(m.call(["projects", "attach", "--", h + "/.ssh"], environment: ["CLAUDECODE": "1"]).code == 1, "an agent registers no project")
             t.expect(start("codex", h + "/.ssh").code != 0, "and so it is still no project's")
-            t.expectEqual(start("codex", h + "/work/deep").code, 0, "under a project's")
-            t.expectEqual(start("claude", h + "/work").code, 0, "a project's")
-            t.expectEqual(FakeCodex.read(h, "ran").split(separator: "\n").map(String.init), [h + "/work/deep", h + "/work"].map { SpecGate.real($0) ?? $0 })
+            // Under a project's and a project's: the folder rule lets them; an agent's `task run` is refused all the
+            // same (p-hire, D258), so nothing ran.
+            for (adapter, folder) in [(TaskAdapter.codex, h + "/work/deep"), (.claude, h + "/work")] {
+                let spec = TaskSpec(id: "f-ok", adapter: adapter, folder: folder, instructions: "x")
+                t.expectEqual((try? SpecGate.checked(spec, caller: .agent("x"), paths: m.paths).get())?.folder, SpecGate.real(folder) ?? folder, folder)
+                t.expectEqual(start(adapter.rawValue, folder).code, 1, "an agent's task run in \(folder), refused")
+            }
+            t.expect(!FileManager.default.fileExists(atPath: h + "/ran"), "nothing ran")
             t.expectEqual(start("codex", h + "/.config", agent: false).code, 0, "the person's own hands go where they say")
             try? FileManager.default.createDirectory(atPath: h + "/work/.git/hooks", withIntermediateDirectories: true)
             t.expect(start("codex", h + "/work/.git").code != 0 && start("codex", h + "/work/.git/hooks").code != 0, "a repository's .git, where its hooks live")
-            // Asked at every launch (verify3): a folder made a link to ~/.ssh after its run is no project's at the next.
-            try? FileManager.default.createDirectory(atPath: h + "/work/sub", withIntermediateDirectories: true)
-            // It fails, so that it may be resumed.
-            _ = TaskRunnerSuite.script(in: h + "/bin", "codex", "cat > /dev/null\npwd -P >> '\(h)/ran'\nexit 1")
-            _ = FileManager.default.createFile(atPath: h + "/l.json", contents: Data(#"{"id":"later","adapter":"codex","folder":"\#(h)/work/sub","instructions":"x"}"#.utf8))
-            t.expectEqual(m.call(["task", "start", "--spec", h + "/l.json"], environment: ["CLAUDECODE": "1"]).code, 0)
-            _ = m.finished("later")
-            try? FileManager.default.removeItem(atPath: h + "/work/sub")
-            try? FileManager.default.createSymbolicLink(atPath: h + "/work/sub", withDestinationPath: h + "/.ssh")
-            let resumed = m.call(["task", "resume", "--id", "later"])
-            t.expect(!resumed.out.contains("not resumable") && !resumed.out.contains("nothing to resume"), "resumable: \(resumed.out.prefix(200))")
-            _ = m.finished("later")
-            usleep(300_000)
-            let ran = FakeCodex.read(h, "ran").split(separator: "\n").map(String.init)
-            t.expect(ran.contains { $0.hasSuffix("/work/sub") }, "it ran once where it was: \(ran)")
-            t.expect(!ran.contains { $0.hasSuffix("/.ssh") }, "and never in ~/.ssh: \(ran)")
+            // Asked at every launch: the case below, by lampd's own mark of an agent's task (TaskRoads gives it a team).
+        },
+        TestCase("an agent's task is held to its folder at every launch by lampd's own mark of it, whatever team TaskRoads gave it; a director's wake is not (integrator two, p-hire)") { t in
+            let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            for sub in ["/work/sub", "/work/wake", "/.ssh"] { try? FileManager.default.createDirectory(atPath: p.home + sub, withIntermediateDirectories: true) }
+            _ = try? ProjectsStore(paths: p).attach(p.home + "/work")
+            func program(_ id: String) -> String {
+                TaskRunnerSuite.script(in: p.home, "program-\(id)", "cat > /dev/null\npwd -P >> '\(p.home)/ran'\necho '\(ExecutorSuite.answer(id, outcome: "fail", failure: #"{"category":"other","detail":"no"}"#))'")
+            }
+            ExecutorSuite.shop(p, adapter: program("later"))
+            let ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+            let team = TaskRecord.TeamRef(project: "shop", role: "ceo")
+            let later = TaskSpec(id: "later", adapter: .command, folder: p.home + "/work/sub", instructions: "x", command: program("later"))
+            let wake = TaskSpec(id: "wake", adapter: .command, folder: p.home + "/work/wake", instructions: "x", command: program("later"))
+            t.expectEqual(ex.start(later, origin: .auto, team: team, startedBy: "shop/ceo", now: t0), .launched(run: 1, unit: "lampboard-task-later"))
+            _ = ex.exec(id: "later", run: 1, process: LiveTaskProcess(), claude: nil, home: p.home)
+            t.expectEqual(ex.start(wake, origin: .auto, team: team, now: t0 + 1), .launched(run: 1, unit: "lampboard-task-wake"))
+            _ = ex.exec(id: "wake", run: 1, process: LiveTaskProcess(), claude: nil, home: p.home)
+            t.expectEqual(FakeCodex.read(p.home, "ran").split(separator: "\n").count, 2, FakeCodex.read(p.home, "ran"))
+            for id in ["sub", "wake"] {
+                try? FileManager.default.removeItem(atPath: p.home + "/work/" + id)
+                try? FileManager.default.createSymbolicLink(atPath: p.home + "/work/" + id, withDestinationPath: p.home + "/.ssh")
+            }
+            for (n, id) in ["later", "wake"].enumerated() {
+                _ = ex.resume(id: id, now: t0 + 100 + Double(n), byPerson: false)
+                _ = ex.exec(id: id, run: 2, process: LiveTaskProcess(), claude: nil, home: p.home)
+            }
+            let ran = FakeCodex.read(p.home, "ran").split(separator: "\n").map(String.init)
+            t.expectEqual(ran.filter { $0.hasSuffix("/.ssh") }.count, 1, "the agent's never in ~/.ssh, the director's where its team says: \(ran)")
+            t.expect(ExecutorSuite.task(p, "later")?.reason?.contains("asked again where it starts") == true, ExecutorSuite.task(p, "later")?.reason ?? "no reason")
         },
         TestCase("an agent gives itself an agent: its folder, its role's file, teams.json: its role is not run by it until the person says, and one item asks them (verify2, V/ld2.sh)") { t in
             let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0

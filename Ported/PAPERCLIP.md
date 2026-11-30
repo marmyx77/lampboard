@@ -39,6 +39,19 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampDKit/LiveTaskProcess.swift` | `packages/adapter-utils/src/server-utils.ts`, `runChildProcess` | the run's mark beside its group; a run whose process is gone is over; inactivity for every adapter |
 | `Sources/LampDKit/RunProcessTable.swift` | `packages/adapters/codex-local/src/server/process-activity-monitor.ts` | the mark beside the group; one sample a caller asks for |
 | `Sources/LampBoardCore/Run/RunActivity.swift` | `packages/adapters/codex-local/src/server/process-activity-monitor.ts`, the comparison | who samples and when is the caller's |
+| `Sources/LampBoardCore/Run/RunStopReason.swift` | `server/src/services/heartbeat-stop-metadata.ts` | who asked for a stop is read from the row; no remote targets |
+| `Sources/LampBoardCore/Run/RunLiveness.swift`, `Sources/LampBoardCore/Run/RunLivenessWords.swift` | `server/src/services/run-liveness.ts` | items, files and tools in place of comments, documents and products |
+| `Sources/LampBoardCore/Run/RunVariables.swift` | `packages/adapters/claude-local/src/server/execute.ts`, `packages/adapter-utils/src/server-utils.ts` (identity keys) | LampBoard's names, no address and no key |
+| `Sources/LampBoardCore/Watch/ItemMonitor.swift` | `server/src/services/heartbeat/issue-monitor-deferral.ts`, the monitors of `scheduling.ts` | an item; a due one is said to its caller and starts nothing |
+| `Sources/LampBoardCore/Watch/TaskWatchdog.swift` | `packages/adapter-utils/src/server-utils.ts` (`WATCHDOG_DEFAULT_MANDATE`), `server/src/services/task-watchdogs.ts` | items and roles; our words |
+| `Sources/LampBoardCore/Run/AuthorizationScan.swift` | `server/src/redaction.ts`, the authorization and bearer scanners | one pass over the units in place of regular expressions |
+| `Sources/LampBoardCore/Run/RunPrompt.swift` | `packages/adapter-utils/src/server-utils.ts` (`selectPaperclipPromptSections`) and the sections of claude-local's `execute.ts` | LampBoard's sections |
+| `Sources/LampBoardCore/Run/RunGrant.swift` | `packages/adapters/claude-local/src/server/permissions.ts` | granted by the person, not the default |
+| `Sources/LampBoardCore/Run/RunConfinement.swift` | `packages/adapter-utils/src/local-process-sandbox.ts`, its filesystem scope | no process namespace, no session, the network left |
+| `Sources/LampBoardCore/Run/RunMail.swift` | `packages/adapter-utils/src/acpx-engine/execute.ts` (`summarizeAcpStopActivity`), the steering rules | stream-json input, not an ACP session |
+| `Sources/LampDKit/RunScratch.swift` | `server/src/services/run-scratch.ts` | whose it is said by the store; the sweep's place is its caller's |
+| `Sources/LampDKit/PoisonedSession.swift` | `packages/adapters/claude-local/src/server/execute.ts`, the poisoned session's file | moved and kept, never deleted |
+| `Sources/LampDKit/RunBundle.swift` | `packages/adapters/claude-local/src/server/prompt-cache.ts` | skills copied and not linked |
 | `Sources/LampBoardCore/Agents/AgentDescriptor.swift` | `packages/adapter-utils/src/types.ts`, `server/src/adapters/registry.ts`, `ServerAdapterModule` | one value of what an agent takes; what it does not is refused |
 | `Sources/LampBoardCore/Agents/AgentSetting.swift` | `packages/adapter-utils/src/types.ts`, `AdapterConfigSchema` | a setting is checked by it; a name not in it is refused |
 | `Sources/LampBoardCore/Agents/AgentRegistry.swift` | `server/src/adapters/registry.ts`, the lookups | a value; a folder never takes one of `lampd`'s names |
@@ -72,6 +85,7 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Work/WakeReason.swift` | the sets of reasons of `server/src/services/heartbeat/queue.ts`, `issue-rewake-throttle.ts`, `heartbeat/queued-run-dispatch-order.ts`, `heartbeat/run-state.ts` | one enum with a flag each; LampBoard's own causes added |
 | `Sources/LampBoardCore/Work/WakeAdmission.swift` | `server/src/services/heartbeat/queue.ts` (`enqueueWakeup`'s gates, `shouldDeferFollowupWakeForSameIssue`, `shouldQueueFollowupForRunningIssueWake`), `server/src/modules/wake-queue/domain/policy.ts` `decideWakeAdmission`, `server/src/services/heartbeat.ts` `filterZombieCoalesceTarget` | one pure function over facts; what passes is held and not skipped |
 | `Sources/LampBoardCore/Work/WakeWords.swift` | the bounds of `server/src/services/heartbeat/run-preparation.ts`; `server/src/modules/wake-queue/domain/context.ts` | messages and a digest's lines in place of a task's comments |
+| `Sources/LampBoardCore/Work/Checkout.swift` | `server/src/services/issues.ts`, `checkout`; `server/src/services/heartbeat.ts`, `shouldAutoCheckoutIssueForWake`, `resolvedInteractionCheckoutExpectedStatuses` | one lock where they keep two; one pure answer over what its own transaction read |
 | `Sources/LampBoardCore/Work/NextSession.swift` | `server/src/services/heartbeat/run-state.ts`, `resolveNextSessionState`, `buildExplicitResumeSessionOverride` | params as a value, «not said» as a case |
 | `Sources/LampBoardCore/Work/RunCancellation.swift` | `server/src/services/run-cancellation.ts` | a value with a closed source in place of a run's result JSON |
 | `Sources/LampBoardCore/Work/QueueLine.swift` | `server/src/services/heartbeat/queued-run-dispatch-order.ts`, `server/src/services/queued-run-dispatch-liveness.ts`, the claim backoff of `heartbeat/queue.ts` | one order by value, replayed; the schedule is a value |
@@ -154,6 +168,20 @@ as New project's templates, in `Sources/LampBoardCore/Teams/TeamCatalog.swift`.
 | `Sources/LampDKit/RoleHireDesk.swift` | `server/src/modules/agent-lifecycle/adapters/approvals.ts`, `server/src/services/approvals.ts` | the approval is the Registro's answer; a failure opens the item again |
 | `Sources/LampDKit/RoleProof.swift` | `server/src/services/agent-harness-verification.ts`, `harnessVerificationDigest` | one machine; the sign-in file by its time and size |
 
+| `Sources/LampBoardCore/Teams/RoleEligibility.swift` | `packages/shared/src/agent-eligibility.ts`, `server/src/services/agent-assignability.ts`, `agent-invokability.ts` | a team's roles; a life that cannot be read is the unknown status |
+| `Sources/LampBoardCore/Teams/RoleAssignment.swift` | `server/src/routes/issues.ts` (`assertNoAgentDelegationCycle`, `normalizeIssueAssigneeAgentReference`), `server/src/services/authorization.ts` (the scope of an assignment) | the Registro's items; a role's scope is those below it and its manager unless the person says |
+| `Sources/LampBoardCore/Teams/RoleInteraction.swift` | `server/src/services/agent-interaction-policy.ts`, `packages/shared/src/agent-interaction-permissions.ts` | seven of eleven: an agent configures no role, and an item has no mentions |
+| `Sources/LampBoardCore/Teams/AssignmentWake.swift` | `server/src/services/issue-assignment-wakeup.ts`, and what recovery says of a held assignee | pure; the wake is the waker's |
+| `Sources/LampBoardCore/Teams/GiveSuggestion.swift` | `ui/src/lib/assignees.ts` | an item's owner, conversation and gifts; one person |
+| `Sources/LampBoardCore/Teams/RoleNames.swift` | `server/src/lib/agent-records.ts` (`deduplicateAgentName`), `packages/shared/src/validators/text.ts` | the folder's name is the collision; no clock's number |
+| `Sources/LampBoardCore/Teams/RoleRoster.swift` | `ui/src/lib/agent-order.ts`, `duplicate-agent-payload.ts`, `agent-roster-filters.ts`, `ui/src/components/AgentLifecycleStatus.tsx` | a loop stands after the others; a copy is a draft |
+| `Sources/LampBoardCore/Teams/TeamRevision.swift` | `server/src/lib/agent-records.ts` (`diffConfigSnapshot`), `ui/src/pages/agent-detail/AgentHistoryDialog.tsx` (`revisionSummary`) | the team's files are the configuration |
+| `Sources/LampDKit/Roles/TeamDesk.swift` · `TeamSaves.swift` | `server/src/lib/agent-configuration-revision.ts`, `server/src/services/agent-instruction-revisions.ts`, `server/src/modules/agent-lifecycle/adapters/configuration.ts` | files on the disk; every content kept; a row before and after the files |
+| `Sources/LampDKit/Roles/TeamEdits.swift` | `server/src/services/agent-instruction-working-copies.ts` | the edit is on the disk; kept or put back |
+| `Sources/LampDKit/Roles/RoleHiredHook.swift` | `server/src/services/hire-hook.ts` | the person's program, on its standard input |
+| `Sources/LampDKit/Roles/RolePurge.swift` | `server/src/services/agent-deletion.ts` | what was spent, and so its runs, is never taken away |
+| `Sources/LampDKit/Roles/RoleTrial.swift` | `server/src/routes/agents.ts` (`test-environment`), `ui/src/lib/agent-setup-fields.ts` | over a saved role or the team's own settings; nothing kept |
+| `Sources/LampDKit/Roles/RoleDrafts.swift` | `server/src/modules/agent-lifecycle/index.ts` (`setupOnly`, `setupAgentId`) | a row and no role; finishing is a proposal and its yes |
 The agents' manual (`docs/09-registro-for-agents.md`): its contract, its table of kinds and
 its rules on asking, verifying writes, watching and style follow `skills/paperclip/SKILL.md`,
 in LampBoard's words and for LampBoard's commands.

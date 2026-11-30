@@ -6,6 +6,7 @@
 #if canImport(CryptoKit)
 import CryptoKit
 #else
+// Linux: the same API, from swift-crypto (Package.swift).
 import Crypto
 #endif
 import Foundation

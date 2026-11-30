@@ -29,6 +29,11 @@ public struct TaskSpec: Codable, Sendable, Equatable {
     /// Added to the end of Claude Code's system prompt (`SystemPrompt`): another
     /// text than the session's own starts a fresh one.
     public var appendSystemPrompt: String?
+    /// The person may speak to its runs while they go (`RunMail`). Off when nothing
+    /// is said: how Claude Code takes it was read in the binary, and not run.
+    public var steer: Bool?
+    /// Where its runs write the plan they make first, in its folder (A-I43).
+    public var planFile: String?
     /// What its agent takes and no other does (`AgentDescriptor.settings`).
     public var settings: [String: Engine.JSON]?
     /// Why it was woken and what for, as the agents read it (`WakePayload`).
@@ -37,7 +42,7 @@ public struct TaskSpec: Codable, Sendable, Equatable {
     public init(id: String, adapter: TaskAdapter, folder: String, instructions: String, session: String? = nil,
                 maxTurns: Int? = nil, tokenBudget: Int? = nil, configDir: String? = nil, command: String? = nil,
                 timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil,
-                appendSystemPrompt: String? = nil, settings: [String: Engine.JSON]? = nil, wake: WakePayload? = nil) {
+                appendSystemPrompt: String? = nil, steer: Bool? = nil, planFile: String? = nil, settings: [String: Engine.JSON]? = nil, wake: WakePayload? = nil) {
         self.id = id
         self.adapter = adapter
         self.folder = folder
@@ -52,12 +57,14 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         self.model = model
         self.effort = effort
         self.appendSystemPrompt = appendSystemPrompt
+        self.steer = steer
+        self.planFile = planFile
         self.settings = settings
         self.wake = wake
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command, timeoutSeconds, inactivitySeconds, model, effort, appendSystemPrompt, settings, wake
+        case id, adapter, folder, instructions, session, maxTurns, tokenBudget, configDir, command, timeoutSeconds, inactivitySeconds, model, effort, appendSystemPrompt, steer, planFile, settings, wake
     }
 
     /// Every field written, a missing value as `null`: the other adapters read
@@ -78,6 +85,8 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         try c.encodeOrNull(model, forKey: .model)
         try c.encodeOrNull(effort, forKey: .effort)
         try c.encodeOrNull(appendSystemPrompt, forKey: .appendSystemPrompt)
+        try c.encodeOrNull(steer, forKey: .steer)
+        try c.encodeOrNull(planFile, forKey: .planFile)
         try c.encodeOrNull(settings, forKey: .settings)
         try c.encodeOrNull(wake, forKey: .wake)
     }
@@ -90,6 +99,12 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         if let maxTurns, maxTurns < 1 { return "maxTurns must be at least 1" }
         if let tokenBudget, tokenBudget < 1 { return "tokenBudget must be at least 1" }
         if let model, model.range(of: #"^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,199}$"#, options: .regularExpression) == nil { return "model is a model's name" }
+        if let planFile {
+            let parts = planFile.split(separator: "/", omittingEmptySubsequences: false)
+            if planFile.hasPrefix("/") || planFile.utf8.count > 512 || parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." })
+                || planFile.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) { return "planFile is a file of its folder, or null" }
+        }
+        if steer == true, adapter != .claude { return "steer is Claude Code's" }
         if let appendSystemPrompt, let problem = SystemPrompt.problem(appendSystemPrompt) { return problem }
         if let timeoutSeconds, timeoutSeconds != 0, !(10...7 * 86_400).contains(timeoutSeconds) {
             return "timeoutSeconds is 0 for none, or from 10 s to 7 days"

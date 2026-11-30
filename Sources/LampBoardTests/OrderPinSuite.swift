@@ -99,7 +99,8 @@ enum OrderPinSuite {
             // :119 — commits after a long hide but not after a brief hide
             a = fresh()
             t.expectNil(a.visibility(false, now: t0))
-            t.expectNil(a.tick(now: t0 + 1000), "hidden, nothing ticks")
+            a.touched(now: t0 + 5)
+            t.expectNil(a.tick(now: t0 + 1000), "hidden, nothing ticks, not even touched")
             t.expectNil(a.visibility(true, now: t0 + OrderAttention.hidden - 0.001), ":119")
             t.expectNil(a.visibility(false, now: t0 + 100))
             t.expectEqual(a.visibility(true, now: t0 + 100 + OrderAttention.hidden), .visibility, ":119")

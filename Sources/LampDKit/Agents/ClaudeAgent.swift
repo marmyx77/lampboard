@@ -6,9 +6,10 @@ struct ClaudeAgent: AgentAdapter {
     var descriptor: AgentDescriptor { AgentRegistry.builtIn.first { $0.type == .claude }! }
 
     func run(_ call: AgentCall) -> TaskResult {
-        guard let claude = call.claude else { return unrun(call, "no claude on this machine") }
+        guard let claude = call.claude else { return unrun(call, "no claude on this machine", cause: "agent_missing") }
         return ClaudeRunner(spec: call.spec, process: call.process, claude: claude, deadline: call.deadline, limits: call.limits,
-                            started: call.started, now: call.now, checkpoint: call.checkpoint, installed: call.installed).run()
+                            started: call.started, now: call.now, checkpoint: call.checkpoint, history: call.history, mailbox: call.mailbox,
+                            poisoned: call.poisoned, installed: call.installed).run()
     }
 }
 

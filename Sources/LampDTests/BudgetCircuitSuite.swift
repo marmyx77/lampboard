@@ -33,7 +33,8 @@ enum BudgetCircuitSuite {
 
     static let suite = TestSuite("lampd: the caps, with real processes", [
 
-        TestCase("a run is stopped at its cap and its task put back; nothing else starts; an agent cannot raise; raised, it goes on once (E-B1, E-B3)") { t in
+        TestCase("a run is stopped at its cap and its task put back; nothing else starts; an agent cannot raise; raised, it goes on once (E-B1, E-B3, budget-resume-continuation :135)") { t in
+            // theirs: server/src/services/budget-resume-continuation.test.ts › dispatches the continuation through the real Retry path into a queued run
             CostCircuitSuite.with(t) { c in
                 config(c)
                 t.expectEqual(c.lampd(["budget", "set", "--scope", "role:shop/ceo", "--amount", "100", "--window", "lifetime"]).code, 0)
@@ -144,12 +145,13 @@ enum BudgetCircuitSuite {
                 guard case .launched = start(c, "silent") else { return t.fail("not launched") }
                 t.expect(c.until { FileManager.default.fileExists(atPath: c.home + "/claude.pid") }, "it runs")
                 c.claude((["touch \(c.home)/talking", CostCircuit.spent("t0", 1)] + (0..<400).map { CostCircuit.spent("t", $0 % 2) + "\nsleep 0.1" }).joined(separator: "\n"))
-                guard case .launched = start(c, "talks", role: "cto") else { return t.fail("not launched") }
+                let talks = start(c, "talks", role: "cto")
+                guard case .launched = talks else { return t.fail("not launched: \(talks)") }
                 // Its agent, and not its claim: the next one is written over the same file.
                 t.expect(c.until { FileManager.default.fileExists(atPath: c.home + "/talking") }, "it runs too")
                 c.claude([CostCircuit.spent("b1", 200), "sleep 60"].joined(separator: "\n"))
                 let big = start(c, "big", role: "cfo")
-                guard case .launched = big else { return t.fail("not launched: \(big.line)") }
+                guard case .launched = big else { return t.fail("not launched: \(big) \(try Store.open(c.paths).read { tx in try BudgetBook(tx).policies().map { try BudgetBook(tx).observe($0) } })") }
                 t.expect(c.ended("big") && c.ended("talks"), "the one that passed it, and the one that talks")
                 t.expectEqual(c.run("silent")?.state.isLive, true, "nothing told the silent one yet")
                 try Store.open(c.paths).write { try $0.query("UPDATE budgetStops SET updatedAt = '2020-01-01T00:00:00.000Z' WHERE run = 'silent#1'") }
@@ -157,8 +159,8 @@ enum BudgetCircuitSuite {
                 t.expect(c.until { !alive(c) }, "its unit was stopped")
                 let said = (try? String(contentsOfFile: c.home + "/systemctl", encoding: .utf8)) ?? ""
                 t.expect(said.contains("--user stop --no-block lampboard-task-silent.service"), said)
-                // Delivered, or its end is written too by now.
-                t.expect([.delivered, .settled].contains(stop(c, "silent#1")?.state ?? .asked), "\(String(describing: stop(c, "silent#1")?.state))")
+                // Delivered, or its end already told: how soon the unit says it is the machine's load.
+                t.expect([.delivered, .settled].contains(stop(c, "silent#1")?.state), "\(stop(c, "silent#1")?.state.rawValue ?? "-")")
             }
         },
     ])

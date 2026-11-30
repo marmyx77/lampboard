@@ -92,6 +92,12 @@ enum RunInvocationSuite {
             t.expectNil(TaskRunner.installedVersion(folder + "/none"))
         },
 
+        TestCase("E-E6: the long context's mark is no other model") { t in
+            t.expectEqual(ClaudeModelGate.minimum("claude-opus-5-5[1m]"), "2.1.280")
+            t.expectEqual(ClaudeModelGate.minimum("us.anthropic.claude-sonnet-5-5[1m]"), "2.1.284")
+            t.expect(ClaudeModelGate.refusal(model: "claude-opus-5-5[1m]", command: "claude", installed: { "2.1.200" }) != nil, "too old for it too")
+        },
+
         TestCase("E-E13: what was started is on the run: the command, the folder, HOME and the account's folder, the variables by name (claude-local-execute.test.ts:831)") { t in
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › logs HOME, CLAUDE_CONFIG_DIR, and the resolved executable path in invocation metadata
             let p = RunHealSuite.home()

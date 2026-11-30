@@ -21,6 +21,11 @@ public struct AgentCall {
     public var role: String?
     /// The private origins an agent may be asked at.
     public var origins: Set<String>
+    /// What a run whose conversation cannot be resumed is told (p-run), where a run's own words
+    /// to it wait (RunMailbox), and what a conversation said before, by its id.
+    public var poisoned: String?
+    public var mailbox: RunMailbox?
+    public var history: ((String) -> String?)?
 
     public init(spec: TaskSpec, process: TaskProcess, deadline: TimeInterval = TaskRunner.defaultDeadline, limits: RunLimits = RunLimits(),
                 started: Date = Date(), now: @escaping () -> Date = Date.init, checkpoint: ((UsageCheckpoint) throws -> Void)? = nil,

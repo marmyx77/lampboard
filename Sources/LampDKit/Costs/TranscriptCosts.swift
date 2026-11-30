@@ -341,6 +341,7 @@ public struct TranscriptCosts {
             let live = RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")
             let due = try Self.kept(tx, where: """
             counted = 0 AND at <= ? AND NOT EXISTS (SELECT 1 FROM runs WHERE runs.session = costMessages.session)
+            AND NOT EXISTS (SELECT 1 FROM costHellos h WHERE h.session = costMessages.session AND h.state = 'settled')
             AND NOT EXISTS (SELECT 1 FROM runs WHERE runs.project IS costMessages.project AND (runs.state IN (\(live)) OR (runs.state = 'unknown' AND runs.session IS NULL AND runs.updatedAt >= ?)))
             """, [.text(limit), .text(EngineRowCodec.stamp(now.addingTimeInterval(-24 * 3600)))])
             for (message, account, project) in due {

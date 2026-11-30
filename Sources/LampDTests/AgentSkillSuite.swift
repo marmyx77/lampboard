@@ -224,7 +224,7 @@ enum AgentSkillSuite {
                 t.expectEqual(text("rc.\(n)"), taken.contains(line) ? "0" : "1", "\(line): \(text("err.\(n)"))")
                 if !taken.contains(line) {
                     let why = text("err.\(n)")
-                    t.expect(["another project", "say --project shop", "is not a run's", "is not one a run uses", "not a run's", "another conversation", "its own name", "no role's", "unknown"].contains { why.contains($0) }, "\(line): \(why)")
+                    t.expect(["another project", "say --project shop", "is not a run's", "is not one a run uses", "not a run's", "another conversation", "its own name", "no role's", "unknown", "is not known"].contains { why.contains($0) }, "\(line): \(why)")
                 }
             }
             let state = RegistroStore(paths: paths(lampd.home)).state()
@@ -286,7 +286,7 @@ enum AgentSkillSuite {
         },
 
         TestCase("a verb added to lampd is no run's until it is put on its list: every verb of the table, one by one") { t in
-            let scope = RunScope(project: "shop"), theirs: Set<String> = ["guard", "skill", "version", "--version"]
+            let scope = RunScope(project: "shop"), theirs: Set<String> = ["guard", "skill", "version", "--version", "work"]
             for verb in LampDArguments.verbs where verb.path.first != "item" {
                 let why = scope.refusal(verb.path, state: { RegistroState() }, product: { _ in nil })
                 t.expectEqual(why == nil, theirs.contains(verb.path.first ?? ""), "\(verb.path): \(why ?? "let in")")
@@ -295,7 +295,7 @@ enum AgentSkillSuite {
             let page = (try? String(contentsOfFile: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().path + "/docs/09-registro-for-agents.md", encoding: .utf8)) ?? ""
             let said = page.components(separatedBy: "What a run may call is this and no more:").last?.components(separatedBy: ".\n").first ?? ""
             t.expectEqual(said.components(separatedBy: "`").enumerated().filter { $0.offset % 2 == 1 }.map(\.element).filter { !$0.hasPrefix("lampd ") }, RunScope.itemVerbs, "the page has the list, in its order")
-            t.expectEqual(AgentCommands.allowed, RunScope.itemVerbs.map { "Bash(lampd item \($0):*)" } + ["Bash(lampd skill:*)", "Skill"], "and its program may call those without asking")
+            t.expectEqual(AgentCommands.allowed, RunScope.itemVerbs.map { "Bash(lampd item \($0):*)" } + ["Bash(lampd skill:*)", "Bash(lampd work:*)", "Skill"], "and its program may call those without asking")
             for verb in LampDArguments.verbs where verb.path.first == "item" && !named.contains(verb.path.dropFirst().first ?? "") {
                 t.expect(scope.refusal(verb.path + ["--item", "q", "--project", "shop"], state: { RegistroState() }, product: { _ in nil }) != nil, "\(verb.path)")
             }
@@ -336,7 +336,7 @@ enum AgentSkillSuite {
             let said = TeamStanding.Inactive.permissions.reason(.lampd)
             for tool in TaskRunner.defaultTools + ["Skill", "lampd skill", "lampd item"] { t.expect(said.contains(tool), "\(tool): \(said)") }
             t.expect(!said.contains("five"), said)
-            let other = AgentCommands.allowed.filter { $0 != "Skill" && !$0.hasPrefix("Bash(lampd item ") && !$0.hasPrefix("Bash(lampd skill:") }
+            let other = AgentCommands.allowed.filter { $0 != "Skill" && !$0.hasPrefix("Bash(lampd item ") && !$0.hasPrefix("Bash(lampd skill:") && $0 != "Bash(lampd work:*)" }
             t.expectEqual(other, [])
         },
 

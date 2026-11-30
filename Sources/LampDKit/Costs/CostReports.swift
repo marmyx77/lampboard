@@ -79,7 +79,7 @@ public struct CostReports {
         var total = try total(range, filter)
         // The system's own cost has no runs of lampd's.
         let open = filter.system == true ? (waiting: 0, debts: 0) : try openRuns(range, filter)
-        total.unseen = open.waiting
+        total.unseen = try open.waiting + openHellos(range, filter)
         var rows: [CostReport.Row] = []
         if let by {
             let (condition, values) = Self.condition(range, filter)
@@ -110,21 +110,35 @@ public struct CostReports {
         SELECT \(key) AS k, count(*) AS n FROM costRuns c JOIN runs r ON r.id = c.run JOIN executions x ON x.id = r.execution
         WHERE c.state = 'waiting' AND \(condition) GROUP BY 1 ORDER BY 1
         """, values) {
-            let name = row["k"]?.text ?? "", n = row["n"]?.int ?? 0
-            if let at = rows.firstIndex(where: { $0.key == name }) { rows[at].totals.unseen = n } else {
-                var none = CostTotals()
-                none.unseen = n
-                rows.append(.init(key: name, model: nil, totals: none))
-            }
+            Self.add(&rows, row["k"]?.text ?? "", row["n"]?.int ?? 0)
+        }
+        guard let (hellos, asked) = helloCondition(range, filter) else { return }
+        let whose: String
+        switch by {
+        case .role: whose = "CASE WHEN role IS NULL THEN project ELSE project || '/' || role END"
+        case .project: whose = "project"
+        case .account: whose = "account"
+        case .item: whose = "''"
+        default: whose = "'hello'"
+        }
+        for row in try tx.query("SELECT \(whose) AS k, count(*) AS n FROM costHellos WHERE \(hellos) GROUP BY 1 ORDER BY 1", asked) {
+            Self.add(&rows, row["k"]?.text ?? "", row["n"]?.int ?? 0)
         }
     }
 
-    private static func runCondition(_ range: CostRange, _ filter: Filter) -> (String, [SQLValue]) {
+    private static func add(_ rows: inout [CostReport.Row], _ name: String, _ unseen: Int) {
+        if let at = rows.firstIndex(where: { $0.key == name }) { return rows[at].totals.unseen += unseen }
+        var none = CostTotals()
+        none.unseen = unseen
+        rows.append(.init(key: name, model: nil, totals: none))
+    }
+
+    static func runCondition(_ range: CostRange, _ filter: Filter, ended: String = "c.endedAt") -> (String, [SQLValue]) {
         var parts: [String] = [], values: [SQLValue] = []
         func add(_ sql: String, _ value: String) { parts.append(sql); values.append(.text(value)) }
         if !range.allTime {
-            if let from = range.from { add("c.endedAt >= ?", EngineRowCodec.stamp(from)) }
-            if let to = range.to { add("c.endedAt <= ?", EngineRowCodec.stamp(to)) }
+            if let from = range.from { add("\(ended) >= ?", EngineRowCodec.stamp(from)) }
+            if let to = range.to { add("\(ended) <= ?", EngineRowCodec.stamp(to)) }
         }
         if let project = filter.project { add("r.project = ?", project) }
         if let role = filter.role { add("r.role = ?", role) }
@@ -142,6 +156,28 @@ public struct CostReports {
         return (row?["waiting"]?.int ?? 0, row?["debts"]?.int ?? 0)
     }
 
+    /// The hellos that began and left no figure, by whose they are.
+    private func helloCondition(_ range: CostRange, _ filter: Filter) -> (String, [SQLValue])? {
+        // Of a run, or of the projects' own work alone: none of them.
+        guard filter.run == nil, filter.system != false else { return nil }
+        // Begun and not over, or over with no figure: what it took is not known either way.
+        var parts = ["state IN ('waiting', 'unseen')"], values: [SQLValue] = []
+        func add(_ sql: String, _ value: String) { parts.append(sql); values.append(.text(value)) }
+        if !range.allTime {
+            if let from = range.from { add("at >= ?", EngineRowCodec.stamp(from)) }
+            if let to = range.to { add("at <= ?", EngineRowCodec.stamp(to)) }
+        }
+        if let project = filter.project { add("project = ?", project) }
+        if let role = filter.role { add("role = ?", role) }
+        if let account = filter.account { add("account = ?", account) }
+        return (parts.joined(separator: " AND "), values)
+    }
+
+    private func openHellos(_ range: CostRange, _ filter: Filter) throws -> Int {
+        guard let (condition, values) = helloCondition(range, filter) else { return 0 }
+        return try tx.query("SELECT count(*) AS n FROM costHellos WHERE \(condition)", values).first?["n"]?.int ?? 0
+    }
+
     // MARK: quality
 
     // theirs: server/src/services/cost-data-quality.ts#costDataQualityReport at dadbc495
@@ -157,7 +193,7 @@ public struct CostReports {
                          model: event.model, reason: reason)
         }
         let (open, asked) = Self.runCondition(range, filter)
-        let runs = try tx.query("""
+        let waiting = try tx.query("""
         SELECT r.id AS id, r.project AS project, r.role AS role, c.state AS state, c.endedAt AS endedAt FROM costRuns c JOIN runs r ON r.id = c.run
         WHERE c.state IN ('waiting', 'debt') AND \(open) ORDER BY c.endedAt DESC, r.id LIMIT \(CostQuality.page + 1)
         """, asked).compactMap { row -> CostQuality.Gap? in
@@ -166,6 +202,14 @@ public struct CostReports {
                 : now.timeIntervalSince(at) >= CostQuality.receiptWait ? .receiptUnavailable : .waitingForReceipt
             return .init(id: id, run: id, project: row["project"]?.text, role: row["role"]?.text, at: at, provider: nil, model: nil, reason: reason)
         }
+        var silent: [CostQuality.Gap] = []
+        if let (condition, values) = helloCondition(range, filter) {
+            silent = try tx.query("SELECT * FROM costHellos WHERE \(condition) ORDER BY at DESC, id LIMIT \(CostQuality.page + 1)", values).compactMap { row in
+                guard let id = row["id"]?.text, let at = row["at"]?.text.flatMap(EngineRowCodec.date) else { return nil }
+                return .init(id: id, run: nil, project: row["project"]?.text, role: row["role"]?.text, at: at, provider: nil, model: nil, reason: .receiptUnavailable)
+            }
+        }
+        let runs = (waiting + silent).sorted { $0.at > $1.at }
         return CostQuality(events: Array(events.prefix(CostQuality.page)), runs: Array(runs.prefix(CostQuality.page)),
                            moreEvents: events.count > CostQuality.page, moreRuns: runs.count > CostQuality.page)
     }

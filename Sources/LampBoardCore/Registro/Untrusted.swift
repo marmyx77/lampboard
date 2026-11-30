@@ -33,8 +33,10 @@ public enum Untrusted {
     public static func fence(_ text: String) -> String {
         let cleaned = clean(text)
         var longest = 2, run = 0
-        for character in cleaned {
-            run = character == "`" ? run + 1 : 0
+        // By scalars: to Swift a backtick with a mark that does not show after it is
+        // another character, and to whoever reads a fence it is a backtick.
+        for scalar in cleaned.unicodeScalars {
+            run = scalar == "`" ? run + 1 : 0
             longest = max(longest, run)
         }
         let fence = String(repeating: "`", count: longest + 1)

@@ -224,8 +224,9 @@ enum CostLedgerSuite {
                 t.expectEqual(try rows(store).map(\.microUsd), [nil], "not known is not zero")
             }
         },
-        TestCase("a correction adds its difference once: more tokens, then another price, then the same again (run-cost-accounting :526)") { t in
+        TestCase("a correction adds its difference once: more tokens, then another price, then the same again (run-cost-accounting :526, cost-data-quality :192)") { t in
             // theirs: server/src/services/run-cost-accounting.test.ts › never counts money twice when late growth and a price correction combine
+            // theirs: server/src/__tests__/cost-data-quality.test.ts › actionable cost data quality › exposes acknowledged late receipt debt through existing run and retry metadata
             StoreSuite.with(t) { p in
                 let store = try Store.open(p)
                 try seed(store, "r")
@@ -260,8 +261,9 @@ enum CostLedgerSuite {
                 t.expectNotNil(StoreSuite.error { try store.write { try $0.query("UPDATE costReceipts SET receipt = '{}'") } }, "nor changed")
             }
         },
-        TestCase("a run that reached no provider owes nothing; one that says nothing waits, and is never a zero") { t in
+        TestCase("a run that reached no provider owes nothing; one that says nothing waits, and is never a zero (cost-data-quality :138 :230)") { t in
             // theirs: server/src/__tests__/cost-data-quality.test.ts › actionable cost data quality › changes waiting copy at fifteen minutes without settling or mutating the run
+            // theirs: server/src/__tests__/cost-data-quality.test.ts › actionable cost data quality › retry cannot invent a missing receipt; a late receipt is recorded exactly once
             StoreSuite.with(t) { p in
                 let store = try Store.open(p)
                 try seed(store, "refused", state: .failed, started: nil)
@@ -273,7 +275,7 @@ enum CostLedgerSuite {
                 try seed(store, "live", state: .running, ended: nil)
                 try checkpoint(p, "live", tokens: 5)
                 _ = try RunCosts(paths: p).settleAll()
-                t.expectEqual(try ["refused", "proof", "silent", "lost", "unsure", "live"].map { try standing(store, $0 + "#1") ?? "-" }, ["none", "none", "waiting", "waiting", "waiting", "-"])
+                t.expectEqual(try ["refused", "proof", "silent", "lost", "unsure", "live"].map { try standing(store, $0 + "#1") ?? "-" }, ["none", "none", "waiting", "waiting", "none", "-"], "unsure: lost before its unit started, it ran nothing")
                 t.expectEqual(try rows(store).count, 0)
                 let now = t0 + 60 + CostQuality.receiptWait - 1
                 func gaps(_ now: Date) throws -> [CostQuality.Gap] {
@@ -284,7 +286,7 @@ enum CostLedgerSuite {
                 t.expectEqual(try gaps(now + 1).first { $0.id == "silent#1" }?.reason, .receiptUnavailable, "fifteen minutes, and it is only a word (cost-data-quality :138)")
                 t.expectEqual(try standing(store, "silent#1"), "waiting")
                 let r = try store.read { try CostReports($0).report(CostRange(allTime: true), by: nil, zone: .current) }
-                t.expectEqual([r.waitingRuns, r.debts], [3, 0])
+                t.expectEqual([r.waitingRuns, r.debts], [2, 0])
                 t.expect(!r.isComplete, "said not to be the whole")
                 // cost-data-quality :230: looking again invents nothing; the late receipt is recorded once.
                 t.expectEqual(try RunCosts(paths: p).settleAll(), [])

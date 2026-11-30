@@ -93,6 +93,8 @@ enum TeamKeysSuite {
         "Team.configDir": { turn(&$0) { $0.configDir = "/srv/.claude-studio" } },
         "Team.maxTurns": { turn(&$0) { $0.maxTurns = 7 } },
         "Team.tokens": { turn(&$0) { $0.tokens = 9 } },
+        // The program itself: a link is not taken for one (p-roles, the stricter of the two).
+        "Team.onHired": { turn(&$0) { $0.onHired = URL(fileURLWithPath: "/bin/true").resolvingSymlinksInPath().path } },
         "Team.timeoutSeconds": { turn(&$0) { $0.timeoutSeconds = 11 } },
         "Team.inactivitySeconds": { turn(&$0) { $0.inactivitySeconds = 120 } },
         "Team.model": { turn(&$0) { $0.adapter = .claude; $0.model = "sonnet" } },
@@ -137,6 +139,7 @@ enum TeamKeysSuite {
         entry.configDir = w.entry?.configDir
         entry.maxTurns = w.entry?.maxTurns
         entry.tokens = w.entry?.tokens
+        entry.onHired = w.entry?.onHired
         entry.timeoutSeconds = w.entry?.timeoutSeconds
         entry.inactivitySeconds = w.entry?.inactivitySeconds
         entry.model = w.entry?.model
@@ -168,6 +171,11 @@ enum TeamKeysSuite {
         for entry in store.state().all where entry.item.author == "lampd" || entry.item.kind == .problem {
             out.append("told: \(entry.item.kind.rawValue) \(entry.item.title) · \(entry.item.detail ?? "")")
         }
+        // A role ready by the person's yes: whom of theirs is told.
+        let hire = RoleHireDesk.Hire(item: "q-lead", role: "lead", project: "shop", answeredAt: t0,
+                                     proposal: RoleProposal(role: "lead", name: "Lead", why: "w", instructions: "i", tokens: 1), tries: 1, state: .ready, reason: nil, updatedAt: t0)
+        RoleHiredHook(paths: p, now: { t0 + 7900 }).call(hire) { _ in }
+        out.append("hired: \(store.state()["q-lead"]?.thread.last?.message.text ?? "nobody is told")")
         // Who leaves, and where what it held goes.
         if let slug = w.leaving {
             var next = w.draft

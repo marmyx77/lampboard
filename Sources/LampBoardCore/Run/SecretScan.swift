@@ -155,6 +155,29 @@ struct SecretScan {
         }
     }
 
+    /// A name, quoted or not, a colon, and a value in any quote: not JSON alone.
+    // theirs: server/src/redaction.ts#JSON_SECRET_FIELD_TEXT_RE at dadbc495
+    // theirs: server/src/redaction.ts#ESCAPED_JSON_SECRET_FIELD_TEXT_RE at dadbc495
+    mutating func looseFields() -> [UInt8] {
+        walk { scan, start, end in
+            guard SecretRedaction.isFieldName(scan.bytes[start..<end].suffix(160)) else { return nil }
+            var i = end
+            if let b = scan.at(i), Self.quote(b) { i += 1 } else if scan.at(i) == 0x5C, scan.at(i + 1) == 0x22 { i += 2 }
+            i = scan.skipSpace(i)
+            guard scan.at(i) == 0x3A else { return nil }
+            i = scan.skipSpace(i + 1)
+            if let b = scan.at(i), Self.quote(b) {
+                var j = i + 1
+                while let c = scan.at(j), !Self.quote(c), c != 0x60, c != 0x0D, c != 0x0A { j += 1 }
+                return j > i + 1 && scan.at(j).map(Self.quote) == true ? scan.replace(i + 1..<j) : nil
+            }
+            guard scan.at(i) == 0x5C, scan.at(i + 1) == 0x22 else { return nil }
+            var j = i + 2
+            while let c = scan.at(j), c != 0x5C, c != 0x0D, c != 0x0A { j += 1 }
+            return j > i + 2 && scan.at(j) == 0x5C && scan.at(j + 1) == 0x22 ? scan.replace(i + 2..<j) : nil
+        }
+    }
+
     /// The closing quote of a JSON string.
     private func stringEnd(_ from: Int) -> Int? {
         var i = from

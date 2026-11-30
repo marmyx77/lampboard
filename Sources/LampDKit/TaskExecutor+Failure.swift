@@ -14,9 +14,27 @@ extension TaskExecutor {
         case .accountAction, .quotaAction, .modelQuota: return (why, Self.edited(account(failure, record: record, now: now)))
         case .quota:
             return (why, parkItem(.init(kind: .quotaExhausted, reason: "the provider said the quota is spent", resumesAt: failure.resetsAt), record: record, now: now))
+        case .modelNotFound, .configuration, .couldNotStart, .networkAction:
+            return (why, Self.edited(configuration(failure, record: record, now: now)))
         default: return nil
         }
     }
+
+    /// What the next try would fail on the same way (E-F13): one item of its role,
+    /// or of its task, with what is to be done; nothing is tried again.
+    private func configuration(_ failure: TaskFailure, record: TaskRecord, now: Date) -> RegistroItem {
+        let who = record.team.map { "\($0.role)" } ?? "Task \(record.id)"
+        let remedy = RunWords.remedy(failure, spec: record.spec)
+        var item = RegistroItem(
+            id: "setup-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .onlyYou, title: "\(who) cannot run: \(remedy.title)",
+            detail: "\(failure.detail). \(remedy.say) Nothing tries it again by itself: lampd task resume --id \(record.id) to go on.",
+            owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
+            source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now, identityKey: Self.setupKey(record), gesture: true)
+        item.step = remedy.step
+        return item
+    }
+
+    static func setupKey(_ record: TaskRecord) -> String { "executor:setup:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id) }
 
     /// Another adapter says a category: a quota with no reset is the person's (E-F8).
     static func code(_ failure: TaskFailure) -> RunErrorClass? {
@@ -34,8 +52,10 @@ extension TaskExecutor {
         let account = "executor:unclassified:\(Self.accountKey(record.spec))"
         let own = "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)
         if result.outcome == .pass {
-            let open = Set(state.all.filter(\.isOpen).compactMap(\.item.identityKey))
-            return [account, own].filter { open.contains($0) }.map { RegistroEvent(at: now, .probe(identityKey: $0, ok: true)) }
+            let open = state.all.filter(\.isOpen)
+            let keys = Set(open.compactMap(\.item.identityKey))
+            return [account, own].filter { keys.contains($0) }.map { RegistroEvent(at: now, .probe(identityKey: $0, ok: true)) }
+                + open.filter { $0.item.identityKey == Self.setupKey(record) }.map { RegistroEvent(at: now, .resolved(item: $0.item.id, by: "lampd", result: "It ran")) }
         }
         guard failed, let failure = result.failure else { return [] }
         let unnamed = failure.code == .unclassified
@@ -136,11 +156,12 @@ extension TaskExecutor {
     /// The spec as it is run: on a fresh session when the one it names was given
     /// another system prompt. Asked where it starts, so that nobody who writes a
     /// spec can forget it.
-    static func heard(_ spec: TaskSpec, in snapshot: TaskLedger.Snapshot) -> (spec: TaskSpec, left: String?) {
+    static func heard(_ spec: TaskSpec, bundle: String? = nil, in snapshot: TaskLedger.Snapshot) -> (spec: TaskSpec, left: String?) {
         guard spec.adapter == .claude, let session = spec.session else { return (spec, nil) }
         // The latest run that was on it; one that nobody here ran is taken as it is.
         let runs = snapshot.runs.values.flatMap { $0 }.filter { $0.session == session }
-        guard let last = runs.max(by: { $0.at < $1.at }), last.evidence?.systemPrompt != SystemPrompt.fingerprint(spec.appendSystemPrompt) else { return (spec, nil) }
+        guard let last = runs.max(by: { $0.at < $1.at }),
+              last.evidence?.systemPrompt != SystemPrompt.fingerprint(spec.appendSystemPrompt) || last.evidence?.bundle != bundle else { return (spec, nil) }
         var fresh = spec
         fresh.session = nil
         return (fresh, session)

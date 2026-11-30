@@ -15,7 +15,7 @@ enum NodeTranscriptE2ESuite {
         process.standardInput = input
         process.standardOutput = output
         guard (try? process.run()) != nil else { return [] }
-        input.fileHandleForWriting.write(Data(script.utf8))
+        try? input.fileHandleForWriting.write(contentsOf: Data(script.utf8))
         try? input.fileHandleForWriting.close()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()

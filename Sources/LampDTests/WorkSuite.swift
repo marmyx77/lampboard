@@ -365,6 +365,8 @@ enum WorkSuite {
                         try tx.put(record)
                         var run = try TaskExecutor.queue(tx, record, by: "t")
                         run.state = state
+                        // One that started; one lost before its unit ran nothing, and may go on.
+                        run.startedAt = state == .unknown ? t0 : nil
                         try tx.save(run)
                     }
                     t.expectEqual(m.executor.resume(id: "u", now: t0 + 900, byPerson: false), .refused("u#1 is \(state.rawValue): the person's to start again"))

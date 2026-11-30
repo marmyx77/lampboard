@@ -153,5 +153,5 @@ public enum AgentCommands {
     /// What a headless run may call without asking: to write and read its own items,
     /// nothing of the person's.
     static let allowed = RunScope.itemVerbs.map { "Bash(lampd item \($0):*)" }
-        + ["Bash(lampd skill:*)", "Skill"]
+        + ["Bash(lampd skill:*)", "Bash(lampd work:*)", "Skill"]
 }

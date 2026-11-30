@@ -31,6 +31,15 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
         public internal(set) var effort: String?
         /// What its agent takes and no other does (`AgentDescriptor.settings`).
         public internal(set) var settings: [String: Engine.JSON]?
+        /// A program of the person's, told of every role that becomes ready by their yes (T-H14).
+        public internal(set) var onHired: String?
+        /// The same on the folder of its account, as the machine found it.
+        public func on(configDir: String?) -> Team {
+            var team = self
+            team.configDir = configDir
+            return team
+        }
+
         public init(mode: RegistroRouting.Mode, director: String?, directorSession: String? = nil, account: String? = nil,
                     folder: String? = nil, roles: [String]? = nil, adapter: TaskAdapter? = nil, command: String? = nil,
                     configDir: String? = nil, maxTurns: Int? = nil, tokens: Int? = nil, timeoutSeconds: Int? = nil, inactivitySeconds: Int? = nil, model: String? = nil, effort: String? = nil,
@@ -80,7 +89,24 @@ extension TeamsConfig {
                          command: previous?.command, configDir: previous?.configDir, maxTurns: previous?.maxTurns,
                          tokens: previous?.tokens, timeoutSeconds: previous?.timeoutSeconds, inactivitySeconds: previous?.inactivitySeconds, model: previous?.model, effort: previous?.effort,
                          settings: previous?.settings)
+        entry.onHired = previous?.onHired
         if previous?.director != team.director { entry.directorSession = nil }
+        return entry
+    }
+
+    /// What a change of a team's files registers of it, and nothing else of them (D270).
+    public static func registered(_ team: TeamPackage, previous: Team?, joining: Set<String>, leaving: Set<String>, shape: Bool) -> Team {
+        var entry = previous ?? Team(mode: team.mode, director: team.director, account: team.account)
+        let known = entry.roles ?? []
+        let there = team.roles.map(\.slug)
+        // In the team's order; one whose folder is gone stays until it is asked to leave.
+        entry.roles = there.filter { known.contains($0) || joining.contains($0) } + known.filter { !there.contains($0) && !leaving.contains($0) }
+        guard shape else { return entry }
+        // A manager that is no role is nobody's word.
+        let manager = team.director.flatMap { entry.roles?.contains($0) == true ? $0 : nil }
+        if entry.director != manager || entry.mode != team.mode { entry.directorSession = nil }
+        (entry.mode, entry.account) = (team.mode, team.account)
+        if team.mode == .flat || manager != nil { entry.director = manager }
         return entry
     }
 }

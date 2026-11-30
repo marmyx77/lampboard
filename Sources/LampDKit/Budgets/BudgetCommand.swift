@@ -144,7 +144,8 @@ public enum BudgetCommand {
 
     /// Dollars as a person writes them («12.50») in a money cap; a whole number elsewhere.
     static func amount(_ text: String, _ metric: BudgetPolicy.Metric) -> Int? {
-        if metric == .tokens || metric == .percent { return Int(text).flatMap { $0 >= 0 ? $0 : nil } }
+        // Digits as a person writes them: no sign, no space, nothing else.
+        if metric == .tokens || metric == .percent { return text.allSatisfy({ $0.isASCII && $0.isNumber }) ? Int(text) : nil }
         let parts = text.split(separator: ".", omittingEmptySubsequences: false)
         guard (1...2).contains(parts.count), parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && $0.isNumber } }), parts[0].count <= 9,
               parts.count == 1 || parts[1].count <= 6, let whole = Int(parts[0]) else { return nil }

@@ -97,14 +97,15 @@ enum OneAnswerSuite {
             let fake = X.FakeLauncher(paths: p)
             let ex = X.executor(p, fake)
             let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: ex))
-            _ = ex.start(TaskSpec(id: "t1", adapter: .claude, folder: X.folder(p), instructions: "Paint it."), origin: .person, now: X.t0)
+            _ = ex.start(TaskSpec(id: "t1", adapter: .claude, folder: X.folder(p), instructions: "Paint it."), origin: .person, now: X.t0 + 60)
             transcript(p, ask, message: "msg_1", cwd: X.folder(p), at: X.t0 + 20)
+            // Within a start's own time: a run not begun past it is lost and runs nothing (E-E14).
             _ = try? round.run(now: X.t0 + 120)
             guard let item = RegistroStore(paths: p).state().all.first?.item.id else { return t.fail("the net caught nothing") }
-            t.expectNil(ItemDeskSuite.press(A.Home(root: p.home, paths: p), RegistroAction(item: item, verb: .answer, text: "blue"), at: X.t0 + 150))
+            t.expectNil(ItemDeskSuite.press(A.Home(root: p.home, paths: p), RegistroAction(item: item, verb: .answer, text: "blue"), at: X.t0 + 125))
             ex.exec(id: "t1", run: 1, process: TaskRunnerSuite.FakeProcess(lines: stream(ask, message: "msg_1")),
-                    claude: X.adapter(p), home: p.home, now: { X.t0 + 200 })
-            t.expectEqual(X.task(p, "t1")?.waitingOn, [item])
+                    claude: X.adapter(p), home: p.home, now: { X.t0 + 130 })
+            t.expectEqual(X.task(p, "t1")?.waitingOn, [item], "\(String(describing: X.task(p, "t1")?.reason))")
             _ = try? round.run(now: X.t0 + 240)
             t.expectEqual(RegistroStore(paths: p).state().all.map { [$0.item.id, $0.closed?.reason.rawValue ?? "open", "×\($0.count)"] }, [[item, "answered", "×1"]])
             t.expectEqual(fake.units.count, 2, "started again with it")

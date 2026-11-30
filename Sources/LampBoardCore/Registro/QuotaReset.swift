@@ -41,7 +41,10 @@ public enum QuotaReset {
     // theirs: server/src/services/provider-quota-reset.ts#parseProviderQuotaClockReset at dadbc495
     public static func parse(_ message: String, now: Date, local: TimeZone = TimeZone(secondsFromGMT: 0)!) -> Date? {
         // Line by line: the word that begins the next is no zone.
-        message.split(whereSeparator: \.isNewline).lazy.compactMap { parse(line: String($0), now: now, local: local) }.first
+        let lines = message.split(whereSeparator: \.isNewline)
+        return lines.lazy.compactMap { parse(line: String($0), now: now, local: local) }.first
+            // Its clock may be on the line after.
+            ?? (lines.count > 1 ? parse(line: lines.joined(separator: " "), now: now, local: local) : nil)
     }
 
     private static func parse(line message: String, now: Date, local: TimeZone) -> Date? {

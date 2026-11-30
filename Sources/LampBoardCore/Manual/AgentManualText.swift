@@ -388,7 +388,7 @@ lampd task run --spec task.json
  "instructions": "Write the summary in summary.md.", "session": null,
  "maxTurns": 20, "tokenBudget": 2000000, "configDir": null, "timeoutSeconds": null,
  "inactivitySeconds": null, "model": null, "effort": null,
- "appendSystemPrompt": null}
+ "appendSystemPrompt": null, "steer": null, "planFile": null}
 ```
 
 - With `"adapter": "claude"` it runs `claude -p --output-format stream-json --verbose` in the folder, the
@@ -531,6 +531,16 @@ role that leaves passes its open items on, as `lampd item gone` does, and its fo
 is kept under the state directory's `removed-roles/`, never deleted.
 `lampd team live` prints every team as it runs, which the Mac draws in the Hub.
 
+**A team that is there is the person's to change.** You read it (`lampd role files`, `read`,
+`chart`, `show`, `lampd team history`, `diff`) and change none of its files, your own words
+among them: say in a question what you would change. What a run changes of them on the disk is
+asked of the person, who keeps it or puts it back (D271).
+
+**Giving work.** `lampd item give --item <id> --to <project/role>`, or an item you write for
+another role. Told that a role takes none — it ended, is paused, is not below you, its person
+turned it off — do not try another way: keep it, or say so to the person. Nor hand work back to
+who handed it to you.
+
 ### Propose a role
 
 1. **Who you are**: your project and your role. A role may propose another until the person
@@ -565,7 +575,11 @@ lampd item new --kind role_proposal --project <folder> --role <you> --title "Add
    not answer it. A yes writes the role, starts its agent once to say hello, and settles the
    item when the role is ready; when it is not, the item is the person's again with why. It
    has no default and no deadline: after seven days unanswered it becomes «Not now». In an
-   org chart a role's proposal goes to the director first, like its questions.
+   org chart a role's proposal goes to the director first, like its questions; a yes the person
+   gives it there is a yes.
+9. **Asked to change**: the person's words on it are what to change, and neither a yes nor a no.
+   Propose the role again, changed, under the same role of yours: what was asked is put beside
+   it. The same words again are refused.
 
 Whatever wakes a director asks the brake first:
 `lampd team wake --project <folder> --trigger message|blocked|digest|timer`. It

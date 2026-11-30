@@ -32,7 +32,9 @@ public struct CostRange: Codable, Sendable, Equatable {
             guard let kind = CostWindow(rawValue: period), kind != .lifetime else {
                 throw Refusal(description: "«\(period)» is no period: 5h, 24h, 7d, week, month or all")
             }
-            return CostRange(from: kind.span(at: now, zone: zone).start, to: now)
+            let counted = kind.counted(at: now, zone: zone)
+            // What a cap over the window counts: one figure (D256).
+            return CostRange(from: counted.start, to: kind.rolls ? counted.end : now)
         }
         let start = try from.map { try date($0, "from", zone, last: false) }, end = try to.map { try date($0, "to", zone, last: true) }
         if let start, let end, start > end { throw Refusal(description: "the range ends before it begins") }
@@ -106,6 +108,18 @@ public enum CostWindow: String, Codable, Sendable, CaseIterable {
             guard let interval = calendar.dateInterval(of: self == .week ? .weekOfYear : .month, for: now) else { return Span(start: now, end: now) }
             return Span(start: interval.start, end: interval.end)
         case .lifetime: return Span(start: Date(timeIntervalSince1970: 0), end: Self.never)
+        }
+    }
+
+    /// What a cap counts, and a report of the window: its span, and what is dated up to one
+    /// window after now. A clock that went back frees nothing; one that was ahead for a month
+    /// holds a five-hour cap five hours, not a month.
+    public func counted(at now: Date, zone: TimeZone) -> Span {
+        let span = span(at: now, zone: zone)
+        switch self {
+        case .lifetime: return span
+        case .fiveHours, .day, .sevenDays: return Span(start: span.start, end: now.addingTimeInterval(now.timeIntervalSince(span.start)))
+        case .week, .month: return Span(start: span.start, end: max(span.end, now.addingTimeInterval(span.end.timeIntervalSince(span.start))))
         }
     }
 

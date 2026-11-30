@@ -29,7 +29,7 @@ enum RemoteSessionsSuite {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return false }
-        input.fileHandleForWriting.write(Data(script.utf8))
+        try? input.fileHandleForWriting.write(contentsOf: Data(script.utf8))
         try? input.fileHandleForWriting.close()
         process.waitUntilExit()
         return process.terminationStatus == 0
@@ -69,7 +69,7 @@ enum RemoteSessionsSuite {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return nil }
-        input.fileHandleForWriting.write(Data(RemoteProbeScript.script.utf8))
+        try? input.fileHandleForWriting.write(contentsOf: Data(RemoteProbeScript.script.utf8))
         try? input.fileHandleForWriting.close()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         try? output.fileHandleForReading.close()

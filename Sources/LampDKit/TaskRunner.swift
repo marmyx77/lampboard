@@ -30,8 +30,12 @@ public enum TaskRunner {
         if let configDir = spec.configDir { environment["CLAUDE_CONFIG_DIR"] = configDir }
         var limits = limits
         limits.endsWithResult = true
-        return TaskInvocation(tool: claude, arguments: arguments, directory: spec.folder, environment: environment,
-                              input: Data(spec.instructions.utf8), limits: limits)
+        var input = Data(spec.instructions.utf8)
+        if spec.steer == true {
+            arguments += RunMail.arguments
+            input = RunMail.line(spec.instructions, id: UUID().uuidString.lowercased())
+        }
+        return TaskInvocation(tool: claude, arguments: arguments, directory: spec.folder, environment: environment, input: input, limits: limits)
     }
 
     /// The `command` adapter's command line: the executable alone, no words, the
@@ -91,25 +95,36 @@ public enum TaskRunner {
 
     /// - Parameter agents: the machine's; `lampd`'s own unless it says its folders'.
     public static func run(_ spec: TaskSpec, process: TaskProcess, claude: String?, home: String, deadline: TimeInterval = defaultDeadline,
-                           limits: RunLimits = RunLimits(), checkpoint: ((UsageCheckpoint) throws -> Void)? = nil,
+                           limits: RunLimits = RunLimits(), checkpoint: ((UsageCheckpoint) throws -> Void)? = nil, poisoned: String? = nil, mailbox: RunMailbox? = nil, history: ((String) -> String?)? = nil,
                            installed: @escaping (String) -> String? = TaskRunner.installedVersion, agents: Agents = .builtIn,
                            environment: [String: String] = ProcessInfo.processInfo.environment, run: String? = nil, role: String? = nil,
                            origins: Set<String> = [], now: @escaping () -> Date = Date.init) -> TaskResult {
         let started = now()
-        func unrun(_ why: String) -> TaskResult { Self.unrun(spec, why, started: started, now: now()) }
-        if let problem = agents.problem(spec) { return unrun(problem) }
-        guard let agent = agents.find(spec.adapter) else { return unrun("no agent called «\(spec.adapter.rawValue)» here") }
+        let deadline = Self.deadline(spec, else: deadline)
+        let limits = Self.limits(spec, else: limits)
+        func unrun(_ why: String, cause: String? = nil) -> TaskResult { Self.unrun(spec, why, cause: cause, started: started, now: now()) }
+        if let problem = spec.problem ?? agents.problem(spec) { return unrun(problem) }
+        guard let agent = agents.find(spec.adapter) else { return unrun("no agent called «\(spec.adapter.rawValue)» here", cause: "agent_missing") }
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: spec.folder, isDirectory: &isDirectory), isDirectory.boolValue else {
-            return unrun("\(spec.folder) is not a folder here")
+            return unrun("\(spec.folder) is not a folder here", cause: "folder_missing")
         }
         // The same rule as the frozen acts': a task works in a folder of its own.
         let folder = (spec.folder as NSString).standardizingPath
         guard folder != "/", folder != (home as NSString).standardizingPath else {
             return unrun("\(spec.folder) is not a folder of its own to work in")
         }
-        return agent.run(AgentCall(spec: spec, process: process, deadline: Self.deadline(spec, else: deadline), limits: Self.limits(spec, else: limits),
-                                   started: started, now: now, checkpoint: checkpoint, claude: claude, installed: installed,
-                                   environment: environment, run: run, role: role, origins: origins))
+        // The account's folder not there is a setting, not a sign-in: Claude Code
+        // would make an empty one and ask to sign in to nobody. Codex's home is its own
+        // to make (p-codex's adapter says what comes of it).
+        if let config = spec.configDir, spec.adapter != .codex {
+            guard FileManager.default.fileExists(atPath: config, isDirectory: &isDirectory), isDirectory.boolValue else {
+                return unrun("the account's folder \(config) is not there", cause: "config_dir_missing")
+            }
+        }
+        var call = AgentCall(spec: spec, process: process, deadline: deadline, limits: limits, started: started, now: now, checkpoint: checkpoint,
+                             claude: claude, installed: installed, environment: environment, run: run, role: role, origins: origins)
+        (call.poisoned, call.mailbox, call.history) = (poisoned, mailbox, history)
+        return agent.run(call)
     }
 }

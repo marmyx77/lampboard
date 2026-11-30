@@ -69,20 +69,51 @@ extension Caller {
 
     /// Where a process's chain of parents ends: at the machine's first process or the user's
     /// manager (orphaned), and whether a login of the system's own is on the way.
-    static func origin(of pid: Int32, read: (String) -> Data? = { FileManager.default.contents(atPath: $0) },
+    static func origin(of pid: Int32, read: @escaping (String) -> Data? = { FileManager.default.contents(atPath: $0) },
                        owner: (String) -> (uid: UInt32, mode: UInt16)? = Caller.owner) -> (orphaned: Bool, login: Bool, unknown: Bool) {
-        var current = pid, login = false
+        let c = chain(of: pid, read: read, owner: owner)
+        return (c.orphaned, c.login, c.unknown)
+    }
+
+    /// One reading of a process's parents, for every answer `Caller` gives, each hop pinned by when
+    /// it started (verify3: two readings at two moments, a parent killed between them).
+    struct Chain {
+        var names: [String] = []
+        var pinned: [(pid: Int32, start: String)] = []
+        var orphaned = false, login = false, unknown = false
+
+        /// Every hop still there with the start it had, and still this process's parent first: one
+        /// that changed while it was read says nothing.
+        func intact(parent: Int32 = getppid(), read: (String) -> Data? = { FileManager.default.contents(atPath: $0) }) -> Bool {
+            if let first = pinned.first, first.pid != parent { return false }
+            return pinned.allSatisfy { hop in Caller.started(hop.pid, read: read) == hop.start }
+        }
+    }
+
+    /// A process's start, in clock ticks since boot: a pid used again is another process.
+    static func started(_ pid: Int32, read: (String) -> Data?) -> String? {
+        guard let stat = read("/proc/\(pid)/stat").map({ String(decoding: $0, as: UTF8.self) }), let close = stat.lastIndex(of: ")") else { return nil }
+        let fields = stat[stat.index(after: close)...].split(separator: " ")
+        return fields.count > 19 ? String(fields[19]) : nil
+    }
+
+    static func chain(of pid: Int32, read: @escaping (String) -> Data? = { FileManager.default.contents(atPath: $0) },
+                      owner: (String) -> (uid: UInt32, mode: UInt16)? = Caller.owner) -> Chain {
+        var out = Chain(), current = pid
         // A walk that runs out of hops, or meets one it cannot read, says nothing: unknown (verify3: seventy waiting shells).
         for _ in 0..<originLimit {
-            guard let up = parent(of: current, read: read) else { return (false, login, true) }
-            if up == 0 { return (false, login, false) }
-            if up == 1 { return (true, login, false) }
-            guard let hop = hop(up, read: read, owner: owner) else { return (false, login, true) }
-            if isLogin(hop) { login = true }
-            if hop.name == "systemd" { return (true, login, false) }
+            guard let up = parent(of: current, read: read) else { out.unknown = true; return out }
+            if up == 0 { return out }
+            if up == 1 { out.orphaned = true; return out }
+            guard let hop = hop(up, read: read, owner: owner), let start = started(up, read: read) else { out.unknown = true; return out }
+            out.names.append(hop.name)
+            out.pinned.append((up, start))
+            if isLogin(hop) { out.login = true }
+            if hop.name == "systemd" { out.orphaned = true; return out }
             current = up
         }
-        return (false, login, true)
+        out.unknown = true
+        return out
     }
 
     static let originLimit = 512

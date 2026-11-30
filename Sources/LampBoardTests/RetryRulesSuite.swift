@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import TestKit
 
 /// What a retry is counted against, and what holds it (E-T2, T5, T9, R6, R8, R19, Q3).

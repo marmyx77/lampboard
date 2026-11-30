@@ -34,6 +34,11 @@ enum FakeClaude {
         TaskRunnerSuite.script(in: folder, "claude", "echo \"$@\" >> '\(folder)/calls'\ncat > '\(folder)/stdin'\n" + body)
     }
 
+    /// The same, for one that reads its own input.
+    static func write2(in folder: String, _ body: String) -> String {
+        TaskRunnerSuite.script(in: folder, "claude", "echo \"$@\" >> '\(folder)/calls'\n" + body)
+    }
+
     /// A line of the stream, as the script says it.
     static func say(_ line: String) -> String { "printf '%s\\n' '" + line.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
 
