@@ -108,7 +108,7 @@ Measured on an M-series Mac, 29 August 2026.
 | Where a session gets compacted | no reading ever exceeded its model's window | **external** | set the table to `0.92 × window` and it answers `108.6%`, twice, and exits 1 | with the contract | 24 s |
 | A click lands where the row promises | the panel recognises where each session lives, and `--live` proves the window that came forward | **external** | the run names the build and its signature, and lists every surface it could not exercise | a person's machine, before a release | 4 s dry, ~2 s a row live |
 
-`bite.sh` commits two hundred and ninety-six violations and demands two hundred and ninety-six catches. It takes 26
+`bite.sh` commits two hundred and ninety-seven violations and demands two hundred and ninety-seven catches. It takes 26
 seconds.
 
 ## The two platform gates

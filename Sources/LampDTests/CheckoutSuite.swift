@@ -191,6 +191,26 @@ enum CheckoutSuite {
             }
         },
 
+        // theirs: server/src/__tests__/heartbeat-auto-checkout.test.ts › shouldAutoCheckoutIssueForWake › does not grant an automatic checkout outside the eligible assigned wake: %j
+        TestCase("a run woken for an item by a reason that is no work of its own does not take it: the claim checks out only what the rule says") { t in
+            for reason in [WakeReason.reviewRequested, .approvalRequested, .changesRequested, .assigned] {
+                WorkF.with(t) { p in
+                    team(p)
+                    t.expectEqual(assign(p, "a", "ceo", backlog: true), 0)
+                    _ = try? Store.open(p).write { try $0.query("UPDATE work SET state = 'todo'") }
+                    let m = Machine(p)
+                    let at = t0 + 200
+                    let one = WakeDesk.make(.init(project: "shop", role: "ceo"), reason, source: .onDemand, item: "a", payload: .object(["text": .string("Look.")]), by: .person, "you", at: at)
+                    _ = m.waker.wake(project: "shop", team: TeamsConfig.load(p.teamsFile).projects["shop"]!, director: "ceo", asked: [one], now: at)
+                    if m.launcher.units.isEmpty { m.look(at + 200) }
+                    var during = ""
+                    _ = m.run(at + 201, during: { during = said(p, "a") })
+                    let taken = reason == .assigned
+                    t.expect(during.hasPrefix(taken ? "in_progress ceo " : "todo ceo -"), "\(reason.rawValue): \(during)")
+                }
+            }
+        },
+
         TestCase("from a wake to the end: checked out for the run by its claim, told to it, let go by its end; given back when nothing of it worked") { t in
             WorkF.with(t) { p in
                 team(p)
