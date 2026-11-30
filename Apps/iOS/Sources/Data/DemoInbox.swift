@@ -73,13 +73,14 @@ enum DemoInbox {
     /// what holds work drawn on the token's row.
     static func lampdCards(start: Date) -> [RegistroEvent] {
         let at = start.addingTimeInterval(-3 * 3600)
-        func card(_ id: String, _ title: String, _ detail: String, _ identity: String) -> RegistroEvent {
+        func card(_ id: String, _ title: String, _ detail: String, _ identity: String, said: String? = nil) -> RegistroEvent {
             var item = RegistroItem(id: id, kind: .problem, title: title, detail: detail, owner: ItemOwner(project: "node", role: "builder"), account: "-",
-                                    author: "lampd", source: ItemSource(text: title, via: ItemSource.executor), createdAt: at, identityKey: identity)
+                                    author: "lampd", source: ItemSource(text: said ?? title, via: ItemSource.executor), createdAt: at, identityKey: identity)
             item.why = "All its tries are used up."
             return RegistroEvent(at: at, .created(item))
         }
-        return [card("run", "Search index failed 3 times", "Out of memory each time, at the same page.", "executor:failed:node/builder"),
+        return [card("run", "Search index failed 3 times", "Out of memory each time, at the same page.", "executor:failed:node/builder",
+                     said: "exit 137 · page /guides/large · key ••••••"),
                 card("rel", "Release of the docs holds 1 piece of work", "Release of the docs", "attention:blocker:rel-task"),
                 card("idx", "Search page of the guides holds 1 piece of work", "Search page of the guides", "attention:blocker:idx-task"),
                 card("vcard", "Replace the hosting token holds 3 pieces of work", "Deploy of the API, Nightly backup, Status page", "attention:blocker:vtok")]

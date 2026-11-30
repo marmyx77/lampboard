@@ -80,6 +80,27 @@ public struct InboxList: Sendable {
     /// «Comes with it»: on a lead, what is counted with it.
     public func comesWith(_ row: Row) -> [ItemObligation.Evidence] { Self.comes(row) }
 
+    /// «Comes with it» in mock 2's words, mapped from lane 8's evidence on the screen side:
+    /// work a failed run blocks «waits for it» and goes on when it passes (A-A22).
+    public static func comesLines(_ row: Row) -> [(title: String, detail: String)] {
+        comes(row).map { evidence in
+            guard evidence.label == Self.blockedByRun else {
+                return (evidence.title, [evidence.label, evidence.detail].compactMap { $0 }.joined(separator: ", "))
+            }
+            let work = evidence.title.replacingOccurrences(of: #" holds \d+ pieces? of work$"#, with: "", options: .regularExpression)
+            return (work + " waits for it", "Blocker, goes on when it passes")
+        }
+    }
+
+    /// lane 8's label for a blocker card under a failed run (`AttentionObligation.label`).
+    static let blockedByRun = "Blocked by this run"
+
+    /// «What the machine said»: a failed run's or a role error's own words, secrets hidden (A-A35).
+    public static func machineSaid(_ row: Row) -> String? {
+        guard row.source == .failedRun || row.source == .roleError, let said = row.facts?.filed, !said.isEmpty else { return nil }
+        return said
+    }
+
     public static func comes(_ row: Row) -> [ItemObligation.Evidence] {
         guard let obligation = row.facts?.obligation, row.id == obligation.lead || row.id.hasSuffix("/" + obligation.lead) else { return [] }
         return obligation.evidence

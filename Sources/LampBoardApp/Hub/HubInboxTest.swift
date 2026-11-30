@@ -55,7 +55,8 @@ extension HubInboxFeed {
         }.filter { !$0.isEmpty }
         out["why"] = InboxClose.why(item.row) ?? NSNull()
         out["holding"] = list.holding(item.row).map { ["\($0.count)"] + $0.waits } ?? []
-        out["comesWith"] = list.comesWith(item.row).map { $0.title + " | " + $0.label }
+        out["comesWith"] = InboxList.comesLines(item.row).map { $0.title + " | " + $0.detail }
+        out["machineSaid"] = InboxList.machineSaid(item.row)
         out["when"] = InboxWhen(item.row).chosen
         out["whenSaid"] = InboxWhen(item.row).said ?? NSNull()
         out["prior"] = item.prior?.text ?? NSNull()

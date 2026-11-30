@@ -260,6 +260,7 @@ enum InboxListE2ESuite {
                 a.expectEqual(tabs(), "To do 16", "fifteen, and the run once")
                 machine.press(["choose": "test/run"])
                 a.expectEqual(machine.list("comesWith").count, 3, "lane 8 joins all of the role's blocked work: \(machine.list("comesWith"))")
+                a.expect(machine.list("comesWith").contains { $0.hasSuffix(" waits for it | Blocker, goes on when it passes") }, "the mock's words: \(machine.list("comesWith"))")
                 machine.press(["choose": "test/vtok"])
                 a.expectEqual(machine.list("holding").first, "3")
             },

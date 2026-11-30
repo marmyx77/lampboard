@@ -9270,6 +9270,9 @@ fifty more. The order is held while the person works on it (`OrderPin`). Letters
 - lampd's card of what holds blocked work (`attention:blocker:<work>`) is drawn on its work's own
   row when there is one, with its count, and is the row when there is none. What comes with a lead
   (`facts.obligation`) is not a row of its own while its lead is in the list: counted once.
+  The screens say it in the mock's words (`InboxList.comesLines`): work a failed run blocks
+  «waits for it», «Blocker, goes on when it passes»; lampd's own words stay as they are. A failed
+  run or a role error shows «What the machine said» open under its buttons, secrets hidden.
 - The agents that may put away and the proposal to put away several wait for their engines
   (integration notes): nothing of them is drawn.
 

@@ -483,6 +483,13 @@ enum InboxDeskSuite {
             t.expectEqual(list.rows.first { $0.id == "lab/run" }?.facts?.obligation?.evidence.map(\.title), ["Release waits"])
             t.expectEqual(list.comesWith(run).map(\.title), ["Release waits"])
             t.expectEqual(list.comesWith(blk).count, 0, "only on its lead")
+            var words = run
+            words.facts?.obligation = joined(#"{"lead":"run","evidence":[{"id":"blk","label":"Blocked by this run","title":"Release of the docs holds 1 piece of work","detail":"Release of the docs"},{"id":"r2","label":"Also failed","title":"Nightly","detail":"exit 1"}]}"#)
+            t.expectEqual(InboxList.comesLines(words).map { $0.title + " | " + $0.detail },
+                          ["Release of the docs waits for it | Blocker, goes on when it passes", "Nightly | Also failed, exit 1"], "the mock's words, from lane 8's facts")
+            words.facts?.source = "run"; words.facts?.filed = "exit 137 · page /guides/large"
+            t.expectEqual(InboxList.machineSaid(words), "exit 137 · page /guides/large")
+            t.expectEqual(InboxList.machineSaid(row("plain")), nil, "only a failed run or a role error")
             var merged = blk
             merged.facts?.obligation = joined(#"{"lead":"lab/run","evidence":[]}"#)
             t.expect(!ids(InboxDeskSuite.list([run, merged])).contains("blk"), "a lead its merge already named by machine")

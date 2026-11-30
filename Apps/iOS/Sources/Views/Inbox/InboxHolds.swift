@@ -5,15 +5,39 @@ import SwiftUI
 /// counted once (A-A17, A-A22). The Mac draws the same from the same Core words.
 struct InboxHolds: View {
     let holding: (count: Int, waits: [String])?
-    let comes: [ItemObligation.Evidence]
+    let comes: [(title: String, detail: String)]
+    let said: String?
+    @State private var saidOpen = true
 
     var body: some View {
         if let holding {
             box("Holds \(holding.count) task\(holding.count == 1 ? "" : "s")", holding.waits.map { ($0, "Waits") }, id: "item.holding", line: "item.holding.wait")
         }
         if !comes.isEmpty {
-            box("Comes with it", comes.map { ($0.title, [$0.label, $0.detail].compactMap { $0 }.joined(separator: ", ")) }, id: "item.comes", line: "item.comes.line")
+            box("Comes with it", comes.map { ($0.title, $0.detail) }, id: "item.comes", line: "item.comes.line")
         }
+        if let said { machine(said) }
+    }
+
+    /// The mock's `details.det`: open as the mock draws it, folded on a tap, secrets hidden (A-A35).
+    private func machine(_ said: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { saidOpen.toggle() } label: {
+                HStack(spacing: 4) {
+                    InboxDisclosure(open: saidOpen)
+                    Text("What the machine said").ink(12.5)
+                }
+                .foregroundStyle(InboxInk.muted).contentShape(Rectangle().inset(by: -10))
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("item.said").accessibilityValue(saidOpen ? "expanded" : "collapsed")
+            if saidOpen {
+                Text(said).font(.system(size: 12, design: .monospaced)).foregroundStyle(InboxInk.ink).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                    .inboxBox(InboxInk.panel, InboxInk.line, radius: 6)
+                    .accessibilityIdentifier("item.said.text")
+            }
+        }
+        .padding(.top, 14)
     }
 
     private func box(_ title: String, _ lines: [(String, String)], id: String, line: String) -> some View {
