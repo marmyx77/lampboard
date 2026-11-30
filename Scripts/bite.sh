@@ -1100,6 +1100,20 @@ s = open(p).read()
 open(p, "w").write(s.replace('        guard filesystem(fd) == proc else { return nil }\n        var out', '        guard filesystem(fd) == proc || fd >= 0 else { return nil }\n        var out', 1))
 PY
 
+protect Sources/LampDKit/TaskExecutor+Ended.swift
+attack_platform Scripts/test-lampd.sh "a run not told why it was woken" "LAMPBOARD_WAKE_ITEMS=b0" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Ended.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('                                     reason: woke.reason, items:', '                                     reason: nil, items:', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Live.swift
+attack_platform Scripts/test-lampd.sh "a role's skills left off the shelf" "expected Optional([\"audit\", \"notes\"])" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Live.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        skills = { record in SkillStore(paths: paths).runSkills(record) }', '        skills = { _ in [] }', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
