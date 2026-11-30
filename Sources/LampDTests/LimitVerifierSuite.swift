@@ -131,5 +131,24 @@ extension LimitSuite {
                 t.expect(m.launcher.units.count <= shopRun, "lampd's own resume waits too")
             }
         },
+
+        TestCase("E-L1, at the desk: the person's word asked after the limit was met lifts it; asked before, or lampd's own, does not") { t in
+            WorkF.with(t) { p in
+                two(p)
+                let m = Machine(p)
+                item(p, "b1", project: "shop", at: t0)
+                look(m, t0 + 1); look(m, t0 + 61)
+                _ = m.run(t0 + 70, failure: quota(t0 + 1800))
+                let scope = WakeDesk.Scope(project: "yard", role: "ceo")
+                let spec = TeamWaker.spec("-", team: TeamsConfig.load(p.teamsFile).projects["yard"]!)
+                func until(_ wake: Engine.Wake) -> Date? { LimitDesk(paths: p).until(spec, scope: scope, asked: [wake], now: t0 + 100) }
+                let after = WakeDesk.make(scope, .personMessage, source: .onDemand, by: .person, "Run now", at: t0 + 90)
+                let before = WakeDesk.make(scope, .personMessage, source: .onDemand, by: .person, "Run now", at: t0 + 30)
+                let lampds = WakeDesk.make(scope, .taskResumed, source: .onDemand, by: .lampd, "task resume", at: t0 + 90)
+                t.expectNil(until(after), "the person's, after: a repair can be tried")
+                t.expectEqual(until(before), t0 + 1801, "asked before the limit was met: it waits")
+                t.expectEqual(until(lampds), t0 + 1801, "lampd's own resume is not the person's")
+            }
+        },
     ])
 }

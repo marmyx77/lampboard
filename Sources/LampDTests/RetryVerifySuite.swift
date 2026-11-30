@@ -19,28 +19,23 @@ extension RetrySuite {
             }
         },
 
-        TestCase("E-T11: a machine that restarts under a run: continued at once, six times, then not; a death more than an hour after the window's first begins a new one") { t in
+        TestCase("E-T11: a machine that restarts under a run: continued at once each time; past an hour from the window's first, a new window, so six do not end a long job") { t in
             WorkF.with(t) { p in
                 let m = machine(p)
                 m.control.other = .inactive
                 _ = m.executor.start(RunSuite.spec(p), origin: .person, now: t0)
                 var boot = 1
-                func die(_ at: Date) {
-                    guard let run = m.runs().last else { return }
-                    if run.state == .scheduled || run.state == .queued { m.executor.dispatchDue(now: at, enabled: []) }
-                    guard let live = m.runs().last, live.state == .launched else { return }
+                // Twenty minutes apart: the hour's cap (T9) never fills; only the window decides.
+                for k in 0..<9 {
+                    let at = t0 + Double(k) * 1200
+                    if let run = m.runs().last, run.state == .scheduled || run.state == .queued { m.executor.dispatchDue(now: at, enabled: []) }
+                    guard let live = m.runs().last, live.state == .launched else { break }
                     _ = m.executor.claim(id: "t1", run: live.n, now: at + 1)
                     boot += 1
                     m.executor.bootId = "boot-\(boot)"
                     m.executor.reap(now: at + 2)
                 }
-                for k in 0..<8 { die(t0 + Double(k) * 300) }
-                t.expectEqual(m.runs().filter { $0.lane == .restart }.count, 6, "\(m.runs().map { "\($0.lane?.rawValue ?? "-") \($0.state.rawValue)" })")
-                t.expect(m.runs().last?.state.isEnded == true, "the seventh is not continued")
-                // The person goes on with it, and the machine restarts more than an hour after the window's first.
-                _ = m.executor.resume(id: "t1", now: t0 + 2 * 3600)
-                die(t0 + 2 * 3600 + 10)
-                t.expectEqual(m.runs().last?.lane, .restart, "a new window: continued again")
+                t.expectEqual(m.runs().filter { $0.lane == .restart }.count, 9, "\(m.runs().map { "\($0.lane?.rawValue ?? "-") \($0.attempt) \($0.state.rawValue)" })")
             }
         },
 
