@@ -135,10 +135,24 @@ enum TeamWorkSuite {
             t.expectEqual(verdict(.question, [RegistroEvent(at: at(2), .directorNote(item: "b", text: "Use staging."))]), .violation(.unknownBlock), "answered: the role's move")
         },
 
+        TestCase("D207: a block that says nothing waits for a director that runs, and is answered by its note; with no director, or one whose last run failed, it is an absence") { t in
+            func verdict(_ more: [RegistroEvent] = [], director: String? = "ceo", directed: Bool) -> AssignedWork.Verdict? {
+                let events = created(item("b", .blocked, role: "coder")) + more
+                return AssignedWork.check(RegistroState(events: events), project: "shop", facts: .init(now: at(10), director: director, directed: directed)).first?.verdict
+            }
+            t.expectEqual(verdict(directed: true), .waiting(.review), "in its director's digest")
+            t.expectEqual(verdict(directed: false), .violation(.unknownBlock), "its last run failed, was cut short, or it never ran")
+            t.expectEqual(verdict(director: nil, directed: true), .violation(.unknownBlock), "no director")
+            t.expectEqual(verdict([RegistroEvent(at: at(2), .directorNote(item: "b", text: "Leave it for Monday."))], directed: false), .waiting(.review), "answered by the director")
+            // A reason of its own is judged as E-R2 says, whatever the director.
+            let question = created(item("q", .blocked, role: "coder", waiting: .dependency))
+            t.expectEqual(AssignedWork.check(RegistroState(events: question), project: "shop", facts: .init(now: at(10), director: "ceo", directed: true)).first?.verdict, .violation(.unknownBlock))
+        },
+
         // theirs: server/src/__tests__/issue-recovery-actions.test.ts › does not create nested recovery artifacts when issue-backed fallback work itself fails
         TestCase("E-R24: what lampd wrote is a notice, not work: an absence of a whole day breeds no other; given to a role, it is that role's") { t in
             guard let one = AssignedWork.violations(RegistroState(events: created(item("x", .problem, role: "qa"))), project: "shop", facts: .init(now: at(10))).first else { return t.fail("no absence") }
-            let absence = AssignedWork.problem(one, project: "shop", account: "default", now: at(0))
+            let absence = AssignedWork.problem([one], project: "shop", account: "default", now: at(0))
             let failed = item("failed-1", .problem, role: "qa", author: "lampd")
             t.expectEqual(verdicts(created(absence, failed), now: 1440).count, 0)
             let given = created(failed) + [RegistroEvent(at: at(1), .given(item: "failed-1", to: "qa"))]
@@ -186,12 +200,17 @@ enum TeamWorkSuite {
         TestCase("Piece 3: with STOP on, everything waits on the person; an absence becomes one item with its identity") { t in
             let events = created(item("u", .blocked, role: "qa"))
             t.expectEqual(verdicts(events, stopped: true)["u"], .waiting(.userStop))
-            guard let finding = AssignedWork.violations(RegistroState(events: events), project: "shop", facts: .init(now: at(10))).first
-            else { return t.fail("no absence") }
-            let problem = AssignedWork.problem(finding, project: "shop", account: "default", now: at(10))
+            let findings = AssignedWork.violations(RegistroState(events: events), project: "shop", facts: .init(now: at(10)))
+            let problem = AssignedWork.problem(findings, project: "shop", account: "default", now: at(10))
             t.expectEqual(problem.kind, .problem)
-            t.expectEqual(problem.identityKey, "shop:absence:u")
-            t.expectEqual(problem.owner.role, "qa")
+            t.expectEqual(problem.identityKey, "shop:absence", "one signal for the project, whatever their number (D207)")
+            t.expectEqual(problem.detail, "u (qa): blocked, and nothing says why")
+            t.expectNil(problem.owner.role, "the project's, not a role's")
+            let blocks = (1...500).map { item("i\($0)", .blocked, role: "qa") }.map { RegistroEvent(at: $0.createdAt, .created($0)) }
+            let many = AssignedWork.violations(RegistroState(events: blocks), project: "shop", facts: .init(now: at(10)))
+            t.expectEqual(many.count, 500)
+            let all = AssignedWork.problem(many, project: "shop", account: "default", now: at(10)).detail
+            t.expect(all?.contains("and 497 more then") == true && (all?.count ?? 999) < 200, all ?? "-")
         },
     ])
 }

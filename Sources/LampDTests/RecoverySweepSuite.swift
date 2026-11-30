@@ -52,7 +52,10 @@ extension RecoverySuite {
         return RecoveryDesk(paths: m.p).sweep(project: "shop", team: teams.projects["shop"]!, executor: m.executor, stopped: RegistroSwitches(paths: m.p).stopped, on: m.executor.retriesOn(try! Store.open(m.p)), now: now)
     }
     static func round(_ m: Machine, _ now: Date) { _ = try? RegistroRound(paths: m.p, waker: m.waker).run(now: now) }
-    static func absent(_ m: Machine, _ id: String) -> Bool? { m.registro().all.first { $0.item.identityKey == "shop:absence:\(id)" }?.isOpen }
+    /// Whether the project's one signal (D207) names the item, and is open.
+    static func absent(_ m: Machine, _ id: String) -> Bool? {
+        m.registro().all.last { $0.item.identityKey == AssignedWork.key("shop") && ($0.item.detail ?? "").contains("\(id) (") }?.isOpen
+    }
     static func sql(_ p: LampDPaths, _ words: String, _ values: [SQLValue] = []) { _ = try? Store.open(p).write { try $0.query(words, values) } }
 
     static let sweeps = TestSuite("lampd: work nobody has, taken up", [
@@ -236,7 +239,7 @@ extension RecoverySuite {
                 t.expectEqual(out["held"], .left("its owner"))
                 t.expectEqual([claims(m), mine(m)], [[], []])
                 round(m, t0 + 10)
-                let said = m.registro().all.first { $0.item.identityKey == "shop:absence:old" }?.item.detail ?? ""
+                let said = m.registro().all.first { $0.item.identityKey == AssignedWork.key("shop") }?.item.detail ?? ""
                 t.expect(said.contains("for more than a week"), said)
             }
         },
@@ -369,6 +372,26 @@ extension RecoverySuite {
             }
         },
 
+        TestCase("D207: what nobody will pick up is one signal for the project, its first three named; a card of one item from before is passed; none left, it closes") { t in
+            WorkF.with(t) { p in
+                let m = off(p)
+                for id in ["p1", "p2", "p3", "p4"] { problem(p, id, at: t0 - 600) }
+                let old = RegistroItem(id: "absence-p1", kind: .problem, title: "Nobody will pick this up: p1", owner: ItemOwner(project: "shop", role: "qa"), account: "default",
+                                       author: "lampd", source: ItemSource(text: "p1", via: "invariant"), createdAt: t0 - 3600, identityKey: "shop:absence:p1", probeEvery: 600)
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0 - 3600, .created(old))])
+                round(m, t0); round(m, t0 + 700)
+                let signals = { m.registro().all.filter { $0.item.kind == .problem && $0.item.identityKey?.hasPrefix("shop:absence") == true } }
+                let open = signals().filter(\.isOpen)
+                t.expectEqual(open.map(\.item.identityKey), [AssignedWork.key("shop")], "one, and the old one passed: \(signals().map { "\($0.item.identityKey ?? "-") \($0.isOpen)" })")
+                let said = open.first?.item.detail ?? ""
+                t.expect(said.components(separatedBy: "\n").count == 4 && said.contains("and 1 more then"), said)
+                for id in ["p1", "p2", "p3", "p4"] { close(p, id, at: t0 + 800) }
+                round(m, t0 + 1400); round(m, t0 + 2100); round(m, t0 + 2800)
+                t.expectEqual(signals().filter(\.isOpen).count, 0, "none left: it passes and closes")
+                t.expectEqual(signals().filter { $0.item.identityKey == AssignedWork.key("shop") }.count, 1, "never a second")
+            }
+        },
+
         TestCase("E-R1: the round and what the person sees judge by the same facts") { t in
             WorkF.with(t) { p in
                 let m = off(p)
@@ -379,9 +402,10 @@ extension RecoverySuite {
                 let seen = AssignedWork.violations(state, project: "shop", facts: RecoveryDesk(paths: p).facts(project: "shop", team: team, state: state, stopped: false, now: t0 + 10))
                 t.expectEqual(seen.map(\.item), ["p2"])
                 let round = m.waker.absences(project: "shop", team: team, now: t0 + 10, stopped: false).compactMap { event -> String? in
-                    if case .created(let item) = event.change { return item.id }; return nil
+                    if case .created(let item) = event.change { return item.detail }; return nil
                 }
-                t.expectEqual(round, ["absence-p2"], "the same")
+                t.expectEqual(round.count, 1, "one signal")
+                t.expect(round.first?.contains("p2 (") == true && round.first?.contains("p1 (") == false, "the same: \(round)")
             }
         },
     ])

@@ -844,6 +844,55 @@ s = open(p).read()
 open(p, "w").write(s.replace("due <= tx.at else { continue }", "due <= tx.at.addingTimeInterval(3600) else { continue }", 1))
 PY
 
+protect Sources/LampBoardCore/Teams/AssignedWork.swift
+attack_swift "a project's signal that names every absence, five hundred lines of it" "an absence becomes one item with its identity" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/AssignedWork.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let shown = findings.prefix(3).map(\\.detail)", "let shown = findings.prefix(500).map(\\.detail)", 1))
+PY
+
+protect Sources/LampDKit/TeamWaker+Absences.swift
+attack_platform Scripts/test-lampd.sh "a card of one item from before left open beside the project's signal" "what nobody will pick up is one signal for the project" <<'PY'
+p = "Sources/LampDKit/TeamWaker+Absences.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if known.hasPrefix(key + \":\") { out.append(RegistroEvent(at: now, .probe(identityKey: known, ok: true))) }\n", "", 1))
+PY
+
+protect Sources/LampDKit/TeamWaker+Absences.swift
+attack_platform Scripts/test-lampd.sh "a project's signal that passes with work still nobody's" "what nobody will pick up is one signal for the project" <<'PY'
+p = "Sources/LampDKit/TeamWaker+Absences.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(".probe(identityKey: key, ok: violations.isEmpty)", ".probe(identityKey: key, ok: true)", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/AssignedWork.swift
+attack_swift "a block that says nothing, an absence whatever its director" "a block that says nothing waits for a director that runs" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/AssignedWork.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("f.reviewPending = f.reviewPending || (facts.director != nil && facts.directed) || entry.directorNote != nil", "break", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/AssignedWork.swift
+attack_swift "a director's note that does not answer a block that says nothing" "a block that says nothing waits for a director that runs" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/AssignedWork.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(" || entry.directorNote != nil", "", 1))
+PY
+
+protect Sources/LampDKit/RecoveryDesk+Facts.swift
+attack_platform Scripts/test-lampd.sh "the director's standing not read into the facts" "the director has what is blocked while it runs" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Facts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        out.directed = try Self.directed(tx, project: project, director: director)\n", "", 1))
+PY
+
+protect Sources/LampDKit/RecoveryDesk+Facts.swift
+attack_platform Scripts/test-lampd.sh "a director whose last run failed taken as having what is blocked" "the director has what is blocked while it runs" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Facts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return last == RunState.succeeded.rawValue", "return last != \"\"", 1))
+PY
+
 protect Sources/LampBoardCore/Work/RetryPlan.swift
 attack_swift "three continuations of a turn limit by default" "two continuations of a turn limit unless the role says more" 1 <<'PY'
 p = "Sources/LampBoardCore/Work/RetryPlan.swift"

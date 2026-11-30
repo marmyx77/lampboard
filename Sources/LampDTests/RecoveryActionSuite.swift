@@ -106,6 +106,32 @@ extension RecoverySuite {
             }
         },
 
+        TestCase("D207: the director has what is blocked while it runs, or when its last run went well; not before it ever ran, nor after one that failed or was cut short") { t in
+            WorkF.with(t) { p in
+                let store = try Store.open(p)
+                func directed() throws -> Bool { try store.read { try RecoveryDesk.directed($0, project: "shop", director: "ceo") } }
+                t.expect(try !directed(), "never ran: nothing says anybody looks")
+                try store.write { tx in
+                    try tx.insert(Engine.Execution(id: "d", origin: "auto", status: "done", spec: StoreChild.spec("d"), createdAt: t0, updatedAt: t0))
+                    try tx.insert(Engine.Run(execution: "d", n: 1, project: "shop", role: "ceo", state: .succeeded, unit: "u", account: "a", at: t0))
+                    try tx.insert(Engine.Run(execution: "d", n: 2, project: "shop", role: "qa", state: .failed, unit: "u", account: "a", at: t0 + 2))
+                }
+                t.expect(try directed(), "went well; another role's failure is not its own")
+                try store.write { try $0.insert(Engine.Run(execution: "d", n: 3, project: "shop", role: "ceo", state: .failed, unit: "u", account: "a", at: t0 + 3)) }
+                t.expect(try !directed(), "its last failed")
+                try store.write { try $0.insert(Engine.Run(execution: "d", n: 4, project: "shop", role: "ceo", state: .queued, unit: "u", account: "a", at: t0 + 4)) }
+                t.expect(try !directed(), "queued again is not running: its last failed")
+                try store.write { try $0.query("UPDATE runs SET state = 'running' WHERE n = 4") }
+                t.expect(try directed(), "running")
+                try store.write { try $0.query("UPDATE runs SET state = 'timed_out' WHERE n = 4") }
+                t.expect(try !directed(), "cut short")
+                try store.write { try $0.query("UPDATE runs SET state = 'running' WHERE n = 4") }
+                t.expect(try store.read { try RecoveryDesk(paths: p).read($0, project: "shop", state: RegistroState(), limits: [:], director: "ceo", stopped: false, owner: nil, now: t0 + 10).directed }, "the facts every judge reads say it")
+                t.expect(try !store.read { try RecoveryDesk.directed($0, project: "other", director: "ceo") }, "another project's runs are not this one's")
+                t.expect(try !store.read { try RecoveryDesk.directed($0, project: "shop", director: nil) }, "no director")
+            }
+        },
+
         // theirs: server/src/__tests__/issue-confirm-run-stopped-routes.test.ts › judges every parked task on a list page together
         // theirs: server/src/__tests__/issue-confirm-run-stopped-routes.test.ts › lets only a board member with change access confirm the stop
         TestCase("E-R25: two runs nobody can prove are two questions, each its own; an agent that answers is refused") { t in

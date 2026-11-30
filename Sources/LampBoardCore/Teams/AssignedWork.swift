@@ -36,8 +36,14 @@ public enum AssignedWork {
         public var stopped: Bool
         /// The Org chart's director, who a role's questions go to.
         public var director: String?
+        /// That director is woken with what is blocked (`RegistroDigest`) and its last run did
+        /// not fail: a block that says nothing is its move, and a silent one is «Director not
+        /// responding» (D207).
+        public var directed: Bool
 
-        public init(now: Date, items: [String: ItemFacts] = [:], roles: [String: ItemFacts] = [:], stopped: Bool = false, director: String? = nil) {
+        public init(now: Date, items: [String: ItemFacts] = [:], roles: [String: ItemFacts] = [:], stopped: Bool = false, director: String? = nil,
+                    directed: Bool = false) {
+            self.directed = directed
             self.now = now
             self.items = items
             self.roles = roles
@@ -139,7 +145,8 @@ public enum AssignedWork {
             if entry.item.waiting == .approval { f.approvals += 1 }
         }
         switch entry.item.waiting {
-        case nil: break
+        // With no reason of its own: with its director, or answered by it (D207).
+        case nil: f.reviewPending = f.reviewPending || (facts.director != nil && facts.directed) || entry.directorNote != nil
         case .question?: f.questions += mine([.question, .onlyYou]) ? 1 : 0
         case .approval?: f.approvals += mine([.onlyYou, .roleProposal, .question]) ? 1 : 0
         case .review?: f.reviewPending = f.reviewPending || mine([.readyToTry]) || open.contains { $0.item.kind == .delivered && !$0.item.verified && $0.givenTo != nil && $0.item.owner.role == role }
@@ -224,13 +231,19 @@ public enum AssignedWork {
         }
     }
 
-    /// The item an absence becomes: a problem with its own identity, so the
-    /// same absence found again is the same item with a counter.
-    public static func problem(_ finding: Finding, project: String, account: String, now: Date) -> RegistroItem {
-        RegistroItem(
-            id: "absence-\(finding.item)", kind: .problem, title: "Nobody will pick this up: \(finding.item)",
-            detail: finding.detail, owner: ItemOwner(project: project, role: finding.role),
-            account: account, author: "lampd", source: ItemSource(text: finding.detail, via: "invariant"),
-            createdAt: now, identityKey: "\(project):absence:\(finding.item)", probeEvery: 10 * 60)
+    /// The identity of a project's absences: one signal, whatever their number (D207).
+    public static func key(_ project: String) -> String { "\(project):absence" }
+
+    /// The one item a project's absences become: a problem, closed by its probe when there
+    /// are none. It names the first three as they were; the project's team page lists them as
+    /// they are now (D207).
+    public static func problem(_ findings: [Finding], project: String, account: String, now: Date) -> RegistroItem {
+        let shown = findings.prefix(3).map(\.detail)
+        let more = findings.count > shown.count ? "\nand \(findings.count - shown.count) more then; the project's team page lists them as they are now." : ""
+        let detail = shown.joined(separator: "\n") + more
+        return RegistroItem(
+            id: "absence-\(project)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: "Open work in \(project) that nobody will pick up",
+            detail: detail, owner: ItemOwner(project: project), account: account, author: "lampd",
+            source: ItemSource(text: detail, via: "invariant"), createdAt: now, identityKey: key(project), probeEvery: 10 * 60)
     }
 }

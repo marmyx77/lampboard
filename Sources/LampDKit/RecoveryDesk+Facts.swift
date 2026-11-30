@@ -36,6 +36,19 @@ extension RecoveryDesk {
 
     static func director(_ team: TeamsConfig.Team?) -> String? { team?.mode == .org ? team?.director : nil }
 
+    /// The director has been woken here and its last run did not fail, nor was cut short: it
+    /// has what is blocked (D207). One that never ran is no proof that anybody looks: the
+    /// team page's reading of D207, the stricter of p-base's two.
+    static func directed(_ tx: StoreTransaction, project: String, director: String?) throws -> Bool {
+        guard let director else { return false }
+        let scope: [SQLValue] = [.text(project), .text(director)]
+        let live = RunState.live.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+        if try !tx.query("SELECT 1 FROM runs WHERE project = ? AND role = ? AND state IN (\(live)) LIMIT 1", scope).isEmpty { return true }
+        let ended = RunState.ended.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+        guard let last = try tx.query("SELECT state FROM runs WHERE project = ? AND role = ? AND state IN (\(ended)) ORDER BY createdAt DESC, n DESC LIMIT 1", scope).first?["state"]?.text else { return false }
+        return last == RunState.succeeded.rawValue
+    }
+
     /// What holds each role's account: asked outside the store.
     func limits(project: String, team: TeamsConfig.Team?, state: RegistroState, now: Date) -> [String: (until: Date?, budget: Bool)] {
         guard let team else { return [:] }
@@ -50,6 +63,7 @@ extension RecoveryDesk {
     func read(_ tx: StoreTransaction, project: String, state: RegistroState, limits: [String: (until: Date?, budget: Bool)], director: String?, stopped: Bool,
               owner: ((Engine.Run) -> AssignedWork.Owner)?, now: Date) throws -> AssignedWork.Facts {
         var out = AssignedWork.Facts(now: now, stopped: stopped, director: director)
+        out.directed = try Self.directed(tx, project: project, director: director)
         // Whose each open item is: another role's run, or wake, about it is no path of its own.
         let whose = Dictionary(state.all.filter { $0.isOpen && $0.item.owner.project == project }.map { ($0.item.id, AssignedWork.next($0)) }, uniquingKeysWith: { first, _ in first })
         let wanted = Set(whose.keys)

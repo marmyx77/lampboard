@@ -610,7 +610,12 @@ written in the launch's transaction): a hold takes a wake's run away, that event
 (`RegistroDigest.Entry.lampds`: author lampd, not an answer, not a gift) makes its wake with
 actor `lampd-card` (`WakeDesk.cardActor`), born held `automatic_off` (`WakeRound.ask(automatic:
 false)`) and let go only when the retries are on; a run it starts is a repair under T9. The card is
-read in the digest all the same.
+read in the digest all the same. A block that says nothing (no reason of its own) waits for an
+Org chart director that has run here and whose last run neither failed nor was cut short, or
+that wrote its note on it (D207, `AssignedWork.Facts.directed`, read by `RecoveryDesk.directed`);
+otherwise it is an absence. A reason of its own is judged as E-R2 says. A project's absences are
+one signal (`AssignedWork.key`, D207): the first three named, «and N more»; a card of one item from
+before passes; with none left the signal passes and closes.
 
 ### Lane 3 · roles
 
