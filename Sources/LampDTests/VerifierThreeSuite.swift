@@ -66,7 +66,7 @@ enum VerifierThreeSuite {
             let bin = lampd.home + "/agentbin"
             try? FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
             try? FileManager.default.copyItem(atPath: "/bin/bash", toPath: bin + "/claude")
-            for shed in ["env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID", "env -i HOME=$HOME LAMPBOARD_HOME=$HOME PATH=/usr/bin:/bin"] {
+            for shed in ["env -u CLAUDECODE -u CLAUDE_CODE_SESSION_ID", "env -i HOME=$HOME LAMPBOARD_HOME=$HOME PATH=/usr/bin:/bin", "setsid -w", "env -i HOME=$HOME LAMPBOARD_HOME=$HOME PATH=/usr/bin:/bin setsid -w"] {
                 let out = RealLampD.run(bin + "/claude", ["-c", "\(shed) '\(lampd.binary)' item answer --item d --option yes --device iphone; exit $?"], home: lampd.home)
                 t.expect(out.code == 1 && out.err.contains("is the person's"), "\(shed): \(out.err)")
             }
