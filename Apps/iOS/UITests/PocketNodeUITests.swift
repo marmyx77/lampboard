@@ -103,8 +103,9 @@ final class PocketNodeUITests: LampDNodeCase {
 
     // MARK: - Runs that really go (fixture.py pocket)
 
-    /// T-B17, T-K07, T-K08, T-K11, T-K14: the Usage page is the machine's count: its days,
-    /// by role and by model, a period that changes what is asked, its account's limits.
+    /// T-B17, T-K07, T-K08, T-K09, T-K11, T-K14: the Usage page is the machine's count: its
+    /// days, by role, by model and by task, a period that changes what is asked, its
+    /// account's limits.
     func testUsageIsWhatTheMachineCounted() throws {
         try role("cap-\(device)")
         waitFor("pocket.back").tap()
@@ -117,12 +118,17 @@ final class PocketNodeUITests: LampDNodeCase {
         // The machine sends its last 14 days whatever the period (SpendDesk.daysShown).
         XCTAssertGreaterThanOrEqual(bars.count, 7)
         bars.element(boundBy: bars.count - 1).tap()
-        waitFor("pocket.days.head", toSay: "k", timeout: 10)
+        // «30 Nov: 1.1 M»: the day and what it took, in thousands or millions.
+        let head = waitFor("pocket.days.head", timeout: 10).label
+        XCTAssertNotNil(head.range(of: #": [0-9.]+ ?[kM]$"#, options: .regularExpression), "the day's total: «\(head)»")
         element("pocket.by.Role").tap()
         let mine = waitFor("pocket.spent.cap-\(device)/lead", timeout: 20)
         XCTAssertTrue(mine.label.contains("46k"), "the run's 46k, counted on the machine: «\(mine.label)»")
         element("pocket.by.Model").tap()
         XCTAssertTrue(waitFor("pocket.spent.claude-opus-4-5", timeout: 20).exists)
+        // T-K09: by task, as the machine counts its tasks (its directors' runs name none).
+        element("pocket.by.Task").tap()
+        XCTAssertTrue(waitFor("pocket.spent.No task", timeout: 20).exists, "the machine's tasks, asked by item")
         element("pocket.period.Month").tap()
         XCTAssertTrue(waitFor("pocket.spent.claude-opus-4-5", timeout: 30).exists, "a month asked of the machine, and answered")
         // T-K11: the machine's account, whose limits nobody read: not 0%.
