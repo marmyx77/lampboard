@@ -26,6 +26,34 @@ public enum PersonOnly {
         return refusal(caller(), to: what)
     }
 
+    /// The item verbs by which somebody acts for the person: an agent does none of them, by any
+    /// road. `item respond --from-word` is an agent's own answer (A-I22) and is asked where it is
+    /// carried out.
+    static let itemVerbs: Set<String> = ["answer", "respond", "skip", "dismiss", "did", "undo", "change", "settle", "run", "split", "retry", "tick", "reopen", "join", "spoke"]
+
+    /// Whether a device's word needs its door. Off until two things are there (D267): the
+    /// person's word on what a terminal of theirs with no door may do (a tmux pane), and a door
+    /// the suites can show with the real binary (eighty cases of theirs speak as the phone; a
+    /// variable would open it for an agent too). Until then an agent's `--device` is refused by
+    /// `Caller`, fail closed, and a terminal's is taken as before.
+    public static let doorRequired = false
+
+    /// `lampd item …` (D267): a device's word only through its door, a login from another
+    /// machine; the person's verbs never from an agent. Why it is refused; nil when it is not.
+    public static func item(_ arguments: [String], caller: () -> Caller, door: () -> Caller.Door) -> String? {
+        guard ["item", "voce"].contains(arguments.first ?? ""), let verb = arguments.dropFirst().first else { return nil }
+        if let device = option("device", arguments) {
+            if case .agent(let why) = caller() { return "--device is the person's: only the person speaks as a device, from their app (\(why)); nothing was done" }
+            if doorRequired, case .none(let why) = door() {
+                return "--device \(device) is a device's word, taken only from a login from another machine until devices sign (\(why)); nothing was done"
+            }
+            return nil
+        }
+        guard itemVerbs.contains(verb), !(verb == "respond" && arguments.contains("--from-word")) else { return nil }
+        guard case .agent(let why) = caller() else { return nil }
+        return "item \(verb) is the person's, from their app or their own terminal (\(why)); nothing was done"
+    }
+
     private static func option(_ name: String, _ arguments: [String]) -> String? {
         arguments.firstIndex(of: "--\(name)").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
     }

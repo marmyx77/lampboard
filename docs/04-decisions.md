@@ -9031,7 +9031,22 @@ used anywhere else, is refused, and so is a write without one where one was give
 - Where the cgroup does not say which unit it is, the run is the live one whose process is above, by
   its number and its start, before anything the environment says. In a user's namespace of somebody's
   own making, with neither to be read, nothing is its own.
-- A device is the person's: no verb of a run takes one.
+- A device is the person's: no verb of a run takes one, nor an agent's anywhere. From the command line,
+  `--device` is to be taken only through a door, until devices sign what they ask (written, and **not yet
+  required**: it waits for the person's word on a terminal with no door, a tmux pane, and for a door the
+  suites can show with the real binary): a login of the system's own ssh server (OpenSSH's,
+  owned by root and written by nobody else, or Tailscale SSH's) whose shell says it came from another
+  machine, never from loopback. That is the phone's road (`lampd item … --device phone` over ssh). The
+  person's item verbs (answer, respond, skip, dismiss, did, undo, change, settle, run, split, retry,
+  tick, reopen, join, spoke) are never an agent's, by any road (`item respond --from-word` is an
+  agent's own answer). **The door is a fence, not a wall**: an agent that can read the person's ssh key
+  can log in to this machine's own address on the network and come through it. The wall is the phone's
+  signature. No variable opens it, in any build: a suite shows the door by the
+  process tree it is handed, and the real binary's refusal.
+- Who speaks is one `Caller`, fail closed: an agent's variable or lampd's own words to a run
+  (`LAMPBOARD_RUN_ID`, `_PROJECT`, `_ROLE`, `_TOKEN`, `_MARK`), a run's unit, an agent's program above,
+  a user namespace of its own, a cgroup hidden from it, a `/proc` that cannot be read: each alone is an
+  agent.
 - Paperclip signs a token with the server's key. Here the agent is of the same account and could read
   the key; a random token leaves nothing to read.
 - **What stays a fence**, as D232's: a program of the same account can write the same files, ask

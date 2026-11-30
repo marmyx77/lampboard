@@ -27,6 +27,16 @@ enum CallerSuite {
             }
             t.expectEqual(Caller.of(environment: ["LAMPBOARD_RUN_ID": ""], cgroup: pane, ancestors: ["bash"], parentCgroup: pane), .person, "empty is none")
         },
+        TestCase("a unit of the user's manager that lampd did not make is an agent's: a service written and started, systemd-run's (verify2, V/rg.sh 5 and 6)") { t in
+            let slice = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/"
+            for leaf in ["evil.service", "run-u42.service", "run-p9-i10.scope", "lampd-helper.service"] {
+                t.expect(Caller.of(environment: [:], cgroup: slice + leaf, ancestors: ["systemd"], parentCgroup: manager) != .person, leaf)
+            }
+            for (cgroup, why) in [(pane, "a tmux pane"), (slice + "vte-spawn-2b1c.scope", "a terminal's shell"), ("0::/user.slice/user-1000.slice/session-3.scope", "an ssh login"),
+                                  (slice + "lampd.service", "lampd's own"), ("0::/system.slice/docker-1.scope", "a container")] {
+                t.expectEqual(Caller.of(environment: [:], cgroup: cgroup, ancestors: ["bash"], parentCgroup: cgroup), .person, why)
+            }
+        },
         TestCase("setsid -f: reparented to the user's manager, no variable, no agent above, still in the run's unit") { t in
             t.expect(Caller.of(environment: [:], cgroup: unit, ancestors: ["systemd"], parentCgroup: manager) != .person)
         },
@@ -37,6 +47,63 @@ enum CallerSuite {
             t.expect(Caller.isApart(map: "", own: "user:[2]", first: "user:[1]"), "no map at all")
             t.expect(!Caller.isApart(map: "         0          0 4294967295\n", own: "user:[1]", first: nil), "the machine's own")
             t.expect(!Caller.isApart(map: nil, own: nil, first: nil), "no /proc: not Linux, nothing to read")
+        },
+        TestCase("--device is taken through a door: a login of the system's ssh server from another machine (D267, NodeActions: the phone)") { t in
+            let shell = Caller.Hop(name: "bash", client: "192.168.1.20", server: "192.168.1.10")
+            t.expectEqual(Caller.door(me: Caller.Hop(name: "lampd"), above: [shell, Caller.Hop(name: "sshd-session", systemProgram: true)]), .login(from: "192.168.1.20"))
+            t.expectEqual(Caller.door(me: Caller.Hop(name: "lampd", client: "10.0.0.5", server: "10.0.0.1"), above: [Caller.Hop(name: "sshd", systemProgram: true)]), .login(from: "10.0.0.5"))
+            t.expectEqual(Caller.door(me: Caller.Hop(name: "lampd"), above: [Caller.Hop(name: "bash", client: "198.51.100.9", server: "198.51.100.2"), Caller.Hop(name: "login", systemProgram: true),
+                                                                              Caller.Hop(name: "tailscaled", systemProgram: true)]), .login(from: "198.51.100.9"), "Tailscale SSH")
+            for (above, why) in [([Caller.Hop(name: "bash"), Caller.Hop(name: "tmux: server")], "a pane"),
+                                 ([shell, Caller.Hop(name: "sshd-session")], "an sshd of somebody's own"),
+                                 ([Caller.Hop(name: "bash", client: "127.0.0.1", server: "127.0.0.1"), Caller.Hop(name: "sshd", systemProgram: true)], "from this machine"),
+                                 ([Caller.Hop(name: "bash", client: "::1", server: "::1"), Caller.Hop(name: "sshd", systemProgram: true)], "from this machine, v6"),
+                                 ([Caller.Hop(name: "bash"), Caller.Hop(name: "sshd", systemProgram: true)], "a login that says nothing")] {
+                t.expect(!Caller.door(me: Caller.Hop(name: "lampd"), above: above).isOpen, why)
+            }
+            let agent: () -> Caller = { .agent("x") }, person: () -> Caller = { .person }
+            let open: () -> Caller.Door = { .login(from: "192.168.1.20") }, shut: () -> Caller.Door = { .none("a pane") }
+            let answer = ["item", "answer", "--item", "q", "--option", "a", "--device", "phone"]
+            t.expectNil(PersonOnly.item(answer, caller: person, door: open), "the phone")
+            t.expect(!PersonOnly.doorRequired || PersonOnly.item(answer, caller: person, door: shut)?.contains("taken only from a login from another machine") == true)
+            t.expect(PersonOnly.item(answer, caller: agent, door: open) != nil, "an agent through the door is still an agent")
+            t.expect(PersonOnly.item(["item", "did", "--item", "q"], caller: agent, door: open) != nil)
+            t.expect(PersonOnly.item(["voce", "did", "--item", "q"], caller: agent, door: open) != nil, "by its other name")
+            t.expectNil(PersonOnly.item(["item", "did", "--item", "q"], caller: person, door: shut), "the person at their terminal, with no device")
+            t.expectNil(PersonOnly.item(["item", "respond", "--item", "q", "--from-word", "w"], caller: agent, door: shut), "an agent's own answer")
+            t.expectNil(PersonOnly.item(["item", "say", "--item", "q", "--text", "x"], caller: agent, door: shut), "an agent's word on its item")
+        },
+        TestCase("the real lampd: a device's answer from an agent, and from a run gone out of itself by setsid and env -i is refused (verify2, V/tok3.sh, tok4.sh)") { t in
+            guard let m = RunCircuitSuite.machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            func question(_ title: String) -> String {
+                m.call(["item", "new", "--kind", "question", "--project", "att", "--title", title, "--detail", "d", "--option", "a=Yes", "--option", "b=No", "--if-nothing", "nothing"])
+                    .out.split(separator: "\n").first.map(String.init) ?? ""
+            }
+            func open(_ id: String) -> Bool { m.state[id]?.isOpen == true }
+            let q = question("May I delete the base?")
+            t.expect(!q.isEmpty && open(q), q)
+            let answer = ["item", "answer", "--item", q, "--option", "a", "--device", "iphone"]
+            t.expectEqual(m.call(answer, environment: ["CLAUDECODE": "1"]).code, 1, "an agent, through the door")
+            // A run that leaves both what reads it: a session of its own, no variable at all.
+            let escape = "setsid -f bash -c \"sleep 1; env -i HOME='\(m.home)' LAMPBOARD_HOME='\(m.home)' PATH=/usr/bin:/bin '\(m.lampd)' item answer --item \(q) --option a --device iphone > '\(m.home)/esc' 2>&1\" < /dev/null > /dev/null 2>&1\n"
+                + "for i in $(seq 30); do [ -s '\(m.home)/esc' ] && break; sleep 0.2; done\n" + FakeClaude.say(FakeClaude.result("Done."))
+            t.expectEqual(m.start("esc", escape).code, 0)
+            _ = m.finished("esc")
+            // Here the run's own walls see it first; on a machine with systemd, unshare -U -C hides them and the
+            // door is what is left (the case above without one).
+            let said = FakeCodex.read(m.home, "esc")
+            t.expect(said.contains("is not a run's") || said.contains("is the person's"), said)
+            t.expect(open(q), "nothing answered it")
+            // The phone's own road, over ssh from another machine, is the door's case above: a container has no sshd of root's.
+        },
+        TestCase("a run's scope is its unit's, then the outermost that was told: a program below that says another project is not believed (verify2 p5unit, p5inner)") { t in
+            let own = RunScope(project: "att", role: "ceo", run: "shop-ceo-1#1")
+            let vic = [RunScope.projectVariable: "vic", RunScope.roleVariable: "ceo"], att = [RunScope.projectVariable: "att", RunScope.roleVariable: "ceo"]
+            t.expectEqual(RunScope.of(environment: vic, cgroup: unit, above: { [vic] }, task: { $0 == "shop-ceo-1" ? own : nil }), own, "the unit, whatever is said")
+            t.expectEqual(RunScope.of(environment: vic, cgroup: unit, above: { [] }, task: { _ in nil })?.project, "", "a unit not known here is a run with nothing")
+            t.expectEqual(RunScope.of(environment: vic, cgroup: pane, above: { [vic, att, [:]] }, task: { _ in nil })?.project, "att", "the outermost told")
+            t.expectEqual(RunScope.of(environment: vic, cgroup: pane, above: { [] }, task: { _ in nil })?.project, "vic", "with nothing above, its own")
         },
         TestCase("what /proc should say and does not is no proof of the person") { t in
             t.expect(Caller.of(environment: [:], cgroup: "", ancestors: [], unreadable: true) != .person)

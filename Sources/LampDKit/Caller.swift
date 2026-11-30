@@ -30,12 +30,31 @@ public enum Caller: Equatable, Sendable {
         if let name = variables.first(where: { !(environment[$0] ?? "").isEmpty }) { return .agent("run from an agent's session: \(name) is set") }
         if cgroup.contains(TaskExecutor.unitPrefix) { return .agent("run inside a role's run") }
         if let program = ancestors.first(where: programs.contains) { return .agent("run by \(program)") }
+        if let unit = foreignUnit(cgroup) { return .agent("run by \(unit), a unit of the user's manager that lampd did not make") }
         if apart { return .agent("run in a user namespace of its own") }
         if unreadable { return .agent("what /proc says of it cannot be read") }
         let root = "0::/"
         if cgroup.trimmingCharacters(in: .whitespacesAndNewlines) == root, let parentCgroup,
            parentCgroup.trimmingCharacters(in: .whitespacesAndNewlines) != root { return .agent("its cgroup is hidden from it, and not from the process above") }
         return .person
+    }
+
+    /// lampd's own unit: its service. A role's run is a unit too, said above.
+    static let ownUnits: Set<String> = ["lampd.service"]
+
+    /// The unit of the user's manager it runs in, when that unit is a service, or a transient one
+    /// `systemd-run` made, and not lampd's own (verify2, V/rg.sh: a run wrote evil.service and
+    /// started it). The person's terminals and logins are scopes of their own (`session-3.scope`,
+    /// `vte-spawn-….scope`, `tmux-spawn-….scope`), never a service.
+    static func foreignUnit(_ cgroup: String) -> String? {
+        for line in cgroup.split(separator: "\n") {
+            let parts = line.split(separator: "/").map(String.init)
+            guard let manager = parts.firstIndex(where: { $0.hasPrefix("user@") && $0.hasSuffix(".service") }), let leaf = parts.last,
+                  parts.count > manager + 1 else { continue }
+            if ownUnits.contains(leaf) { continue }
+            if leaf.hasSuffix(".service") || (leaf.hasPrefix("run-") && leaf.hasSuffix(".scope")) { return leaf }
+        }
+        return nil
     }
 
     /// This process's.

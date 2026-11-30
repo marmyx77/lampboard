@@ -237,6 +237,12 @@ case "item", "voce":
     // A cap's card is the person's alone: its answer raises the cap.
     if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
        let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
+    // The person's verbs, and a device's word, through their door (D267).
+    if let why = PersonOnly.item(arguments, caller: { .current(environment: environment) }, door: { Caller.currentDoor() }) {
+        // The iPhone reads what this prints, and nothing of the other stream.
+        if arguments.contains(NodeAction.device) { print(why) }
+        fail(why, code: 1)
+    }
     let asker = RequestAsker.current(environment: environment, scope: bound?.scope)
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), asker: asker, now: Date(),
