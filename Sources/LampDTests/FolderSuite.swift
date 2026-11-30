@@ -138,6 +138,17 @@ enum FolderSuite {
                     t.expectEqual(try F.whole(p, F.record(id, folder)).reason, reason, folder)
                 }
                 t.expect(!FileManager.default.fileExists(atPath: p.home + "/none"), "never made")
+                // A link to the keys: refused at the launch, and at the last look when it is swapped after.
+                try FileManager.default.createDirectory(atPath: p.home + "/.ssh", withIntermediateDirectories: true)
+                try FileManager.default.createSymbolicLink(atPath: p.home + "/keys", withDestinationPath: p.home + "/.ssh")
+                t.expectEqual(try F.whole(p, F.record("k", p.home + "/keys")).reason, "protected_folder")
+                try FileManager.default.createSymbolicLink(atPath: p.home + "/swap", withDestinationPath: plain)
+                let swap = F.record("s", p.home + "/swap"), run = try F.run(p, swap)
+                t.expectEqual(F.place(p, run, swap).path, p.home + "/swap")
+                try FileManager.default.removeItem(atPath: p.home + "/swap")
+                try FileManager.default.createSymbolicLink(atPath: p.home + "/swap", withDestinationPath: p.home + "/.ssh")
+                t.expect(ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p)).folderGate(run, swap)?.contains(".ssh") == true, "swapped after its launch")
+                try F.end(p, run)
                 t.expectEqual(F.worktrees(p).count, 0)
             }
             with(t) { p, repo in

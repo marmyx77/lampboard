@@ -99,7 +99,7 @@ extension TaskExecutor {
         guard record.spec.folder.hasPrefix("/") else { throw FolderRefusal(.relative, "\(record.spec.folder) is no absolute path") }
         let given = try WorktreeKeeper.given(record.spec.folder)
         // The same task's earlier runs worked here: a link that points elsewhere now is another folder.
-        if let before = try store.read({ try $0.lastGiven(of: record.id, before: run.n) }), FolderPath.same(before.path, given.path), !before.worktree {
+        if let before = try store.read({ try $0.lastGiven(before: run, path: given.path) }), !before.worktree {
             if let wrong = FolderGuard.check(before, WorktreeKeeper.see(before), home: WorktreeGit.real(paths.home)) { throw wrong }
         }
         return (given, nil)
@@ -256,10 +256,17 @@ struct PlacedProcess: TaskProcess {
 }
 
 extension StoreTransaction {
-    /// The folder the last run of an execution before the n-th was given.
-    func lastGiven(of execution: String, before n: Int) throws -> FolderGuard.Given? {
-        for run in try all(Engine.Run.self, where: "execution = ? AND n < ?", [.text(execution), .int(Int64(n))], order: "n DESC") {
-            if let given = try get(FolderRun.self, run.id)?.given { return given }
+    /// What the folder of this name was the last time a run of the same execution, or of the same
+    /// role (a director's wake is a new execution each time), was given it.
+    func lastGiven(before run: Engine.Run, path: String) throws -> FolderGuard.Given? {
+        let earlier: [Engine.Run]
+        if let project = run.project, let role = run.role {
+            earlier = try all(Engine.Run.self, where: "project = ? AND role = ? AND id <> ?", [.text(project), .text(role), .text(run.id)], order: "createdAt DESC, n DESC")
+        } else {
+            earlier = try all(Engine.Run.self, where: "execution = ? AND n < ?", [.text(run.execution), .int(Int64(run.n))], order: "n DESC")
+        }
+        for one in earlier {
+            if let given = try get(FolderRun.self, one.id)?.given, FolderPath.same(given.path, path) { return given }
         }
         return nil
     }

@@ -268,6 +268,43 @@ enum FolderCircuitSuite {
             }
         },
 
+        TestCase("E-K1: the person's task in a folder of the project, that folder swapped for a link to ~/.ssh, an agent's resume: no process, nothing there touched") { t in
+            with(t) { c in
+                agent(c)
+                let sub = c.folder + "/sub"
+                try FileManager.default.createDirectory(atPath: sub, withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(atPath: c.home + "/.ssh", withIntermediateDirectories: true)
+                F.write(c.home + "/.ssh/id", "key")
+                t.expectEqual(start(c, "job", ["folder": sub]).code, 0); t.expect(c.ended("job"))
+                try FileManager.default.removeItem(atPath: sub)
+                try FileManager.default.createSymbolicLink(atPath: sub, withDestinationPath: c.home + "/.ssh")
+                let said = c.lampd(["task", "resume", "--id", "job"], environment: ["CLAUDECODE": "1"])
+                t.expect(said.code != 0 && (said.out + said.err).contains(".ssh"), said.out + said.err)
+                t.expectEqual(log(c).filter { $0.hasPrefix("start") }.count, 1, "no process")
+                t.expectEqual(try FileManager.default.contentsOfDirectory(atPath: c.home + "/.ssh"), ["id"])
+                t.expectEqual(c.run("job", 2)?.errorCode, "workspace_validation_failed")
+            }
+        },
+
+        TestCase("E-K1: a director's wake after the project's folder itself was swapped for a link elsewhere: refused, by the role's own last run, though each wake is a task of its own") { t in
+            EngineCircuitSuite.with(t) { c in
+                let folder = c.home + "/work/" + EngineCircuitSuite.project
+                agent(c)
+                EngineCircuitSuite.runNow(c, "First.")
+                t.expect(c.until(60) { EngineCircuitSuite.round(c); return EngineCircuitSuite.over(c) }, "the first wake ran")
+                try FileManager.default.moveItem(atPath: folder, toPath: folder + "-real")
+                try FileManager.default.copyItem(atPath: folder + "-real", toPath: c.home + "/elsewhere")
+                try FileManager.default.createSymbolicLink(atPath: folder, withDestinationPath: c.home + "/elsewhere")
+                EngineCircuitSuite.runNow(c, "Second.")
+                t.expect(c.until(60) { EngineCircuitSuite.round(c); return EngineCircuitSuite.runs(c).count >= 2 && EngineCircuitSuite.over(c, 2) }, "\(EngineCircuitSuite.runs(c).map { "\($0.id) \($0.state)" })")
+                let second = EngineCircuitSuite.runs(c)[1]
+                t.expect(second.execution != EngineCircuitSuite.runs(c)[0].execution, "another execution")
+                t.expectEqual(second.errorCode, "workspace_validation_failed", second.detail ?? "")
+                t.expect(second.detail?.contains("is now") == true, second.detail ?? "")
+                t.expectEqual(log(c).filter { $0.hasPrefix("start") }.count, 1, "no process in it")
+            }
+        },
+
         TestCase("E-K1: the folder is there when it is asked and gone when it starts, and gone before: each said by name, and no agent anywhere else") { t in
             with(t) { c in
                 agent(c)

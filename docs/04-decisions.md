@@ -8595,6 +8595,13 @@ checkout) is no work of its. More than 2000 such commits, or a HEAD that has bee
 
 **Signal to revisit.** Twenty worktrees that all say they may go.
 
+Amended with lane agents: a run never works in a folder of keys or of lampd's and Claude Code's
+own (`~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config/lampd`,
+`~/.local/state/lampd`, `~/.claude`), wherever a link points from, at the launch and at the last
+look, whoever caused it; and a folder that was another the last time the same task, or the same
+role, was given it is refused. The list becomes lane agents' `SpecGate.protectedRefusal` when the
+two meet.
+
 ## D343 · Nothing a repository's own settings name is run when its folder is made ready
 
 **Decided.** Hooks, the file watcher and the filters of the repository's own configuration are off

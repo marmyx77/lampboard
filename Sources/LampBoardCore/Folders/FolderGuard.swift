@@ -9,6 +9,7 @@ public struct FolderRefusal: Error, Equatable, Sendable, CustomStringConvertible
         case relative = "relative_cwd"
         case notAFolder = "not_a_folder"
         case tooWide = "fallback_agent_home_cwd"
+        case protected = "protected_folder"
         case gone = "missing_worktree"
         case moved = "persisted_cwd_mismatch"
         case notRepository = "git_worktree_base_not_git_checkout"
@@ -84,6 +85,9 @@ public enum FolderGuard {
         }
     }
 
+    /// Folders of the home no run works in, wherever a link points from: keys, and lampd's and Claude Code's own.
+    public static let protected = [".ssh", ".gnupg", ".aws", ".kube", ".docker", ".config/lampd", ".local/state/lampd", ".claude"]
+
     // theirs: server/src/services/heartbeat/workspaces.ts#assertGitSensitiveAdapterWorkspaceValid at dadbc495
     // theirs: server/src/services/workspace-runtime.ts#inspectManagedGitWorktreeBranch at dadbc495
     public static func check(_ given: Given, _ seen: Seen, home: String) -> FolderRefusal? {
@@ -92,6 +96,7 @@ public enum FolderGuard {
         guard let real = seen.real else { return .init(given.worktree ? .gone : .notAFolder, "\(given.path) is not there any more") }
         guard seen.isFolder else { return .init(.notAFolder, "\(given.path) is not a folder") }
         if FolderPath.same(real, "/") || FolderPath.same(real, home) { return .init(.tooWide, "\(given.path) is not a folder of its own to work in") }
+        if let kept = Self.protected.first(where: { FolderPath.inside(real, home + "/" + $0) }) { return .init(.protected, "\(given.path) is in ~/\(kept), where no run works") }
         if !FolderPath.same(real, given.real) { return .init(.moved, "\(given.path) is now \(real), and it was \(given.real)") }
         guard let was = given.repository else { return nil }
         if let failed = seen.failed { return .init(.unknown, "git could not be asked of \(given.path): \(failed)") }

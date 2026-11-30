@@ -98,6 +98,10 @@ enum FolderTurnSuite {
             t.expectEqual(check({ _ in }, { $0.failed = "no answer" }), "git_inspection_failed")
             t.expectEqual(check({ $0.worktree = false }, { $0.branch = "whatever" }), "fine")
             t.expectEqual(check({ $0.real = "/caff\u{e9}"; $0.top = "/caff\u{e9}" }, { $0.real = "/caffe\u{301}" }), "persisted_cwd_mismatch", "bytes, not looks")
+            for kept in ["/home/me/.ssh", "/home/me/.ssh/keys", "/home/me/.config/lampd", "/home/me/.claude/projects"] {
+                t.expectEqual(check({ $0.real = kept; $0.repository = nil; $0.worktree = false }, { $0.real = kept; $0.repository = nil }), "protected_folder", kept)
+            }
+            t.expectEqual(check({ $0.real = "/home/me/.sshx"; $0.repository = nil; $0.worktree = false }, { $0.real = "/home/me/.sshx"; $0.repository = nil }), "fine", "a name that begins the same")
         },
     ])
 
