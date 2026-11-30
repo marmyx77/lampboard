@@ -60,7 +60,9 @@ enum VerifierThreeSuite {
                               "item withdraw --item d --device iphone",
                               "item decide-by --item d --by today --device iphone"] {
                     let out = agent(lampd, variable, words)
-                    t.expect(out.code == 1 && out.err.contains("is the person's"), "\(variable) \(words): \(out.err)")
+                    // A request's withdrawal is the requests' desk's first (p-base's order): refused there for another's.
+                    let refused = out.err.contains("is the person's") || words.hasPrefix("item withdraw") && out.err.contains("is another agent's")
+                    t.expect(out.code == 1 && refused, "\(variable) \(words): \(out.err)")
                 }
                 t.expectEqual(agent(lampd, variable, "mac-link", input: #"{"v":1}"# + "\n").code, 1, "mac-link")
             }
