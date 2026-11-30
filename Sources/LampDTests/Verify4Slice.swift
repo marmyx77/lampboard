@@ -38,8 +38,6 @@ enum Verify4Slice {
                 try b.cap(.project("shop"), 1000, .tokens, .lifetime)
                 try b.run("dead", role: "a")
                 let dead = try proc(b, "dead#1"); _ = dead.line?(say("d", 10)); dead.line = nil   // killed: its process is gone, its row still running
-                // Quiet: what it held and did not use may be taken back (D258).
-                usleep(UInt32((BudgetedProcess.quiet + 0.5) * 1_000_000))
                 try b.run("live", role: "b")
                 let live = try proc(b, "live#1")
                 var total = 0, k = 0, stoppedAt = -1
@@ -47,10 +45,11 @@ enum Verify4Slice {
                 live.line = nil
                 let incidents = try b.see { try $0.incidents(open: true).map { "\($0.threshold) \($0.observed)/\($0.amountLimit)" } }
                 print("X2 the dead one held", try held(b), "the live one read", total, "stopped at line", stoppedAt, "incidents", incidents, "stops", try b.see { try $0.stops().map { "\($0.run ?? "-") \($0.state) \($0.reason)" } })
-                t.expect(total > 900, "a run killed with its slice stops the other at \(total) of 1000 free")
-                // Asked only of a cap that is reached: what the dead one held was taken back (D258).
-                let unreached = try b.see { try $0.incidents(open: true).filter { $0.threshold == .hard && $0.observed < $0.amountLimit } }
-                t.expect(unreached.isEmpty, "the person is asked to raise a cap that is not reached: \(incidents)")
+                // Nothing is cut from the dead one's slice from outside (D258): the other stops with the
+                // held-room card, its stop is the cap's, and it goes on when the dead one is reaped.
+                t.expect(total >= 400 && total < 1000, "\(total)")
+                t.expectEqual(try b.see { try $0.incidents(open: true).filter { $0.threshold == .hard }.count }, 1, "the held-room card: \(incidents)")
+                t.expectNotNil(try b.see { try $0.stops("run = 'live#1'").first }, "its stop is the cap's")
             }
         },
         TestCase("X8 a run that finds the room held by runs still at work: the held-room card, its task waits, and goes on when the room is given back") { t in

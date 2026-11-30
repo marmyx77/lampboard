@@ -9287,10 +9287,11 @@ go only to read on or to end; its writes for the others are made by another thre
 spent past what was read is what each had printed and not yet been read, and its call in flight:
 **A + 2N lines** at any load (ten real runs, a line every 50 ms, load 27: 1300 of 1000, where 8050
 were spent before). A cap lowered while runs go is obeyed at their next line: no slice of before
-passes it. What a run holds and does not use is taken back once it has been quiet three seconds
-(it has then written all it used), so one that thinks, or was killed holding a slice, keeps no
-other waiting; one whose room is held by runs still at work waits ten seconds, then stops with
-the held-room card (a hard incident below the cap): its task waits, and goes on when the room is
+passes it. Nothing is cut from a run's slice from outside it: what the others hold and do not use
+they give back at their next line, asked by the same signal, because only they know exactly what
+they read (cutting the slice of a run that seemed quiet let three runs read 3816 under 2844,
+30 November). One whose room is held by runs at work, thinking, or killed holding a slice, waits
+ten seconds, then stops with the held-room card (a hard incident below the cap): its task waits, and goes on when the room is
 given back, or at a raise. A confined run is in a session of its own: it is frozen through its
 process table (lane run, at the merge); until then its bound is in lines read only. A run cut short is charged what was seen of it at the card's
 price in dollars too, as a lower bound: a cap in dollars and the reports see its dollars. A run whose
