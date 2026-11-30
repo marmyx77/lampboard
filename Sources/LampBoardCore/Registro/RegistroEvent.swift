@@ -148,6 +148,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         /// yet, by when, taken back from everyone (D350–D352).
         case archive, restore, keep, unread, withdraw
         case decideBy = "decide_by"
+        /// The task of a card of `lampd`'s own, dropped on the person's word: «Drop it» (`CardStep.task`).
+        case drop
     }
 
     public var item: String
@@ -257,7 +259,7 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         // Written with the request's own row, in one write (`RequestDesk`).
         case .respond, .skip, .dismiss: return nil
         // What it made is the run's own, or the role's.
-        case .step: return nil
+        case .step, .drop: return nil
         case .archive: return RegistroEvent(at: now, .archived(item: item, by: device))
         case .restore: return RegistroEvent(at: now, .restored(item: item, by: device))
         case .keep: return RegistroEvent(at: now, .kept(item: item, by: device))

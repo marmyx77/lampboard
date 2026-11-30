@@ -58,8 +58,9 @@ struct HubInboxAsk: View {
         VStack(spacing: 8) {
             // The proposal is not the one to take where a decision was taken already.
             ForEach(item.options) { option in
-                // A card's one step is marked as a proposal is, with no word for it.
-                HubInboxOption(option: option, marked: (option.proposed || item.cardStep != nil) && item.prior == nil) { feed.press(option.button) }.measured("option " + option.button.title)
+                // A card's step is marked as a proposal is, with no word for it while it is the one choice.
+                let step = item.cardStep != nil && option.button.act == .step
+                HubInboxOption(option: option, marked: (option.proposed || step) && item.prior == nil) { feed.press(option.button) }.measured("option " + option.button.title)
             }
         }
         .padding(.top, 16)

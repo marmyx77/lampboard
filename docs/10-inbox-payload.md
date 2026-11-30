@@ -266,6 +266,15 @@ hello, and no cap counts a hello yet. Refused, the code is `invalid` with the ru
 (no seal, another project's task), `closed`, or `not_found`. An app draws the button with the
 step's own words; without the verb it shows the step to copy, as before.
 
+**«Drop it» *(D346)*.** Beside a sealed step that names a task (`task retry`, `task resume`),
+`facts.verbs` has `drop` and `payload.can` says `drop`. The verb carries only `item`: as the
+person (refused to an agent), in one write of the store, `lampd` marks the card's task `dropped`
+with «Dropped by the person, from <device>» and when, unless a run of it is on its way; no run
+starts, the card is cleared by `you`, and `task retry`, `task resume` and every rule refuse the
+task after it («<task> was dropped by the person»). Refused, the code is `invalid` (no seal,
+another project's task, no task, a run on its way), `closed` or `not_found`. An app draws it as the
+card's second choice, «Drop it», key 2, the step then lampd's proposal; without the verb, the step alone.
+
 ## Pictures
 
 PNG, JPEG, GIF, WebP and HEIC, told by their first bytes and not by their name; at most

@@ -41,6 +41,8 @@ extension TaskExecutor {
     }
 
     public func retry(_ request: RetryRequest, now: Date) -> Retried {
+        // Dropped on the person's word: nobody tries it again (D346, «Drop it»).
+        if ((try? Store.open(paths).read { try $0.record(request.execution) }) ?? nil)?.status == .dropped { return .refused(Self.droppedWords(request.execution)) }
         var decided: (observed: String, actor: String, answer: RetryAsk.Answer)?
         do {
             // Its retry that counts down: let go in the same write as its receipt.
@@ -62,6 +64,8 @@ extension TaskExecutor {
         if case .already(let run) = decided.answer { return .already(run: run) }
         return behind(request, now: now)
     }
+
+    static func droppedWords(_ id: String) -> String { "\(id) was dropped by the person" }
 
     /// A run behind the one they saw, with its receipt, decided again in the write that makes it.
     private func behind(_ request: RetryRequest, now: Date) -> Retried {
@@ -90,7 +94,7 @@ extension TaskExecutor {
             try WakeDesk.attach(tx, wake, to: run.id)
             try receipt(tx, request, observed: found.observed, actor: found.actor, run: run.id)
             made = run.id
-        }) { _ in nil }
+        }) { found in found?.status == .dropped ? Self.droppedWords(request.execution) : nil }
         if let other { return .already(run: other) }
         if let refusal { return refusedRetry(request, refusal, now: now) }
         if let made { return .started(run: made, outcome) }

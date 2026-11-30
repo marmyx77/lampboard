@@ -6,7 +6,7 @@ import LampBoardCore
 /// out to break it, until the person's commands are signed by their device.
 public enum PersonVerbs {
 
-    static let item: Set<String> = ["answer", "respond", "skip", "dismiss", "did", "undo", "change", "settle", "close", "run", "split", "retry", "tick", "reopen", "join", "step",
+    static let item: Set<String> = ["answer", "respond", "skip", "dismiss", "did", "undo", "change", "settle", "close", "run", "split", "retry", "tick", "reopen", "join", "step", "drop",
                                      // The list's (D350-D352): put away, brought back, kept, marked unread.
                                      "archive", "restore", "keep", "unread"]
 

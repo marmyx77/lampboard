@@ -190,7 +190,12 @@ public struct InboxItem: Sendable {
     /// The proposal first, what only the person can do last (I1).
     public var options: [Option] {
         // A card of lampd's own: its step, the one choice, as the mock draws a choice.
-        if let step = cardStep { return [Option(button: ItemButton(.step, step.label, small: step.small, style: .primary), key: "1", detail: step.small, proposed: false, onlyYou: false)] }
+        if let step = cardStep {
+            // Mock 2: «Drop it» beside it, and the step lampd's proposal once there are two.
+            let drop = cardDrop
+            return [Option(button: ItemButton(.step, step.label, small: step.small, style: .primary), key: "1", detail: step.small, proposed: drop, onlyYou: false)]
+                + (drop ? [Option(button: ItemButton(.drop, "Drop it"), key: "2", detail: nil, proposed: false, onlyYou: false)] : [])
+        }
         guard isOpen, InboxSay.verb(.option, on: row, can: here.can) != nil else { return [] }
         return ItemPage.optionActions(row.options ?? [], device: here.device).compactMap { action in
             guard case .option(let id) = action.kind, let option = row.options?.first(where: { $0.id == id }) else { return nil }
@@ -214,6 +219,9 @@ public struct InboxItem: Sendable {
 
     /// A card of `lampd`'s own whose step this machine runs: a button, not a command to copy.
     public var cardStep: CardStep? { isOpen && new(.step, CardStep.can) ? CardStep.of(facts?.step) : nil }
+
+    /// Whether this machine drops the task of the card's step: «Drop it» (mock 2).
+    public var cardDrop: Bool { cardStep?.task != nil && new(.drop, CardStep.dropCan) }
 
     public var steps: [Step] {
         guard isOpen, cardStep == nil else { return [] }

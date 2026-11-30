@@ -456,7 +456,11 @@ extension ItemFacts {
         let item = entry.item
         var out = newVerbs(entry, row: row)
         // Offered only where lampd sealed it, and where a press runs it (D346).
-        if entry.isOpen, let step = CardStep.of(item), step.runs, context.proven(item) { out.append(.step) }
+        if entry.isOpen, let step = CardStep.of(item), context.proven(item) {
+            if step.runs { out.append(.step) }
+            // «Drop it» beside the step of a run's card (mock 2).
+            if step.task != nil { out.append(.drop) }
+        }
         let undoable = item.kind == .decided && session != nil
         switch row.section {
         case .needsYou where !entry.isOpen:

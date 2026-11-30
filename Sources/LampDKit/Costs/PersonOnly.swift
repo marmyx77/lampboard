@@ -21,6 +21,7 @@ public enum PersonOnly {
         case ("devices", "add"), ("devices", "revoke"): what = "give or take away a device's key"
         case ("resume", _): what = "lift a STOP"
         case ("item", "step"): what = "run a card's step"
+        case ("item", "drop"): what = "drop a card's task"
         case ("away", _): what = "say where they are"
         default: return nil
         }

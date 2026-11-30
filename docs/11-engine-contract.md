@@ -138,7 +138,8 @@ The executor's task. Today's `tasks.jsonl` rows are here, with no `item`.
 | `version` `createdAt` `updatedAt` | the store |
 
 `origin` is `person` or `auto`; `lost` for one only its runs name. `status` is `ready`,
-`deferred`, `suspended`, `done`, `failed`, `unknown`.
+`deferred`, `suspended`, `done`, `failed`, `unknown`, `dropped` (the person's «Drop it» on its card, D346:
+nothing starts it again; `reason` says who, `updatedAt` when).
 
 ### `runs`
 

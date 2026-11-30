@@ -9562,6 +9562,10 @@ Nothing of the mock whose verb no machine has is drawn.
   role. «Try now» (`lampd role test`) is a command to copy until a hello's cost is counted against a
   cap (`HelloCosts`, p-hire): a press would spend a hello no cap looks at. What stays a fence: the
   key file in lampd's state folder, as for decisions; a run that can read that folder can seal.
+- «Drop it», approved by the owner on 30 November: a sealed card whose step names a task offers
+  it beside the step. `item drop` is the person's; it marks the task `dropped` with who and when in
+  one write, starts nothing, closes the card, and every road that starts a task refuses it after.
+  A run on its way is not dropped under: it is stopped first, or let end.
 
 ## D347 · What ended without its answer is not drawn as done
 

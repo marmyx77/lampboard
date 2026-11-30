@@ -98,7 +98,7 @@ public enum RegistroCommand {
             guard let item = need("item"), let to = need("to") else { return .failed("item give needs --item and --to") }
             return .wrote([RegistroEvent(at: now, .given(item: item, to: to))], echo: item)
 
-        case "did", "undo", "run", "split", "tick", "wake", "reopen", "change", "settle", "retry", "join", "spoke", "step", "restore", "keep", "unread", "decide-by", "archive":
+        case "did", "undo", "run", "split", "tick", "wake", "reopen", "change", "settle", "retry", "join", "spoke", "step", "drop", "restore", "keep", "unread", "decide-by", "archive":
             // Carried out by `ItemDesk`: here only the words are checked.
             guard need("item") != nil else { return .failed("item \(verb) needs --item") }
             if verb == "archive" { return .failed("an item is put away by the person, from one of their devices") }

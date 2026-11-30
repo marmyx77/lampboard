@@ -191,11 +191,25 @@ enum InboxCardE2ESuite {
                 }, at: Date().addingTimeInterval(-3600))
                 machine.say()
                 choose("failed-t1")
-                a.expectEqual(machine.list("options"), ["1 Try once more"])
+                a.expectEqual(machine.list("options"), ["1 Try once more *", "2 Drop it"])
                 a.expectEqual(machine.list("steps"), [], "not a command to copy")
                 a.expectEqual(machine.press(["key": "1"]), 204, "its key")
                 a.expectEqual(machine.receive().map(\.verb), [.step])
                 a.expectEqual(machine.text("sent"), "Asked of test. The card goes when a newer run starts.")
+            },
+
+            TestCase("«Drop it» on a failed run's card: key 2 sends drop, once, and says nothing starts it again") { a in
+                guard fresh(a) else { return }
+                machine.add(InboxFixture.item("failed-d", .problem, "shop", "Search index failed 3 times", "Out of memory each time.") { item in
+                    item.author = "lampd"
+                    item.source = ItemSource(text: "out of memory", via: ItemSource.executor)
+                    item.step = "lampd task retry --id t1"
+                }, at: Date().addingTimeInterval(-3600))
+                machine.say()
+                choose("failed-d")
+                a.expectEqual(machine.press(["key": "2"]), 204, "its key")
+                a.expectEqual(machine.receive().map(\.verb), [.drop])
+                a.expectEqual(machine.text("sent"), "Asked of test. Dropped: nothing starts it again.")
             },
 
             TestCase("A-A22: the failed run leads the blocked work of its role: on its page «Comes with it», counted once, and the other in its words") { a in

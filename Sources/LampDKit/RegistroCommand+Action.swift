@@ -13,7 +13,7 @@ extension RegistroCommand {
         guard let verb = name.flatMap(RegistroAction.Verb.init(rawValue:)), let item = o.value("item") else { return nil }
         let files = o.values("file")
         switch verb {
-        case .give, .did, .undo, .run, .split, .wake, .reopen, .change, .retry, .join, .close, .tick, .step, .restore, .keep, .unread: break
+        case .give, .did, .undo, .run, .split, .wake, .reopen, .change, .retry, .join, .close, .tick, .step, .drop, .restore, .keep, .unread: break
         // Putting away is the person's: an agent proposes, and does not.
         case .archive, .withdraw: guard o.value("device") != nil, !inSession else { return nil }
         case .decideBy: guard o.value("by") != nil else { return nil }
