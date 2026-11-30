@@ -16,6 +16,47 @@ enum CheckRoleWorkSuite {
     static func does(_ b: Bench, _ words: [String], by actor: RoleAssignment.Actor = qa) -> String? { RoleAssignDesk(paths: b.paths).refusal(["item"] + words, by: actor) }
 
     static let suite = TestSuite("lampd: a role that only checks", [
+        RoleWorkGivenSuite.bench("verify7 (2): by the real binary, a role that only checks attaches nothing, before anything else is looked at; it reads") { t, b in
+            checking(b)
+            RoleWorkGivenSuite.item(b, "w", "cto")
+            b.start("qa")
+            let session = "11111111-1111-4111-8111-111111111111"
+            try TaskLedger(paths: b.paths).write(runs: [TaskRunRecord(task: "core-qa-1", run: 1, unit: TaskExecutor.unitName("core-qa-1"), phase: .finished, at: b.now, account: "a", session: session)])
+            guard let binary = ProcessInfo.processInfo.environment["LAMPD_BIN"] else { return t.fail("no LAMPD_BIN") }
+            func run(_ words: [String], input: String? = nil) -> (Int32, String) {
+                let p = RoleKillSuite.lampd(binary, words, b), err = Pipe(), stdin = Pipe()
+                p.environment?["CLAUDECODE"] = "1"
+                p.environment?["CLAUDE_CODE_SESSION_ID"] = session
+                p.standardError = err; p.standardInput = stdin
+                try? p.run()
+                if let input { stdin.fileHandleForWriting.write(Data(input.utf8)) }
+                try? stdin.fileHandleForWriting.close()
+                let said = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+                p.waitUntilExit()
+                return (p.terminationStatus, said)
+            }
+            let attach = run(["item", "attach", "--item", "w", "--name", "a.txt"], input: "x")
+            t.expect(attach.0 == 1 && attach.1.contains("qa only checks"), attach.1)
+            t.expect(!FileManager.default.fileExists(atPath: b.paths.stateDirectory + "/item-files/w"), "nothing kept")
+            let note = run(["item", "note", "--item", "w", "--text", "done"])
+            t.expect(note.0 == 1 && note.1.contains("qa only checks"), note.1)
+            t.expectEqual(run(["item", "show", "--item", "w"]).0, 0)
+        },
+        RoleWorkGivenSuite.bench("verify7 (3): changed on the disk to work, it still only checks until the person keeps the change; put back or not answered, it checks") { t, b in
+            checking(b)
+            TeamEditsSuite.round(b)
+            TeamLossSuite.settings(b, "    check: true\n", "")
+            t.expect(RoleAssignDesk(paths: b.paths).checks("core-exec-team/qa"), "not answered yet: it holds")
+            TeamEditsSuite.round(b)
+            t.expect(RoleAssignDesk(paths: b.paths).checks("core-exec-team/qa"), "asked, not answered")
+            t.expectEqual(TeamEditsSuite.items(b).count, 1)
+            TeamEditsSuite.press(b, "keep")
+            t.expect(!RoleAssignDesk(paths: b.paths).checks("core-exec-team/qa"), "kept by the person: it works now")
+            // Made one that checks on the disk: it checks at once, before anybody answers.
+            TeamEditsSuite.round(b)
+            TeamLossSuite.settings(b, "  qa:\n    tokens: 600000\n", "  qa:\n    tokens: 600000\n    check: true\n")
+            t.expect(RoleAssignDesk(paths: b.paths).checks("core-exec-team/qa"))
+        },
         RoleWorkGivenSuite.bench("D381 it says what it found and asks the person; it gives, settles, takes back, reopens, joins and writes for another nothing") { t, b in
             RoleWorkGivenSuite.item(b, "w", "cto"); RoleWorkGivenSuite.item(b, "own", "qa")
             t.expectNil(does(b, ["say", "--item", "w", "--text", "x"]))
@@ -27,7 +68,9 @@ enum CheckRoleWorkSuite {
             t.expect(RoleAssignDesk(paths: b.paths).checks("core-exec-team/qa"))
             t.expect(!RoleAssignDesk(paths: b.paths).checks("core-exec-team/cto"))
             t.expectNil(does(b, ["say", "--item", "w", "--text", "x"]))
-            t.expectNil(does(b, ["note", "--item", "w", "--text", "x"]))
+            // A director's note takes an item out of the director's digest: that is settling it.
+            t.expect(does(b, ["note", "--item", "w", "--text", "x"])?.contains("qa only checks") == true, "verify7 (1)")
+            t.expect(does(b, ["attach", "--item", "w", "--name", "a.png"])?.contains("qa only checks") == true, "verify7 (2)")
             t.expectNil(does(b, ["new", "--kind", "question", "--project", b.project, "--role", "qa", "--title", "Is it done?"]))
             t.expectNil(does(b, ["new", "--kind", "question", "--project", b.project, "--title", "Is it done?"]))
             for words in [["give", "--item", "w", "--to", "cto"], ["resolve", "--item", "w"], ["withdraw", "--item", "w"], ["close", "--item", "w"], ["reopen", "--item", "w"],

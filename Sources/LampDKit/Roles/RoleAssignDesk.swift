@@ -177,13 +177,20 @@ public struct RoleAssignDesk {
     public func checks(_ key: String?) -> Bool {
         guard let parts = key?.components(separatedBy: "/"), parts.count == 2, let team = TeamsConfig.load(paths.teamsFile).projects[parts[0]],
               team.roles?.contains(parts[1]) == true, let folder = team.folder else { return false }
-        return TeamFolder.check(folder: folder).team?.role(parts[1])?.settings.check == true
+        if TeamFolder.check(folder: folder).team?.role(parts[1])?.settings.check == true { return true }
+        // Made to work on the disk: it still only checks until the person keeps that (D383).
+        return (try? TeamDesk(paths: paths, folder: folder).heldSidecar()).flatMap { held in
+            var files = TeamFolder.read(folder: folder).files
+            files[TeamFormat.sidecar] = held
+            return TeamFormat.check(files: files, folder: (folder as NSString).lastPathComponent).team?.role(parts[1])?.settings.check
+        } == true
     }
 
     /// What a role that only checks may do with `lampd item`: say, and ask (D381).
-    static let checking: Set<String> = ["say", "note", "show", "list", "seen", "inbox", "today", "file", "revision", "wait"]
+    /// Not `note`: a director's note takes an item out of the director's digest, which is settling it.
+    static let checking: Set<String> = ["say", "show", "list", "seen", "inbox", "today", "file", "revision", "wait", "digest", "prior", "done"]
 
-    func checkRefusal(_ verb: String, _ arguments: [String], by actor: RoleAssignment.Actor) -> String? {
+    public func checkRefusal(_ verb: String, _ arguments: [String], by actor: RoleAssignment.Actor) -> String? {
         guard checks(actor.role) else { return nil }
         func option(_ name: String) -> String? { arguments.firstIndex(of: "--" + name).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil } }
         let name = actor.role?.components(separatedBy: "/").last ?? "it"

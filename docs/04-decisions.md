@@ -8330,8 +8330,17 @@ wake itself. A role that also gave work would check its own.
 of its own (`new --kind question|blocked`, under its own name, caused by nothing). It gives,
 settles, takes back, reopens, joins, puts off, writes for another and declares gone nothing,
 each refused with what it may do instead. Enforced at the write (`RoleAssignDesk.checkRefusal`),
-not by its prompt. It is read from the run's unit or conversation as D272 reads who asks; one
-written into the folder by hand and not in teams.json is nobody's (D270).
+not by its prompt, and before anything else of the item is looked at (`attach` too). Not `note`:
+a director's note takes an item out of the director's digest, which is settling it. It is read
+from the run's unit or conversation as D272 reads who asks; one written into the folder by hand
+and not in teams.json is nobody's (D270).
+
+**What holds today.** At this tip lampd starts no role but the director (lane work's `rolesRun`
+is not merged), so these refusals have no run to hold yet: they hold for a run of the role once
+lampd starts one, and for a conversation known as the role's. A conversation the person opens
+by hand is not the role's, and is held only by what holds every agent. Which run is which role
+is read from its cgroup's name, which a run can make for itself: a fence, until lane agents' or
+lane run's proof of a run (their token, or systemd's own record) is taken here.
 
 ## D382 · What wakes a role that only checks
 
@@ -8345,7 +8354,8 @@ reading `RoleSettings.check`; this lane gives the field and the refusals.
 ## D383 · Whether a role only checks is the person's, and a restore keeps it
 
 **Decided.** `check` is a limit as a permission or a cap is (D270): changed on the disk with no
-run, it is asked of the person (D271); a restore keeps it as it is now, both ways — no role that
+run, it is asked of the person (D271), and until they keep the change a role that only checked
+still only checks; a restore keeps it as it is now, both ways — no role that
 only checks becomes one that works by a restore, nor the other way.
 
 ## D384 · The watchdog's mandate, service and scope are not all here

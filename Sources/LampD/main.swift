@@ -144,6 +144,9 @@ case "mac-link":
     exit(client.run(lines: MacLinkClient.standardInputLines()))
 
 case "item", "voce":
+    // A role that only checks says and asks, before anything else of the item is looked at (D381).
+    if let why = RoleAssignDesk(paths: paths).checkRefusal(arguments.dropFirst().first.map { $0.hasPrefix("--") ? "new" : $0 } ?? "", Array(arguments.dropFirst()),
+                                                           by: RoleAssignDesk.current(paths: paths, environment: environment)) { fail(why, code: 1) }
     if arguments.dropFirst().first == "digest" {
         // For whatever wakes a director: what changed of class since the last
         // digest, and its fingerprint. Exit 3 when there is nothing new — the

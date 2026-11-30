@@ -182,6 +182,24 @@ extension TeamDesk {
         }
     }
 
+    /// The sidecar as it was before the changes nobody saved by the door and the person has not
+    /// kept: nil when there are none since what the person last kept.
+    func heldSidecar() throws -> String? {
+        _ = try adopted()
+        let state = RegistroStore(paths: paths).state()
+        return try Store.open(paths).read { tx in
+            var held: String?
+            let saved = "seq IN (SELECT seq FROM teamSaves WHERE project = ? AND state = 'saved')"
+            for file in try tx.all(TeamSaveFile.self, where: "project = ? AND path = ? AND " + saved, [.text(project), .text(TeamFormat.sidecar), .text(project)], order: "seq DESC") {
+                guard let save = try tx.get(TeamSave.self, key: [.text(project), .int(Int64(file.seq))]), save.source == "disk" else { break }
+                // Kept by the person, or nothing to ask: from here on it holds.
+                if save.item == TeamEdits.nothing || save.item.flatMap({ state[$0] })?.answer == TeamEdits.keep { break }
+                held = file.beforeText
+            }
+            return held
+        }
+    }
+
     /// Whether the team had this role by the person's word: by Change team or by a hire, and
     /// not by what somebody wrote in the folder.
     func wasRole(_ role: String) -> Bool {
