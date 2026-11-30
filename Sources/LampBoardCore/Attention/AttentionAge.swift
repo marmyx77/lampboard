@@ -16,11 +16,15 @@ public enum AttentionAge {
 
     /// Why a card is stale; the label moves it to the stale group and withdraws nothing.
     // theirs: server/src/services/attention.ts#resolveAttentionStale at dadbc495
-    public static func stale(_ card: AttentionCard, since: Date, itemClosed: Bool = false, expiresAt: Date? = nil, now: Date) -> Stale? {
+    /// - Parameters:
+    ///   - since: when what is important of it last changed; its age counts from then.
+    ///   - createdAt: when it was made; a decision's share of its time counts from then, as theirs.
+    public static func stale(_ card: AttentionCard, since: Date, createdAt: Date? = nil, itemClosed: Bool = false, expiresAt: Date? = nil, now: Date) -> Stale? {
         if itemClosed { return .itemClosed }
         if card.source == .decision, let expiresAt {
-            let window = expiresAt.timeIntervalSince(card.activityAt)
-            if window > 0, now.timeIntervalSince(card.activityAt) >= window * decisionShare { return .decisionExpiring }
+            let created = createdAt ?? since
+            let window = expiresAt.timeIntervalSince(created)
+            if window > 0, now.timeIntervalSince(created) >= window * decisionShare { return .decisionExpiring }
         }
         let age = now.timeIntervalSince(since)
         if age >= staleAfter { return .aged }

@@ -74,6 +74,7 @@ its two companions with it.
 | 50–59 | 5 schedules | `Store/StoreMigrations+Schedules.swift` |
 | 60–69 | 6 requests and products | `Store/StoreMigrations+Requests.swift` |
 | 70–79 | D folders | `Store/StoreMigrations+Folders.swift` |
+| 85–89 | 8 attention | `Store/StoreMigrations+Attention.swift` |
 
 ### The files of before, and going back
 
@@ -326,6 +327,9 @@ Part A's (steps 21–23): `limitReleases` (what ended an account's limit early: 
 `actorKind`, `actor`, `run`, `at`), `retryGrants` (the role that may ask: `project`, `role`, `by`, `at`).
 Its events: `retry.scheduled`, `retry.off`, `retry.exhausted`, `retry.never`, `retry.capped`, `work.automatic` and `work.repair`
 (a launch that nobody asked for, and one made because an earlier did not end well).
+
+Lane 8's (steps 85–89): `quotaCards` (the key of an account's limit card: `key`, `account`,
+`resetsAt`, `openedAt`, `closedAt`), claimed in the write that makes it (D369).
 
 A writer of one column beside a state (lane 1's recorder) names that column alone. A `move`
 writes the whole row from the one it has just read in its own transaction, never from an older

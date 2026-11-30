@@ -66,6 +66,8 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Attention/AttentionExcerpt.swift` | `server/src/services/attention.ts` `stripMarkdown`, `excerpt` | NSRegularExpression |
 | `Sources/LampBoardCore/Attention/AttentionAge.swift` | `server/src/services/attention.ts` `resolveAttentionStale`, `escalateStaleAudience` | the escalation owner passed in |
 | `Sources/LampBoardCore/Attention/RunHistory.swift` | `server/src/services/attention-provider-limits.ts` `attentionRunHistory` | over runs in memory |
+| `Sources/LampBoardCore/Attention/BlockerAttention.swift` | `server/src/services/issues.ts` `readIssueBlockerAttentionBatch`; `attention.ts` the terminal blockers' order | pure, over facts the caller read |
+| `Sources/LampBoardCore/Attention/InboxCounts.swift` | `server/src/services/inbox-dismissals.ts`, `routes/inbox-mine.ts`, `inbox-mine-read.ts` | over the Registro's Inbox |
 | `Sources/LampBoardCore/Attention/InboxTidy.swift` | `server/src/services/inbox-agent-policy.ts`, `decision-retention.ts` | disabled by default, no road to another mode |
 | `Sources/LampBoardCore/Limits/AccountLimit.swift` | `server/src/services/native-runtime/native-startup-retry.ts`, `provider-quota-reset.ts` | the runs of an account; a window with no reset comes back; a model's limit is its own |
 | `Sources/LampBoardCore/Limits/LimitResume.swift` | `server/src/services/native-runtime/provider-limit-resume.ts` | a pure decision over facts |

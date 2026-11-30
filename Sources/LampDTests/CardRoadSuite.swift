@@ -17,11 +17,17 @@ enum CardRoadSuite {
         return lampd.run(["mac-link"], input: input).out.split(separator: "\n").compactMap { MacNodeLink.decode(NodeToMac.self, String($0)) }
     }
 
-    /// The item as the Mac has it, in a sitting of its own.
-    static func sent(_ lampd: RealLampD, _ id: String) -> (row: RegistroInboxJSON.RowPayload, can: Set<String>)? {
-        let payload = link(lampd).last { $0.inbox != nil }?.inbox
-        guard let payload, let row = InboxList.rows(payload).first(where: { $0.id == id }) else { return nil }
-        return (row, Set(payload.can ?? []))
+    /// The item as the Mac has it, in a sitting of its own. Under load a sitting can end before its
+    /// inbox line is out: sittings are opened again until one holds the row, for up to twenty seconds.
+    static func sent(_ lampd: RealLampD, _ id: String, within: TimeInterval = 20) -> (row: RegistroInboxJSON.RowPayload, can: Set<String>)? {
+        let deadline = Date().addingTimeInterval(within)
+        repeat {
+            if let payload = link(lampd).last(where: { $0.inbox != nil })?.inbox, let row = InboxList.rows(payload).first(where: { $0.id == id }) {
+                return (row, Set(payload.can ?? []))
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        } while Date() < deadline
+        return nil
     }
 
     /// The card, pressed as a hand presses it; what leaves, as the Mac's drafts make it.

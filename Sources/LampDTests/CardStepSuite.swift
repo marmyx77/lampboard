@@ -140,6 +140,19 @@ enum CardStepSuite {
             }
         },
 
+        TestCase("A-A19: the card of a run that ended and said nothing is sealed, so «Go on from there» is offered and runs its own task") { t in
+            WorkF.with(t) { p in
+                let m = RetrySuite.machine(p)
+                RetrySuite.taskFailed(p, m, "t1", failure: WorkF.busy)
+                guard let record = (try? Store.open(p).read { try $0.record("t1") }) ?? nil, let run = m.runs().last else { return t.fail("no task") }
+                guard case .created(let item) = m.executor.lostEvent(record, run, why: "It never said it ended", now: t0 + 200).change else { return t.fail("no card") }
+                t.expectEqual(item.step, "lampd task resume --id t1")
+                t.expect(CardProof(paths: p).holds(item), "sealed by lampd")
+                try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 200, .created(item))])
+                t.expect(row(p, item.id)?.facts?.verbs.contains("step") == true, "offered")
+            }
+        },
+
         TestCase("S2, A-A21: «Try now» spends a hello no cap counts yet: refused, and not offered; another project's role is never it") { t in
             WorkF.with(t) { p in
                 let mine = filed(p, "role-error-x", role: "qa", step: "lampd role test --project shop --role qa", sealed: true)
