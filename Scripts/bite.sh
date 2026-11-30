@@ -2061,6 +2061,14 @@ s = open(p).read()
 open(p, "w").write(s.replace('if hx != hy { return hx > hy }', 'if hx != hy, hx < 0 { return hx > hy }', 1))
 PY
 
+# A machine's dates are whole seconds: back in the second it left is back (A-U15).
+protect Sources/LampBoardCore/Registro/InboxHides.swift
+attack_platform Scripts/test-linux.sh "a row back in the second it left kept hidden" "back in the second it left" <<'PY'
+p = "Sources/LampBoardCore/Registro/InboxHides.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('back >= sent.addingTimeInterval(-sent.timeIntervalSince1970.truncatingRemainder(dividingBy: 1))', 'back > sent', 1))
+PY
+
 # Red on Waiting is only what did not arrive (D201).
 protect Sources/LampBoardCore/Registro/InboxList.swift
 attack_platform Scripts/test-linux.sh "a red number for what merely waits" "waiting is not red" <<'PY'

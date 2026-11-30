@@ -117,6 +117,12 @@ final class HubInboxFeed: ObservableObject {
         for row in rows { heardOf(row) }
         settleCards()
         hides.heard(rows, now: Date())
+        // What its machine is done with lets go at its time, whether or not another payload comes.
+        if let at = hides.nextRelease {
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0.1, at.timeIntervalSinceNow + 0.1)) { [weak self] in
+                MainActor.assumeIsolated { self?.refresh() }
+            }
+        }
         if drafts.seen.count > 300 {
             let here = Set(rows.map(\.id))
             drafts.seen = drafts.seen.filter { here.contains($0.key) }

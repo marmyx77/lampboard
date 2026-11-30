@@ -339,6 +339,21 @@ enum InboxDeskSuite {
             changed.left(a.id, now: now + 5)
             changed.heard([back], now: now + 61)
             t.expect(!changed.hides(a.id), "!changed.hides(a.id)")
+            // Back in the very second it left: the machine's date is that second, whole.
+            var quick = InboxHides()
+            quick.put(a.id, .archive, now: now)
+            quick.left(a.id, now: now + 5.7)
+            quick.heard([], now: now + 5.8)
+            var same = a
+            same.facts?.cameBackAt = now + 5
+            quick.heard([same], now: now + 6.2)
+            t.expect(!quick.hides(a.id), "back in the second it left")
+            t.expectEqual(quick.nextRelease, nil)
+            var later = InboxHides()
+            later.put(a.id, .archive, now: now)
+            later.left(a.id, now: now + 5)
+            later.heard([], now: now + 6)
+            t.expectEqual(later.nextRelease, now + 6 + InboxHides.grace, "a timer knows when it lets go")
         },
 
         // theirs: server/src/__tests__/attention-receipts.test.ts › attention receipts › makes no receipt when the person closes their own card

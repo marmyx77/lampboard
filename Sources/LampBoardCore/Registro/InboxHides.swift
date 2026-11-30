@@ -86,12 +86,18 @@ public struct InboxHides: Codable, Sendable, Equatable {
                     if hide.heard == nil { all[id]?.heard = now }
                     continue
                 }
-                // Back by itself after it was put away: it changed.
-                if let back = row.facts?.cameBackAt, let sent = hide.sent, back > sent { all[id] = nil }
+                // Back by itself after it was put away: it changed. A machine's dates travel in
+                // whole seconds: one in the second it left is after it.
+                if let back = row.facts?.cameBackAt, let sent = hide.sent, back >= sent.addingTimeInterval(-sent.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)) {
+                    all[id] = nil
+                }
             }
         }
         tick(now)
     }
+
+    /// When the next one lets go, for a timer.
+    public var nextRelease: Date? { all.values.compactMap { $0.heard?.addingTimeInterval(Self.grace) }.min() }
 
     public mutating func tick(_ now: Date) {
         let kept = all.filter { $0.value.heard.map { now.timeIntervalSince($0) < Self.grace } ?? true }
