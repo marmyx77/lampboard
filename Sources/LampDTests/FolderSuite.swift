@@ -271,7 +271,10 @@ enum FolderSuite {
                 try FileManager.default.moveItem(atPath: one, toPath: one + "-moved")
                 t.expect(executor.folderGate(third, gone)?.contains("not there any more") == true)
                 F.repository(one)
-                t.expectNil(executor.folderGate(third, gone), "the same name, a repository in it: the same for a shared folder")
+                t.expect(executor.folderGate(third, gone)?.contains("another folder") == true, "the same name, another folder: not the one it was given")
+                try FileManager.default.removeItem(atPath: one)
+                try FileManager.default.moveItem(atPath: one + "-moved", toPath: one)
+                t.expectNil(executor.folderGate(third, gone), "the same folder back")
                 try FileManager.default.moveItem(atPath: one + "/.git", toPath: one + "/.gone")
                 t.expect(executor.folderGate(third, gone)?.contains("has none now") == true)
             }
