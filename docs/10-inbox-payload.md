@@ -189,7 +189,8 @@ press there answers the form; words there close the item and are no yes and no n
 | `cut` | `true`: a text was shortened, or the payload is absent: ask for it whole |
 
 One row's form is at most 24 KB there, and all of a list's at most 100 KB, the first rows'
-first. Whole: the `v1` op `item.request` (`item`, `offset`; either key) answered by `piece`, or
+first. An item with no plain choices ends its `detail` with the terminal's commands (D279): an app that
+draws the form draws `payload` and not the `detail`. Whole: the `v1` op `item.request` (`item`, `offset`; either key) answered by `piece`, or
 `MacToNode.request` answered by `NodeToMac.piece`, in pieces as a picture comes; the bytes are
 the JSON of the same value. `lampd item show` says it too.
 
@@ -232,10 +233,13 @@ what it can first (`QuestionPattern`).
 | `noWithdraw` | why it is not withdrawn, and what to do instead |
 | `waiting` | of a `blocked` view: what it waits for |
 | `holder` | who has it, by id |
+| `holds` | the tasks deferred on it, while it is open: «holds 4 tasks», the heaviest first |
 
 No Inbox carries `place.view` `archived` (put away) or `blocked` (somebody's stopped work, with
 somebody): both are pages of `inbox.done`, as `expired`. Its query has `outcome` (`answered`,
 `approved`, `declined`, `withdrawn`, `expired`, `without`, `done`), `agent`, `source` and `since`.
+`view` `runs` (`payload.can` `runs`) is Done › Runs: the runs that went wrong, a row each, with
+why it stopped and what came of it in `facts.result`, a hundred a page at most (A-A30).
 A row nothing new is in, and one of source `lim` that asks nothing, are in no `counts`.
 In `thread`, `what` is also `withdraw` (the person's, with why) and `askedback`.
 

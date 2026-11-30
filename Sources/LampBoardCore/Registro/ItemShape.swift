@@ -180,8 +180,8 @@ extension RegistroItem {
 
 /// Where a row stands in the new Inbox: the view, and its section there.
 public struct ItemPlace: Codable, Sendable, Hashable {
-    public enum View: String, Sendable { case todo, waiting, done, expired, archived, blocked }
-    public enum Group: String, Sendable { case decide, `do`, know, stuck, agent, check, later, answered, closed, told, expired, archived, blocked }
+    public enum View: String, Sendable { case todo, waiting, done, expired, archived, blocked, runs }
+    public enum Group: String, Sendable { case decide, `do`, know, stuck, agent, check, later, answered, closed, told, expired, archived, blocked, runs }
 
     public var kind: String
     public var view: String

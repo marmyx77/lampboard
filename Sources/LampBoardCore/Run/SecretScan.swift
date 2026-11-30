@@ -69,6 +69,8 @@ struct SecretScan {
 
     // MARK: options and assignments
 
+    // theirs: packages/adapter-utils/src/command-redaction.ts#COMMAND_ENV_SECRET_ASSIGNMENT_RE at dadbc495
+    // theirs: packages/adapter-utils/src/command-redaction.ts#COMMAND_CLI_SECRET_OPTION_RE at dadbc495
     mutating func assignments() -> [UInt8] {
         walk { scan, start, end in
             guard SecretRedaction.isSecretName(scan.bytes[start..<end].suffix(160)) else { return nil }
@@ -128,6 +130,8 @@ struct SecretScan {
 
     // MARK: JSON's fields
 
+    // theirs: packages/adapter-utils/src/command-redaction.ts#JSON_SECRET_FIELD_RE at dadbc495
+    // theirs: packages/adapter-utils/src/command-redaction.ts#JSON_ESCAPED_SECRET_FIELD_RE at dadbc495
     mutating func fields() -> [UInt8] {
         walk { scan, start, end in
             guard scan.at(start - 1) == 0x22, SecretRedaction.isSecretName(scan.bytes[start..<end].suffix(160)) else { return nil }

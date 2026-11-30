@@ -191,6 +191,22 @@ enum ArchiveCircuitSuite {
             t.expect(desk.item("restore", "--item", "shop-q1", "--device", "mac").code == 0, "and back")
         },
 
+        // theirs: server/src/__tests__/issue-blocker-attention.test.ts › issue blocker attention › orders terminal blockers by the work they hold
+        TestCase("Holds N tasks: the deferred tasks that wait on an item, said on its row, the heaviest first; none when they go on") { t in
+            guard let desk = Desk(t) else { return }
+            desk.ask(t, "shop-keys", "Payment keys are missing")
+            desk.ask(t, "shop-logo", "New logo?")
+            let spec = { (id: String) in TaskSpec(id: id, adapter: .claude, folder: "/work/shop", instructions: "Build it.") }
+            let tasks = (0..<4).map { TaskRecord(id: "t\($0)", spec: spec("t\($0)"), origin: .person, status: .deferred, waitingOn: $0 < 3 ? ["shop-keys"] : ["shop-logo"], at: Date()) }
+                + [TaskRecord(id: "t9", spec: spec("t9"), origin: .person, status: .done, waitingOn: ["shop-logo"], at: Date())]
+            t.expect((try? TaskLedger(paths: desk.home.paths).write(tasks: tasks, runs: [])) != nil, "written")
+            let rows = (desk.inbox["rows"] as? [[String: Any]]) ?? []
+            func holds(_ id: String) -> Int? { (rows.first { $0["id"] as? String == id }?["facts"] as? [String: Any])?["holds"] as? Int }
+            t.expectEqual(holds("shop-keys"), 3)
+            t.expectEqual(holds("shop-logo"), 1, "a task done holds nothing")
+            t.expectEqual(rows.compactMap { $0["id"] as? String }.filter { $0.hasPrefix("shop-") }.count, 2)
+        },
+
         TestCase("Killed between any two of its writes, an item is where it was or where it was put, never in between") { t in
             guard let desk = Desk(t) else { return }
             for i in 0..<12 {

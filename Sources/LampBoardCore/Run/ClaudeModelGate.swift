@@ -13,6 +13,7 @@ public enum ClaudeModelGate {
 
     /// The model to pass, or nil: the spec's, then the environment's; under
     /// Bedrock only a name of Bedrock's own, since another is refused there.
+    // theirs: packages/adapters/claude-local/src/index.ts#resolveClaudeModel at dadbc495
     public static func model(_ said: String?, environment: [String: String]) -> String? {
         func text(_ value: String?) -> String? {
             let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -23,11 +24,13 @@ public enum ClaudeModelGate {
         return bedrock && !isBedrock(model) ? nil : model
     }
 
+    // theirs: packages/adapters/claude-local/src/server/models.ts#isBedrockModelId at dadbc495
     public static func isBedrock(_ model: String) -> Bool {
         model.range(of: #"^\w+\.anthropic\."#, options: .regularExpression) != nil || model.hasPrefix("arn:aws:bedrock:")
     }
 
     /// The first Claude Code that knows the model; nil for one every version does.
+    // theirs: packages/adapters/claude-local/src/server/cli-capabilities.ts#minimumClaudeCliVersionForModel at dadbc495
     public static func minimum(_ model: String) -> String? {
         let name = model.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: #"\[1m\]$"#, with: "", options: .regularExpression)
@@ -42,13 +45,16 @@ public enum ClaudeModelGate {
     }
 
     /// A wrapper of the person's own answers for itself.
+    // theirs: packages/adapters/claude-local/src/server/cli-capabilities.ts#claudeCommandLooksLike at dadbc495
     public static func isClaude(_ command: String) -> Bool { (command as NSString).lastPathComponent.lowercased() == "claude" }
 
     /// The version in what `claude --version` prints.
+    // theirs: packages/adapters/claude-local/src/server/cli-capabilities.ts#parseClaudeCliVersion at dadbc495
     public static func version(in output: String) -> String? {
         output.range(of: #"\b\d+\.\d+\.\d+\b"#, options: .regularExpression).map { String(output[$0]) }
     }
 
+    // theirs: packages/adapters/claude-local/src/server/cli-capabilities.ts#claudeCliVersionAtLeast at dadbc495
     public static func atLeast(_ version: String, _ minimum: String) -> Bool {
         func parts(_ text: String) -> [Int]? {
             let numbers = text.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }

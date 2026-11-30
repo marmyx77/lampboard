@@ -342,6 +342,37 @@ enum RequestCircuitSuite {
             t.expectEqual([row(lampd, "p")?.state.rawValue, row(lampd, "p")?.resolvedBy], ["accepted", "iphone"])
         },
 
+        TestCase("what no app draws and no button answers says on its own page how it is answered: the very command there answers it; what has buttons says nothing") { t in
+            guard let lampd = DecisionCircuitSuite.home(t) else { return }
+            let destroys = DecisionCircuitSuite.ask(DecisionCircuitSuite.say(text: "it's done"), style: "destructive")
+            let wants = DecisionCircuitSuite.ask(DecisionCircuitSuite.say(text: "On {{input.note}}"), more: #","inputs":[{"id":"note","label":"Note","required":true}]"#)
+            let all = [("d'1", destroys), ("w", wants), ("c", confirm), ("b", boxes), ("v", verdicts), ("s", tasks), ("q", form)]
+            let bin = lampd.home + "/bin"
+            try? FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
+            try? FileManager.default.createSymbolicLink(atPath: bin + "/lampd", withDestinationPath: lampd.binary)
+            for (id, request) in all {
+                t.expectEqual(file(lampd, id, request, more: id == "c" ? ["--detail", "In my words"] : []).code, 0, id)
+                let detail = state(lampd)[id]?.item.detail ?? ""
+                t.expect(detail.contains("No app draws this yet: answer it in a terminal") && detail.contains("lampd item respond --item"), "\(id): \(detail)")
+                // The first command of the page, as it is written there, with what it leaves to fill in filled in.
+                let line = detail.components(separatedBy: "\n").first { $0.contains(": lampd item respond") }.flatMap { text in text.range(of: "lampd item respond").map { String(text[$0.lowerBound...]) } } ?? ""
+                let filled = line.replacingOccurrences(of: #""verdict":"…""#, with: #""verdict":"approve""#).replacingOccurrences(of: #""questionId":"price","otherText":"…""#, with: #""questionId":"price","otherText":"20""#)
+                    .replacingOccurrences(of: #""questionId":"scope","optionIds":["…"]"#, with: #""questionId":"scope","optionIds":["all"]"#).replacingOccurrences(of: #""questionId":"days","optionIds":["…"]"#, with: #""questionId":"days","optionIds":["sat"]"#)
+                if line != filled { t.expect(RealLampD.run("/bin/bash", ["-c", line], home: lampd.home, path: bin + ":/usr/bin:/bin").code == 1, "\(id): not filled in, it answers nothing") }
+                let out = RealLampD.run("/bin/bash", ["-c", filled], home: lampd.home, path: bin + ":/usr/bin:/bin")
+                t.expectEqual(out.code, 0, "\(id): \(filled): \(out.err)")
+                t.expect(row(lampd, id)?.state != .pending, "\(id): answered")
+            }
+            t.expect(state(lampd)["c"]?.item.detail?.hasPrefix("In my words") == true, "its own words stay")
+            t.expect(DecisionCircuitSuite.said(lampd, "target").contains("it's done"), "and the decision was carried out")
+            for (id, request) in [("one", question("q", "Which?")), ("plain", #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"Go?"}}"#), ("say", DecisionCircuitSuite.ask(DecisionCircuitSuite.say()))] {
+                t.expectEqual(file(lampd, id, request).code, 0, id)
+                t.expect(!(state(lampd)[id]?.item.detail ?? "").contains("in a terminal") && !(state(lampd)[id]?.item.options.isEmpty ?? true), "\(id) has its buttons")
+            }
+            let unnamed = lampd.run(["item", "new", "--project", "shop", "--request", "-", "--session", agent], input: boxes).out.trimmed
+            t.expect(state(lampd)[unnamed]?.item.detail?.contains("--item '\(unnamed)'") == true, "an id lampd gave: \(state(lampd)[unnamed]?.item.detail ?? "")")
+        },
+
         TestCase("svc :2149: many probes and then the real question: one is left to answer") { t in
             guard let lampd = RealLampD(t) else { return }
             for n in 0..<4 { t.expectEqual(file(lampd, "p\(n)", question("q", "Probe \(n)?"), role: "ceo").code, 0) }

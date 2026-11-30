@@ -1,99 +1,59 @@
 import Foundation
 import LampBoardCore
 
-/// A director's wake (§9).
+/// A director's wakes (§9).
 extension TeamWaker {
 
     // MARK: the director
 
-    public func wake(project: String, team: TeamsConfig.Team, director: String, now: Date) -> Wake {
-        guard let folder = team.folder else { return .none("\(project) names no folder in teams.json") }
-        if executor.latest(project: project, role: director)?.status == .unknown {
+    public func wake(project: String, team: TeamsConfig.Team, director: String, asked: [Engine.Wake] = [], now: Date) -> Wake {
+        guard team.folder != nil else { return .none("\(project) names no folder in teams.json") }
+        let scope = WakeDesk.Scope(project: project, role: director)
+        if (try? Store.open(paths).read { try $0.unproven(scope) }) ?? false {
             return .none("the director's last start or run was cut short: lampd task resume")
         }
-        let key = "\(project)/\(director)"
-        let ledger = TeamCommand.Ledgers(paths: paths).load()[key] ?? WakeBrake.Ledger()
-        let digest = TeamCommand.digest(RegistroStore(paths: paths).state(), project: project, ledger: ledger, now: now, role: director)
-        let trigger: WakeBrake.Trigger?
-        if !ledger.pending.isEmpty {
-            // Wakes already waiting: looked at again, none added.
-            trigger = nil
-        } else if digest.isEmpty {
-            return .none("no digest")
-        } else if digest.fingerprint != ledger.lastFingerprint || Self.endedSinceLastLook(ledger) {
-            // A new digest; or the one a run just ended on, asked once, which
-            // the brake skips when it is the digest the run already read.
-            trigger = .digest
-        } else {
-            return .none("the same digest, already looked at")
+        do {
+            let role = Self.role(paths, scope, team: team, now: now)
+            let pass = try WakeDesk(paths: paths).pass(role, asked: asked, now: now)
+            guard let run = pass.run else { return pass.line == "skip no_work" ? .none("no digest") : .verdict(pass.line) }
+            return .started(executor.dispatch(run, now: now))
+        } catch {
+            return .verdict("\(error)")
         }
-        let verdict = TeamCommand.wake(paths: paths, project: project, role: director, trigger: trigger, now: now)
-        guard verdict.code == 0 else { return .verdict(verdict.text) }
-        let digestLines = verdict.text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst(2).map(String.init)
-
-        let adapter = team.adapter ?? .claude
-        var session: String?
-        var instructionsAtStart: String?
-        var rotatedFrom: String?
-        var note: String?
-        if let last = executor.lastSession(project: project, role: director) {
-            session = last.session
-            instructionsAtStart = last.instructionsAtStart
-            // The last run left its session behind: a fresh one, from its handoff.
-            if adapter == .claude, session == nil, let dropped = last.dropped,
-               let handoff = RegistroCollect(paths: paths).handoff(session: dropped), SessionHandoff.hasHistory(handoff) {
-                note = handoff
-                rotatedFrom = dropped
-            }
-        }
-        // Rotation between turns, from the handoff (§9): Claude Code's transcript says when.
-        if adapter == .claude, let old = session {
-            let collect = RegistroCollect(paths: paths)
-            let current = RegistroCollect.instructionsFingerprint(folder) ?? "none"
-            if let tokens = collect.tokens(session: old, since: nil),
-               SessionRotation.decide(tokens, now: now, instructionsAtStart: instructionsAtStart, instructionsNow: current) != nil,
-               let handoff = collect.handoff(session: old), SessionHandoff.hasHistory(handoff) {
-                note = handoff
-                rotatedFrom = old
-                session = nil
-            }
-        }
-        if session == nil { instructionsAtStart = RegistroCollect.instructionsFingerprint(folder) ?? "none" }
-
-        let spec = TaskSpec(id: Self.taskId(project: project, role: director, now: now), adapter: adapter, folder: folder,
-                            instructions: Self.instructions(project: project, director: director, digest: digestLines, handoff: note),
-                            session: session, maxTurns: team.maxTurns, tokenBudget: team.tokens, configDir: team.configDir,
-                            command: adapter == .command ? team.command : nil, timeoutSeconds: team.timeoutSeconds, inactivitySeconds: team.inactivitySeconds,
-                            model: adapter == .claude ? team.model : nil, effort: adapter == .claude ? team.effort : nil)
-        let outcome = executor.start(spec, origin: .auto, team: .init(project: project, role: director),
-                                     rotatedFrom: rotatedFrom, instructionsAtStart: instructionsAtStart, now: now)
-        if case .launched = outcome {
-            executor.supersedeDeferred(project: project, role: director, by: spec.id, now: now)
-            // What the person gave the director went with this wake's digest:
-            // it has it, and nothing carries it a second time.
-            let store = RegistroStore(paths: paths)
-            let carried = store.state().all.filter { RegistroDigest.givenToDirector($0, director: director) && $0.item.owner.project == project }
-            try? store.append(carried.map { RegistroEvent(at: now, .handed(item: $0.item.id, session: "wake", outcome: .delivered, detail: nil)) })
-            // And the answers its digest says, that nothing had carried to it.
-            let reach = ItemReach(paths: paths, state: store.state())
-            let told = RegistroDigest.answered(store.state(), project: project, since: ledger.running?.startedAt ?? ledger.runs.first?.startedAt)
-                .filter { !$0.delivery.delivered && reach.answers(director, for: $0) }
-            try? store.append(told.map { RegistroEvent(at: now, .delivery(item: $0.item.id, session: "wake", outcome: .delivered, detail: nil)) })
-        }
-        switch outcome {
-        case .launched, .launchTimedOut:
-            // A timed-out start may be running: the brake keeps it as running.
-            break
-        case .refused, .parked, .launchFailed:
-            _ = TeamCommand.done(paths: paths, project: project, role: director, failed: true, progress: false, now: now)
-        }
-        return .started(outcome)
     }
 
-    /// A run ended after the brake last wrote anything down.
-    static func endedSinceLastLook(_ ledger: WakeBrake.Ledger) -> Bool {
-        guard ledger.running == nil, let ended = ledger.runs.first?.finishedAt else { return false }
-        return ended > (ledger.skips.first?.at ?? .distantPast)
+    /// What is known of a director now, for the gates and for what it would read.
+    static func role(_ paths: LampDPaths, _ scope: WakeDesk.Scope, team: TeamsConfig.Team, asked: [Engine.Wake] = [], now: Date) -> WakeDesk.Role {
+        let desk = WakeDesk(paths: paths)
+        // What the engine has told the Registro and a killed process did not write.
+        if let store = try? Store.open(paths) { _ = try? store.flush([.registro]) }
+        let state = RegistroStore(paths: paths).state()
+        let stopped = RegistroSwitches(paths: paths).stopped(project: scope.project)
+        var facts = WakeAdmission.Facts()
+        facts.stopped = stopped
+        facts.paused = (try? Store.open(paths).read { try $0.pause(of: scope) }) ?? nil
+        facts.limitUntil = LimitDesk(paths: paths).until(spec("-", team: team), scope: scope, asked: asked, now: now)
+        facts.budget = TaskExecutor.budgetBlocks(paths, project: scope.project, role: scope.role, account: TaskExecutor.accountKey(spec("-", team: team)))
+        facts.notInvokable = (try? Store.open(paths).read { try $0.notInvokable(scope) }) ?? nil
+        let last = ((try? Store.open(paths).read { try $0.lastEnd(scope) }) ?? nil)
+        let seen = (try? Store.open(paths).read { try WakeDesk.lastRead($0, scope) }) ?? nil
+        let entries = desk.entries(state, scope, since: seen, now: now)
+        return WakeDesk.Role(scope: scope, entries: entries, facts: facts,
+                             newInput: WakeBrake.newInput(state, project: scope.project, since: last, wakee: scope.role),
+                             record: { tx in
+                                 let id = try tx.freeId(taskId(project: scope.project, role: scope.role, now: now))
+                                 return TaskRecord(id: id, spec: spec(id, team: team), origin: .auto,
+                                                   team: .init(project: scope.project, role: scope.role), status: .ready, at: now)
+                             })
+    }
+
+    /// What it runs as; what it reads is made when it starts.
+    static func spec(_ id: String, team: TeamsConfig.Team) -> TaskSpec {
+        let adapter = team.adapter ?? .claude
+        return TaskSpec(id: id, adapter: adapter, folder: team.folder ?? "/", instructions: "Written when the run starts, from what woke it.",
+                        maxTurns: team.maxTurns, tokenBudget: team.tokens, configDir: team.configDir,
+                        command: adapter == .command ? team.command : nil, timeoutSeconds: team.timeoutSeconds, inactivitySeconds: team.inactivitySeconds,
+                        model: adapter == .claude ? team.model : nil, effort: adapter == .claude ? team.effort : nil)
     }
 
     static func taskId(project: String, role: String, now: Date) -> String {
@@ -103,5 +63,43 @@ extension TeamWaker {
         f.dateFormat = "yyyyMMdd-HHmmss"
         func clean(_ s: String) -> String { String(s.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }) }
         return String("\(clean(project))-\(clean(role))-\(f.string(from: now))".prefix(80))
+    }
+}
+
+extension StoreTransaction {
+
+    /// A role with a run that can be neither proven dead nor finished: the person is asked.
+    func unproven(_ scope: WakeDesk.Scope) throws -> Bool {
+        let last = try query("SELECT state FROM runs WHERE project = ? AND role = ? ORDER BY createdAt DESC, n DESC LIMIT 1", [.text(scope.project), .text(scope.role)])
+        return [RunState.unknown.rawValue, RunState.launchUnsure.rawValue].contains(last.first?["state"]?.text ?? "")
+    }
+
+    /// When a role's last run ended.
+    func lastEnd(_ scope: WakeDesk.Scope) throws -> Date? {
+        try query("SELECT max(endedAt) AS at FROM runs WHERE project = ? AND role = ?", [.text(scope.project), .text(scope.role)])
+            .first?["at"]?.text.flatMap(EngineRowCodec.date)
+    }
+
+    /// What holds a role that is still one: the person's pause, a cap, a life not yet standing.
+    func pause(of scope: WakeDesk.Scope) throws -> String? {
+        guard scope.task == nil, let standing = try EngineRoleStore.read(self, "\(scope.project)/\(scope.role)") else { return nil }
+        switch RoleGate.answer(standing) {
+        case .go: return nil
+        case .held(let holds): return RoleHold.sentence(holds) ?? "Paused"
+        case .no(let why): return standing.state.isEnding ? nil : why
+        }
+    }
+
+    /// Why nothing can run a role that is no more.
+    func notInvokable(_ scope: WakeDesk.Scope) throws -> String? {
+        guard scope.task == nil, let standing = try EngineRoleStore.read(self, "\(scope.project)/\(scope.role)"), standing.state.isEnding else { return nil }
+        return RoleGate.answer(standing).words
+    }
+
+    /// An execution's id nobody has: two in one second are two.
+    func freeId(_ id: String) throws -> String {
+        var out = id, n = 2
+        while try get(Engine.Execution.self, out) != nil { out = String(id.prefix(76)) + "-\(n)"; n += 1 }
+        return out
     }
 }

@@ -75,11 +75,13 @@ enum StoreCrashSuite {
                 var all = Set<String>(), killed = 0
                 for i in 0..<30 {
                     let child = StoreChild.spawn(["write", p.home, "o", "\(i * 100_000)", "100000"])
-                    usleep(UInt32.random(in: 20_000...90_000))
+                    // After its first lines, wherever it then is.
+                    let first = StoreChild.until(child, says: 1 + i % 4)
+                    usleep(UInt32.random(in: 0...8_000))
                     kill(child.processIdentifier, SIGKILL)
                     let out = StoreChild.finish(child)
                     if out.signalled { killed += 1 }
-                    all.formUnion(done(out.said))
+                    all.formUnion(done(first + out.said))
                 }
                 t.expectEqual(killed, 30, "killed")
                 t.expect(try whole(t, p, "at the end", done: all).count > 30, "and it wrote")
@@ -132,16 +134,12 @@ enum StoreCrashSuite {
                 let n = 150
                 try StoreSuite.seed(store, (0..<n).map { "r\($0)" })
                 let racers = ["stop", "exited"].map { StoreChild.spawn(["race", p.home, $0, "\(n)"]) }
-                // Both at the line before the start.
-                for _ in 0..<3000 where !["stop", "exited"].allSatisfy({ FileManager.default.fileExists(atPath: p.home + "/ready-" + $0) }) { usleep(10_000) }
-                _ = FileManager.default.createFile(atPath: p.home + "/go", contents: nil)
                 let said = racers.map { StoreChild.finish($0).said }
                 for i in 0..<n {
                     let words = said.map { $0.first { $0.hasSuffix(" \(i)") } ?? "nothing \(i)" }
                     t.expectEqual(words.sorted(), ["lost \(i)", "won \(i)"], "run \(i)")
+                    if let first = StoreChild.leads(i) { t.expectEqual(words[first == "stop" ? 0 : 1], "won \(i)", "run \(i): who had the file") }
                 }
-                let won = said.map { $0.filter { $0.hasPrefix("won") }.count }
-                t.expect(won.allSatisfy { $0 > 0 }, "both won some, or nothing raced: \(won)")
                 try store.read { tx in
                     t.expectEqual(try tx.query("SELECT count(*) AS n FROM casLosses").first?["n"]?.int, n, "a loss each")
                     t.expectEqual(try tx.query("SELECT count(*) AS n FROM runs WHERE version = 2 AND state IN ('stopping', 'settling')").first?["n"]?.int, n, "moved once each")
@@ -157,7 +155,7 @@ enum StoreCrashSuite {
                 t.expectEqual(out.map(\.status), [0, 0, 0, 0], "\(out.flatMap(\.said).filter { $0.hasPrefix("error") })")
                 let ids = try whole(t, p, "after four", done: Set(out.flatMap { done($0.said) }))
                 t.expectEqual(ids.count, 100, "all of them")
-                t.expectEqual(try Store.open(p).appliedSteps(), StoreMigrations.all.map(\.number), "made once")
+                t.expectEqual(try Store.open(p).appliedSteps(), StoreSuite.steps, "made once")
             }
         },
 
@@ -202,7 +200,7 @@ enum StoreCrashSuite {
                     let applied = try raw.run("SELECT number FROM migrations ORDER BY number").compactMap { $0["number"]?.int }
                     let there = try !raw.run("SELECT 1 FROM sqlite_schema WHERE name = 'later'").isEmpty
                     t.expectEqual(there, applied.contains(90), "\(point.rawValue): the step and its name go together")
-                    t.expectEqual(applied, StoreMigrations.all.map(\.number) + (point == .migrationCommitted ? [90] : []), "\(point.rawValue)")
+                    t.expectEqual(applied, StoreSuite.steps + (point == .migrationCommitted ? [90] : []), "\(point.rawValue)")
                     let copies = try FileManager.default.contentsOfDirectory(atPath: Store.backups(p)).filter { $0.hasSuffix(".db") }
                     t.expect(!copies.isEmpty, "\(point.rawValue): the copy was made first")
                     for copy in copies {
@@ -213,7 +211,7 @@ enum StoreCrashSuite {
                     t.expectEqual(StoreChild.finish(StoreChild.spawn(["migrate", p.home])).said, ["migrated"], "\(point.rawValue): finished by the next start")
                     let after = try Store.open(p, migrations: StoreMigrations.all + StoreSuite.later)
                     try after.check()
-                    t.expectEqual(try after.appliedSteps(), StoreMigrations.all.map(\.number) + [90, 91], "\(point.rawValue): all of it")
+                    t.expectEqual(try after.appliedSteps(), StoreSuite.steps + [90, 91], "\(point.rawValue): all of it")
                     t.expectEqual(try after.read { try $0.query("SELECT id FROM executions") }.count, 1, "\(point.rawValue): with its rows")
                 }
             }

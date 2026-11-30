@@ -175,6 +175,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var waiting: String?
     /// Who has it now, by id (`holder` of a gift).
     public var holder: String?
+    /// The tasks that wait on it, while it is open.
+    public var holds: Int?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep
@@ -202,6 +204,9 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public static let standsNoMore = "It stands no more, and had not arrived."
     /// How much of its source's words travels.
     public static let filedKept = 400
+
+    /// Why a request is not withdrawn, and what to do instead.
+    public static let requestWithdraw = "A request is taken back with Skip, and its reason: it goes for everyone."
 
     /// How long a decision can be undone after it is closed (§4.2).
     public static let undoWindow: TimeInterval = 7 * 24 * 3600
@@ -247,6 +252,12 @@ extension ItemFacts {
             facts.stale = ItemStale.of(createdAt: entry.askedAt, expires: item.kind == .roleProposal && item.deadline == nil
                 ? entry.openedAt.addingTimeInterval(RegistroSweep.proposalLife) : nil, changedAt: entry.changedAt, owned: owned, now: context.now)?.rawValue
             facts.noWithdraw = entry.withdrawRefusal
+            // A form is taken back for everyone with Skip: a withdrawal would close the Registro alone.
+            if facts.request != nil {
+                facts.verbs.removeAll { $0 == RegistroAction.Verb.withdraw.rawValue }
+                facts.noWithdraw = ItemFacts.requestWithdraw
+            }
+            facts.holds = context.holds(entry) > 0 ? context.holds(entry) : nil
         }
         facts.askedAt = entry.askedAt
         facts.estimate = item.estimate

@@ -157,7 +157,7 @@ public struct DoneQuery: Codable, Sendable, Equatable {
     public var problem: String? {
         if (query ?? "").count > 200 { return "a search is at most 200 characters" }
         if let by, !["all", "you", "others"].contains(by) { return "by is all, you or others" }
-        if let view, !["done", "waiting", "expired", "archived", "blocked"].contains(view) { return "view is done, waiting, expired, archived or blocked" }
+        if let view, !["done", "waiting", "expired", "archived", "blocked", RunLines.view].contains(view) { return "view is done, waiting, expired, archived, blocked or runs" }
         if let outcome, DoneOutcome(rawValue: outcome) == nil { return "outcome is " + DoneOutcome.allCases.map(\.rawValue).joined(separator: ", ") }
         if let source, AttentionSource(rawValue: source) == nil { return "not a place items come from: \(source)" }
         if (agent ?? "").count > 200 { return "not an agent's name" }

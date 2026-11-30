@@ -7,6 +7,8 @@ import Foundation
 
 /// An action on an item that was not taken: why, in words for the person, and a
 /// code that stays the same when the words change (A-I34).
+// theirs: server/src/services/attention-already-closed.ts#attentionAlreadyClosedError at dadbc495
+// theirs: ui/src/lib/attention-close.ts#attentionAlreadyClosedText at dadbc495
 public struct ItemRefusal: Codable, Equatable, Sendable {
 
     public enum Code: String, Codable, Sendable, CaseIterable {
@@ -69,7 +71,7 @@ public struct ItemRefusal: Codable, Equatable, Sendable {
                                  stuck: Bool, now: Date) -> ItemRefusal? {
         guard let why = entry.answerRefusal(option: option, text: text, files: files, seq: seq, device: device, stuck: stuck, at: now) else { return nil }
         guard !entry.isOpen, !stuck, let closed = entry.closed else {
-            let code: Code = entry.item.kind == .problem ? .checkCloses : entry.item.kind == .roleProposal && entry.isOpen ? .invalid : .stale
+            let code: Code = entry.item.kind == .problem ? .checkCloses : .stale
             return ItemRefusal(item: entry.item.id, why: why, code: code)
         }
         // A picture alone has no words to keep.

@@ -94,7 +94,9 @@ public struct InboxHides: Codable, Sendable, Equatable {
     }
 
     public mutating func tick(_ now: Date) {
-        all = all.filter { $0.value.heard.map { now.timeIntervalSince($0) < Self.grace } ?? true }
+        let kept = all.filter { $0.value.heard.map { now.timeIntervalSince($0) < Self.grace } ?? true }
+        // Written only when something went: a list redraws on it.
+        if kept.count != all.count { all = kept }
     }
 
     public mutating func forgetRefusal(_ id: String) { refused[id] = nil }

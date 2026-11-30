@@ -20,18 +20,6 @@ extension TaskExecutor {
         ledger.snapshot().all.last { $0.team == TaskRecord.TeamRef(project: project, role: role) }
     }
 
-    /// The session a role's next wake goes on from, or the one it left behind,
-    /// and the instructions' fingerprint when it began.
-    /// - Parameter prompt: the text the wake's system prompt will have: another
-    ///   than the session's leaves it behind, with its handoff.
-    public func lastSession(project: String, role: String, prompt: String? = nil) -> (session: String?, dropped: String?, instructionsAtStart: String?)? {
-        let snapshot = ledger.snapshot()
-        for record in snapshot.all.reversed() where record.team == TaskRecord.TeamRef(project: project, role: role) {
-            if let next = Self.continuity(snapshot.runs[record.id] ?? [], prompt: prompt) { return (next.resume, next.dropped, record.instructionsAtStart) }
-        }
-        return nil
-    }
-
     /// When a role's last run ended.
     public func lastFinished(project: String, role: String) -> Date? {
         let snapshot = ledger.snapshot()
@@ -63,6 +51,7 @@ extension TaskExecutor {
             if let reason = record.reason { line += "  — \(reason)" }
             return line
         }
-        return lines.isEmpty ? ["no task"] : lines
+        let waiting = waitingLines(now: Date())
+        return lines.isEmpty ? ["no task"] : lines + waiting
     }
 }

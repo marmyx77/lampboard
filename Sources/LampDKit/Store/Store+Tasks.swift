@@ -52,7 +52,7 @@ extension TaskRecord {
         self.init(id: row.id, spec: row.spec, origin: origin,
                   team: row.project.flatMap { project in row.role.map { TeamRef(project: project, role: $0) } },
                   status: status, reason: row.reason, waitingOn: row.waitingOn, rotatedFrom: row.rotatedFrom,
-                  instructionsAtStart: row.instructionsAtStart, at: row.updatedAt)
+                  instructionsAtStart: row.instructionsAtStart, item: row.item, at: row.updatedAt)
     }
 }
 
@@ -61,10 +61,18 @@ extension StoreTransaction {
     /// The origin of an execution only its runs name: its own line was lost.
     static let lostOrigin = "lost"
 
-    /// A task's line: written over, and only when it says something new.
-    func write(_ record: TaskRecord) throws {
+    /// A task's line: written over, and only when it says something new. One that
+    /// calls a task unknown whose runs have all ended is told no, and kept as a loss.
+    func write(_ record: TaskRecord, by: String = "executor") throws {
         let known = try get(Engine.Execution.self, record.id)
-        if let known, TaskRecord(known) == record { return }
+        // A line that says no item says nothing of it.
+        if let known, let seen = TaskRecord(known), seen == record || (record.item == nil && { var r = record; r.item = seen.item; return r == seen }()) { return }
+        if let known, record.status == .unknown, by == Self.importer {
+            let runs = try all(Engine.Run.self, where: "execution = ?", [.text(record.id)])
+            if !runs.isEmpty, runs.allSatisfy(\.state.isEnded) {
+                return try refuse("executions", record.id, found: known.status, wanted: record.status.rawValue, by: by)
+            }
+        }
         var row = known ?? Engine.Execution(id: record.id, origin: record.origin.rawValue, status: record.status.rawValue, spec: record.spec,
                                             version: 0, createdAt: record.at, updatedAt: record.at)
         row.project = record.team?.project
@@ -76,12 +84,22 @@ extension StoreTransaction {
         row.spec = record.spec
         row.rotatedFrom = record.rotatedFrom
         row.instructionsAtStart = record.instructionsAtStart
+        row.item = record.item ?? row.item
         row.version += 1
         row.updatedAt = record.at
         try save(row)
     }
 
-    /// A run's line, the same way; a change of state is an event of the run.
+    static let importer = "import"
+
+    /// What the contract does not let a line of before say: kept, and nothing changed.
+    private func refuse(_ table: String, _ key: String, found: String, wanted: String, by: String) throws {
+        try query("INSERT INTO casLosses (at, tableName, rowKey, expected, found, wanted, by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                  [.text(EngineRowCodec.stamp(at)), .text(table), .text(key), .text("a state that has not ended"), .text(found), .text(wanted), .text(by)])
+    }
+
+    /// A run's line, the same way; a change of state is an event of the run. A run
+    /// that has ended is not ended again, nor opened, by a line: whoever writes it.
     func write(_ record: TaskRunRecord, by: String) throws {
         let execution = try get(Engine.Execution.self, record.task)
         if execution == nil {
@@ -94,10 +112,14 @@ extension StoreTransaction {
             seen.evidence = try evidence(known.id)
             if seen == record { return }
         }
+        let next = TaskRunRecord.state(record.phase, record.outcome)
+        if let known, known.state.isEnded, known.state != next {
+            return try refuse("runs", known.id, found: known.state.rawValue, wanted: next.rawValue, by: by)
+        }
         var row = known ?? Engine.Run(execution: record.task, n: record.run, project: execution?.project, role: execution?.role,
                                       state: .launching, unit: record.unit, account: record.account, at: record.at)
         let before = known?.state
-        row.state = TaskRunRecord.state(record.phase, record.outcome)
+        row.state = next
         row.unit = record.unit
         row.account = record.account
         row.outcome = record.outcome
@@ -110,6 +132,13 @@ extension StoreTransaction {
         row.errorCode = record.phase == .launchFailed ? TaskRunRecord.launchFailedCode : record.failure?.code?.rawValue
         row.errorFamily = record.failure?.family.rawValue
         row.cause = record.failure?.cause
+        // Its cap stopped it: said where a Stop says who asked. One asked before stands.
+        if let by = record.evidence?.stoppedBy, row.stopRequestedAt == nil {
+            row.stopRequestedAt = record.at
+            row.stopBy = by
+            row.stopSource = "exec"
+            row.stopReason = record.failure?.detail
+        }
         switch record.phase {
         case .launching: break
         case .launched: row.launchedAt = record.at

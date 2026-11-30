@@ -16,6 +16,7 @@ public enum RunFailureCause {
     static let shape = try? NSRegularExpression(pattern: "^[A-Za-z0-9_.:-]{1,80}$")
 
     /// The token when it has the closed shape.
+    // theirs: packages/shared/src/run-failure-cause.ts#normalizeRunFailureCause at dadbc495
     public static func normalize(_ value: String?) -> String? {
         guard let value, let shape,
               shape.firstMatch(in: value, range: NSRange(value.startIndex..., in: value))?.range.length == (value as NSString).length else { return nil }
@@ -31,6 +32,7 @@ public enum RunFailureCause {
 
     /// A thrown failure: the provider's facts, else the code of the error or of
     /// its first three causes, else the error's type.
+    // theirs: server/src/services/heartbeat/run-failure-cause.ts#failureCauseFromError at dadbc495
     public static func of(_ error: Error, status: Int? = nil, kind: String? = nil) -> String {
         if let said = provider(status: status, kind: kind) { return said }
         var current: NSError? = error as NSError
@@ -44,6 +46,7 @@ public enum RunFailureCause {
 
     /// A run that ended: its provider's facts, its family when it has one, the
     /// signal, the exit code, and last that it said something.
+    // theirs: server/src/services/heartbeat/run-failure-cause.ts#failureCauseFromAdapterResult at dadbc495
     public static func of(status: Int? = nil, kind: String? = nil, family: RunErrorFamily? = nil, signal: Int32? = nil,
                           exitCode: Int32 = 0, stopFailed: Bool = false, said: Bool = false) -> String {
         if let provider = provider(status: status, kind: kind) { return provider }

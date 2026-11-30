@@ -37,6 +37,7 @@ extension ItemRequest {
 
     static func payload(_ kind: Engine.RequestKind, _ shape: RequestShape) -> Payload? {
         if shape.whole("version", 1...1) == nil, !shape.has("version") { shape.fail("version", "is needed: 1") }
+        if kind != .suggestTasks, kind != .decision { _ = shape.flag("supersedeOnUserComment") }
         switch kind {
         case .askUserQuestions: return questions(shape).map(Payload.questions)
         case .requestConfirmation: return confirmation(shape).map(Payload.confirmation)

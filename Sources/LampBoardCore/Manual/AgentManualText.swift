@@ -121,6 +121,16 @@ JSON
   version itself; name the one you read (`sha256`, `sha`) and an older one is refused. If it
   changed, the answer is refused, the request expires (`stale_target`), you are told, and you ask
   anew. `lampd item revision --item <id>` prints a file as it was asked of.
+- Their plain yes, choice or no, written on the item and nothing said after it, is written as the
+  form's answer by you that asked: `lampd item respond --item <id> --from-word <message id>
+  --response …`, with the `id` of the word in `lampd item show`. Only a yes or a no, or a list, and
+  of a list say which: what was checked by default is not their answer. Anything less, ask.
+- `"supersedeOnUserComment": true` in the payload: a word of theirs on the item ends it
+  (`superseded_by_comment`), and you read the word. Without it a word leaves it as it is.
+- Taken back: `lampd item withdraw --item <id> --reason "…"`, yours or given to you, until it is
+  answered.
+- A question asked past a word of theirs you had not read is refused with that word. Read it; ask
+  again only if it still matters.
 - Sent back for changes (`revision_requested`, with `reason`) it is neither a yes nor a no: make them
   and send the same question again, `lampd item resubmit --item <id> --request -`.
 - A yes to a confirmation or a list waits for the run that asked it to end. Ask, then end.
@@ -428,16 +438,18 @@ lampd task run --spec task.json
 
 `lampd task start --spec task.json [--auto]` runs the task as a transient systemd
 user unit, `lampboard-task-<id>`, and returns at once (exit 0 launched, 3 held by a
-cap, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
+cap or queued, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
 
-- Its row is written before `systemd-run` is called. A start that times out, or a
-  run that never says it ended, leaves the task `unknown`: it is never started
-  again by itself.
+- Its row is written before `systemd-run` is called. A run whose unit is gone is ended
+  with what it left; a start that times out, or a run that cannot be proven dead, leaves
+  the task `unknown`. Nothing is tried again by itself.
+- `lampd task stop --id <id>` (or `--project p --role r`) stops its run: what was asked is
+  written first; exit 0 when nothing of it is alive, 3 when that is not proven yet.
 - The unit writes the result, the items of its final text into the Registro, and
   the task's end. A task whose text asks the person something is `deferred`: no
   process is left alive. With `executor` on, the round starts it again by itself,
   once, when every item it waits on is answered, on its last session and told the
-  answers; the answer is then not also sent into the session's box. A director's
+  answers; they are delivered when that run ends well, and go with the next one otherwise. A director's
   wake is not resumed: its next wake reads the answer in its digest. `lampd task
   resume --id <id>` does the same by hand.
 - Caps are costs: one task may spend 5% of the five-hour window (about 2.8 $, from
@@ -448,6 +460,21 @@ cap, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`.
   holds its tasks with one only-you item. `task resume` lets it go on. The figures
   are the `caps` object of `config.json`.
 - `lampd task list` shows each task and its last run.
+
+### A run followed
+
+- `lampd task live [--json]` says what each run going does: the tool it asked for last and
+  its file, its last words, how long it has written nothing. With `--id <task> --run <n>`,
+  one run, whatever became of it, with its last words once it has ended.
+- `lampd task log --id <task> [--run n] [--follow] [--show tools|errors] [--find words]`
+  reads a run's log, while it goes and for thirty days after it ended; `--json` is a page
+  with the place to go on from (`next`, or `start` for what is before it). A hole, a line
+  that cannot be read and an end with no last word are said. Credentials are out of it
+  before it is written.
+- A run that has written nothing for five minutes is said to be quiet, for fifteen, to be
+  perhaps stuck. `lampd task quiet --id <task> --wait 30` (or `--fine`) is the person's word on
+  it, for that run only, and is refused from inside a run or a Claude Code session.
+  Nothing is stopped and nothing starts because a run is quiet.
 ## Teams
 
 A team is a folder: `TEAM.md` names it and its manager, each role is
@@ -463,7 +490,7 @@ mode: org
 director: ceo
 # a name on the team's items; a role never chooses its own
 account: default
-# kept: tokens a week (optional)
+# a proposal, in tokens a week: no cap until the person sets one (`lampd budget set`)
 budget: 3000000
 # kept, each of them
 roles:
@@ -478,7 +505,7 @@ roles:
     runs: task
     # deny, skip; ask only for a role in a session open in front of the person
     permissions: deny
-    # a week
+    # a proposal, a week: the same
     tokens: 500000
 ```
 
@@ -504,7 +531,23 @@ role that leaves passes its open items on, as `lampd item gone` does, and its fo
 is kept under the state directory's `removed-roles/`, never deleted.
 `lampd team live` prints every team as it runs, which the Mac draws in the Hub.
 
-To propose a new role, write a `role_proposal` with what the person needs to decide:
+### Propose a role
+
+1. **Who you are**: your project and your role. A role may propose another until the person
+   says no (`lampd role may`). Told that it is final, do not ask in another way: say in your
+   report what is not getting done.
+2. **What there is**: `lampd role chart --project <folder>` and `lampd role list`. A role that
+   could do it already is not a new one.
+3. **Its words**: one short paragraph of who it is and what it owns. `lampd role template` has
+   four to start from (`"template":"qa"` in the proposal takes one); with neither words nor a
+   template it gets the standard ones. No manual of work: the project's files and its skills
+   are that.
+4. **How it runs**: it wakes for a task and is denied what it would have to ask, unless the
+   proposal says otherwise. A timer, `permissions: skip`, a skill or a tool that reaches out
+   of the folder: say why in `why`.
+5. **Look it over**: the name says what it owns; `reportsTo` is a role that is there; no key
+   or password in its words; `from` names the items it comes from.
+6. **Send it**, once:
 
 ```sh
 lampd item new --kind role_proposal --project <folder> --role <you> --title "Add a role: Growth" \
@@ -513,19 +556,25 @@ lampd item new --kind role_proposal --project <folder> --role <you> --title "Add
                "reportsTo":"ceo","estimatedTokens":120000}'
 ```
 
-It has no default and no deadline: nothing happens unless the person adds it, and
-after seven days unanswered it becomes «Not now». The Mac app writes the role, then
-says the yes; a yes from another device is refused, with the reason, and the proposal
-stays open (D221, D223). In an org chart a role's proposal
-goes to the director first, like its questions.
+   The fields: `role` `name` `why` `tokens`, and when needed `instructions` or `template`,
+   `title` `reportsTo` `agent` `skills` `tools` `wake` `every` `runs` `permissions` `host`
+   `estimatedTokens` `from`. One it does not know is refused, and each thing wrong is said.
+7. **The same words again** are the same proposal, and answer with its item. Other words for
+   the same role are refused while the first is open: withdraw it (`lampd item withdraw`).
+8. **What comes of it**: nothing is written until the person says yes, from any device; you do
+   not answer it. A yes writes the role, starts its agent once to say hello, and settles the
+   item when the role is ready; when it is not, the item is the person's again with why. It
+   has no default and no deadline: after seven days unanswered it becomes «Not now». In an
+   org chart a role's proposal goes to the director first, like its questions.
 
 Whatever wakes a director asks the brake first:
 `lampd team wake --project <folder> --trigger message|blocked|digest|timer`. It
 prints `run …` with the digest to start the director with (exit 0), or `skip …` /
-`hold …` with the reason (exit 3): nothing of class, the same digest as the last
-run, wakes gathered into one, too soon, or slowed after runs that moved nothing.
-The person's message always runs. When the director's turn ends, say
-`lampd team done --project <folder>` (`--failed` if it failed); `lampd team log`
-shows every skip and hold.
+`hold …` with the reason (exit 3): nothing that no run has read, wakes gathered into one,
+too soon, or slowed after runs that moved nothing. The person's message always runs.
+When the director's turn ends, say `lampd team done --project <folder>` (`--failed` if it
+failed: what it had read is then read again by the next); `lampd team log` shows every
+skip and hold. A director that lampd runs itself (`executor` on, its project in `teams`) is
+never handed over: the answer is `queued …`, exit 3, and lampd starts it.
 """#
 }

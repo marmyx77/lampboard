@@ -13,6 +13,7 @@ public struct OutputTail {
 
     public init(cap: Int) { self.cap = max(1, cap) }
 
+    // theirs: packages/adapter-utils/src/server-utils.ts#appendWithByteCap at dadbc495
     public mutating func append(_ more: ArraySlice<UInt8>) {
         total += more.count
         bytes.append(contentsOf: more)
@@ -55,6 +56,12 @@ public struct LineSplitter {
             guard let base = buffer.baseAddress, let found = memchr(base, 0x0A, buffer.count) else { return nil }
             return bytes.startIndex + (UnsafeRawPointer(found) - UnsafeRawPointer(base))
         }
+    }
+
+    /// What is pending, when it may be a whole record: it begins and ends as one.
+    public var record: String? {
+        guard !skipping, pending.first == 0x7B, pending.last == 0x7D else { return nil }
+        return String(decoding: pending, as: UTF8.self)
     }
 
     /// The last line, when no newline ended it.

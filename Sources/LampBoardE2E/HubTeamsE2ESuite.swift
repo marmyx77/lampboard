@@ -298,20 +298,15 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(wish(["teamPage": "none"]), 204)
             },
 
-            TestCase("a proposed role: written first and answered after; one that cannot be written leaves its proposal open (D221)") { a in
+            TestCase("a proposed role: the answer alone goes to its machine, which writes the role; the Mac writes none, and says what did not go (D234)") { a in
                 guard ready() else { return a.fail("no instance") }
-                // The shop's folder has no team: its proposal cannot be added, and nothing is answered.
-                a.expectEqual(wish(["answerProposal": ["root": shop, "item": "p1", "add": true]]), 204)
-                a.expect(wait(6) { (teams()["result"] as? String)?.contains("its proposal stays open") == true }, "\(teams())")
-                a.expect(teams()["lastAnswer"] is NSNull, "no yes was said: \(teams()["lastAnswer"] ?? "")")
-                // A team that is there: the role in the folder, then the yes.
                 a.expectEqual(wish(["answerProposal": ["root": growing, "item": "p2", "add": true]]), 204)
                 a.expect(wait(6) { teams()["lastAnswer"] as? String == "p2 add" }, "\(teams())")
-                let team = TeamFolder.check(folder: growing).team
-                a.expectEqual(team?.role("growth")?.settings.tokens, 300_000, "\(TeamFolder.check(folder: growing).problems)")
-                // Its yes did not go (the machine is not connected): said again, the role is not written twice.
-                a.expectEqual(wish(["answerProposal": ["root": growing, "item": "p2", "add": true]]), 204)
-                a.expect(wait(6) { (teams()["result"] as? String)?.hasPrefix("Growth is already in the team.") == true }, "\(teams())")
+                // Its machine is not connected: said, and no role is in the folder.
+                a.expect((teams()["result"] as? String)?.hasPrefix("Not sent:") == true, "\(teams())")
+                a.expect(TeamFolder.check(folder: growing).team != nil && TeamFolder.check(folder: growing).team?.role("growth") == nil, "\(TeamFolder.check(folder: growing).problems)")
+                a.expectEqual(wish(["answerProposal": ["root": shop, "item": "p1", "add": false]]), 204)
+                a.expect(wait(6) { teams()["lastAnswer"] as? String == "p1 not_now" }, "\(teams())")
             },
 
             TestCase("a project of seven conversations, six at rest: every one is under it, the director first, none behind a cap") { a in

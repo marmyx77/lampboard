@@ -75,6 +75,7 @@ extension RegistroCommand {
             probeEvery: need("every").flatMap(TimeInterval.init), gesture: o.flag("gesture"), verified: o.flag("verified"),
             why: need("why"), step: need("step")?.trimmed.nilIfEmpty, check: need("check"), link: links.first, ifNothing: need("if-nothing"))
         item.links = links.count > 1 ? Array(links.dropFirst()) : nil
+        if let why = ItemReserved.refusal(item) { return .failed(why) }
         if let why = shape(&item, o, state: state) { return .failed(why) }
         if kind == .question, item.recommended != nil, item.deadline == nil {
             return .failed("a question with a proposal carries its deadline (--deadline)")
@@ -82,10 +83,10 @@ extension RegistroCommand {
         // An exhausted account says when it comes back, read from the
         // provider's own words (Paperclip's reset reader, ported).
         if kind == .quotaExhausted, let message = need("provider-message") {
-            if let back = QuotaReset.parse(message, now: now), back <= now {
+            if let back = QuotaReset.parse(message, now: now, local: .current), back <= now {
                 // A date already gone by: an old message, or an account the reset did not bring back.
                 item.detail = "The reset the provider named has passed: the account needs looking at."
-            } else if let back = QuotaReset.parse(message, now: now) {
+            } else if let back = QuotaReset.parse(message, now: now, local: .current) {
                 item.detail = "Resumes at \(ISO8601DateFormatter().string(from: back))"
             } else {
                 item.detail = "No reset in the provider's words: the account needs looking at."
@@ -94,12 +95,22 @@ extension RegistroCommand {
         // A role proposal carries the role it proposes, and never a default (P13).
         if kind == .roleProposal {
             if let json = need("proposal") {
-                guard let proposal = try? JSONDecoder().decode(RoleProposal.self, from: Data(json.utf8)) else {
-                    return .failed(#"--proposal is not a role proposal: {"role":…,"name":…,"why":…,"instructions":…,"tokens":…}"#)
+                let proposal: RoleProposal
+                switch RoleProposal.read(Data(json.utf8), project: project) {
+                case .success(let read): proposal = read
+                case .failure(let problems): return .failed("--proposal: " + problems.lines.joined(separator: "; "))
                 }
-                let problems = proposal.problems()
-                guard problems.isEmpty else { return .failed("--proposal: " + problems.joined(separator: "; ")) }
+                let team = teams.projects[project]
+                var routed = false
+                if case .toDirector = RegistroRouting.admit(item, mode: team?.mode ?? .flat, director: team?.director) { routed = true }
+                switch proposal.admission(project: project, routed: routed, in: state) {
+                case .new: break
+                case .same(let item): return .wrote([], echo: item)
+                case .refused(let why): return .failed("--proposal: " + why)
+                }
                 item.proposal = proposal
+                item.identityKey = proposal.identity(project, routed: routed, in: state)
+                if item.detail == nil { item.detail = proposal.words }
                 if item.options.isEmpty { item.options = proposal.options }
             }
             if let why = RoleProposal.refusal(item) { return .failed(why) }

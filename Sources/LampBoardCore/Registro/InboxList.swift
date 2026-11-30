@@ -194,7 +194,7 @@ public struct InboxList: Sendable {
         case .waiting: return stuckCount > 0 ? "\(stuckCount) did not arrive" : "Nothing for you here"
         case .done: return "Kept for good, nothing is deleted"
         // Drawn by no app until its mock is approved (docs/10).
-        case .expired, .archived, .blocked: return ""
+        case .expired, .archived, .blocked, .runs: return ""
         }
     }
 
@@ -224,7 +224,7 @@ public struct InboxList: Sendable {
         case .todo: return todoSections()
         case .waiting: return waitingSections
         case .done: return doneSections
-        case .expired, .archived, .blocked: return []
+        case .expired, .archived, .blocked, .runs: return []
         }
     }
 
@@ -243,7 +243,7 @@ public struct InboxList: Sendable {
         case .todo: return isFiltered ? "Nothing matches." : "Nothing to do."
         case .waiting: return isFiltered ? "Nothing matches." : "Nothing is waiting on anyone."
         case .done: return isFiltered ? "Nothing matches." : looking.place == .kept ? "Nothing here yet." : "Nothing here."
-        case .expired, .archived, .blocked: return nil
+        case .expired, .archived, .blocked, .runs: return nil
         }
     }
 
@@ -347,7 +347,7 @@ public struct InboxList: Sendable {
         switch looking.place {
         case .archived: return placeSections(.archived)
         case .expired: return placeSections(.expired)
-        case .runs: return []
+        case .runs: return placeSections(.runs)
         case .kept: break
         }
         let carried = Set(rows.map(\.id))
@@ -479,6 +479,7 @@ extension InboxList {
                 under += " · watching: \(check.good) of \(check.needed) checks ok"
             } else if let name, name != row.project, row.facts?.route?.kind != ItemRoute.State.none { under += " · \(name)" }
             if let minutes = row.facts?.estimate { under += " · \(minutes) min" }
+            if let holds = row.facts?.holds { under += " · holds \(holds) task\(holds == 1 ? "" : "s")" }
             if let stale = row.stale, !row.goesOn {
                 return Line(icon: icon(row), said: nil, under: row.project + account + staleTail(row), right: words.age(row.facts?.openedAt ?? row.time), tone: .plain,
                             gone: false, new: row.isNew(now: now, calendar: calendar), strong: words.stale(stale, row))
@@ -501,6 +502,8 @@ extension InboxList {
             let stuck = group(row) == .stuck
             return Line(icon: stuck ? .know : .wait, said: local[row.id]?.say.text ?? row.lastWords, under: (name ?? row.project) + account,
                         right: travel(row), tone: stuck ? .bad : .plain, gone: false)
+        case .runs:
+            return Line(icon: .wait, said: nil, under: row.facts?.result ?? "", right: words.when(Self.doneAt(row)), tone: .plain, gone: true)
         case .archived:
             return Line(icon: .check, said: nil, under: words.putAway(row), right: words.clock(Self.doneAt(row)), tone: .plain, gone: true, grey: true)
         case .blocked:
