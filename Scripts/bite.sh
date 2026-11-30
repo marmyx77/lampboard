@@ -107,7 +107,10 @@ restore() {
     PROTECTED=()
 }
 
-trap 'restore; rm -f Apps/iOS/Sources/Views/Actions/BrandNewPage.swift; rm -rf "$WORK"' EXIT INT TERM
+trap 'restore; rm -f Apps/iOS/Sources/Views/Actions/BrandNewPage.swift; rm -rf "$WORK"' EXIT
+# Stopped, it ends: the files are put back on the way out and nothing more runs on a tree
+# without its $WORK (it went on once and reported reds that were not, 30 November 2026).
+trap 'exit 130' INT; trap 'exit 143' TERM
 
 # What the protected files look like right now, so that a mutation which no
 # longer applies is caught instead of silently proving nothing.
@@ -1198,7 +1201,7 @@ protect Sources/LampDKit/Caller+Door.swift
 attack_platform Scripts/test-lampd.sh "a login server of the person's own account taken for a door" "the user's half alone" <<'PY'
 p = "Sources/LampDKit/Caller+Door.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('hop.systemProgram && hop.root && hop.exe', 'hop.systemProgram && hop.exe', 1))
+open(p, "w").write(s.replace('guard logins.contains(hop.name), hop.root else', 'guard logins.contains(hop.name) else', 1))
 PY
 
 protect Sources/LampDKit/Caller.swift
@@ -1391,7 +1394,7 @@ protect Sources/LampDKit/CheckoutDesk+Caller.swift
 attack_platform Scripts/test-lampd.sh "a number that was another's process taken for the run" "never by a variable" <<'PY'
 p = "Sources/LampDKit/CheckoutDesk+Caller.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("return identity.verdict(seen) == .alive", "return true", 1))
+open(p, "w").write(s.replace("$0.verdict(seen) == .alive", "true", 1))
 PY
 
 chapter "The team pages and Usage (D290–D294)"
@@ -2387,7 +2390,7 @@ protect Sources/LampBoardCore/Registro/AnswerOnce.swift
 attack_swift "another conversation's same words voiding an answer on its way" "do not void an answer still on its way" 1 <<'PY'
 p = "Sources/LampBoardCore/Registro/AnswerOnce.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('item.caught && !sameConversation(entry.item, item) && undelivered(entry)', 'item.caught && sameConversation(entry.item, item) && undelivered(entry)', 1))
+open(p, "w").write(s.replace('item.caught && !sameConversation(entry.item, item)', 'item.caught && sameConversation(entry.item, item)', 1))
 PY
 
 # A question answered before the net reads the turn it was asked in is asked again.
@@ -2499,7 +2502,7 @@ protect Sources/LampBoardCore/Teams/TeamMerge.swift
 attack_swift "a save that reads back as another team let through" "· Team merge › The second wall" 1 <<'PY'
 p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("        let check = TeamFormat.check(files: files, folder: folder)\n        let tail", "        if !files.isEmpty { return nil }\n        let check = TeamFormat.check(files: files, folder: folder)\n        let tail", 1))
+open(p, "w").write(s.replace("        let check = TeamFormat.check(files: files, folder: folder)\n", "        if !files.isEmpty { return nil }\n        let check = TeamFormat.check(files: files, folder: folder)\n", 1))
 PY
 
 protect Sources/LampBoardCore/Teams/TeamMerge.swift
@@ -2696,7 +2699,7 @@ protect Sources/LampBoardCore/Registro/ItemShape.swift
 attack_platform Scripts/test-linux.sh "an answer that time moves to done" "after 180.0 min" <<'PY'
 p = "Sources/LampBoardCore/Registro/ItemShape.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('if entry.isPending { return ItemPlace(ask, .waiting, .agent, folded: folded) }\n            if [', 'if entry.isPending, now.timeIntervalSince(closed.at) < 7200 { return ItemPlace(ask, .waiting, .agent, folded: folded) }\n            if [', 1))
+open(p, "w").write(s.replace('if entry.isPending { return ItemPlace(ask, .waiting, .agent, folded: folded) }', 'if entry.isPending, now.timeIntervalSince(closed.at) < 7200 { return ItemPlace(ask, .waiting, .agent, folded: folded) }', 1))
 PY
 
 # A picture's id names only what it holds (D197): one that may be a path is a file
@@ -4456,7 +4459,8 @@ protect Sources/LampDKit/RunProcessTable.swift
 attack_platform Scripts/test-lampd.sh "a stop that signals the process and not what it started" "past the deadline the whole group" <<'PY'
 p = "Sources/LampDKit/RunProcessTable.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('kill(-group, number)\n        guard Self.pids() != nil else { return }\n        for entry in alive() { kill(entry.pid, number) }', 'kill(group, number)', 1))
+import re
+open(p, "w").write(re.sub(r"(    func signal\(_ number: Int32\) \{\n).*?(\n    \}\n)", r"\g<1>        kill(group, number)\g<2>", s, count=1, flags=re.S))
 PY
 
 # D216: what led a session of its own is found by the run's mark.
@@ -4603,8 +4607,8 @@ protect Sources/LampDKit/LampDService.swift
 attack_platform Scripts/test-lampd-watchdog.sh "the heartbeat sent from a thread of its own" "the heartbeat does not come from the loop" <<'PY'
 p = "Sources/LampDKit/LampDService.swift"
 s = open(p).read()
-old = "        Thread.detachNewThread { [self] in pollLoop() }\n"
-new = old + '        Thread.detachNewThread { while true { SystemdNotify.send("WATCHDOG=1"); sleep(5) } }\n'
+old = "        LampDThread.start { [self] in pollLoop() }\n"
+new = old + '        LampDThread.start { while true { SystemdNotify.send("WATCHDOG=1"); sleep(5) } }\n'
 open(p, "w").write(s.replace(old, new, 1))
 PY
 
@@ -5062,12 +5066,14 @@ s = open(p).read()
 open(p, "w").write(s.replace("git.changes(ignored: true)", "git.changes()", 1))
 PY
 
+protect Sources/LampDKit/WorktreeKeeper.swift
 attack_platform Scripts/test-lampd.sh "a folder taken away with a commit only its HEAD remembers" "only its HEAD remembers them" <<'PY'
 p = "Sources/LampDKit/WorktreeKeeper.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("            out += try Self.onlyInReflog(git, gitDirectory: gitDirectory)\n", "", 1))
 PY
 
+protect Sources/LampDKit/WorktreeKeeper.swift
 attack_platform Scripts/test-lampd.sh "a folder taken away by force" "git, never forced, keeps it" <<'PY'
 p = "Sources/LampDKit/WorktreeKeeper.swift"
 s = open(p).read()
