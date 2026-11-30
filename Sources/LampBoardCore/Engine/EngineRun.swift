@@ -128,6 +128,14 @@ extension Engine {
         case restart, preparation
         case workspaceBusy = "workspace_busy"
         case monitor
+        /// The machine's disk could not hold what a run needs (E-T18): a wait of its own, no failure.
+        case storage
+
+        /// A lane a later lampd wrote is read as one that counts nothing, never as a failure.
+        public init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = RetryLane(rawValue: raw) ?? .monitor
+        }
     }
 
     public struct Run: EngineRow {

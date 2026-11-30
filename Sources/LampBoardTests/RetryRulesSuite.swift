@@ -53,6 +53,21 @@ enum RetryRulesSuite {
         // theirs: server/src/services/execution-recovery-attempt.test.ts › persisted independent accounting › %s cannot erase prior infrastructure debits or spend more
         TestCase("E-T2 :33 no other lane can erase prior debits or spend more") { t in
             for lane in Engine.RetryLane.allCases where lane != .transient { t.expectEqual(spent((.transient, 2), (lane, 20)).failures, 2, lane.rawValue) }
+            t.expect(Engine.RetryLane.allCases.contains(.storage), "the storage lane among them (E-T18)")
+            t.expectEqual([spent((.storage, 4)).failures, spent((.storage, 4)).storage, spent((.transient, 1), (.storage, 4)).failures], [0, 4, 1])
+        },
+        // theirs: server/src/services/heartbeat/retries.ts#storage-unavailable at dadbc495 (HB/retries.ts:532-540): its own lane, uncharged
+        TestCase("E-T18: a disk that cannot hold a run waits in its own lane, six looks five minutes apart, no failure spent; then it is said once") { t in
+            var chain = links((.transient, 2))
+            for n in 1...RetryPlan.storageMax {
+                t.expectEqual(RetryPlan.after(.storage, chain: chain, now: now, sample: 0.5), .retry(lane: .storage, attempt: n, max: RetryPlan.storageMax, at: at(RetryPlan.storageDelay)))
+                chain += links((.storage, n))
+            }
+            t.expectEqual(RetryPlan.after(.storage, chain: chain, now: now, sample: 0.5), .exhausted(lane: .storage, attempts: RetryPlan.storageMax, max: RetryPlan.storageMax))
+            t.expectEqual(RetryPlan.Accounting.read(chain, now: now).failures, 2, "uncharged")
+            t.expectEqual(RetryPlan.after(.transient, chain: chain, now: now, sample: 0.5), .exhausted(lane: .transient, attempts: 2, max: 2), "and it gave none back")
+            let later = try? JSONDecoder().decode([Engine.RetryLane].self, from: Data(#"["storage","a lane of a later lampd"]"#.utf8))
+            t.expectEqual(later, [.storage, .monitor], "a lane it does not know counts nothing")
         },
         // theirs: server/src/services/execution-recovery-attempt.test.ts › persisted independent accounting › never lowers the current failure count from a partial or stale ledger
         TestCase("E-T2 :38 never lowers the failure count from a partial chain") { t in

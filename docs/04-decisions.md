@@ -9628,3 +9628,18 @@ let write there from inside the sandbox, and Claude was started on another accou
 29 November 2026).
 
 **Signal to revisit.** A project of the person's that lives in one of the closed places.
+## D371 · A disk that cannot hold a run is a wait of its own, never a failure
+
+**Decided.** A run that ends because the machine's disk is full, read-only or over its quota (ENOSPC,
+EROFS, EDQUOT, SQLite's «database or disk is full») goes in a retry lane of its own, `storage`: looked at
+again every five minutes, six times, while retries are on, and none of it spends the failure budget or
+gives any back; then it is said once, as every lane's end is. The hour's and the machine's brakes count
+it as a repair (T9, R19). It is read before E-T7's list, where a full disk was «not tried again»: a start
+too long (E2BIG) stays there. A lane lampd does not know, written by a later one, is read as one that
+counts nothing; an older lampd than this one fails on a row that says `storage`: a store is not read
+by an older lampd (its backups are).
+
+**Why.** Paperclip waits out a storage outage in its own lane, uncharged; ours had none, and a full disk
+was the same as a payload too large.
+
+**Signal to revisit.** Six looks that are not enough for a disk the person empties by hand.

@@ -57,7 +57,8 @@ extension TaskExecutor {
         guard let failure = result?.failure, case .resets(let at, let estimated) = AccountLimit.read(failure, observedAt: now) else { return nil }
         let limit = LimitCard.of(.init(run: run.id, account: run.account, resetsAt: at, estimated: estimated, automatic: scheduled))
         var card = RegistroItem(id: "quota-\(Self.slug(run.account))-\(Int(now.timeIntervalSince1970))", kind: .quotaExhausted,
-                                title: "\(item.account) is at its limit: its work is held",
+                                // Other words when nothing goes on by itself: what is shown is told anew by its title.
+                                title: "\(item.account) is at its limit: its work \(scheduled ? "goes on at the reset" : "is held")",
                                 detail: LimitResume.nextAction(resetsAt: at, estimated: estimated, automatic: scheduled) + ". " + failure.detail,
                                 owner: item.owner, account: item.account, author: "lampd", source: item.source, createdAt: item.createdAt, identityKey: limit.episode)
         card.edition = 1

@@ -24,7 +24,7 @@ enum RetryDesk {
     static let automaticKind = "work.automatic"
 
     /// A start made because an earlier one did not end well: retries, and what recovery asks for.
-    static let repairs: [Engine.RetryLane] = [.transient, .quota, .maxTurns, .restart, .preparation]
+    static let repairs: [Engine.RetryLane] = [.transient, .quota, .maxTurns, .restart, .preparation, .storage]
 
     static func isRepair(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
         if let lane = run.lane { return repairs.contains(lane) }
