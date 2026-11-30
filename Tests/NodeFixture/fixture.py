@@ -24,6 +24,8 @@ gate's container makes.
                              sessions' folders, a project with files, a fake
                              `claude` on PATH, a session with a message box
     fixture.py box-log       the messages that box took, one JSON line each
+    fixture.py team          a team (a lead, a helper under it) and a goal in the
+                             api project, written by lampd: the project pages
 """
 import json, os, signal, subprocess, sys, time
 
@@ -401,6 +403,31 @@ def box(session, socket_path, token):
                                           "content": line.get("message", {}).get("content")}) + "\n")
 
 
+TEAM_FILES = {
+    "TEAM.md": "---\nname: Api\ndescription: A lead and a helper for the example API.\nschema: agentcompanies/v1\nslug: api\n"
+               "manager: agents/lead/AGENTS.md\nincludes:\n  - agents/helper/AGENTS.md\n---\n\n# Api\n\nA team for the phone's project pages.\n",
+    "agents/lead/AGENTS.md": "---\nname: Lead\nslug: lead\ntitle: Lead\nreportsTo: null\n---\n\nYou lead the example API's work.\n",
+    "agents/helper/AGENTS.md": "---\nname: Helper\nslug: helper\ntitle: Helper\nreportsTo: lead\n---\n\nYou help the lead.\n",
+}
+
+
+def team():
+    """A team in the api project's folder and its goal, for the phone's project pages
+    (mock 8): written by lampd itself, as the Mac writes one."""
+    api = os.path.join(HOME, "work", "api")
+    os.makedirs(api, exist_ok=True)
+    lampd = os.path.join(HOME, ".local", "bin", "lampd")
+    lampd = lampd if os.path.exists(lampd) else "lampd"
+    applied = subprocess.run([lampd, "team", "apply", "--folder", api, "--files", "-"], input=json.dumps({"files": TEAM_FILES}).encode(),
+                             capture_output=True)
+    if applied.returncode != 0:
+        sys.exit("fixture.py: lampd team apply: " + (applied.stdout + applied.stderr).decode(errors="replace").strip())
+    goal = subprocess.run([lampd, "goal", "set", "--project", "api", "--text", "Answer every request within a day", "--measure", "requests a week",
+                           "--target", "40", "--current", "12"], capture_output=True)
+    if goal.returncode != 0:
+        sys.exit("fixture.py: lampd goal set: " + (goal.stdout + goal.stderr).decode(errors="replace").strip())
+
+
 if __name__ == "__main__":
     refuse_unless_fake()
     command = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -414,6 +441,8 @@ if __name__ == "__main__":
         clean()
     elif command == "actions":
         actions()
+    elif command == "team":
+        team()
     elif command == "box" and len(sys.argv) == 5:
         box(sys.argv[2], sys.argv[3], sys.argv[4])
     elif command == "box-log":

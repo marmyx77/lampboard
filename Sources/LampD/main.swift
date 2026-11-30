@@ -531,6 +531,12 @@ case "role":
     print(output.text)
     exit(output.code)
 
+case "ask":
+    // A team page's ask from a phone, one JSON object on standard input (mock 8).
+    let said = TeamAskDesk.run(input: FileHandle.standardInput.readDataToEndOfFile(), paths: paths, environment: environment)
+    print(said.text)
+    exit(said.code)
+
 case "goal":
     let output = GoalCommand.run(arguments, paths: paths, caller: .current(environment: environment), now: Date())
     if output.code == 2 { fail(output.text) }

@@ -148,7 +148,9 @@ final class LightsStore {
             pocket = launch.demoProject.isEmpty ? nil : PocketDesk(source: DemoPocket(day: world.now(), how: launch.demoProject, speed: world.isFrozen ? 4 : 1))
         } else {
             world = nil
-            pocket = nil
+            // The machines' own pages: a way in is drawn only over a project one of
+            // them says has a team.
+            pocket = machines.isEmpty ? nil : PocketDesk(source: MachinePocket(store: self))
         }
         // One source per paired machine: `v1` where it is served, the lights read
         // over ssh where it is not (D176).

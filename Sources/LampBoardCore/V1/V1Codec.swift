@@ -155,7 +155,7 @@ private struct ClientWire: Codable {
     init(_ message: V1ClientMessage) { self.message = message }
 
     private enum Keys: String, CodingKey {
-        case upload
+        case upload, ask
         case op, id, `protocol`, client, since, journal, ping, session, limit
         case action, name, on, ids, capability, token, environment, envelopeKey, liveActivityToken, device
     }
@@ -203,6 +203,13 @@ private struct ClientWire: Codable {
             request = .runLog(try RunLogQuery(from: decoder))
         case "run.quiet":
             request = .runQuiet(try RunQuiet(from: decoder))
+        // A team page's ask in an object of its own: it has an id of its own.
+        case "crew":
+            request = .team(.crew(try c.decode(CrewAsk.self, forKey: .ask)))
+        case "spend":
+            request = .team(.spend(try c.decode(SpendAsk.self, forKey: .ask)))
+        case "goal":
+            request = .team(.goal(try c.decode(GoalAsk.self, forKey: .ask)))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .op, in: c, debugDescription: "unknown op \(other)")
         }
@@ -251,6 +258,9 @@ private struct ClientWire: Codable {
             try query.encode(to: encoder)
         case .runQuiet(let quiet):
             try quiet.encode(to: encoder)
+        case .team(.crew(let ask)): try c.encode(ask, forKey: .ask)
+        case .team(.spend(let ask)): try c.encode(ask, forKey: .ask)
+        case .team(.goal(let ask)): try c.encode(ask, forKey: .ask)
         }
     }
 }
@@ -261,7 +271,7 @@ private struct ServerWire: Codable {
 
     init(_ message: V1ServerMessage) { self.message = message }
 
-    private enum Keys: String, CodingKey { case type, re, devices, reason, piece }
+    private enum Keys: String, CodingKey { case type, re, devices, reason, piece, answer }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -282,6 +292,9 @@ private struct ServerWire: Codable {
         case "runs": reply = .runs(try RunsPayload(from: decoder))
         case "runlog": reply = .runLog(try RunLogPage(from: decoder))
         case "today": reply = .today(try TodayJSON.Payload(from: decoder))
+        case "crew": reply = .team(.crew(try c.decode(CrewAnswer.self, forKey: .answer)))
+        case "spend": reply = .team(.spend(try c.decode(SpendAnswer.self, forKey: .answer)))
+        case "goal": reply = .team(.goal(try c.decode(GoalAnswer.self, forKey: .answer)))
         case "error": reply = .error(try V1Failure(from: decoder))
         case "bye": reply = .bye(reason: try c.decode(String.self, forKey: .reason))
         case let other:
@@ -309,6 +322,9 @@ private struct ServerWire: Codable {
         case .runs(let runs): try runs.encode(to: encoder)
         case .runLog(let page): try page.encode(to: encoder)
         case .today(let today): try today.encode(to: encoder)
+        case .team(.crew(let answer)): try c.encode(answer, forKey: .answer)
+        case .team(.spend(let answer)): try c.encode(answer, forKey: .answer)
+        case .team(.goal(let answer)): try c.encode(answer, forKey: .answer)
         case .error(let failure): try failure.encode(to: encoder)
         case .bye(let reason): try c.encode(reason, forKey: .reason)
         }

@@ -122,6 +122,7 @@ let suites: [TestSuite] = [
     BudgetAttackCircuitSuite.suite,
     BudgetRoadsSuite.suite,
     CrewSuite.suite,
+    PhoneRoadSuite.suite,
     SpendSuite.suite,
     BudgetEdgeSuite.suite,
     CostEdgeSuite.suite,

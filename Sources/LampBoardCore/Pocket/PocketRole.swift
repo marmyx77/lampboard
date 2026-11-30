@@ -67,9 +67,10 @@ extension Pocket {
         public var sheets: [Sheet]
     }
 
-    public static func page(_ role: Role, machines: [Machine], now: Date, clock: Clock = Clock()) -> RolePage {
+    /// - Parameter cannot: why a verb has no road to this machine, when it has none.
+    public static func page(_ role: Role, machines: [Machine], now: Date, clock: Clock = Clock(), cannot: (Verb) -> String? = { _ in nil }) -> RolePage {
         let machine = machines.first { $0.id == role.machine }
-        func off(_ verb: Verb) -> String? { Pocket.off(verb, machine) }
+        func off(_ verb: Verb) -> String? { Pocket.off(verb, machine) ?? cannot(verb) }
         func button(_ title: String, _ verb: Verb, _ look: Button.Look = .plain, why: String? = nil) -> Button { Button(title, verb, look, off: off(verb) ?? why) }
 
         var page = RolePage(said: said(role), machine: machine?.name ?? role.machine, heard: machine?.lastHeard.map { "last heard " + clock.hm($0) },

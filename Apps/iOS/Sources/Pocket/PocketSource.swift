@@ -102,4 +102,10 @@ protocol PocketSource: AnyObject {
     func save(_ goal: Pocket.GoalDraft, revision: Int, in project: String) async throws
     /// The person's own face, asked now and not remembered.
     func face() async -> Bool
+    /// Why a verb has no road to this source; nil when it has one.
+    func cannot(_ verb: Pocket.Verb) -> String?
+}
+
+extension PocketSource {
+    func cannot(_ verb: Pocket.Verb) -> String? { nil }
 }

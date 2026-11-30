@@ -49,6 +49,9 @@ public enum NodeAction: Equatable, Sendable {
     case pictureKeep(item: String, name: String, folder: String)
     /// The agents the machine has, as its `lampd` lists them (r5.3 §21).
     case agents
+    /// A team page's act (mock 8): one ask, its JSON in base64 so that no word of the
+    /// person's is ever a word of the shell, given to `lampd ask`.
+    case team(TeamAsk)
 
     public enum ProjectsChange: Equatable, Sendable {
         case list
@@ -79,6 +82,7 @@ public enum NodeAction: Equatable, Sendable {
         case .pictureFolder: return "picture-folder"
         case .pictureKeep: return "picture-keep"
         case .agents: return "agents"
+        case .team: return "team-ask"
         }
     }
 
@@ -175,6 +179,11 @@ public enum NodeAction: Equatable, Sendable {
             // the agents' panes will have; `AgentRoster.parse` skips whatever
             // its startup files print first.
             return .success(NewSession.posix(#"exec "${SHELL:-/bin/sh}" -lc '"$HOME/.local/bin/lampd" agents' </dev/null 2>/dev/null"#))
+        case .team(let ask):
+            if let problem = ask.problem { return .failure(.invalid(problem)) }
+            guard let data = TeamWire.data(ask), data.count <= 64 << 10 else { return .failure(.invalid("an ask of at most 64 KB")) }
+            // Base64's letters are never the shell's: the person's words go through as bytes.
+            return .success(NewSession.posix("printf %s \(data.base64EncodedString()) | base64 -d | \"$HOME/.local/bin/lampd\" ask 2>&1"))
         }
     }
 

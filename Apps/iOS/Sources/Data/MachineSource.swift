@@ -517,11 +517,11 @@ final class MachineSource: LightsSource {
                 let waiting = inboxWaiters
                 inboxWaiters = []
                 for waiter in waiting { waiter.continuation.resume(returning: inbox) }
-            case .donePage(let re?, _), .piece(let re?, _):
+            case .donePage(let re?, _), .piece(let re?, _), .team(let re?, _):
                 answer(re, event)
             case .refused(let re?, _) where answerWaiters[re] != nil:
                 answer(re, nil)
-            case .bye, .reconnect, .incompatible, .refused, .done, .donePage, .piece, .runs, .runLog:
+            case .bye, .reconnect, .incompatible, .refused, .done, .donePage, .piece, .runs, .runLog, .team:
                 break
             }
             if probe == nil, await link.status == .live, condition != Self.condition(for: hello), !(await link.isStale) {
@@ -696,6 +696,11 @@ final class MachineSource: LightsSource {
         } else if let event, asking > 0 {
             earlyAnswers[id] = event
         }
+    }
+
+    func teamRead(_ ask: TeamAsk) async -> TeamAnswer? {
+        guard ask.isRead, ask.problem == nil, case .team(_, let answer)? = await self.ask(.team(ask)) else { return nil }
+        return answer
     }
 
     func inboxPage(_ query: DoneQuery) async -> DonePage? {

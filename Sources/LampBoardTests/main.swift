@@ -110,6 +110,7 @@ let suites: [TestSuite] = [
     RuntimeQuestionSuite.suite,
     WakeWordsSuite.suite,
     PocketSuite.suite,
+    PocketRoadSuite.suite,
     ItemPageSuite.suite,
     TodaySuite.suite,
     TaskContractSuite.suite,

@@ -39,6 +39,9 @@ public enum V1Request: Equatable, Sendable {
     case runLog(RunLogQuery)
     /// What the person says of a quiet run: the action key only (E-M2).
     case runQuiet(RunQuiet)
+    /// A team page's ask (mock 8): `crew`, `spend` or `goal` by its desk. Its reads by
+    /// either key, the rest the action key's. A source that predates them answers `unknown_op`.
+    case team(TeamAsk)
 
     /// The `op` each request travels under.
     public var op: String {
@@ -60,11 +63,15 @@ public enum V1Request: Equatable, Sendable {
         case .runs: return "run.live"
         case .runLog: return "run.log"
         case .runQuiet: return "run.quiet"
+        case .team(.crew): return "crew"
+        case .team(.spend): return "spend"
+        case .team(.goal): return "goal"
         }
     }
 
     public static let ops: Set<String> = ["hello", "state", "events", "transcript", "cmd", "push.register", "devices", "inbox", "today", "item",
-                                           "inbox.done", "item.upload", "item.fetch", "item.request", "run.live", "run.log", "run.quiet"]
+                                           "inbox.done", "item.upload", "item.fetch", "item.request", "run.live", "run.log", "run.quiet",
+                                           "crew", "spend", "goal"]
 }
 
 /// The low-power actions a phone may ask of a source (§2.2). Each is a choice

@@ -182,7 +182,7 @@ private struct PocketRoutineSheet: View {
     let close: () -> Void
 
     var body: some View {
-        let sheet = Pocket.sheet(routine, machine: desk.project(project)?.machines.first)
+        let sheet = Pocket.sheet(routine, machine: desk.project(project)?.machines.first, cannot: desk.source.cannot)
         Text(sheet.text).ink(12).foregroundStyle(InboxInk.muted).accessibilityIdentifier("pocket.routine.text")
         PocketButtons(buttons: sheet.buttons) { verb in
             if case .runRoutine = verb { close() }

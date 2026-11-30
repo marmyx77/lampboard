@@ -178,6 +178,15 @@ public struct V1Service {
             if let problem = quiet.problem { return refuse(.badRequest, problem) }
             if let failure = source.quiet(quiet, by: peer, at: now) { return [V1ServerMessage(re: re, .error(failure))] }
             return [V1ServerMessage(re: re, .result(V1Result(op: "run.quiet")))]
+        case .team(let ask):
+            // Reads by either key, as the Inbox; the rest the action key's, and the
+            // node's own Caller still says whether it is the person's.
+            guard ask.isRead || peer.role == .action else { return refuse(.forbidden, "this needs the action key") }
+            if let problem = ask.problem { return refuse(.badRequest, problem) }
+            switch source.team(ask, by: peer, at: now) {
+            case .success(let answer): return [V1ServerMessage(re: re, .team(answer))]
+            case .failure(let failure): return [V1ServerMessage(re: re, .error(failure))]
+            }
         case .today:
             // Readings ask nothing: the read key sees them as the action key does.
             guard let today = source.today(at: now) else { return refuse(.notFound, "this machine keeps no readings") }

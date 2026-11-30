@@ -1,13 +1,13 @@
 # Code map
 
-~244,600 lines of Swift across fourteen targets. For each file: what it contains, why
+~245,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  71,360 lines · 482 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  71,751 lines · 484 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    49,156 lines · 252 files   shell: AppKit, network, windows
-  LampBoardTests/  42,485 lines · 234 files   2765 cases, instantaneous
+  LampBoardTests/  42,599 lines · 235 files   2772 cases, instantaneous
   LampBoardE2E/    9,375 lines · 37 files   303 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         31,745 lines · 257 files   lampd: the Linux machine's service
-  LampD/              904 lines · 3 files   lampd's command line
-  LampDTests/         30,807 lines · 117 files   lampd's suite, on Linux
+  LampDKit/         31,809 lines · 258 files   lampd: the Linux machine's service
+  LampD/              910 lines · 3 files   lampd's command line
+  LampDTests/         30,971 lines · 118 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -1525,6 +1525,18 @@ What was spent: the project's card, the figures, the days' chart, limits, runs w
 ### `PocketRecurring.swift`
 A routine's row and sheet.
 
+### `PocketRoad.swift`
+What a machine says of a team, turned into these facts in one place (`CrewRole`, `CrewRolePage`,
+`SpendUsage`, a goal), and the ask each press becomes; a verb with no road says why.
+
+## `Phone/`
+
+### `GoalWire.swift`
+The phone's asks of a machine's team pages: `GoalAsk` (the projects with a team and their chart, a
+goal shown or set), `TeamAsk` and `TeamAnswer` (one ask of the crew, spend or goal desk, as v1's
+`crew`, `spend` and `goal` and `lampd ask` carry it), `TeamWire` (written as v1 writes it).
+
+
 ## `Queue/`
 
 ### `WaitingQueue.swift` · 300
@@ -2022,7 +2034,7 @@ one place its fields are defined. `stateBasis` says when the state was read
 rather than heard (D176), and `V1StateBasis.unknowns` words what such a row
 cannot show.
 
-### `V1Codec.swift` · 296
+### `V1Codec.swift` · 332
 The JSON of every message, both ways, with `op` or `type` beside the fields and
 the request's `id` repeated as `re`. Tells a malformed request from an unknown op
 from a known op with the wrong fields, and keeps the id for the refusal. On the
@@ -2031,7 +2043,7 @@ event or a refusal code this build does not know — from bytes that are no repl
 the first is passed over (an event's number still counts), only the second ends
 the connection. Otherwise an app one version behind reconnects for ever.
 
-### `V1Source.swift` · 136
+### `V1Source.swift` · 154
 What a machine provides to be served: identity and status, a snapshot, the events
 after a number, a transcript, the actions — already validated — and the Registro's
 Inbox, which a source that keeps none does not have (D191).
@@ -3909,7 +3921,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2765 cases
+## `LampBoardTests/` — 2772 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

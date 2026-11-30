@@ -973,6 +973,38 @@ s = open(p).read()
 open(p, "w").write(s.replace('if let why = PersonOnly.refusal(caller, to: "\\(ask.verb.rawValue', 'if ask.verb == .team, let why = PersonOnly.refusal(caller, to: "\\(ask.verb.rawValue', 1))
 PY
 
+# A phone's read key reads a team's pages and does nothing (D311).
+protect Sources/LampBoardCore/V1/V1Service.swift
+attack_platform Scripts/test-lampd.sh "a team page's act taken over the read key" "the read key does nothing: a pause over it is refused" <<'PY'
+p = "Sources/LampBoardCore/V1/V1Service.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard ask.isRead || peer.role == .action else', 'guard ask.isRead || true else', 1))
+PY
+
+# `lampd ask` asks who runs it: an agent's shell is no person (D311).
+protect Sources/LampDKit/TeamAskDesk.swift
+attack_platform Scripts/test-lampd.sh "lampd ask taking anyone for the person" "from an agent's shell the same ask is refused" <<'PY'
+p = "Sources/LampDKit/TeamAskDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('TeamAskDesk(paths: paths, caller: .current(environment: environment))', 'TeamAskDesk(paths: paths, caller: .person)', 1))
+PY
+
+# A press on a phone's team page is the engine's own verb, and no other (D311).
+protect Sources/LampBoardCore/Pocket/PocketRoad.swift
+attack_platform Scripts/test-linux.sh "a pause asked as a resume" "each press becomes the engine's own ask" <<'PY'
+p = "Sources/LampBoardCore/Pocket/PocketRoad.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('case .pause(let slug): return crew(.pause, role: slug)', 'case .pause(let slug): return crew(.resume, role: slug)', 1))
+PY
+
+# A cap counted in dollars is not drawn as tokens on a phone (D314).
+protect Sources/LampBoardCore/Pocket/PocketRoad.swift
+attack_platform Scripts/test-linux.sh "a dollar cap drawn as tokens" "a cap counted in dollars is not drawn as tokens" <<'PY'
+p = "Sources/LampBoardCore/Pocket/PocketRoad.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('guard c.policy.metric == .tokens else { return nil }', '', 1))
+PY
+
 protect Sources/LampDKit/CrewDesk.swift
 attack_platform Scripts/test-lampd.sh "a run of another project stopped from this page" "a run of another project is not this page's" <<'PY'
 p = "Sources/LampDKit/CrewDesk.swift"

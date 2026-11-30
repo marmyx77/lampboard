@@ -122,7 +122,8 @@ struct PocketProjectView: View {
             let resume = state == .resume
             Button(resume ? "Resume all" : "Pause all") { desk.press(resume ? .resumeAll : .pauseAll, in: name) }
                 .buttonStyle(PocketButtonStyle(look: resume ? .primary : .ghost, small: true, weight: .semibold))
-                .disabled(project.machines.contains(where: \.isAway))
+                .disabled(project.machines.contains(where: \.isAway) || desk.source.cannot(resume ? .resumeAll : .pauseAll) != nil)
+                .accessibilityHint(desk.source.cannot(resume ? .resumeAll : .pauseAll) ?? "")
                 .accessibilityIdentifier("pocket.pauseAll")
         }
     }

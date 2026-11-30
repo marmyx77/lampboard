@@ -184,8 +184,10 @@ enum PocketSuite {
         TestCase("the face is asked for what is yours alone, and for nothing else") { t in
             t.expectEqual(P.Verb.raise("qa", thousands: 900).asksFace, true)
             t.expectEqual(P.Verb.add("growth", item: "i1").asksFace, true)
+            t.expectEqual(P.Verb.reading(3).asksFace, true, "the goal is the person's")
+            t.expectEqual(P.Verb.goal.asksFace, true)
             let others: [P.Verb] = [.pause("a"), .resume("a"), .pauseAll, .resumeAll, .runNow("a"), .stop(task: "t"), .log(run: "r"), .wait(run: "r"), .notAProblem(run: "r"), .signIn("a"),
-                                    .testAgain("a"), .clearError("a"), .keepPaused("a"), .askForChanges(item: "i"), .notAdded(item: "i"), .takeOut(task: "t"), .putBack(task: "t"), .undoNotAdded(item: "i"), .goal, .reading(1),
+                                    .testAgain("a"), .clearError("a"), .keepPaused("a"), .askForChanges(item: "i"), .notAdded(item: "i"), .takeOut(task: "t"), .putBack(task: "t"), .undoNotAdded(item: "i"),
                                     .runRoutine("r"), .pauseRoutine("r"), .resumeRoutine("r"), .conversation("s")]
             t.expectEqual(others.filter(\.asksFace), [])
         },

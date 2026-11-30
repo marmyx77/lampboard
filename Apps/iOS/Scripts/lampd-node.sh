@@ -172,6 +172,8 @@ EOF
         # What the actions need (W3c): the sessions' folders, a project with files,
         # a fake `claude`, a message box, a conversation in VS Code for each device.
         as_dev live "python3 /opt/fixture/fixture.py actions" >&2 || failed "the actions' fixture did not play"
+        # A team and its goal in the api project, for the project pages (mock 8).
+        as_dev live "python3 /opt/fixture/fixture.py team" >&2 || failed "the team's fixture did not play"
         as_dev live "setsid nohup lampd serve >> /tmp/lampd.log 2>&1 < /dev/null &"
         for _ in $(seq 1 100); do as_dev live "lampd status > /dev/null 2>&1" && break; sleep 0.2; done
         as_dev live "lampd status" >&2 || failed "lampd never answered on the live node"

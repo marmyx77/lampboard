@@ -249,6 +249,7 @@ public enum LampDArguments {
         Verb(path: ["role", "write"], values: ["project", "role", "path", "expect"], usage: "role write --project p --role r --path f [--expect token|none]   (its text on standard input; the token is role files')"),
         Verb(path: ["role", "remove"], values: ["project", "role", "path", "expect"], flags: ["yes"], usage: "role remove --project p --role r --path f --expect token --yes"),
         Verb(path: ["goal", "show"], values: ["project"], flags: ["json"], usage: "goal show --project p [--json]"),
+        Verb(path: ["ask"], usage: "ask   (a team page's ask from a phone: one JSON object on standard input, its answer as JSON; an agent's acts refused)"),
         Verb(path: ["goal", "set"], values: ["project", "text", "measure", "target", "current", "by", "status", "owner", "expect"], freeText: true,
              usage: "goal set --project p [--text t] [--measure m] [--target n] [--current n] [--by yyyy-MM-dd] "
                  + "[--status planned|active|achieved|cancelled] [--owner r] [--expect revision]   (an empty value clears one)"),

@@ -22,6 +22,8 @@ public enum V1Reply: Equatable, Sendable {
     case runLog(RunLogPage)
     /// The day's readings (D4). A client that predates it passes it over.
     case today(TodayJSON.Payload)
+    /// What a team page's ask came to, by its desk.
+    case team(TeamAnswer)
     case error(V1Failure)
     /// The source is going away (an orderly stop): the client reconnects later.
     case bye(reason: String)
@@ -29,6 +31,7 @@ public enum V1Reply: Equatable, Sendable {
     /// Every `type` this build knows.
     public static let types: Set<String> = [
         "hello", "state", "events", "event", "ping", "transcript", "result", "devices", "inbox", "done", "piece", "runs", "runlog", "today", "error", "bye",
+        "crew", "spend", "goal",
     ]
 
     public var type: String {
@@ -47,6 +50,9 @@ public enum V1Reply: Equatable, Sendable {
         case .runs: return "runs"
         case .runLog: return "runlog"
         case .today: return "today"
+        case .team(.crew): return "crew"
+        case .team(.spend): return "spend"
+        case .team(.goal): return "goal"
         case .error: return "error"
         case .bye: return "bye"
         }

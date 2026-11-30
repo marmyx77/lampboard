@@ -40,8 +40,8 @@ extension Pocket {
         public var buttons: [Button]
     }
 
-    public static func sheet(_ r: Routine, machine: Machine?) -> RoutineSheet {
-        func button(_ title: String, _ verb: Verb, _ look: Button.Look = .plain, why: String? = nil) -> Button { Button(title, verb, look, off: off(verb, machine) ?? why) }
+    public static func sheet(_ r: Routine, machine: Machine?, cannot: (Verb) -> String? = { _ in nil }) -> RoutineSheet {
+        func button(_ title: String, _ verb: Verb, _ look: Button.Look = .plain, why: String? = nil) -> Button { Button(title, verb, look, off: off(verb, machine) ?? cannot(verb) ?? why) }
         let next = r.paused ? "Paused" : r.timer ? r.next.map { "Next: \($0)" } : "Not started by itself yet"
         let text = r.when + (r.zone.map { ", \($0)" } ?? "") + "." + (next.map { " \($0)" } ?? "")
         return RoutineSheet(title: r.title, text: text, buttons: [
