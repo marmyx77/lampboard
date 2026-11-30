@@ -182,6 +182,12 @@ public struct BudgetBook {
                 switch action {
                 case .resolve(let id):
                     guard let incident = before.first(where: { $0.id == id }) else { continue }
+                    // A held-room card stays while the room is held; given back, what it stopped goes on.
+                    if incident.threshold == .hard, incident.observed < incident.amountLimit {
+                        let now = try observe(policy)
+                        if now.ledger + now.held >= policy.amount { continue }
+                        try claim(incident, by: "lampd")
+                    }
                     try close(incident, .resolved, by: "lampd", note: "the cap holds it no more")
                     try log("\(incident.threshold.rawValue)_resolved", policy, by: "lampd", ["incident": id])
                 case .open(let threshold):
@@ -209,7 +215,7 @@ public struct BudgetBook {
         try RoleGate.budget(spent, project: scope.project, role: scope.role, in: tx)
     }
 
-    private func open(_ threshold: BudgetIncident.Threshold, _ policy: BudgetPolicy, _ observed: BudgetObserved) throws {
+    func open(_ threshold: BudgetIncident.Threshold, _ policy: BudgetPolicy, _ observed: BudgetObserved) throws {
         let id = "budget-\(UUID().uuidString.lowercased())"
         let item = BudgetItems.item(id: id, threshold: threshold, policy: policy, observed: observed, at: tx.at)
         // A rolling window has no end of its own: what is said of it holds for as long as it is.

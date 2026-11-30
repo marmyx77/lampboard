@@ -11,8 +11,16 @@ import Darwin
 enum RunPause {
     static let key = "lampd.run.group"
 
-    private static var group: pid_t? { Thread.current.threadDictionary[key] as? pid_t }
+    /// What the reader thread names: the run's process group, or, for a run whose processes
+    /// are not all in one group (a confined run), whoever signals them all.
+    final class Signaller { let send: (Int32) -> Void; init(_ send: @escaping (Int32) -> Void) { self.send = send } }
 
-    static func hold() { if let g = group, g > 0 { _ = killpg(g, SIGSTOP) } }
-    static func release() { if let g = group, g > 0 { _ = killpg(g, SIGCONT) } }
+    private static func send(_ number: Int32) {
+        let named = Thread.current.threadDictionary[key]
+        if let signaller = named as? Signaller { return signaller.send(number) }
+        if let g = named as? pid_t, g > 0 { _ = killpg(g, number) }
+    }
+
+    static func hold() { send(SIGSTOP) }
+    static func release() { send(SIGCONT) }
 }

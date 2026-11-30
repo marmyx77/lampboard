@@ -82,7 +82,13 @@ extension BudgetBook {
     func stopped(_ run: Engine.Run, why: String) throws {
         let work = Self.work(run)
         try evaluate(over: work)
-        if try owed(run.id) == nil, let block = try recheck(work, admitted: false) ?? hold(work).map({ Block(policy: $0.policy, reason: $0.reason, incident: try openIncident($0.policy)) }) {
+        if try owed(run.id) == nil, var block = try recheck(work, admitted: false) ?? hold(work).map({ Block(policy: $0.policy, reason: $0.reason, incident: try openIncident($0.policy)) }) {
+            // Its room held by runs still at work: the held-room card, so that its task waits for
+            // the room or a raise, and goes on when either comes (D258).
+            if block.incident == nil {
+                try open(.hard, block.policy, try observe(block.policy))
+                block.incident = try openIncident(block.policy)
+            }
             try refuse(run, block)
         }
         if try owed(run.id) != nil { try told(run.id) }
