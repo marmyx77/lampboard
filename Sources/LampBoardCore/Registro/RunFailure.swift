@@ -51,9 +51,13 @@ public struct RunTrace {
     public var exitCode: Int32
     /// The signal that ended it, when one did.
     public var signal: Int32?
+    /// A model answered: what is on standard error since may be anybody's.
+    public var worked: Bool
+    /// The last words of a model on the main line.
+    public var modelText: String?
 
     public init(result: [String: Any]?, error: ClaudeErrorEvidence? = nil, limit: ClaudeRateLimit? = nil, plain: [String] = [],
-                stderr: String = "", exitCode: Int32 = 0, signal: Int32? = nil) {
+                stderr: String = "", exitCode: Int32 = 0, signal: Int32? = nil, worked: Bool = false, modelText: String? = nil) {
         self.result = result
         self.error = error
         self.limit = limit
@@ -61,6 +65,8 @@ public struct RunTrace {
         self.stderr = stderr
         self.exitCode = exitCode
         self.signal = signal
+        self.worked = worked
+        self.modelText = modelText
     }
 }
 
@@ -70,12 +76,14 @@ public enum RunFailure {
 
     /// A result that says success is a success, whatever the process exited
     /// with: a hook, a child or a signal after the last word undoes no work (E27).
+    // theirs: packages/adapters/claude-local/src/server/execute.ts#parsedSucceeded at dadbc495
     public static func succeeded(_ result: [String: Any]?) -> Bool {
         guard let result else { return false }
         return lowered(result, ["subtype"]) == ["success"] && (result["is_error"] as? Bool) != true
     }
 
     /// The result itself says it failed.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#claudeResultIndicatesAuthFailure at dadbc495
     static func saysFailed(_ result: [String: Any]) -> Bool {
         if succeeded(result) { return false }
         return (result["is_error"] as? Bool) == true || lowered(result, ["subtype"])[0].hasPrefix("error")
@@ -86,7 +94,7 @@ public enum RunFailure {
     // MARK: the diagnosis
 
     /// - Returns: nil when nothing failed.
-    public static func diagnose(_ trace: RunTrace, now: Date) -> RunDiagnosis? {
+    public static func diagnose(_ trace: RunTrace, now: Date, local: TimeZone = .current) -> RunDiagnosis? {
         let refused = trace.result.map(isRefusal) ?? false
         let refusal = RunDiagnosis(.refusal, .structured)
         if succeeded(trace.result) { return refused ? refusal : nil }
@@ -97,7 +105,7 @@ public enum RunFailure {
             return refused ? refusal : nil
         }
         if let stop = trace.result.flatMap(structuredStop) { return stop }
-        let own = trace.result.map(ownMessages) ?? []
+        let own = providerWords(trace)
         if let session = sessionClass(trace, own: own) { return session }
         let evidence = merged(trace)
         if let found = evidence.structured {
@@ -105,9 +113,9 @@ public enum RunFailure {
             var cls = found.cls
             let said = own + [evidence.text]
             // A limit with no reset of its own: the words may name it, or the model.
-            if cls == .quotaAction, resetsAt == nil, any(modelLimit, said) { cls = .modelQuota }
+            if cls == .quotaAction, resetsAt == nil, said.contains(where: { spent($0).model }) { cls = .modelQuota }
             if cls == .quotaAction, resetsAt == nil, evidence.kind == "usage_limit_reached" || evidence.kind == nil,
-               !any(credits, said), let read = said.lazy.compactMap({ QuotaReset.parse($0, now: now) }).first {
+               !any(credits, said), let read = said.lazy.compactMap({ QuotaReset.parse($0, now: now, local: local) }).first {
                 resetsAt = read
                 cls = .quota
             }
@@ -115,7 +123,7 @@ public enum RunFailure {
                                 status: evidence.status, kind: evidence.kind ?? evidence.code?.rawValue)
         }
         if refused, own.isEmpty { return refusal }
-        if var read = byWords(trace, own: own, evidence: evidence, now: now) {
+        if var read = byWords(trace, own: own, evidence: evidence, now: now, local: local) {
             read.status = evidence.status
             read.kind = evidence.kind ?? evidence.code?.rawValue
             return read
@@ -147,8 +155,8 @@ public enum RunFailure {
     static func sessionClass(_ trace: RunTrace, own: [String]) -> RunDiagnosis? {
         if any(poisoned, own) { return RunDiagnosis(.poisonedSession, .text) }
         if any(image, own) { return RunDiagnosis(.imageProcessing, .text) }
-        if any(unknownSession, own) { return RunDiagnosis(.unknownSession, .text) }
-        if trace.result == nil, trace.error == nil, matches(unknownSessionOnStderr, trace.stderr) { return RunDiagnosis(.unknownSession, .text) }
+        if any(unknownSession, own), !trace.worked { return RunDiagnosis(.unknownSession, .text) }
+        if trace.result == nil, trace.error == nil, !trace.worked, matches(unknownSessionOnStderr, trace.stderr) { return RunDiagnosis(.unknownSession, .text) }
         return nil
     }
 
@@ -161,16 +169,43 @@ public enum RunFailure {
         return evidence
     }
 
+    /// What of a failed result the provider, or Claude Code, said. Not what a
+    /// model had said and the result repeats. And of `error_during_execution`'s
+    /// errors only Claude Code's own sentences: 2.1.332 puts in them its
+    /// diagnostic and every error logged while it ran, tools' and MCP servers'
+    /// included (read in the binary).
+    static func providerWords(_ trace: RunTrace) -> [String] {
+        guard let result = trace.result else { return [] }
+        var out: [String] = []
+        let text = string(result["result"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty, text != trace.modelText { out.append(text) }
+        let error = string(result["error"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !error.isEmpty { out.append(error) }
+        let logged = lowered(result, ["subtype"])[0] == "error_during_execution"
+        for entry in (result["errors"] as? [Any]) ?? [] {
+            for message in errorMessages(["errors": [entry]]) where !logged || entry is [String: Any] || matches(claudeSentence, message) { out.append(message) }
+        }
+        return out
+    }
+
     /// The class the words say. The failed result's own words, or the API
     /// error's, when there are any; standard error and the output's plain lines
-    /// only when there are none: an MCP server's «401 Unauthorized» is not the
-    /// provider speaking.
-    static func byWords(_ trace: RunTrace, own: [String], evidence: ClaudeErrorEvidence, now: Date) -> RunDiagnosis? {
+    /// only when there are none and nothing had been done: an MCP server's «401
+    /// Unauthorized» is not the provider speaking.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#detectClaudeLoginRequired at dadbc495
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeProviderQuotaError at dadbc495
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeTransientUpstreamError at dadbc495
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#isClaudeModelNotFoundError at dadbc495
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#extractClaudeRetryNotBefore at dadbc495
+    static func byWords(_ trace: RunTrace, own: [String], evidence: ClaudeErrorEvidence, now: Date, local: TimeZone) -> RunDiagnosis? {
         var said = own
         if !evidence.text.isEmpty { said.append(evidence.text) }
         let errors = trace.stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         var structured = true
         if said.isEmpty {
+            // Before anything was done and by its own end, what it printed is
+            // Claude Code's. After, it may be a tool's, a hook's, a server's.
+            guard !trace.worked, trace.signal == nil, trace.result.map({ ownMessages($0).isEmpty }) ?? true else { return nil }
             structured = false
             said = trace.plain + errors
         }
@@ -185,9 +220,10 @@ public enum RunFailure {
             return RunDiagnosis(.loginRequired, .text, link: loginLink(trace, own: own))
         }
         if matches(credits, whole) { return RunDiagnosis(.quotaAction, .text) }
-        let resetsAt = trace.limit.flatMap { $0.rejected ? $0.resetsAt : nil } ?? QuotaReset.parse(whole, now: now)
-        if matches(modelLimit, whole) { return RunDiagnosis(resetsAt == nil ? .modelQuota : .quota, .text, resetsAt: resetsAt) }
-        if matches(quota, whole) { return RunDiagnosis(resetsAt == nil ? .quotaAction : .quota, .text, resetsAt: resetsAt) }
+        let resetsAt = trace.limit.flatMap { $0.rejected ? $0.resetsAt : nil } ?? QuotaReset.parse(whole, now: now, local: local)
+        let whose = spent(whole)
+        if whose.model { return RunDiagnosis(resetsAt == nil ? .modelQuota : .quota, .text, resetsAt: resetsAt) }
+        if whose.window || matches(quota, whole) { return RunDiagnosis(resetsAt == nil ? .quotaAction : .quota, .text, resetsAt: resetsAt) }
         if matches(connection, whole) { return RunDiagnosis(.connection, .text) }
         if matches(transient, whole) { return RunDiagnosis(.busy, .text) }
         if matches(modelNotFound, whole) { return RunDiagnosis(.modelNotFound, .text) }

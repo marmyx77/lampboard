@@ -45,10 +45,12 @@ public struct TaskRecord: Codable, Equatable, Sendable {
     public var rotatedFrom: String?
     /// A fingerprint of CLAUDE.md and AGENTS.md when its session started (`SessionRotation`).
     public var instructionsAtStart: String?
+    /// The item it works on; an older `lampd` passes over it.
+    public var item: String?
     public var at: Date
 
     public init(id: String, spec: TaskSpec, origin: Origin, team: TeamRef? = nil, status: Status, reason: String? = nil,
-                waitingOn: [String] = [], rotatedFrom: String? = nil, instructionsAtStart: String? = nil, at: Date) {
+                waitingOn: [String] = [], rotatedFrom: String? = nil, instructionsAtStart: String? = nil, item: String? = nil, at: Date) {
         self.id = id
         self.spec = spec
         self.origin = origin
@@ -58,6 +60,7 @@ public struct TaskRecord: Codable, Equatable, Sendable {
         self.waitingOn = waitingOn
         self.rotatedFrom = rotatedFrom
         self.instructionsAtStart = instructionsAtStart
+        self.item = item
         self.at = at
     }
 }

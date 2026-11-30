@@ -1,7 +1,7 @@
 import Foundation
 import LampBoardCore
 
-/// A start: the row, then the unit (§10).
+/// A start: an execution and a queued run, then its dispatch (§10).
 extension TaskExecutor {
 
     // MARK: start
@@ -12,8 +12,8 @@ extension TaskExecutor {
         guard Self.validId(spec.id) else { return .refused("a task id is letters, digits, «.», «_» and «-», 80 at most") }
         let record = TaskRecord(id: spec.id, spec: spec, origin: origin, team: team, status: .ready,
                                 rotatedFrom: rotatedFrom, instructionsAtStart: instructionsAtStart, at: now)
-        return launch(record, now: now) { snapshot in
-            guard let known = snapshot.tasks[spec.id] else { return nil }
+        return launch(record, now: now) { known in
+            guard let known else { return nil }
             switch known.status {
             case .unknown:
                 return "\(spec.id): its last start or run was cut short; it is never started again by itself: lampd task resume --id \(spec.id)"
@@ -24,32 +24,44 @@ extension TaskExecutor {
         }
     }
 
-    /// The row, then the unit. `refusal` is asked under the lock, against the
-    /// ledger as it is at that moment.
-    func launch(_ proposed: TaskRecord, now: Date, refusal: (TaskLedger.Snapshot) -> String?) -> Outcome {
+    /// The run's row, queued, then its dispatch. `refusal` is asked in the
+    /// transaction, against the execution as it is at that moment.
+    func launch(_ proposed: TaskRecord, now: Date, attaching: (StoreTransaction, Engine.Run) throws -> Void = { _, _ in },
+                refusal: (TaskRecord?) throws -> String?) -> Outcome {
         let windows = self.windows(proposed.spec)
-        let key = Self.accountKey(proposed.spec)
-        enum Decision { case refuse(String), park(ExecutorCaps.Park, TaskRecord), go(TaskRecord, TaskRunRecord) }
+        let gate = proposed.team.flatMap { team in roleGate(team.project, team.role).map { "\(team.role) of \(team.project) may not run: \($0)" } }
+        enum Decision { case refuse(String), park(ExecutorCaps.Park, TaskRecord), capped(BudgetBook.Block), go(String) }
         let decision: Decision
         do {
-            decision = try ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: Decision) in
-                if let last = snapshot.lastRun(proposed.id), last.phase.isLive {
-                    return ([], [], .refuse("\(proposed.id) is running (run \(last.run), \(last.phase.rawValue))"))
+            decision = try ledger.transact(now: now) { tx -> Decision in
+                let open = try tx.openRuns(of: proposed.id)
+                if let last = open.last, last.state != .launchUnsure { return .refuse("\(proposed.id) is running (run \(last.n), \(last.state.rawValue))") }
+                if let why = try refusal(try tx.record(proposed.id)) { return .refuse(why) }
+                if let why = try held(tx, proposed) ?? gate {
+                    // Held by its cap: kept to go on after a raise, not refused.
+                    var record = proposed
+                    guard try BudgetBook(tx, windows: budgetWindows).hold(Self.work(record)) != nil, open.isEmpty,
+                          let block = try budget(record, run: try tx.nextRun(of: record.id), tx: tx), block.incident != nil else { return .refuse(why) }
+                    try park(&record, block, tx: tx)
+                    return .capped(block)
                 }
-                if let why = refusal(snapshot) { return ([], [], .refuse(why)) }
-                let spent = Self.automaticSpend(snapshot, account: key)
+                if let last = open.last { return .refuse("\(proposed.id): run \(last.n) may have started: lampd task stop --id \(proposed.id), or wait") }
                 var record = proposed
-                switch ExecutorCaps.admit(settings, windows: windows, spent: spent, automatic: proposed.origin == .auto, now: now) {
-                case .park(let park):
+                if case .park(let park) = try admit(record, windows: windows, tx: tx, now: now) {
                     record.status = .suspended
                     record.reason = park.reason
-                    return ([record], [], .park(park, record))
-                case .go:
-                    let n = (snapshot.lastRun(proposed.id)?.run ?? 0) + 1
-                    let run = TaskRunRecord(task: record.id, run: n, unit: Self.unitName(record.id), phase: .launching,
-                                            at: now, account: key)
-                    return ([record], [run], .go(record, run))
+                    try tx.put(record)
+                    return .park(park, record)
                 }
+                // Held for it here, with the run; what only others' holds are in the way of waits its turn.
+                if let block = try budget(record, run: try tx.nextRun(of: record.id), tx: tx), block.incident != nil {
+                    try park(&record, block, tx: tx)
+                    return .capped(block)
+                }
+                try tx.put(record)
+                let run = try Self.queue(tx, record, by: "admission")
+                try attaching(tx, run)
+                return .go(run.id)
             }
         } catch {
             return .refused("\(error)")
@@ -60,40 +72,77 @@ extension TaskExecutor {
         case .park(let park, let record):
             let item = (try? writePark(park, record: record, now: now)) ?? "?"
             return .parked(item: item, reason: park.reason)
-        case .go(let record, var run):
-            let unit = TransientUnit(name: run.unit, command: [selfPath, "task", "exec", "--id", record.id, "--run", String(run.run)],
-                                     directory: record.spec.folder, environment: environment,
-                                     maxSeconds: Self.unitSeconds(TaskRunner.deadline(record.spec, else: deadline)))
-            let outcome = launcher.launch(unit)
-            var after = record
-            switch outcome {
-            case .launched:
-                run.phase = .launched
-            case .failed(let why):
-                run.phase = .launchFailed
-                run.detail = why
-                after.status = .failed
-                after.reason = why
-            case .timedOut:
-                run.phase = .launchTimedOut
-                run.detail = "systemd-run did not answer"
-                after.status = .unknown
-                after.reason = "its start timed out"
+        case .capped(let block):
+            _ = try? Store.open(paths).flush()
+            return .parked(item: budgetItem(block), reason: block.reason)
+        case .go(let run):
+            let outcome = dispatch(run, windows: windows, now: now)
+            // Not refused: it waits, and goes by itself when what it waits for does.
+            if case .refused(let why) = outcome, let row = (try? Store.open(paths).read { try $0.get(Engine.Run.self, run) }) ?? nil, row.state == .queued {
+                return .queued(run: row.n, reason: why)
             }
-            run.at = now
-            after.at = now
-            // Only over the row this start wrote: the unit's own `exec` may
-            // have moved it on already, and a later line would undo that.
-            let id = record.id, number = run.run, written = run, task = after
-            try? ledger.update { snapshot -> (tasks: [TaskRecord], runs: [TaskRunRecord], value: Void) in
-                guard snapshot.runs[id]?.first(where: { $0.run == number })?.phase == .launching else { return ([], [], ()) }
-                return (outcome == .launched ? [] : [task], [written], ())
-            }
-            switch outcome {
-            case .launched: return .launched(run: run.run, unit: run.unit)
-            case .failed(let why): return .launchFailed(why)
-            case .timedOut: return .launchTimedOut
-            }
+            return outcome
         }
     }
+
+    /// Why its role does not run, from the role's own row: paused, or not there yet, or no more.
+    func held(_ tx: StoreTransaction, _ record: TaskRecord) throws -> String? {
+        guard let team = record.team else { return nil }
+        let scope = WakeDesk.Scope(project: team.project, role: team.role)
+        if let why = try tx.notInvokable(scope) { return "\(team.role) of \(team.project) may not run: \(why)" }
+        return try tx.pause(of: scope).map { "\(team.role) of \(team.project) may not run: \($0)" }
+    }
+
+    /// What the caps say of one more run of it now.
+    func admit(_ record: TaskRecord, windows: ExecutorCaps.Windows, tx: StoreTransaction, now: Date) throws -> ExecutorCaps.Admission {
+        ExecutorCaps.admit(settings, windows: windows, spent: Self.automaticSpend(try tx.tasks(), account: Self.accountKey(record.spec)),
+                           automatic: record.origin == .auto, now: now)
+    }
+
+    /// The next run of an execution, queued: admitted, waiting for its dispatch.
+    /// Nothing of it exists outside this row.
+    @discardableResult
+    static func queue(_ tx: StoreTransaction, _ record: TaskRecord, lane: Engine.RetryLane? = nil, attempt: Int = 1,
+               predecessor: String? = nil, by: String) throws -> Engine.Run {
+        var run = Engine.Run(execution: record.id, n: try tx.nextRun(of: record.id), project: record.team?.project, role: record.team?.role, state: .queued,
+                             lane: lane, attempt: attempt, predecessor: predecessor, unit: unitName(record.id),
+                             account: accountKey(record.spec), at: tx.at)
+        run.queuedAt = tx.at
+        try tx.insert(run)
+        try tx.note(run: run.id, kind: .state, by: by, payload: .object(["from": .null, "to": .string(run.state.rawValue), "event": .string("admit")]))
+        return run
+    }
+}
+
+extension StoreTransaction {
+
+    /// The runs of an execution that have not ended, oldest first: waiting, or with a process that may be alive.
+    func openRuns(of execution: String) throws -> [Engine.Run] {
+        try all(Engine.Run.self, where: "execution = ?", [.text(execution)], order: "n").filter { $0.state.isOpen }
+    }
+
+    /// The same of a role: one at a time, whatever the execution.
+    func openRuns(project: String, role: String) throws -> [Engine.Run] {
+        try all(Engine.Run.self, where: "project = ? AND role = ?", [.text(project), .text(role)], order: "createdAt, execution, n").filter { $0.state.isOpen }
+    }
+
+    func nextRun(of execution: String) throws -> Int {
+        (try query("SELECT max(n) AS n FROM runs WHERE execution = ?", [.text(execution)]).first?["n"]?.int ?? 0) + 1
+    }
+
+    func record(_ execution: String) throws -> TaskRecord? { try get(Engine.Execution.self, execution).flatMap { TaskRecord($0) } }
+
+    /// An execution written, with the line an older `lampd` reads.
+    func put(_ record: TaskRecord) throws {
+        try write(record)
+        if let row = try get(Engine.Execution.self, record.id) { try mirror(row) }
+    }
+
+    /// A run's line for an older `lampd`, when there is one to say.
+    func tell(_ run: Engine.Run) throws { try mirror(run) }
+}
+
+extension RunState {
+    /// Waiting to start, or with a process that may be alive: not ended, and not given up.
+    var isOpen: Bool { self == .queued || self == .scheduled || isLive }
 }

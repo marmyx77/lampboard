@@ -521,7 +521,7 @@ final class MachineSource: LightsSource {
                 answer(re, event)
             case .refused(let re?, _) where answerWaiters[re] != nil:
                 answer(re, nil)
-            case .bye, .reconnect, .incompatible, .refused, .done, .donePage, .piece:
+            case .bye, .reconnect, .incompatible, .refused, .done, .donePage, .piece, .runs, .runLog:
                 break
             }
             if probe == nil, await link.status == .live, condition != Self.condition(for: hello), !(await link.isStale) {

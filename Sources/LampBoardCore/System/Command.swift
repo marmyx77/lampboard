@@ -161,7 +161,8 @@ public enum Command {
         launched?(process.processIdentifier)
         if let input, let inputPipe { feed(input, into: inputPipe.fileHandleForWriting) }
 
-        if finished.wait(timeout: .now() + deadline) == .timedOut {
+        let end = DispatchTime.now() + deadline
+        if finished.wait(timeout: end) == .timedOut {
             process.terminate()
             if finished.wait(timeout: .now() + graceAfterTerminate) == .timedOut {
                 kill(process.processIdentifier, SIGKILL)
@@ -171,8 +172,11 @@ public enum Command {
         }
 
         // The pipe reached end-of-file, so the process has let go of it and is
-        // exiting or has exited; the handler says which, within the grace.
-        if exited.wait(timeout: .now() + graceAfterTerminate) == .timedOut {
+        // exiting or has exited; the handler says which, within what is left of
+        // the deadline, or the grace. On a loaded machine it came after the grace
+        // alone, and `systemd-run` that had answered was «did not answer» (29 November 2026).
+        if exited.wait(timeout: max(end, .now() + graceAfterTerminate)) == .timedOut {
+            process.terminate()
             throw Failure.timedOut(tool: tool, seconds: Int(deadline.rounded()))
         }
 

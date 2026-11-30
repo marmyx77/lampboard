@@ -67,10 +67,10 @@ extension StoreTransaction {
         switch file {
         case .tasks:
             guard let record = try? TaskLedger.decoder.decode(TaskRecord.self, from: line) else { return false }
-            try write(record)
+            try write(record, by: Self.importer)
         case .taskRuns:
             guard let record = try? TaskLedger.decoder.decode(TaskRunRecord.self, from: line) else { return false }
-            try write(record, by: "import")
+            try write(record, by: Self.importer)
         case .registro:
             return false
         }

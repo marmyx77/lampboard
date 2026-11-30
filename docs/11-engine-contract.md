@@ -65,11 +65,15 @@ its two companions with it.
 |---|---|---|
 | 1–9 | the contract | `Store/StoreMigrations+Contract.swift` |
 | 10–19 | 1 the run | `Store/StoreMigrations+Run.swift` |
-| 20–29 | 2 work and wakes | `Store/StoreMigrations+Queue.swift` |
+| 20 | 2 work and wakes | `Store/StoreMigrations+Queue.swift` |
+| 21–23 | A retries and limits | `Store/StoreMigrations+Retry.swift` |
+| 24–26 | B recovery | `Store/StoreMigrations+Recovery.swift` |
+| 27–29 | C checkout, sessions, wakes | `Store/StoreMigrations+Checkout.swift` |
 | 30–39 | 3 roles | `Store/StoreMigrations+Roles.swift` |
 | 40–49 | 4 costs | `Store/StoreMigrations+Costs.swift` |
 | 50–59 | 5 schedules | `Store/StoreMigrations+Schedules.swift` |
 | 60–69 | 6 requests and products | `Store/StoreMigrations+Requests.swift` |
+| 70–79 | D folders | `Store/StoreMigrations+Folders.swift` |
 
 ### The files of before, and going back
 
@@ -86,7 +90,14 @@ roles, deliveries, requests, products, costs and routines; it sees `stopping` an
 lost. **When this one comes back** it reads what the older one appended before it reads or
 writes anything else, the latest line winning; its own lines are known and never taken for
 the older one's. What the older one did to a task the store held in a finer state is then
-the truth, with a `run.state` event by `import`.
+the truth, with a `run.state` event by `import`; a run that has ended stays ended, and what the
+line said is in `casLosses` (D247).
+
+`team-wakes.json` was taken over once and is left as it was: an older `lampd` put back finds
+there the wakes it had, looks at them again (at most one run too many, which reads a digest
+that says nothing new), and adds its own, which are taken when the newer is back; the wakes
+written meanwhile in the store wait there unseen. A run that something else runs (`external`)
+is not told to it (D244).
 
 Two things do not survive going back: a wake held or queued waits where it is, unseen, until
 this `lampd` is back; and a `lampd` **of this kind but older**, with fewer steps, refuses the
@@ -134,10 +145,10 @@ One try. `id` is `<execution>#<n>`.
 | `id` `execution` `n` `project` `role` `account` `unit` `predecessor` | admission (lane 2), at birth |
 | `state` `version` | `move` |
 | `lane` `attempt` `notBefore` | admission and the retry plan (lane 2) |
-| `invocation` `launchedAt` `queuedAt` | the dispatcher (lane 2) |
-| `pid` `pgid` `processStart` `bootId` `startedAt` `sessionBefore` | exec, at its claim (lane 1) |
-| `workStarted` `lastOutputAt` `liveness` | exec, while it runs (lane 1) |
-| `stopRequestedAt` `stopBy` `stopSource` `stopReason` | Stop (lane 1), in the write that moves it |
+| `launchedAt` `queuedAt` | the dispatcher (lane 2) |
+| `invocation` `bootId` `startedAt` `sessionBefore` | exec, at its claim (lane 2); `bootId` is the kernel's boot id |
+| `pid` `pgid` `processStart` `workStarted` `lastOutputAt` `liveness` | exec, while it runs (lane 1), over the row and no other column: no `version`, no `updatedAt`, no older line. `processStart` is `<ticks> <PID namespace> <boot>` |
+| `stopRequestedAt` `stopBy` `stopSource` `stopReason` | Stop (lane 2, E-X1), in the write that moves it; `stopSource` and `stopReason` again at the end of one that nobody asked to stop |
 | `errorCode` `errorFamily` `cause` `outcome` `failure` `session` `tokens` `costUsd` `items` `detail` `endedAt` | the run's end (lane 1 judges, lane 2 writes it with `Store.end`) |
 | `sessionDecision` | the session's rule (lane 2, E-S5) |
 | `createdAt` `updatedAt` | the store |
@@ -157,12 +168,12 @@ Append-only: the file refuses a change and a deletion. `seq` starts at 1 and has
 |---|---|---|
 | `run.state` | `from`, `to`, `event` | `move`, by itself |
 | `run.cas_lost` | `wanted`, `expected`, `found` | `move`, by itself |
-| `run.stop_asked` | `by`, `source`, `reason` | Stop (lane 1) |
+| `run.stop_asked` | `by`, `source`, `reason` | Stop (lane 2) |
 | `run.invocation` | `invocation`, `pid`, `bootId` | exec (lane 1) |
 | `run.usage` | the four counters | exec (lane 1) |
 | `run.log` | `path`, `bytes`, `sha256` | exec (lane 1) |
 
-A lane's own kinds begin with its name: `retry.…`, `role.…`.
+A lane's own kinds begin with its name: `retry.…`, `work.…`, `role.…`.
 
 ### `runLogs`
 
@@ -174,8 +185,8 @@ The index of a run's log (E-E19); the NDJSON file is the log.
 
 ### `sessions`
 
-The session a role takes up for a piece of work (E-S5). `scope` is `<project>/<role>`, or
-`<project>/<role>#<item>`.
+The session a role takes up for a piece of work (E-S5). `scope` is `<project>/<role>`,
+`<project>/<role>#<item>`, or `task:<execution>` for a task of no team.
 
 | columns | who |
 |---|---|
@@ -195,8 +206,10 @@ was skipped or cancelled.
 | `claimedAt` | exec, when the run reads it (lane 1 calls lane 2's function) |
 | `error` `endedAt` `updatedAt` | the run's end (lane 2) |
 
-`source` is `timer`, `assignment`, `on_demand`, `automation`. The vocabulary of `reason` is
-lane 2's (E-W2).
+`source` is `timer`, `assignment`, `on_demand`, `automation`. `reason` is one of `WakeReason`
+(E-W2). `role` is a role, or `task:<execution>` for a task of no team. `holdReason` is one of
+`WakeAdmission.Hold`: `retry_off` and `stopped_by_person` wait for another cause or the
+person, the others for what they name.
 
 ### `work`
 
@@ -224,12 +237,12 @@ one trip.
 
 | columns | who |
 |---|---|
-| `id` `item` `kind` `subject` `correlation` `payloadSha256` `sourceRun` | the answer's own write (lane 6) |
+| `id` `item` `kind` `subject` `correlation` `payloadSha256` `sourceRun` | whoever first carries it (lane 2, D246): the courier, or the claim of the run that reads it. `correlation` is the words an agent's transcript has, and the id |
 | `state` `version` | `move` |
-| `generation` `leaseOwner` `leaseUntil` `lastAttemptAt` | the courier, at a claim (lane 6); every later write names the generation it claimed |
-| `mode` `targetSession` `targetRun` `wake` | the courier (lane 6) |
-| `errors` `errorCode` | the courier (lane 6); waiting spends nothing |
-| `acknowledgedAt` | the proof (lane 6), or `Store.end` |
+| `generation` `leaseOwner` `leaseUntil` `lastAttemptAt` | the courier, at a claim (lane 2); every later write names the generation it claimed |
+| `mode` `targetSession` `targetRun` `wake` | the courier, or the run's claim (lane 2) |
+| `errors` `errorCode` | the courier (lane 2); waiting spends nothing |
+| `acknowledgedAt` | the proof (lane 2), or `Store.end` |
 | `createdAt` `updatedAt` | the store |
 
 ### `requests`
@@ -301,6 +314,22 @@ One firing; a trigger and its `dueAt` are one.
 ### The store's own
 
 `migrations`, `imports`, `outbox`, `casLosses`: nobody else writes them.
+
+### Lane 2's own
+
+`engineSettings` (step 20): `name`, `value`, `by`, `at`. `automaticRetries`, which nothing in
+lampd writes (D242), and `taken:team-wakes.json`, up to when that file was taken over.
+
+Part A's (steps 21–23): `limitReleases` (what ended an account's limit early: `account`, `at`,
+`why`, `by`), `automaticBrake` (one row: `brake`, `at`), `runCaps` (how many at once: `scope`,
+`maximum`, null for no limit, `by`, `at`), `retryReceipts` (`key`, `execution`, `observed` once,
+`actorKind`, `actor`, `run`, `at`), `retryGrants` (the role that may ask: `project`, `role`, `by`, `at`).
+Its events: `retry.scheduled`, `retry.off`, `retry.exhausted`, `retry.never`, `retry.capped`, `work.automatic` and `work.repair`
+(a launch that nobody asked for, and one made because an earlier did not end well).
+
+A writer of one column beside a state (lane 1's recorder) names that column alone. A `move`
+writes the whole row from the one it has just read in its own transaction, never from an older
+copy, so neither undoes the other.
 
 ## The states
 
@@ -470,14 +499,31 @@ and `suggest_tasks` take `accept` and `reject`; `request_item_verdicts` takes `a
 
 ## What is live
 
-- `TaskLedger` — every start, end and resume of the executor of today — is rows of
-  `executions` and `runs`, with their `run.state` events and the older lines. It writes
-  phases over, not by `move`: **lane 2 replaces it**, caller by caller.
+- **Runs** — admission, dispatch, claim, end, sweep and Stop are moves; an end is `Store.end`.
+  `TaskLedger` reads, and writes rows over for nobody but a check.
+- **Wakes** — every cause of a director's, the person's «Run now», the answers a task waits
+  for. `team-wakes.json` is taken over once and not written any more.
+- **Answers' trips** — `answerDeliveries`: the courier's claims, their proof, and the runs that
+  read them (D246).
+- **Sessions** — one per role, or per task of no team.
 - The service opens and reads the store whole; `doctor` and `status` speak of it; the round
-  flushes the outbox.
-- **Engine only, no caller yet**: `move`, `claim`, `insertOnce` (lanes 1 to 6), `Store.end`
-  (lane 2, E-Q1), `post(RegistroEvent)` (lane 2), every table but `executions`, `runs`,
-  `runEvents`.
+  flushes the outbox; between two rounds `EngineClock` looks when something is due.
+- Lane 4's ledger and caps: a run is charged with its end (`RunEnd.costs`) and settled after it
+  and at every round; the round counts the teams' conversations; a cap is looked at at every
+  charge, when a wake is admitted (E-W4), at a start, at the launch, at exec's last look, before
+  the process, and at every line a run says. A run only others' holds are in the way of stays queued.
+- Lane 3's gate (`RoleGate`), files (`RoleFiles`) and goal, asked by the engine through
+  `TaskExecutor.circuit`: a role that is kept still keeps its wakes, one that is over has its
+  queued runs cancelled. What stops a role's run (`RoleDriverLive`) writes the Stop first, with
+  `stopBy` `role` or, for its cap alone, `budget`.
+- **Engine only, no caller yet**: `insertOnce`, and every table but `executions`, `runs`,
+  `runEvents`, `runLogs`, `wakes`, `sessions`, `answerDeliveries`, and `roles` (read for its holds). `RetryPlan`'s verdict is
+  noted and not acted on.
+- `RunRecorder`, in the unit's exec: the run's log and its row of `runLogs`, `run.invocation`
+  and `run.log`; on `runs`, `pid`, `pgid`, `processStart` (the kernel's
+  ticks, the PID namespace and the boot),
+  `workStarted` and `lastOutputAt`. These are no change of state: `version`, `updatedAt` and
+  the older line stay as they were.
 
 ## A page per lane
 
@@ -494,8 +540,10 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
   `LiveTaskProcess.swift`, `TaskExecutor+Exec.swift`, `TaskUnits.swift`; in the Core
   `ClaudeTaskRun.swift`, `TaskTokenMeter.swift`, `RunFailure.swift`,
   `RunFailurePatterns.swift`, `TaskSpec.swift`, `TaskResult.swift`.
-- **Writes**: `runLogs`; on `runs` the columns of exec and of Stop, with `move(.claim)`,
-  `move(.stop)`, `move(.exited)`; `runEvents` of its kinds.
+- **Writes**: `runLogs`; on `runs` the columns it has while a run runs; `runEvents` of its
+  kinds. The claim, `exited` and Stop's `move` are lane 2's (E-Q1, E-X1).
+- **Kind of its own**: `run.watch`, what the person said of a quiet run (`decision`, `until`);
+  `RunBoard` writes it and reads it (D252).
 - **Not**: how a run is admitted, scheduled, retried or ended in the store (lane 2 calls
   `Store.end` with what lane 1 judged); wakes; `TaskLedger`.
 - **Order**: until lane 2 has moved the starts, exec still goes through `TaskLedger`.
@@ -517,6 +565,36 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
 - **First**: E-Q1 makes `launch`, `exec`'s end and `reap` moves; E-W1 writes wakes; then
   E-T1, and nothing starts by itself until its brakes are in.
 
+### Lane 2's four parts
+
+Work that goes on in parallel over lane 2's engine. Each writes its own files and the hook
+named; the engine's own (`TaskExecutor.swift`, `+Start`, `+Dispatch`, `+Claim`, `+Exec`, `+End`,
+`+Reap`, `+Resume`, `+Stop`, `EngineClock.swift`, `TeamWaker.swift`, `LampD/main.swift`, this page)
+are the integrator's: a change there is asked for. A verb has a file of its own. Nothing starts a
+run by itself while `RetrySwitch` is off (D242). `EngineCircuitSuite` is run before every ledger
+line.
+
+- **A, retries and limits** — E-T2…T9, T11, T12, T14, T15, T16, E-L1…L5, L7, E-R6, R8, R19, E-X6,
+  E-W14, E-Q3. Core: `Work/RetryPlan.swift`, new `Work/Retry*.swift`, `Limits/`. Kit:
+  `TaskExecutor+Retry.swift`, `LimitDesk*.swift`, `RetryDesk*.swift`. Suites: `RetrySuite`,
+  `LimitSuite`. Hooks: `planned(after:)`, `noteRetry`, `dueRetries`; `LimitDesk.until`
+  (a wake's `limitUntil`).
+- **B, recovery** — E-R1…R5, R7, R9…R18, R20…R26, E-W12, W24, E-Q12, Q14. Core:
+  `Teams/AssignedWork.swift`, `Work/ReleasePolicy.swift`, new `Recovery/`. Kit:
+  `TeamWaker+Absences.swift`, `TaskExecutor+Recovery.swift`, `RecoveryDesk*.swift`. Suite:
+  `RecoverySuite`. Hook: `recover(now:enabled:teams:stopped:)`, at the end of every look. R13, R16 and R20
+  wait for E-Q15.
+- **C, checkout, sessions, wakes** — E-Q15 and E-Q5 first; E-S1, S2, S3, S6, S7, S8, S10, S11, S12;
+  E-W8, W9, W15…W19, W21, W22, W23; E-X4, X5; E-Q4, Q8, Q9. Core: `Work/NextSession.swift`,
+  `Work/WakeAdmission.swift`, `Work/WakeReason.swift`, `Work/QueueLine.swift`,
+  `Work/WakeWords.swift`, `Work/RewakeThrottle.swift`, new `Work/Checkout*.swift`. Kit:
+  `TaskExecutor+Session.swift`, `WakeDesk*.swift`, `WakeAsker.swift`, `CheckoutDesk*.swift`.
+  Suites: `SessionSuite`, `WorkSuite`, `WakeRulesSuite`. Hooks: `CheckoutDesk.claimed` (the claim),
+  `.ended` (the end's own write), `.stale` (the last look).
+- **D, folders** — E-K1…K8, E-T13, T17. Core: new `Folders/`. Kit: `TaskExecutor+Folder.swift`,
+  `Worktree*.swift`. Suite: `FolderSuite`. Hooks: `place(_:)` (the launch), `folderHeld` (the
+  launch's own transaction: what waits for a folder is queued, not refused).
+
 ### Lane 3 · roles
 
 - **Files**: in the Core `RoleProposal.swift`, `TeamFormat.swift`, `TeamDraft.swift`,
@@ -529,13 +607,32 @@ shape or docs/10. A change the contract needs is asked of the one who integrates
 
 ### Lane 4 · costs
 
-- **Files**: in the Core `ExecutorCaps.swift`, `TranscriptTokens.swift`; in the kit
-  `TaskExecutor+Caps.swift`, `ExecutorWindows.swift`, `TeamSpend.swift`.
-- **Writes**: `costEvents`, and tables of its own for budgets (40–49).
+- **Files**: in the Core `Costs/`, `ExecutorCaps.swift`, `TranscriptTokens.swift`; in the kit
+  `Costs/`, `Budgets/`, `TaskExecutor+Caps.swift`, `ExecutorWindows.swift`, `TeamSpend.swift`.
+- **Writes**: `costEvents`, and its own tables. Step 40: `costReceipts` (every receipt of a
+  run, never changed), `costRuns` (how a run stands: `settled`, `partial`, `waiting`,
+  `none`, `debt`), `costDetails` (what an event says besides its columns), `costTranscripts`
+  and `costMessages` (how far each transcript was read; headless messages kept aside),
+  `costAccounts` and `costAccountRevisions`. Step 41: `budgetPolicies`, `budgetIncidents`,
+  `budgetReservations`, `budgetLive`, `budgetStops`, `budgetLog`.
 - **Gives** lane 2 the cost events of a run, to put in `RunEnd.costs`: they are in the run's
-  own transaction.
+  own transaction (`RunCosts.forEnd`). Not given, the run is settled after its end
+  (`RunCosts.settle`), by the same keys: both is as one. **Reads** lane 1's kept files:
+  `task-results`, `task-usage`.
+- **Gives** whoever admits work, each in the caller's transaction: `BudgetBook.admit` (the
+  hold is made with it), `recheck` before the process, `hold` (why a scope is held now),
+  `TaskExecutor.budgetBlocks` for a wake's receipt.
+- **The hold of a role** (T-L02) is `BudgetBook.hold`: read from its caps, stored by nobody of
+  lane 4. Of a cap over the role itself lane 3 is told in the same transaction
+  (`RoleGate.budget`). A raise lifts it and touches no other hold (D258).
+- **A fence, not a wall**: the verbs and the desk refuse an agent (`Caller`), a cap's card is
+  `lampd`'s alone to write (`ItemReserved`, read by the fold); a program of the same account can
+  still write the store, the Registro or the socket (D258).
+- **Reads** `runs.stopBy`: a run somebody other than `budget` was asked to stop is a
+  person's, and no raise starts it again (D260).
 - **Not**: the pause of a role (lane 3's function), `runs.costUsd` and `runs.tokens` (the
-  run's end).
+  run's end), stopping a process: a run's own exec is told at its next line, and past its
+  grace its unit is stopped (`UnitStopper`).
 
 ### Lane 5 · schedules
 

@@ -1,6 +1,6 @@
 import Foundation
 import LampBoardCore
-import LampDKit
+@testable import LampDKit
 import TestKit
 
 /// One question, one answer, one signal, on a machine (D206, D207): the circuits
@@ -84,7 +84,10 @@ enum OneAnswerSuite {
                 let state = RegistroStore(paths: p).state()
                 t.expectEqual(state.all.map { [$0.item.id, $0.closed?.reason.rawValue ?? "open", "×\($0.count)"] }, [[item, "answered", "×1"]], message)
                 t.expectEqual(fake.units.count, 2, "\(message): the task is started again with it")
-                t.expect(X.task(p, "t1")?.spec.instructions.contains("the person answered: blue") == true, "and is told it")
+                let again = TaskRunnerSuite.FakeProcess(lines: stream("Done.", message: "msg_2"))
+                ex.exec(id: "t1", run: 2, process: again, claude: X.adapter(p), home: p.home, now: { X.t0 + 160 })
+                let told = again.invocations.last.map { String(decoding: $0.input, as: UTF8.self) } ?? ""
+                t.expect(told.contains("the person answered: blue"), "\(message): and is told it: \(told)")
             }
         },
 
@@ -149,37 +152,36 @@ enum OneAnswerSuite {
             }
         },
 
-        TestCase("A yes to a proposed role is the Mac's alone, which writes it: from the phone it is refused with its reason, on the stream it reads, and stays open (D223)") { t in
+        TestCase("A yes to a proposed role is the same from any device: taken, carried by the node, and the person's again with why when it cannot be made; never an agent's (D234)") { t in
             let lampd = Lampd()
             defer { lampd.clean() }
-            let why = "a role is added on the Mac: nothing was written, and the proposal stays open"
             func propose(_ role: String) -> String {
                 lampd("item", "new", "--kind", "role_proposal", "--project", "shop", "--title", "Add a role: \(role)", "--proposal",
                       #"{"role":"\#(role)","name":"\#(role)","why":"Nobody follows up.","instructions":"You follow up.","tokens":300000}"#).out
             }
-            let id = propose("growth")
-            t.expect(id.hasPrefix("shop-"), id)
-            // What the iPhone runs over its action key, and all it reads of it.
-            let phone = lampd("item", "answer", "--item", id, "--device", "phone", "--option", "add")
-            t.expectEqual([phone.code == 1 ? "refused" : "taken", phone.out], ["refused", why])
-            // A terminal's, and a device's of the v1 stream.
-            let terminal = lampd("item", "answer", "--item", id, "--device", "d1", "--option", "add")
-            t.expect(terminal.code == 1 && terminal.err.contains(why), "\(terminal)")
+            let why = "shop has no team here: make one first, then add it again"
+            for (role, device) in [("growth", "phone"), ("writer", "d1"), ("editor", "mac")] {
+                let id = propose(role)
+                t.expect(id.hasPrefix("shop-"), id)
+                let yes = lampd("item", "answer", "--item", id, "--device", device, "--option", "add")
+                t.expectEqual(yes.code, 0, "\(device): \(yes)")
+                let shown = lampd("item", "show", "--item", id).out
+                t.expect(shown.contains("\"open\":true") && shown.contains(why), "\(device): tried, and said why: \(shown)")
+            }
+            t.expectEqual(lampd("item", "answer", "--item", propose("seller"), "--device", "phone", "--option", "not_now").code, 0)
+            // The same on every road: the desk's own step asks who it is.
             let h = A.home()
             let growth = RoleProposal(role: "growth", name: "Growth", why: "Nobody follows up.", instructions: "Follow up.", tokens: 300_000)
             try? h.store.append(RegistroEvent(at: A.t0, .created(growth.item(id: "p1", project: "shop", by: nil, account: "default", now: A.t0))))
-            let source = NodeSource(identity: F.node, mode: .files, paths: h.paths, version: "test", startedAt: A.t0)
-            let iphone = V1Peer(device: "iphone-1", role: .action)
-            let yes = RegistroAction(item: "p1", verb: .answer, option: RoleProposal.add)
-            t.expectEqual(source.act(yes, by: iphone, at: A.t0 + 1)?.message, why)
-            t.expectEqual(h.store.state()["p1"]?.isOpen, true, "still open")
-            t.expect(lampd("item", "show", "--item", id).out.contains("\"open\":true"), lampd("item", "show", "--item", id).out)
-            // The Mac's yes is taken, on its link; Not now from anywhere.
-            let link = MacLinkClient(paths: h.paths, write: { _ in true })
-            link.follow = { $0() }
-            link.take(MacNodeLink.encode(MacToNode(item: yes, at: A.t0 + 2)) ?? "")
-            t.expectEqual(h.store.state()["p1"]?.answer, "add")
-            t.expectEqual(lampd("item", "answer", "--item", propose("writer"), "--device", "phone", "--option", "not_now").code, 0)
+            var desk = ItemDesk(paths: h.paths)
+            desk.hire = { _ in }
+            desk.caller = { .agent("run by claude") }
+            for verb in [RegistroAction.Verb.answer, .close, .did] {
+                let press = RegistroAction(item: "p1", verb: verb, option: verb == .answer ? RoleProposal.add : nil)
+                t.expect(desk.refuse(press, device: "mac", now: A.t0 + 1)?.why.contains("only the person may answer a role proposal") == true, "\(verb)")
+            }
+            desk.caller = { .person }
+            t.expectNil(desk.refuse(RegistroAction(item: "p1", verb: .answer, option: RoleProposal.add), device: "iphone-1", now: A.t0 + 1))
         },
 
         TestCase("Q3: the Mac's link and the phone's v1 say the same, and the push has no answer to give") { t in

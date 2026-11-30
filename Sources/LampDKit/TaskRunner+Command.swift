@@ -20,7 +20,13 @@ extension TaskRunner {
             return unrun("\(error)", cause: RunFailureCause.of(error))
         }
         let interruption = TaskRunner.interruption(output, deadline: deadline, limits: limits)
-        return CommandTaskRun.result(spec: spec, stdout: output.stdout, stderr: output.stderr, exitCode: output.status,
+        var result = CommandTaskRun.result(spec: spec, stdout: output.stdout, stderr: output.stderr, exitCode: output.status,
                                      startedAt: started, endedAt: now(), interruption: interruption, account: account(spec), known: secrets)
+        if case .overBudget? = interruption {
+            var evidence = result.run ?? RunEvidence()
+            evidence.stoppedBy = RunEvidence.budget
+            result.run = evidence
+        }
+        return result
     }
 }

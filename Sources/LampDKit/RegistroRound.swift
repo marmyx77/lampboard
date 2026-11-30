@@ -34,6 +34,8 @@ public struct RegistroRound {
             if let key = entry.item.identityKey { open[entry.item.owner.project, default: []].append((key, entry.item.title)) }
         }
         let teams = TeamsConfig.load(paths.teamsFile)
+        CostsCommand.round(paths: paths, teams: teams, now: now)
+        BudgetRound.live(paths: paths, waker: waker).run()
         let collector = RegistroCollect(paths: paths)
         let (captured, memory) = collector.scan(now: now, open: open, asked: { state.asked(by: $0, at: $1) }, memory: collector.loadMemory())
         // What the net found goes the way a role's own write goes: in an Org
@@ -65,6 +67,9 @@ public struct RegistroRound {
         // Whether what was delivered was taken up, and what its turn ended on.
         events += ItemPickup(paths: paths).run(now: now)
         ItemFiles(paths: paths).sweep(store.state(), now: now)
+        // The roles' lives, but for the test, which spends (D230).
+        RoleHireDesk.round(paths: paths, now: now)
+        RoleKeeper.round(paths: paths, now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
         // With the executor on: the deferred tasks whose answers are in, and,

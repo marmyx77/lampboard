@@ -11,6 +11,7 @@ import Foundation
 ///
 /// A line ends at a newline (`\n`, with a `\r` before it or not) and at nothing
 /// else: U+2028 and U+0085 are characters of a JSON string (E22).
+// theirs: packages/adapters/claude-local/src/server/parse.ts#createClaudeStreamParser at dadbc495
 public struct ClaudeStreamReader {
 
     /// The assistant's words kept for a run that writes no result.
@@ -28,7 +29,14 @@ public struct ClaudeStreamReader {
     public private(set) var lastMessageId: String?
     /// The API error the main line ended on: cleared by an answer after it.
     public private(set) var error: ClaudeErrorEvidence?
-    public private(set) var limit: ClaudeRateLimit?
+    /// The window that refused, when one does; else the last one spoken of. One
+    /// of another kind that only warns takes nothing back.
+    public var limit: ClaudeRateLimit? { limits.last(where: \.rejected) ?? limits.last }
+    /// The last word on each kind of window, the latest last.
+    private var limits: [ClaudeRateLimit] = []
+    /// The last words of a model on the main line: they are the model's, wherever
+    /// they are said again.
+    public private(set) var modelText: String?
     public private(set) var plain: [String] = []
     /// A model answered, or a tool was asked for: the run did something.
     public private(set) var worked = false
@@ -45,6 +53,7 @@ public struct ClaudeStreamReader {
     public init(folder: String) { self.folder = folder }
 
     /// A whole output, fed line by line.
+    // theirs: packages/adapters/claude-local/src/server/parse.ts#parseClaudeStreamJson at dadbc495
     public static func read(_ stdout: String, folder: String) -> ClaudeStreamReader {
         var reader = ClaudeStreamReader(folder: folder)
         for line in lines(of: stdout) { reader.feed(line) }
@@ -54,6 +63,14 @@ public struct ClaudeStreamReader {
     /// Split at `\n` by bytes: Swift reads `\r\n` as one character.
     public static func lines(of text: String) -> [String] {
         text.utf8.split(separator: 0x0A).map { String(decoding: $0.last == 0x0D ? $0.dropLast() : $0, as: UTF8.self) }
+    }
+
+    /// The records of a short output, whoever printed them.
+    static func records(_ text: String) -> [[String: Any]] {
+        lines(of: text).compactMap { line in
+            let line = line.trimmingCharacters(in: .whitespaces)
+            return line.hasPrefix("{") ? (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] : nil
+        }
     }
 
     public mutating func feed(_ raw: String) {
@@ -90,7 +107,7 @@ public struct ClaudeStreamReader {
                 if let id = block["tool_use_id"] as? String { failedTools.insert(id) }
             }
         case "rate_limit_event":
-            if let said = ClaudeRateLimit.read(record["rate_limit_info"]) { limit = said }
+            if let said = ClaudeRateLimit.read(record["rate_limit_info"]) { limits = limits.filter { $0.type != said.type } + [said] }
         case "result":
             result = record
         default: break
@@ -100,8 +117,16 @@ public struct ClaudeStreamReader {
     private mutating func assistant(_ record: [String: Any]) {
         guard let message = record["message"] as? [String: Any] else { return }
         let side = (record["parent_tool_use_id"] as? String)?.isEmpty == false || record["isSidechain"] as? Bool == true
+        // Claude Code's own words, flagged or not, are no model's.
         let failure = ClaudeErrorEvidence.read(record)
-        if !side { error = failure }
+            ?? (message["model"] as? String == "<synthetic>" ? ClaudeErrorEvidence(text: ClaudeErrorEvidence.texts(record)) : nil)
+        if !side {
+            error = failure
+            if failure == nil {
+                let text = ClaudeErrorEvidence.texts(record).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty { modelText = text }
+            }
+        }
         // A sub-agent's message is not the conversation's last word.
         if let id = message["id"] as? String, !id.isEmpty, !side { lastMessageId = id }
         if failure == nil { worked = true }
@@ -128,9 +153,11 @@ public struct ClaudeStreamReader {
 
     // MARK: what it read
 
-    /// The result's own words, else the assistant's.
+    /// The result's own words, else the assistant's: a result whose last block
+    /// had no text says nothing, and the run said something.
     public var text: String {
-        ((result?["result"] as? String) ?? texts.joined(separator: "\n\n")).trimmingCharacters(in: .whitespacesAndNewlines)
+        let said = (result?["result"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return said.isEmpty ? texts.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines) : said
     }
 
     /// The files written, absolute, in the order they were first written.
@@ -180,7 +207,8 @@ public struct ClaudeStreamReader {
     }
 
     public func trace(stderr: String, exitCode: Int32, signal: Int32?) -> RunTrace {
-        RunTrace(result: result, error: error, limit: limit, plain: plain, stderr: stderr, exitCode: exitCode, signal: signal)
+        RunTrace(result: result, error: error, limit: limit, plain: plain, stderr: stderr, exitCode: exitCode, signal: signal,
+                 worked: worked, modelText: modelText)
     }
 
     /// Whether a line is the stream's last record: cheap, before any parse.

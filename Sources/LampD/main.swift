@@ -49,9 +49,15 @@ import Darwin
 //   lampd task run --spec <file.json> a task run headless, by Claude Code or a command; the result as the executor's contract
 //                                     (exit 0 pass, 1 fail, 3 can't tell)
 //   lampd task start --spec <file.json> [--auto]   the same task as a transient systemd unit, its row written first
-//                                     (exit 0 launched, 3 held by a cap, 1 refused or failed)
+//                                     (exit 0 launched, 3 held by a cap or queued, 1 refused or failed)
 //   lampd task resume --id <task>     a deferred, suspended or cut-short task started again, on its last session
+//   lampd task stop --id <task>       its run stopped: written first, done only when its process is gone
 //   lampd task list                   the tasks and their last runs
+//   lampd task live [--id <task>] [--json]   the runs going: what each does, how long it has written nothing
+//   lampd task log --id <task> [--run n] [--follow] [--show tools|errors] [--find words] [--json | --raw]   a run's log (30 days)
+//   lampd task quiet --id <task> --wait <minutes> | --fine   the person's word on a run that writes nothing
+//   lampd costs [--by role|model|…]   what was spent, and what is missing of the figure
+//   lampd budget list | set | raise | keep | close | log   the caps: changed by the person alone
 //   lampd round                       one Registro round now, with it, where `executor` is on, the wakes of the teams named in `teams`
 //   lampd skill [--reference tasks|teams|commands|examples] | path | list | hook   the agents' manual (D236)
 //   lampd team check <folder>         a team folder's format: TEAM.md, agents/<role>/AGENTS.md, .lampboard.yaml
@@ -61,6 +67,20 @@ import Darwin
 //   lampd team apply --folder f [--files -]                 a team from the Hub written, checked, put in teams.json
 //   lampd team live                                         every team as it runs, as JSON (what the Mac draws)
 //   lampd team files --folder f                             a team's files, as JSON (where «Change team…» starts)
+//   lampd role test --project p [--role r] [--no-hello] [--json]   a role's environment tested: its folder, its agent's program
+//                                     and version, how it signs in, then the agent asked to say hello (that spends; --no-hello
+//                                     does not). Exit 0 pass, 3 to look at, 1 failed. No credential file is opened
+//   lampd role list --project p [--json] | pause|resume|terminate|retry --project p --role r   a role's life (D230): the person's
+//                                     to ask, never an agent's. Pause stops its run; resume lifts your pause alone; exit 3 while a
+//                                     process of it is still there
+//   lampd role chart --project p [--role r] [--json]   the team as a tree, or who one role answers to
+//   lampd role files|read|write|remove --project p --role r [--path f]   a role's files: read by anybody, changed by the person
+//   lampd role approve|reject --project p --role r   your answer to the proposal of that role: a yes writes it, tests it, and
+//                                     only then it is ready (the test starts its agent once and spends)
+//   lampd role may --project p --role r --propose on|off   whether a role may propose another: the person's to say
+//   lampd role template [--name coder|qa|security|ux] [--as <name>] [--project p]   the words a new role starts from
+//   lampd goal show|set --project p [--text t] [--measure m --target n --current n] [--by day] [--status s] [--owner r]
+//                                     a project's one goal, the person's to set; an agent may say --current
 //   lampd guard                       Claude Code's PreToolUse hook: the steps only the person takes, STOP
 //   lampd stop | resume               STOP: every new step held; on resume the passed deadlines come back
 //                                     (a turn already running is not interrupted)
@@ -86,6 +106,12 @@ func fail(_ message: String, code: Int32 = 2) -> Never {
     exit(code)
 }
 
+func said(_ output: TeamCommand.Output) -> Never {
+    if output.code != 0 { fail(output.text, code: output.code) }
+    print(output.text)
+    exit(0)
+}
+
 func option(_ name: String, in list: [String] = arguments) -> String? {
     guard let index = list.firstIndex(of: "--\(name)"), index + 1 < list.count else { return nil }
     return list[index + 1]
@@ -95,7 +121,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|list | skill | round | team | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -117,6 +143,7 @@ if arguments.prefix(2) != ["task", "exec"],
    let why = scope.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }) {
     fail(why, code: 1)
 }
+if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
 
 switch arguments.first {
 case "serve":
@@ -207,6 +234,11 @@ case "item", "voce":
         }
         exit(0)
     }
+    // A role proposal is not an agent's to answer, nor a role's to write that may not (D232).
+    if let why = RoleHireDesk.refusal(arguments, paths: paths, caller: .current(environment: environment)) { fail(why, code: 1) }
+    // A cap's card is the person's alone: its answer raises the cap.
+    if let id = option("item"), BudgetCommand.isBudget(id), !["show", "list"].contains(arguments.dropFirst().first ?? ""),
+       let why = PersonOnly.refusal(.current(environment: environment), to: "answer for a cap") { fail(why, code: 1) }
     let asker = RequestAsker.current(environment: environment, scope: RunScope.current(environment: environment, task: { RunScope.of(task: $0, paths: paths) }))
     let mine = environment["CLAUDE_CODE_SESSION_ID"].flatMap { V1Validation.isSessionId($0) ? $0 : nil }
     if let answer = RequestCommand.answer(Array(arguments.dropFirst()), desk: ItemDesk(paths: paths), caller: Caller.current(environment: environment), asker: asker, now: Date(),
@@ -391,65 +423,7 @@ case "today":
     print(NodeToday.text(page.today, skipped: page.skipped))
 
 case "task":
-    func readSpec() -> TaskSpec {
-        guard let file = option("spec") else { fail("task \(arguments.dropFirst().first ?? "") --spec <file.json>") }
-        guard let data = FileManager.default.contents(atPath: file) else { fail("cannot read \(file)") }
-        switch TaskContract.spec(data) {
-        case .success(let read): return read
-        case .failure(let error): fail(error.message)
-        }
-    }
-    func executor() -> TaskExecutor {
-        guard let executor = TaskExecutor.live(paths: paths, config: config, environment: environment) else {
-            fail("no systemd-run on this machine: the executor needs systemd --user", code: 1)
-        }
-        return executor
-    }
-    switch arguments.dropFirst().first {
-    case "run":
-        // A task run headless (§13 step 7), here and now: the spec in, the
-        // result out, both in the contract every adapter shares. Exit 0 pass,
-        // 1 fail, 3 can't tell.
-        let result = TaskRunner.run(readSpec(), process: SkilledProcess(LiveTaskProcess(stopsOnSignals: true), paths: paths, selfPath: selfPath), claude: TaskRunner.locateClaude(environment: environment),
-                                    home: environment["HOME"] ?? paths.home)
-        print(TaskContract.json(result))
-        exit(result.outcome.exitCode)
-    case "start":
-        // The task as a transient unit (D179): its row first, then systemd-run.
-        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") ? .auto : .person, now: Date())
-        print(outcome.line)
-        exit(outcome.exitCode)
-    case "resume":
-        guard let id = option("id") else { fail("task resume --id <task>") }
-        let outcome = executor().resume(id: id, now: Date())
-        print(outcome.line)
-        exit(outcome.exitCode)
-    case "exec":
-        // What the unit runs; not for the person.
-        guard let id = option("id"), let run = option("run").flatMap(Int.init) else { fail("task exec --id <task> --run <n>") }
-        guard let result = executor().exec(id: id, run: run,
-                                           process: SkilledProcess(LiveTaskProcess(stopsOnSignals: true), paths: paths, selfPath: selfPath,
-                                                                   scope: RunScope.of(task: id, paths: paths)),
-                                           claude: TaskRunner.locateClaude(environment: environment),
-                                           home: environment["HOME"] ?? paths.home) else {
-            fail("run \(run) of \(id) is not waiting to start", code: 1)
-        }
-        // What it made, on its item: by the executor, not by the agent's word.
-        let folder = executor().ledger.snapshot().tasks[id]?.spec.folder ?? ""
-        do { try ProductDesk(paths: paths).adopt(execution: id, run: run, result: result, folder: folder, now: Date()) } catch {
-            FileHandle.standardError.write(Data("lampd: what the run made is not on its item: \(error)\n".utf8))
-        }
-        // One line for the unit's journal; the whole result is kept in the state directory.
-        print("run \(run) of \(id): \(result.outcome.rawValue)\(result.failure.map { ", " + $0.detail } ?? ""), \(result.tokens.total) tokens")
-        exit(result.outcome.exitCode)
-    case "list":
-        let executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "",
-                                    settings: config.caps, windows: { _ in .unknown })
-        executor.reap(now: Date())
-        print(executor.listLines().joined(separator: "\n"))
-    default:
-        fail("task run --spec f | start --spec f [--auto] | resume --id t | list")
-    }
+    taskVerb()
 
 case "pattern":
     // A child of lampd's own (`PatternChild`): stopped when its time is up.
@@ -463,6 +437,13 @@ case "skill":
     case .success(let text): print(text)
     case .failure(let error): fail("\(error)", code: 1)
     }
+
+case "work": exit(WorkCommand.main(arguments, paths: paths))
+case "folder": exit(FolderCommand.main(arguments, paths: paths, environment: environment))
+
+case "costs", "budget":
+    let said = CostsVerb.run(arguments, paths: paths, environment: environment)
+    if said.code == 0 { print(said.text) } else { fail(said.text, code: said.code) }
 
 case "round":
     // One round of the Registro now: what the service does every two minutes.
@@ -481,7 +462,7 @@ case "team":
         guard let project = option("project") else { fail("team wake needs --project") }
         let trigger = option("trigger").map { WakeBrake.Trigger(rawValue: $0) }
         if let trigger, trigger == nil { fail("team wake: --trigger is one of \(WakeBrake.Trigger.allCases.map(\.rawValue).joined(separator: ", "))") }
-        output = TeamCommand.wake(paths: paths, project: project, role: option("role"), trigger: trigger ?? nil, now: Date())
+        output = TeamCommand.wake(paths: paths, project: project, role: option("role"), trigger: trigger ?? nil, by: .current(environment: environment, paths: paths), now: Date())
     case "done":
         guard let project = option("project") else { fail("team done needs --project") }
         let progress: Bool? = arguments.contains("--progress") ? true : (arguments.contains("--no-progress") ? false : nil)
@@ -500,6 +481,7 @@ case "team":
             }
             change = read
         }
+        if let why = RoleGate.applyRefusal(paths: paths, folder: folder, files: change?.files, caller: .current(environment: environment)) { fail(why, code: 1) }
         output = TeamCommand.apply(paths: paths, folder: folder, change: change, now: Date())
     case "live":
         output = TeamCommand.liveJSON(paths: paths, now: Date())
@@ -510,6 +492,49 @@ case "team":
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
              + " | apply --folder f [--files -] | live | files --folder f")
     }
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
+
+case "role":
+    let output: TeamCommand.Output
+    switch arguments.dropFirst().first {
+    case "test":
+        guard let project = option("project") else { fail("role test --project p [--role r] [--no-hello] [--json]") }
+        output = RoleCommand.test(paths: paths, project: project, role: option("role"), hello: !arguments.contains("--no-hello"), json: arguments.contains("--json"), environment: environment)
+    case "list", "pause", "resume", "terminate", "retry":
+        let verb = arguments[1]
+        guard let project = option("project") else { fail("role \(verb) needs --project") }
+        guard let said = RoleCommand.life(verb, paths: paths, project: project, role: option("role"), json: arguments.contains("--json"), environment: environment) else { fail("role \(verb) needs --role") }
+        output = said
+    case "approve", "reject":
+        output = RoleHireDesk.answer(arguments[1], paths: paths, project: option("project"), role: option("role"), environment: environment)
+    case "may":
+        guard let project = option("project"), let role = option("role"), let word = option("propose"), ["on", "off"].contains(word) else { fail("role may --project p --role r --propose on|off") }
+        output = RoleMay.set(paths: paths, project: project, role: role, proposes: word == "on", caller: .current(environment: environment))
+    case "template":
+        output = RoleCommand.template(option("name"), as: option("as") ?? "", project: option("project") ?? "this project")
+    case "chart":
+        guard let project = option("project") else { fail("role chart needs --project") }
+        output = RoleCommand.chart(paths: paths, project: project, role: option("role"), json: arguments.contains("--json"))
+    case "files", "read", "write", "remove":
+        let verb = arguments[1]
+        guard let project = option("project"), let role = option("role"), verb == "files" || option("path") != nil else { fail("role \(verb) needs --project and --role\(verb == "files" ? "" : " and --path")") }
+        let path = option("path") ?? ""
+        let ask: RoleCommand.FileAsk = verb == "files" ? .list(json: arguments.contains("--json")) : verb == "read" ? .read(path) : verb == "remove" ? .remove(path)
+            : .write(path, FileHandle.standardInput.readData(ofLength: RoleBundle.maxBytes + 1))
+        let (said, data) = RoleCommand.files(paths: paths, project: project, role: role, ask: ask, caller: .current(environment: environment))
+        if let data { FileHandle.standardOutput.write(data); exit(0) }
+        output = said
+    default:
+        fail("role test|list|pause|resume|terminate|retry|approve|reject|may|chart|files|read|write|remove --project p [--role r] | template")
+    }
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
+
+case "goal":
+    let output = GoalCommand.run(arguments, paths: paths, caller: .current(environment: environment), now: Date())
     if output.code == 2 { fail(output.text) }
     print(output.text)
     exit(output.code)
@@ -528,22 +553,12 @@ case "guard":
     exit(0)
 
 case "stop":
-    if let project = option("project") {
-        let output = TeamCommand.stop(paths: paths, project: project, now: Date())
-        if output.code != 0 { fail(output.text, code: output.code) }
-        print(output.text)
-        exit(0)
-    }
+    if let project = option("project") { said(TeamCommand.stop(paths: paths, project: project, now: Date())) }
     do { try RegistroSwitches(paths: paths).setStopped(true) } catch { fail("\(error)", code: 1) }
     print("STOP is on: every new step is held; a turn already running is not interrupted. lampd resume to go on.")
 
 case "resume":
-    if let project = option("project") {
-        let output = TeamCommand.resume(paths: paths, project: project, now: Date())
-        if output.code != 0 { fail(output.text, code: output.code) }
-        print(output.text)
-        exit(0)
-    }
+    if let project = option("project") { said(TeamCommand.resume(paths: paths, project: project, now: Date())) }
     let store = RegistroStore(paths: paths)
     do {
         // The new deadlines first, then STOP off: no round may find a passed
@@ -556,8 +571,8 @@ case "resume":
     } catch { fail("\(error)", code: 1) }
 
 case "away":
-    let on = arguments.dropFirst().first == "on"
-    guard on || arguments.dropFirst().first == "off" else { fail("away on|off") }
+    guard ["on", "off"].contains(arguments.dropFirst().first) else { fail("away on|off") }
+    let on = arguments[1] == "on"
     do { try RegistroSwitches(paths: paths).setAway(on) } catch { fail("\(error)", code: 1) }
     print(on ? "away: destructive commands wait for you" : "back")
 
@@ -588,52 +603,7 @@ case "v1-stdio":
                         asked: environment["SSH_ORIGINAL_COMMAND"] ?? ""))
 
 case "devices":
-    let store = DevicesStore(paths: paths)
-    switch arguments.dropFirst().first {
-    case "add":
-        guard let name = option("name"), let read = option("read"), let action = option("action") else {
-            fail("devices add needs --name, --read and --action")
-        }
-        let id = option("id") ?? DeviceIds.make(name: name, readKey: read)
-        let from = option("from").map { $0.split(separator: ",").map(String.init) } ?? LocalNetworks.defaults()
-        let command = option("command") ?? LampDInstall.commandPath(home: paths.home)
-        switch DevicesStore.addition(id: id, name: name, readKey: read, actionKey: action, from: from, command: command) {
-        case .failure(let error):
-            fail("\(error): nothing was written")
-        case .success(let addition):
-            let outcome: DevicesStore.Outcome
-            do { outcome = try store.add(addition) } catch { fail("\(error)", code: 1) }
-            // Never "added" for keys that were there: the Mac keeps the id it
-            // reads after "added" as one it carried, and revokes it at Forget.
-            if outcome == .alreadyThere {
-                print("already \(addition.id) (\(addition.name)): its keys were in place, nothing was written")
-                exit(0)
-            }
-            print("added \(addition.id) (\(addition.name)) from \(addition.from)")
-            print("  read key:   v1 only, through \(addition.command) v1-stdio")
-            print("  action key: terminal, commands and files")
-        }
-    case "list":
-        let listed = store.list()
-        if listed.isEmpty { print("no device is paired") }
-        for device in listed {
-            let roles = device.roles.map(\.rawValue).joined(separator: "+")
-            let entry = device.entry.map { "\($0.name), paired \(ISO8601DateFormatter().string(from: $0.pairedAt))"
-                + ($0.lastSeenAt.map { ", seen \(ISO8601DateFormatter().string(from: $0))" } ?? "") } ?? "no entry in the register"
-            print("\(device.id)  [\(roles.isEmpty ? "no lines" : roles)]  \(entry)")
-        }
-    case "revoke":
-        guard arguments.count >= 3 else { fail("devices revoke <id>") }
-        do {
-            let had = try store.revoke(arguments[2])
-            print(had ? "revoked \(arguments[2]): its lines are gone from authorized_keys" : "no device \(arguments[2])")
-            exit(had ? 0 : 1)
-        } catch {
-            fail("\(error)", code: 1)
-        }
-    default:
-        fail("devices add | list | revoke <id>")
-    }
+    devicesVerb()
 
 case "status":
     guard let answer = LampDStatus.ask(paths.socket, line: "status", timeout: 10) else {

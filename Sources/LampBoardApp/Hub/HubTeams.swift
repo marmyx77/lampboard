@@ -267,37 +267,17 @@ final class HubTeams: ObservableObject {
         return process.terminationStatus == 0
     }
 
-    /// A role proposal answered from the Mac: «Add» writes the role into the team and
-    /// then says the yes to the Registro, so that a role that could not be written
-    /// leaves its proposal open (D221); «Not now» only answers.
+    /// A role proposal answered from the team column: the answer alone, as a phone gives
+    /// it. The node carries the yes out: it writes the role, tests it, and says on the
+    /// item what came of it (D234).
     func answer(_ proposal: TeamLive.Proposal, host: String?, ref: HubProjectRef, add: Bool) async {
-        func tell(_ option: String) -> Bool {
-            guard let host else { return false }
-            let action = RegistroAction(item: proposal.item, verb: .answer, option: option)
-            lastAnswer = action
-            return send(host, action)
-        }
-        let unsaid = " The proposal's item was not answered: \(host ?? "this Mac") is not connected."
-        guard add else {
-            result = tell(RoleProposal.notNow) ? "Not now: \(proposal.name) is not added." : "Not sent: \(host ?? "this Mac") keeps no Registro here."
-            return
-        }
-        guard let read = await package(ref) else {
-            result = "The team could not be read: \(proposal.name) is not added, and its proposal stays open."
-            return
-        }
-        var draft = TeamDraft(read.team, files: read.files)
-        // Written before, and its yes did not go: only the yes is left to say.
-        if read.team.role(proposal.role) != nil {
-            result = "\(proposal.name) is already in the team." + (tell(RoleProposal.add) ? "" : unsaid)
-            return
-        }
-        draft.add(proposal)
-        if await apply(ref, files: draft.files(slug: TeamDraft.slug(folder: ref.name))) {
-            result = "Added \(proposal.name)." + (tell(RoleProposal.add) ? "" : unsaid)
-        } else {
-            result = (result ?? "") + "\n\(proposal.name) is not added, and its proposal stays open."
-        }
+        let option = add ? RoleProposal.add : RoleProposal.notNow
+        let action = RegistroAction(item: proposal.item, verb: .answer, option: option)
+        lastAnswer = action
+        let went = host.map { send($0, action) } ?? false
+        guard went else { result = "Not sent: \(host ?? "this Mac") keeps no Registro here."; return }
+        result = add ? "Adding \(proposal.name): it is written and tested on \(host ?? "its machine"), and its item says when it is ready."
+            : "Not now: \(proposal.name) is not added."
     }
 
     /// The project page's «+ Add role» (the mock's inline form): a role written
@@ -310,7 +290,7 @@ final class HubTeams: ObservableObject {
         guard let read = await package(ref) else { result = "The team could not be read: \(clean) is not added."; return false }
         var draft = TeamDraft(read.team, files: read.files)
         guard !draft.roles.contains(where: { $0.slug == slug }) else { result = "\(clean) is already in the team."; return false }
-        draft.roles.append(TeamDraft.Role(slug: slug, name: clean, instructions: "You are the \(clean) of this project. Report to the manager.",
+        draft.roles.append(TeamDraft.Role(slug: slug, name: clean, instructions: RoleTemplate.standard(name: clean, project: ref.name),
                                           reportsTo: read.team.director ?? read.team.manager))
         let problems = draft.problems
         guard problems.isEmpty else { result = problems.joined(separator: "\n"); return false }
