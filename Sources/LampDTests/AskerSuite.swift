@@ -8,9 +8,9 @@ import TestKit
 enum AskerSuite {
 
     typealias Link = RoutineAsker.Link
-    static func link(_ name: String, pid: Int32 = 10, ns: String? = "user:[1]", cgroup: String = "0::/user.slice/session-1.scope", system: Bool = true,
+    static func link(_ name: String, pid: Int32 = 10, ns: String? = "user:[1]", cgroup: String = "0::/user.slice/session-1.scope", system: Bool = true, uid: UInt32? = 0,
                      from: (client: String, server: String)? = nil) -> Link {
-        Link(pid: pid, name: name, namespace: ns, cgroup: cgroup, systemProgram: system, from: from)
+        Link(pid: pid, name: name, namespace: ns, cgroup: cgroup, systemProgram: system, uid: uid, from: from)
     }
     static let me = link("LampD", pid: 100, system: false)
     /// The person, logged in from another machine.
@@ -54,6 +54,10 @@ enum AskerSuite {
                 t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [link("zsh", pid: 90, from: from)] + login.dropFirst()), "it logged in from this machine", from.0)
             }
             t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [link("zsh", pid: 90)] + login.dropFirst()), "its login does not say where it came from")
+            // Verifier three: a door it started itself, as the account, or a login from another of this machine's addresses.
+            t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [login[0], link("sshd-session", pid: 80, uid: 1000), link("systemd", pid: 1, ns: nil)]), "no login of the person's is above it")
+            t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: login, own: ["192.0.2.7"]), "it logged in from this machine")
+            t.expectNil(RoutineAsker.why(environment: [:], me: me, above: [login[0], link("sshd-session", pid: 81, uid: 1000)] + login.dropFirst()), "the person's own login: its root monitor is the door")
             t.expectEqual(RoutineAsker.why(environment: [:], me: link("LampD", pid: 100, ns: nil, system: false), above: login), "it is in a user namespace of its own")
             t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [link("tmux: server", pid: 40), link("systemd", pid: 1, ns: nil)]), "no login of the person's is above it")
             // A window an agent can open, and run in at once, is no door (lane agents, one door).
@@ -77,7 +81,8 @@ enum AskerSuite {
         },
         TestCase("the processes above, read from /proc: nearest first, a program of the system's told from a copy, a login's address, what cannot be read is nil") { t in
             let files: [String: String] = ["/proc/100/stat": "100 (LampD) S 90 1", "/proc/90/stat": "90 (zsh) S 80 1", "/proc/80/stat": "80 (sshd-session) S 1 1", "/proc/1/stat": "1 (systemd) S 0 0",
-                                           "/proc/90/environ": "HOME=/h\0SSH_CONNECTION=192.0.2.7 50000 192.0.2.10 22\0", "/proc/100/cgroup": "0::/user.slice\n"]
+                                           "/proc/90/environ": "HOME=/h\0SSH_CONNECTION=192.0.2.7 50000 192.0.2.10 22\0", "/proc/100/cgroup": "0::/user.slice\n",
+                                           "/proc/80/status": "Name:\tsshd-session\nUid:\t0\t0\t0\t0\n", "/proc/90/status": "Uid:\t1000\t1000\t1000\t1000\n"]
             let links: [String: String] = ["/proc/100/exe": "/opt/example/LampD", "/proc/90/exe": "/usr/bin/zsh", "/proc/80/exe": "/usr/lib/openssh/sshd-session", "/proc/1/exe": "/usr/lib/systemd/systemd",
                                            "/proc/100/ns/user": "user:[1]", "/proc/90/ns/user": "user:[1]", "/proc/80/ns/user": "user:[1]"]
             let owners: [String: (UInt32, UInt16)] = ["/opt/example/LampD": (1000, 0o755), "/usr/bin/zsh": (0, 0o755), "/usr/lib/openssh/sshd-session": (0, 0o755), "/usr/lib/systemd/systemd": (0, 0o777)]
@@ -91,7 +96,15 @@ enum AskerSuite {
             t.expectEqual(above.first?.from?.client, "192.0.2.7")
             t.expectEqual(above.first?.from?.server, "192.0.2.10")
             t.expectNil(above.last?.namespace)
+            t.expectEqual(above.map(\.uid), [1000, 0, nil])
             t.expectEqual(tree.link(100).map { RoutineAsker.of(environment: [:], me: $0, above: above, team: { _ in nil }) }, .person)
+            // Verifier three: a link named sshd-session to another program of root's is no door.
+            var forged = links
+            forged["/proc/80/exe"] = "/usr/bin/python3"
+            let lied = ProcessTree(read: { files[$0].map { Data($0.utf8) } }, readLink: { forged[$0] }, owner: { _ in (uid: 0, mode: 0o755) })
+            t.expectEqual(lied.above(100).map(\.systemProgram), [true, false, true], "zsh is zsh; sshd-session is python3")
+            t.expectEqual(lied.link(100).map { RoutineAsker.of(environment: [:], me: $0, above: lied.above(100), team: { _ in nil }) }, .agent)
+            t.expect(!ProcessTree.addresses().isEmpty, "this machine has addresses")
             tree = made(files.filter { $0.key != "/proc/80/stat" })
             t.expectEqual(tree.above(100).map(\.name), ["zsh"], "it stops where it cannot read")
             t.expectEqual(tree.link(100).map { RoutineAsker.of(environment: [:], me: $0, above: tree.above(100), team: { _ in nil }) }, .agent)

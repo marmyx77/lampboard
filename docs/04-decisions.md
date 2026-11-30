@@ -8140,6 +8140,10 @@ if that is too much, a door the person names in lampd's own state.
 person sees it (lane agents). The doors are a login over the network (sshd, tailscaled) from
 another machine, and the console's `login`. `folder set|remove` join the person's verbs.
 
+**Corrected again, 30 Nov.** A door is the system's own program called as its file is, and it runs
+as root: a link named sshd to another program, or an sshd the account started itself, is none
+(verifier three). A login from any of this machine's own addresses is from here.
+
 ## D308 · A first task is started and talked through by the person, on the record
 
 **Decided.** `lampd interview start` is the person's: it makes the chief's first task, a

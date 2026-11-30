@@ -24,40 +24,46 @@ public enum RoutineAsker: Equatable, Sendable {
     /// One process above, as `/proc` shows it.
     public struct Link: Equatable, Sendable {
         public static func == (a: Link, b: Link) -> Bool {
-            (a.pid, a.name, a.namespace, a.cgroup, a.systemProgram) == (b.pid, b.name, b.namespace, b.cgroup, b.systemProgram) && a.from?.client == b.from?.client && a.from?.server == b.from?.server
+            (a.pid, a.name, a.namespace, a.cgroup, a.systemProgram) == (b.pid, b.name, b.namespace, b.cgroup, b.systemProgram) && a.uid == b.uid && a.from?.client == b.from?.client && a.from?.server == b.from?.server
         }
         public var pid: Int32
         public var name: String
         /// The user namespace it is in; nil when it cannot be read.
         public var namespace: String?
         public var cgroup: String
-        /// Its program is a file of the system's: owned by root, written by nobody else.
+        /// Its program is a file of the system's, owned by root and written by nobody else,
+        /// and it is called as that file is: a link named sshd to another program is none.
         public var systemProgram: Bool
+        /// Who it runs as; nil when it cannot be read.
+        public var uid: UInt32?
         /// Where its login came from and where it came to (`SSH_CONNECTION`'s first and
         /// third words), for the shell a network login started; nil when it says none.
         public var from: (client: String, server: String)?
-        public init(pid: Int32, name: String, namespace: String?, cgroup: String, systemProgram: Bool, from: (client: String, server: String)? = nil) {
-            (self.pid, self.name, self.namespace, self.cgroup, self.systemProgram, self.from) = (pid, name, namespace, cgroup, systemProgram, from)
+        public init(pid: Int32, name: String, namespace: String?, cgroup: String, systemProgram: Bool, uid: UInt32? = 0, from: (client: String, server: String)? = nil) {
+            (self.pid, self.name, self.namespace, self.cgroup, self.systemProgram, self.uid, self.from) = (pid, name, namespace, cgroup, systemProgram, uid, from)
         }
     }
 
     /// - Parameters:
     ///   - me: this process.
     ///   - above: the processes above it, nearest first, to the first it could not read or to the start.
-    public static func of(environment: [String: String], me: Link, above: [Link], team: (String) -> TaskRecord.TeamRef?) -> RoutineAsker {
+    ///   - own: this machine's own addresses: a login from one of them is from here.
+    public static func of(environment: [String: String], me: Link, above: [Link], own: Set<String> = [], team: (String) -> TaskRecord.TeamRef?) -> RoutineAsker {
         if let id = task(cgroup: me.cgroup) { return team(id).map { .role(project: $0.project, role: $0.role) } ?? .agent }
-        return why(environment: environment, me: me, above: above) == nil ? .person : .agent
+        return why(environment: environment, me: me, above: above, own: own) == nil ? .person : .agent
     }
 
     /// Why it is not the person, or nil when it is.
-    public static func why(environment: [String: String], me: Link, above: [Link]) -> String? {
+    public static func why(environment: [String: String], me: Link, above: [Link], own: Set<String> = []) -> String? {
         if let name = variables.first(where: { !(environment[$0] ?? "").isEmpty }) { return "\(name) is set" }
         if let program = above.first(where: { programs.contains($0.name) }) { return "\(program.name) is above it" }
-        guard let at = above.firstIndex(where: { doors.contains($0.name) && $0.systemProgram }) else { return "no login of the person's is above it" }
-        let door = above[at], below = at > 0 ? above[at - 1] : me
+        // The system's own program, running as root: one the account started itself is no door.
+        guard let at = above.firstIndex(where: { doors.contains($0.name) && $0.systemProgram && $0.uid == 0 }) else { return "no login of the person's is above it" }
+        let door = above[at]
         if door.name != "login" {
-            guard let from = below.from else { return "its login does not say where it came from" }
-            if from.client == from.server || from.client.hasPrefix("127.") || from.client == "::1" || from.client.hasPrefix("::ffff:127.") { return "it logged in from this machine" }
+            // What the login says of itself, nearest the door: the shell it started.
+            guard let from = ([me] + above[..<at]).reversed().lazy.compactMap(\.from).first else { return "its login does not say where it came from" }
+            if from.client == from.server || own.contains(from.client) || from.client.hasPrefix("127.") || from.client == "::1" || from.client.hasPrefix("::ffff:127.") { return "it logged in from this machine" }
         }
         // A namespace of its own, or one it cannot show: the person's own login is in theirs.
         let theirs = above[...at].compactMap(\.namespace)
@@ -76,8 +82,8 @@ public enum RoutineAsker: Equatable, Sendable {
     public static func current(paths: LampDPaths) -> RoutineAsker {
         let tree = ProcessTree()
         let me = tree.link(ProcessInfo.processInfo.processIdentifier)
-        return of(environment: ProcessInfo.processInfo.environment, me: me ?? Link(pid: 0, name: "", namespace: nil, cgroup: "", systemProgram: false), above: tree.above(me?.pid ?? 0),
-                  team: { id in TaskLedger(paths: paths).snapshot().tasks[id]?.team })
+        return of(environment: ProcessInfo.processInfo.environment, me: me ?? Link(pid: 0, name: "", namespace: nil, cgroup: "", systemProgram: false, uid: nil), above: tree.above(me?.pid ?? 0),
+                  own: ProcessTree.addresses(), team: { id in TaskLedger(paths: paths).snapshot().tasks[id]?.team })
     }
 
     var name: String {
@@ -126,21 +132,43 @@ public struct ProcessTree {
 
     public func link(_ pid: Int32) -> RoutineAsker.Link? {
         guard let stat = text("/proc/\(pid)/stat"), let from = stat.firstIndex(of: "("), let to = stat.lastIndex(of: ")") else { return nil }
-        let exe = readLink("/proc/\(pid)/exe")
-        let system = exe.flatMap(owner).map { $0.uid == 0 && $0.mode & 0o022 == 0 } ?? false
+        let exe = readLink("/proc/\(pid)/exe"), name = String(stat[stat.index(after: from)..<to])
+        // Called as its file is: the kernel's name is the file's, cut at fifteen letters.
+        let called = exe.map { String(($0 as NSString).lastPathComponent.prefix(15)) == name } ?? false
+        let system = called && (exe.flatMap(owner).map { $0.uid == 0 && $0.mode & 0o022 == 0 } ?? false)
+        let uid = text("/proc/\(pid)/status")?.split(separator: "\n").first { $0.hasPrefix("Uid:") }?.split(whereSeparator: \.isWhitespace).dropFirst().first.flatMap { UInt32($0) }
         let login = read("/proc/\(pid)/environ").flatMap { data in
             data.split(separator: 0).lazy.map { String(decoding: $0, as: UTF8.self) }.first { $0.hasPrefix("SSH_CONNECTION=") }
         }.flatMap { line -> (client: String, server: String)? in
             let words = line.dropFirst("SSH_CONNECTION=".count).split(separator: " ").map(String.init)
             return words.count == 4 ? (words[0], words[2]) : nil
         }
-        return RoutineAsker.Link(pid: pid, name: String(stat[stat.index(after: from)..<to]), namespace: readLink("/proc/\(pid)/ns/user"), cgroup: text("/proc/\(pid)/cgroup") ?? "",
-                                 systemProgram: system, from: login)
+        return RoutineAsker.Link(pid: pid, name: name, namespace: readLink("/proc/\(pid)/ns/user"), cgroup: text("/proc/\(pid)/cgroup") ?? "",
+                                 systemProgram: system, uid: uid, from: login)
     }
 
     func parent(_ pid: Int32) -> Int32? {
         guard let stat = text("/proc/\(pid)/stat"), let close = stat.lastIndex(of: ")") else { return nil }
         return stat[stat.index(after: close)...].split(separator: " ").dropFirst().first.flatMap { Int32($0) }
+    }
+
+    /// This machine's own addresses, as a login would name them.
+    public static func addresses() -> Set<String> {
+        var out: Set<String> = []
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return out }
+        defer { freeifaddrs(list) }
+        for item in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            guard let address = item.pointee.ifa_addr else { continue }
+            let family = Int32(address.pointee.sa_family)
+            guard family == AF_INET || family == AF_INET6 else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let size = socklen_t(family == AF_INET ? MemoryLayout<sockaddr_in>.size : MemoryLayout<sockaddr_in6>.size)
+            if getnameinfo(address, size, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+                out.insert(String(String(cString: host).split(separator: "%").first ?? ""))
+            }
+        }
+        return out
     }
 
     /// Nearest first, to pid 1 or to the first that cannot be read.

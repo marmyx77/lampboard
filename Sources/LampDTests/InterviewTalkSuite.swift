@@ -128,6 +128,19 @@ enum InterviewTalkSuite {
             t.expectEqual(made?.stage, .open)
             t.expectEqual(launched?.id, made?.task)
         },
+        TestCase("who asks is asked before a byte of what it sends is read (verifier three)") { t in
+            let p = home()
+            guard let (_, task, _) = started(t, p) else { return }
+            for (args, who) in [(["interview", "start", "--project", "shop", "--way", "task", "--words", "-"], RoutineAsker.agent),
+                                (["interview", "answer", "--task", task, "--answers", "-"], ceo), (["interview", "say", "--task", task, "--words", "-"], .agent),
+                                (["interview", "change", "--task", task, "--version", "1", "--words", "-"], ceo), (["interview", "ask", "--task", task, "--questions", "-"], .person),
+                                (["interview", "ask", "--task", task, "--questions", "-"], .role(project: "shop", role: "coder"))] {
+                var read = false
+                let out = InterviewCommand.run(args, paths: p, input: { read = true; return Data("{}".utf8) }, asker: who, now: { I.t0 })
+                t.expectEqual(out.code, 1, "\(args): \(out.text)")
+                t.expect(!read, "\(args) \(who): read before it was asked who")
+            }
+        },
         TestCase("a run of the first task is held, whatever the task is called; another task's run is not (a planted fault survived here)") { t in
             let p = home()
             guard let (_, task, _) = started(t, p) else { return }

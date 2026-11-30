@@ -80,6 +80,8 @@ public enum InterviewCommand {
     }
 
     private static func start(_ desk: InterviewDesk, _ g: SkillCommand.Given, _ input: () -> Data, _ asker: RoutineAsker, _ launch: @escaping InterviewDesk.Launch) throws -> Output {
+        // Who asks, before a byte of what it sends is read (verifier three).
+        guard asker.isPerson else { throw InterviewDesk.Problem("only the person starts a project's first task") }
         guard let way = InterviewWire.Way(rawValue: try SkillCommand.need(g, "way")) else { throw SkillCommand.Usage(text: "--way is ask or task") }
         let words = try g.one("words").map { raw -> String in
             guard raw == "-" else { throw SkillCommand.Usage(text: "--words takes only -, the standard input") }
@@ -88,6 +90,8 @@ public enum InterviewCommand {
         let made = try desk.start(project: try SkillCommand.need(g, "project"), role: g.one("role"), way: way, words: words, asker: asker, launch: launch)
         return Output(text: "\(made.wire.task): the first task of \(made.wire.project), with \(made.wire.role)\n\(made.line)", code: 0)
     }
+
+    static let persons: Set<String> = ["answer", "skip", "say", "choose", "change", "no", "later"]
 
     /// The conversation's verbs; nil for the others.
     private static func talk(_ verb: String, _ desk: InterviewDesk, _ g: SkillCommand.Given, _ task: String, _ input: () -> Data, _ asker: RoutineAsker) throws -> Output? {
@@ -104,6 +108,8 @@ public enum InterviewCommand {
             guard let n = Int(try SkillCommand.need(g, "version")) else { throw SkillCommand.Usage(text: "--version is a number") }
             return n
         }
+        // Who asks, before a byte of what it sends is read (verifier three).
+        if verb == "ask" { _ = try desk.mine(task, asker) } else if persons.contains(verb), !asker.isPerson { throw InterviewDesk.Problem("only the person does this") }
         switch verb {
         case "ask": try desk.ask(task, try stdin("questions", [InterviewWire.Question].self), asker: asker)
         case "answer": try desk.answer(task, try stdin("answers", [String: Int].self), asker: asker)
