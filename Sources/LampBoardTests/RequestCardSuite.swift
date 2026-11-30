@@ -444,6 +444,16 @@ enum RequestCardSuite {
             let answered = Self.row(facts(rename, state: "accepted"))
             t.expect(answered.map { InboxLocal(say, .sent, at: R.at(30), known: []).heard(in: $0) } == true, "its machine says it")
         },
+        TestCase("A-I01: a form's row says what there is to do on it, in the minutes' place; a row with no form is as ever") { t in
+            guard let row = row(facts(four)) else { return t.fail("no row") }
+            var list = InboxList(rows: [row], looking: .init(), now: R.at(30), calendar: ItemPageSuite.utc)
+            let plain = list.line(row).under
+            list.summary = { $0.id == "q" ? card(facts(four))?.summary : nil }
+            t.expect(list.line(row).under.hasSuffix(" · 1 of 4 answered"), list.line(row).under)
+            t.expect(!list.line(row).under.contains(" min"), "no minutes beside it")
+            list.summary = { _ in nil }
+            t.expectEqual(list.line(row).under, plain)
+        },
         TestCase("the drafts of an app that predates the cards are read") { t in
             let old = #"{"text":{"q":"hello"},"files":{},"slots":{},"local":{},"seen":{}}"#
             let drafts = try? JSONDecoder().decode(InboxDrafts.self, from: Data(old.utf8))

@@ -72,6 +72,7 @@ enum InboxCardE2ESuite {
                 press("propose", a)
                 write("word.c", "20")
                 a.expectEqual(word("summary"), "2 of 2 answered")
+                a.expect(wait(3) { machine.list("rows").contains { $0.hasPrefix("Checkout retries") && $0.contains("· 2 of 2 answered") } }, "the row says it: \(machine.list("rows"))")
                 press("send", a)
                 a.expectEqual(card("drawn") as? Bool, false, "held: its card is put away")
                 guard let sent = leaves(a) else { return a.fail("nothing left") }

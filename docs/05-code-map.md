@@ -7,8 +7,8 @@ it exists, and **what you would break** by touching it.
 Sources/
   LampBoardCore/  64,618 lines · 436 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    44,344 lines · 230 files   shell: AppKit, network, windows
-  LampBoardTests/  39,374 lines · 219 files   2585 cases, instantaneous
-  LampBoardE2E/    8,901 lines · 35 files   286 cases, the real binary
+  LampBoardTests/  39,384 lines · 219 files   2586 cases, instantaneous
+  LampBoardE2E/    8,902 lines · 35 files   286 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -3737,7 +3737,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2585 cases
+## `LampBoardTests/` — 2586 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
