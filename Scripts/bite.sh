@@ -4314,6 +4314,84 @@ s = open(p).read()
 open(p, "w").write(s.replace("\nproveRuns()\n", "\n", 1))
 PY
 
+# Part A's faults, planted once each in the merged tree by integrator four (30 Nov) and seen red there (ledger: work-a, attention).
+protect Sources/LampBoardCore/Work/RetryPlan.swift
+attack_platform Scripts/test-lampd.sh "E-T3: a retry sooner than the provider said" "E-T3: a busy provider that names when to come back" <<'PY'
+p = "Sources/LampBoardCore/Work/RetryPlan.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("func at(_ delay: TimeInterval) -> Date { max(now.addingTimeInterval(delay), notBefore ?? .distantPast) }", "func at(_ delay: TimeInterval) -> Date { now.addingTimeInterval(delay) }", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "E-T4: a second successor behind one run" "E-T4: a run that has somebody behind it already" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("predecessor = ? AND id <> ? AND state NOT IN ('cancelled')", "predecessor = ? AND id <> ? AND state IN ('none')", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "E-T5: every due retry in one look" "E-T5: in the order of their times, fifty a look" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("static let duePerLook = 50", "static let duePerLook = 500", 1))
+PY
+
+protect Sources/LampBoardCore/Work/RetryPlan.swift
+attack_platform Scripts/test-lampd.sh "E-T11: the restart window never new" "E-T11: a machine that restarts under a run" <<'PY'
+p = "Sources/LampBoardCore/Work/RetryPlan.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("now.timeIntervalSince(windowFrom) >= restartWindow {", "now.timeIntervalSince(windowFrom) >= restartWindow * 1000 {", 1))
+PY
+
+protect Sources/LampBoardCore/Work/RetryAsk.swift
+attack_platform Scripts/test-lampd.sh "E-T15: a retry of a run with newer work behind it" "E-T15: a run asked again that has newer work behind it" <<'PY'
+p = "Sources/LampBoardCore/Work/RetryAsk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let newer = later.last(where: { $0.state != .cancelled }) { return .failure(.newerWork(newer.id)) }", "", 1))
+PY
+
+protect Sources/LampBoardCore/Limits/AccountLimit.swift
+attack_platform Scripts/test-lampd.sh "E-L1: a limit lifted at its reset, not a second after" "E-L1: the other role does not start before a second after the reset" <<'PY'
+p = "Sources/LampBoardCore/Limits/AccountLimit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard var limit, limit.resetsAt.addingTimeInterval(afterReset) > now else { return nil }", "guard var limit, limit.resetsAt > now else { return nil }", 1))
+PY
+
+protect Sources/LampBoardCore/Limits/LimitResume.swift
+attack_platform Scripts/test-lampd.sh "E-L4: resumes of a limit without end" "nor a fourth in a row" <<'PY'
+p = "Sources/LampBoardCore/Limits/LimitResume.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("public static let maxInARow = 3", "public static let maxInARow = 30", 1))
+PY
+
+protect Sources/LampBoardCore/Limits/LimitCard.swift
+attack_platform Scripts/test-linux.sh "E-L5: every reading of one reset its own card" ":10 uses the same known account and reset across agents" <<'PY'
+p = "Sources/LampBoardCore/Limits/LimitCard.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("/ 300).rounded()) * 300)", "/ 1).rounded()) * 1)", 1))
+PY
+
+protect Sources/LampBoardCore/Work/RetryAllowance.swift
+attack_platform Scripts/test-lampd.sh "E-R8: no machine minute over automatic starts" "E-R8: a boot that finds fifteen dead runs" <<'PY'
+p = "Sources/LampBoardCore/Work/RetryAllowance.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("public static let perMinute = 10", "public static let perMinute = 100", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "E-X6: a Stop asked again of whatever unit is there" "E-X6: a Stop asked again goes to the run" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("run.invocation == nil || there == nil || there == run.invocation", "run.invocation == nil || there == nil || there != nil", 1))
+PY
+
+protect Sources/LampBoardCore/Work/Concurrency.swift
+attack_platform Scripts/test-lampd.sh "E-Q3: no machine default of runs at once" "E-Q3: with nothing said, twenty at once on a machine" <<'PY'
+p = "Sources/LampBoardCore/Work/Concurrency.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("public static let machineDefault = 20", "public static let machineDefault = 200", 1))
+PY
+
 fi
 
 # ═════════════════════════════════════════════════════════════════════════════
