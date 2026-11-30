@@ -68,7 +68,7 @@ struct HubCardRefusal: View {
                 CardTextArea(id: "why", text: card.draft.why ?? "", hint: refusal.placeholder, bad: refusal.problem != nil, label: refusal.title,
                              write: { feed.write($0, in: .why, of: card.row.id) })
                 // A browser's textarea stands on its line's foot.
-                if let problem = refusal.problem { CardError(text: problem) } else { Color.clear.frame(height: 5) }
+                if let problem = refusal.problem { CardError(text: problem) } else { Color.clear.frame(height: 3.6) }
                 MockFlow(spacing: 6) {
                     HubCardButton(feed: feed, title: refusal.send, act: .sendNo, style: CardButtonStyle(kind: .primary), id: "sendNo")
                     HubCardButton(feed: feed, title: "Cancel", act: .keep, style: CardButtonStyle(kind: .ghost), id: "keep")

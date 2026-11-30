@@ -91,7 +91,8 @@ struct HubCardQuestion: View {
         case .text(let max):
             VStack(alignment: .leading, spacing: 0) {
                 CardTextArea(id: "word." + ask.id, text: ask.text, bad: ask.problem != nil, label: ask.title, write: { feed.write($0, in: .word(ask.id), of: row) })
-                if let max { CardHint("\(ask.text.utf16.count) of \(max)") }
+                // A browser's textarea stands on its line's foot: 6.2 points under it.
+                if let max { CardHint("\(ask.text.utf16.count) of \(max)").padding(.top, 6.2) }
             }
             .padding(.top, 6)
         }

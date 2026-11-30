@@ -290,6 +290,7 @@ enum RequestCardSuite {
             t.expectEqual(got?.options[1].effects.map(\.text), ["Old importer goes to coder", "New task for qa: Test it", "Writes on Old importer"])
             t.expectEqual(got?.options[1].effects.map(\.small), [nil, nil, "uses your words below"])
             t.expectEqual(got?.options[2].effects.map(\.icon), [.stop])
+            t.expectEqual(got?.options[2].effects.map(\.small), [nil], "a stop's words are its reason, asked where it opens")
             t.expectEqual(got?.summary, "3 choices")
         },
         TestCase("a choice with a required input, and one that stops work: opened, its words needed, the word typed, then it goes once in the engine's shape") { t in

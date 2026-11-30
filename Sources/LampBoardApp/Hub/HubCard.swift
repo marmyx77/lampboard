@@ -82,7 +82,7 @@ struct HubCard: View {
             if !card.isDecision {
                 HStack(spacing: 5) {
                     HubCardPerson()
-                    Text(card.body == .unreadable ? "Nobody can answer it yet" : card.audience).ink(12)
+                    Text(card.body == .unreadable ? "Can answer: Nobody yet" : card.audience).ink(12)
                 }
                 .foregroundStyle(HubPalette.muted).accessibilityElement(children: .combine).accessibilityIdentifier("hub.card.audience").measured("audience")
             }

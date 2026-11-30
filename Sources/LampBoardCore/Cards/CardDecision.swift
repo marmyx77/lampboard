@@ -53,7 +53,8 @@ extension RequestCard {
     public func effects(_ option: DecisionOption) -> [Effect] {
         option.effects.enumerated().map { index, effect in
             let (icon, text) = line(effect)
-            let uses = effect.text?.contains("{{input.") == true ? "uses your words below" : nil
+            // The words of a stop are its reason, said where it is opened.
+            let uses = effect.kind != .stop && effect.text?.contains("{{input.") == true ? "uses your words below" : nil
             return Effect(id: index, icon: icon, text: text, small: uses ?? detail(effect), stage: nil, shows: nil)
         }
     }
@@ -72,6 +73,8 @@ extension RequestCard {
 
     private func detail(_ effect: DecisionEffect) -> String? {
         if effect.kind == .create, let waits = effect.draft?.waitsFor, !waits.isEmpty { return "after \(waits.map(title).joined(separator: ", "))" }
+        // What the person will write is not shown as its template.
+        guard effect.text?.contains("{{input.") != true else { return nil }
         return effect.text?.split(whereSeparator: \.isNewline).joined(separator: " ").nilIfEmpty
     }
 
