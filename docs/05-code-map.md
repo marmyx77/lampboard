@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  57,816 lines · 394 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  57,819 lines · 394 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    40,243 lines · 207 files   shell: AppKit, network, windows
-  LampBoardTests/  36,511 lines · 212 files   2384 cases, instantaneous
+  LampBoardTests/  36,522 lines · 212 files   2385 cases, instantaneous
   LampBoardE2E/    7,333 lines · 29 files   245 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,638 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,669 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         26,212 lines · 218 files   lampd: the Linux machine's service
+  LampDKit/         26,378 lines · 219 files   lampd: the Linux machine's service
   LampD/              799 lines · 1 files   lampd's command line
-  LampDTests/         22,505 lines · 80 files   lampd's suite, on Linux
+  LampDTests/         22,585 lines · 80 files   lampd's suite, on Linux
   TestKit/            410 lines · 5 files   minimal assertions
 ```
 
@@ -3580,7 +3580,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 2384 cases
+## `LampBoardTests/` — 2385 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -3995,8 +3995,9 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LiveTaskProcess.swift` · `RunSupervision.swift` · `RunSpawn.swift` · `RunProcessTable.swift` · `RunSignals.swift` · `RunLock.swift` · `RunLimits.swift` · `RunEnvironment.swift` | the real process (D216): `posix_spawn` at the head of a group, its streams read as they come and not held, the reason first and then SIGTERM, the grace, SIGKILL to the group and to what carries the run's mark; the cleanup after the last record, the inactivity monitor from `/proc`; what of the environment a run gets; a stop kept from the start of `exec`; the lock by which a run whose process died is known dead |
 | `RunGuard.swift` · `RunScratch.swift` · `PoisonedSession.swift` | who stops a run whose `exec` was killed; a run's temporary folder; the conversation the provider refuses, put by (D216, D217) |
 | `RunGrants.swift` · `GrantCommand.swift` · `GrantedProcess.swift` · `RunBundle.swift` · `ToldProcess.swift` | the roles' grants in the store and their verb; a run's process with its grant, its skills, and who it is (D270) |
-| `Caller.swift` · `Caller+Door.swift` | who runs a command, the person or an agent, fail closed, and the door they came by (D232, D267): lane agents' files, taken whole from p-codex a4b85672 |
+| `Caller.swift` · `Caller+Door.swift` | who runs a command, the person or an agent, fail closed, and the door they came by (D232, D267): lane agents' files, taken whole from p-codex d674a162 |
 | `MonitorCommand.swift` | `lampd item monitor`: a monitor kept by a role's run on its own items, or by the person (D272) |
+| `RunMask.swift` | what a run never sees of lampd: its secrets and the user manager's doors, under bubblewrap; fail closed where it cannot be (D270) |
 | `RunSeal.swift` | lampd's seal on what only the person's verbs write: a grant, a message to a run (D270, D271) |
 | `MonitorDesk.swift` | the monitors' rows and their sweep, which nothing calls yet (D272) |
 | `RunPlan.swift` | who is told when a run that plans begins and ends, whatever its end (A-I43); nobody by default |

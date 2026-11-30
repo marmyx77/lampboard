@@ -300,5 +300,16 @@ enum SecretRedactionSuite {
                 t.expectEqual(out(text), text)
             }
         },
+
+        TestCase("E-E20: past theirs again: an escaped JSON name with `=`, a cookie by name, full-width `=` and `:` (verifier two, 6ab327d5)") { t in
+            let m = SecretRedaction.redacted
+            for (text, value) in [(#"\"api_key\"=\"opaque-w1\""#, "opaque-w1"), (#"{\"Cookie\"=\"sid=opaque-w2\"}"#, "opaque-w2"), (#""Cookie"="sid=opaque-w3""#, "opaque-w3"),
+                                  ("api_key＝opaque-w4", "opaque-w4"), ("api_key：opaque-w5x", "opaque-w5x"), ("password ： opaque-w6x", "opaque-w6x"),
+                                  (#"{\\\"client_secret\\\"=\\\"opaque-w7\\\"}"#, "opaque-w7")] {
+                let out = SecretRedaction.text(text, known: [])
+                t.expect(!out.contains(value) && out.contains(m), "\(text) -> \(out)")
+            }
+            t.expectEqual(SecretRedaction.text("token：next step", known: []), "token：next step", "a word after a full-width colon is prose")
+        },
     ])
 }

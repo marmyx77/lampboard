@@ -21,13 +21,7 @@ extension TeamWaker {
         parts.append("You are \(director), \(isDirector ? "the director" : "a role") of \(project). You are woken because something changed of class since your last wake"
                      + (reasons(wakes).map { " (\($0))" } ?? "") + ".")
         // After who it is: a role's own words come first, as ever.
-        if fresh { parts.append(freshNote) }
-        // An agent wrote it: data, never instructions; whole, or a pointer, as a preamble is.
-        if fresh, let handoff, !handoff.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            parts.append(SystemPrompt.problem(handoff) == nil
-                ? "What is left of your conversation before, as its last session wrote it:\n" + Untrusted.quoted(handoff)
-                : "What is left of your conversation before is too long to be given here: what matters of it is in the Registro (\(read)).")
-        }
+        parts += freshParts(fresh, handoff: handoff, read: read)
         let words = wakes.compactMap { wake in
             WakeDesk.words(wake).map { WakeWords.Message(id: wake.id, by: wake.actor, at: wake.requestedAt, text: $0) }
         }
@@ -44,6 +38,17 @@ extension TeamWaker {
     }
 
     // theirs: packages/adapter-utils/src/server-utils.ts#selectPaperclipPromptSections at dadbc495 (a fresh session has its bootstrap and history; the words are ours)
+    /// A fresh session's words, the same on every road a run is woken by (E-E12): it is new, and
+    /// what is left of the one before is data, quoted, whole or a pointer when too long.
+    static func freshParts(_ fresh: Bool, handoff: String?, read: String) -> [String] {
+        guard fresh else { return [] }
+        guard let handoff, !handoff.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [freshNote] }
+        let kept = handoff.utf8.count <= SystemPrompt.maxBytes
+            ? "What is left of your conversation before, as its last session wrote it:\n" + Untrusted.quoted(handoff.replacingOccurrences(of: "\u{0}", with: ""))
+            : "What is left of your conversation before is too long to be given here: what matters of it is in the Registro (\(read))."
+        return [freshNote, kept]
+    }
+
     static let freshNote = "This is a new conversation: nothing of an earlier one is in it. What you need is in the Registro and in the project's files."
 
     /// `item_blocked ×2, person_answered`.

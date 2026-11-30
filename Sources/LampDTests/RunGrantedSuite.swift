@@ -55,7 +55,8 @@ enum RunGrantedSuite {
             let r = role(p, ex, id: "g1")
             t.expectEqual(argv(p), fixed + ["--dangerously-skip-permissions", "--add-dir", p.home + "/extra"])
             t.expectEqual(r?.run?.granted, "skip; also in \(p.home)/extra")
-            t.expectEqual(r?.run?.invocation?.arguments, raw(p), "its row says what was really started")
+            t.expectEqual(Array((r?.run?.invocation?.arguments ?? []).suffix(raw(p).count)), raw(p), "its row says what was really started")
+            t.expect(r?.run?.invocation?.arguments.contains("--tmpfs") == true, "bubblewrap's words first, as they were")
             _ = role(p, ex, id: "g2", role: "ceo")
             t.expect(!argv(p).contains("--dangerously-skip-permissions"), "another role")
             let spec = TaskSpec(id: "g3", adapter: .claude, folder: folder, instructions: "x")
@@ -107,6 +108,8 @@ enum RunGrantedSuite {
                 // Verifier two: a unit the run wrote, reloaded and started, under the user's manager.
                 ("a unit of the user's manager that lampd did not make", Caller.of(environment: [:], cgroup: "0::/user.slice/user-1000.slice/user@1000.service/app.slice/evil.service",
                                                                                     ancestors: ["systemd"], parentCgroup: manager)),
+                // A drop-in on lampd.service whose ExecStartPost says the verb: its own unit is no door (verifier two).
+                ("lampd.service's own hooks", Caller.of(environment: [:], cgroup: "0::/user.slice/user-1000.slice/user@1000.service/app.slice/lampd.service", ancestors: ["systemd"], parentCgroup: manager)),
                 ("systemd-run --user's scope", Caller.of(environment: [:], cgroup: "0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-r1.scope", ancestors: ["systemd"])),
             ]
             for (road, caller) in roads {
@@ -239,6 +242,38 @@ enum RunGrantedSuite {
             } else {
                 t.expectEqual(both.count, 0, "or the folder itself is refused by its format: then nothing at all")
             }
+        },
+
+        TestCase("E-E5, E-X5: a run never sees lampd's secrets; where they cannot be hidden it is given no grant and cannot be spoken to (verifier two)") { t in
+            let p = H.home()
+            var ex = H.executor(p)
+            try? RunGrants(paths: p).set(project: "shop", role: "qa", RunGrant(permissions: .skip), by: "terminal", now: Date())
+            let body = "ls '\(p.stateDirectory)/secrets' > '\(p.home)/seen' 2>&1\n" + FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.result("Done."))
+            _ = role(p, ex, id: "k1", body: body)
+            let asked = ((try? String(contentsOfFile: p.home + "/bwrap-args", encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+            t.expectEqual(Array(asked.prefix(6)), ["--dev-bind", "/", "/", "--unshare-pid", "--proc", "/proc"], "its own processes: no other's root through /proc")
+            t.expect(asked.contains(p.stateDirectory + "/secrets"), "the secrets under a folder of nothing: \(asked)")
+            t.expect(argv(p).contains("--dangerously-skip-permissions"), "hidden: its grant is given")
+            // For real where there is bubblewrap (not in the build container): the key is not there to read.
+            if let real = GrantedProcessLook.bwrap {
+                _ = RunSeal(paths: p).seal("grant", "x")
+                ex.mask = RunMask(bwrap: { real })
+                _ = role(p, ex, id: "k1b", body: body)
+                t.expect(!((try? String(contentsOfFile: p.home + "/seen", encoding: .utf8)) ?? "run-seal.key").contains("run-seal.key"), "the key is out of its sight")
+            }
+            // Where nothing can hide them: no grant, and not to be spoken to, said.
+            ex.mask = RunMask(bwrap: { nil })
+            let bare = role(p, ex, id: "k2")
+            t.expect(!argv(p).contains("--dangerously-skip-permissions"), "no grant")
+            t.expect(bare?.run?.notes?.contains("lampd's secrets cannot be hidden from its run here: its grant was not given") == true, "\(bare?.run?.notes ?? [])")
+            t.expectNil(bare?.run?.granted)
+            var steered = TaskSpec(id: "k3", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x")
+            steered.steer = true
+            _ = ex.start(steered, origin: .person, now: Date())
+            t.expect(ex.say("hello", to: "k3", now: false, at: Date()).contains("cannot be spoken to here"))
+            let r = ex.exec(id: "k3", run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, FakeClaude.say(FakeClaude.result("Done."))), home: p.home)
+            t.expect(r?.run?.notes?.contains("lampd's secrets cannot be hidden from its run here: it could not be spoken to") == true, "\(r?.run?.notes ?? [])")
+            t.expect(!FakeClaude.calls(p.home).last!.contains("--input-format"), "and is no steered run")
         },
 
         TestCase("E-E8: a link in a skill is part of its key: what it leads to, changed, is another bundle") { t in

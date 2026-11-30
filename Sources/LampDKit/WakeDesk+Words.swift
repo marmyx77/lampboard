@@ -18,8 +18,8 @@ extension WakeDesk {
         var parts: [String] = []
         if let preamble { parts.append(preamble) }
         if let goal = footing.goal { parts.append("The project's goal, the person's: \(Untrusted.line(goal))") }
-        if let note = footing.note { parts.append("Your previous session's handoff note:\n\n" + note) }
         parts.append("You are \(scope.role) of \(scope.project). You are woken" + (TeamWaker.reasons(wakes).map { " (\($0))" } ?? "") + ".")
+        parts += TeamWaker.freshParts(footing.session == nil, handoff: footing.note, read: read)
         if let entry = item {
             let id = entry.item.id
             let row = try tx.get(Engine.Work.self, id)

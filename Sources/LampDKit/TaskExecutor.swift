@@ -27,6 +27,8 @@ public struct TaskExecutor {
     public var environment: [String: String]
     public var deadline: TimeInterval
     /// Who asks about the plan a run leaves.
+    /// What a run never sees of lampd: bubblewrap, or no grant and no steering (E-E5, E-X5).
+    public var mask = RunMask.live
     public var plan = RunPlan.none
     /// What is left of a conversation, for a fresh one to start from; nil for none.
     public var history: ((String) -> String?)?

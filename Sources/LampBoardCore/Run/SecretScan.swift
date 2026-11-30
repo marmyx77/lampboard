@@ -212,9 +212,12 @@ struct SecretScan {
             if let q = scan.at(i + slashes), Self.quote(q) { i += slashes + 1 }
             i = scan.skipSpace(i)
             let colon: Bool
-            switch scan.at(i) {
-            case 0x3D?: i += scan.at(i + 1) == 0x3E ? 2 : 1; colon = false
-            case 0x3A? where scan.at(i + 1) != 0x3A: i += 1; colon = true
+            switch (scan.at(i), scan.at(i + 1), scan.at(i + 2)) {
+            case (0x3D?, _, _): i += scan.at(i + 1) == 0x3E ? 2 : 1; colon = false
+            case (0x3A?, let next, _) where next != 0x3A: i += 1; colon = true
+            // Full-width: `＝` and `：`.
+            case (0xEF?, 0xBC?, 0x9D?): i += 3; colon = false
+            case (0xEF?, 0xBC?, 0x9A?): i += 3; colon = true
             default: return nil
             }
             i = scan.skipSpace(i)

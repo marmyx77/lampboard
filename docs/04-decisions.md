@@ -8092,6 +8092,8 @@ its own folder says so is nobody's decision.
 
 **Skills, 30 Nov.** A role of teams.json has the skills its AGENTS.md names that its team's folder ships (`skills/<name>/`, lane roles' reading); a name the folder does not ship is given nothing, and the run says so; a role written into the folder by hand has none.
 
+**Out of its sight, 30 Nov (verifier two).** A seal whose key a run can read is none: every run not confined already is started in bubblewrap with the machine as it is but lampd's `secrets/` folder and the user manager's doors (`$XDG_RUNTIME_DIR/systemd`, `/bus`) under folders of nothing, and its own processes alone, so no other process's root is reached through /proc (`RunMask`). Where bubblewrap cannot run, the run is given no grant and cannot be spoken to, and says so: fail closed. Inside a run, `systemd-run --user` is out of reach. What stays open, said to the owner with «firma»: what a run writes that the person's own programs run later (a shell's rc, a unit of the user's, a crontab), and a session of the person's own, which is not a run and sees what the person sees. A grant written from a hook of lampd.service's own unit is an agent's (Caller from p-codex cff19b5f).
+
 ## D271 · The person may speak to a run while it goes, when its task says so
 
 **Decided, in part.** Which engine (E33: the CLI, or Paperclip's ACP lane) is the owner's to say, and he
@@ -8131,7 +8133,7 @@ Set again while it was looked at, the new one stays.
 
 **Signal to revisit.** A monitor somebody needed and that did not fire.
 
-**Set by a verb.** `lampd item monitor --item … (--at | --in) [--note] [--service] [--max] | --clear` keeps a monitor: a role's run on its own role's items (whose it is read from its unit's task in lampd's store, never from what it says), the person on any; who set it is lampd's word, not the asker's. Nothing sweeps them yet: the brakes come first.
+**Set by a verb.** `lampd item monitor --item … (--at | --in) [--note] [--service] [--max] | --clear` keeps a monitor: a role's run on its own role's items (whose it is read from its unit's task in lampd's store, never from what it says), the person on any; who set it is lampd's word, not the asker's. Nothing sweeps them yet: the brakes come first. A monitor the person set is the person's: a role neither replaces nor clears it. `--in` is whole seconds, a minute at least; `--max` a whole number; a time that is no time is refused.
 
 ## D250 · A run's log is a file that says by itself how it stands
 

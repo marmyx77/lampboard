@@ -21,7 +21,15 @@ enum RunHealSuite {
     static func executor(_ p: LampDPaths) -> TaskExecutor {
         var ex = TaskExecutor(paths: p, launcher: ExecutorSuite.FakeLauncher(paths: p), selfPath: "/opt/lampd", windows: { _ in .none })
         ex.limits = RunLimits(grace: 1, terminalGrace: 0.3)
+        let bwrap = fakeBwrap(p)
+        ex.mask = RunMask(bwrap: { bwrap })
         return ex
+    }
+
+    /// The container has no bubblewrap: one that says what it was asked to hide, and runs the rest.
+    static func fakeBwrap(_ p: LampDPaths) -> String {
+        try? FileManager.default.createDirectory(atPath: p.home + "/fake-bwrap", withIntermediateDirectories: true)
+        return TaskRunnerSuite.script(in: p.home + "/fake-bwrap", "bwrap", "printf '%s\\n' \"$@\" > '\(p.home)/bwrap-args'\nwhile [ \"$1\" != -- ]; do shift; done; shift\nexec \"$@\"")
     }
 
     /// One task run by the executor with the script for `claude`.

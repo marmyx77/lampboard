@@ -106,8 +106,8 @@ extension WakeDesk {
         }
         guard run.n > 1 || !claimed.isEmpty else { return }
         record.spec.session = footing.session
-        record.spec.instructions = [footing.note.map { "Your previous session's handoff note:\n\n" + $0 },
-                                    TaskExecutor.resumedInstructions(record, items: claimed.compactMap(\.item), state: state)].compactMap { $0 }.joined(separator: "\n\n")
+        record.spec.instructions = (TeamWaker.freshParts(footing.session == nil, handoff: footing.note, read: "lampd item list --open")
+                                    + [TaskExecutor.resumedInstructions(record, items: claimed.compactMap(\.item), state: state)]).joined(separator: "\n\n")
         record.rotatedFrom = footing.leaving
     }
 

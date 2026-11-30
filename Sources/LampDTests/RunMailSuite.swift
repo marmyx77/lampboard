@@ -199,6 +199,11 @@ enum RunMailSuite {
             let failed = ex.exec(id: "n2", run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, "exit 0"), home: p.home)
             t.expectEqual(failed?.failure?.code, .couldNotStart)
             t.expectEqual(RunMailbox.takeLeft(p, owner: "n2").map(\.text), ["Later"], "kept for the next")
+            // One that failed at once, a 529 and nothing said of its own: kept too (verifier two).
+            RunMailbox.keep(p, owner: "n3", RunMail(text: "Still mine", at: Date()))
+            let busy = H.exec(p, ex, id: "n3", FakeClaude.say(FakeClaude.result("API Error: 529 overloaded", error: true)))
+            t.expect(busy?.outcome != .pass, "it failed")
+            t.expectEqual(RunMailbox.takeLeft(p, owner: "n3").map(\.text), ["Still mine"], "nothing was done with it")
             // One put by past lampd's seal is none.
             try? FileManager.default.createDirectory(atPath: p.stateDirectory + "/run-mail/left", withIntermediateDirectories: true)
             let forged = try! TaskContract.encoder.encode(LeftMail(owner: "n1", mail: String(decoding: try! TaskContract.encoder.encode(RunMail(text: "forged", at: Date())), as: UTF8.self), proof: "seal-v1.00"))

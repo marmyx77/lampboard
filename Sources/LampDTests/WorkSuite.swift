@@ -43,6 +43,16 @@ enum WorkSuite {
             t.expect(!resumed.contains(TeamWaker.freshNote) && !resumed.contains("Push now"), "nothing new for a resumed one")
             let long = TeamWaker.instructions(project: "shop", director: "ceo", wakes: [], digest: [], handoff: String(repeating: "x", count: SystemPrompt.maxBytes + 1), fresh: true)
             t.expect(long.contains("is too long to be given here") && !long.contains(String(repeating: "x", count: 100)), "a pointer when too long")
+            // Every road: the same words, quoted; a NUL is no length.
+            let parts = TeamWaker.freshParts(true, handoff: note + "\u{0}", read: "r")
+            t.expectEqual(parts.first, TeamWaker.freshNote)
+            t.expect(parts.last?.contains(Untrusted.quoted(note)) == true && parts.last?.contains("too long") == false, "\(parts)")
+            t.expectEqual(TeamWaker.freshParts(false, handoff: note, read: "r"), [])
+            t.expectEqual(TeamWaker.freshParts(true, handoff: nil, read: "r"), [TeamWaker.freshNote])
+            for file in ["WakeDesk+Words.swift", "WakeDesk+Read.swift"] {
+                let text = (try? String(contentsOfFile: (#filePath as NSString).deletingLastPathComponent + "/../LampDKit/" + file, encoding: .utf8)) ?? ""
+                t.expect(text.contains("TeamWaker.freshParts(") && !text.contains("handoff note:"), "\(file): the handoff goes in quoted, and the run is told it is new")
+            }
             let role = TeamWaker.instructions(project: "shop", director: "qa", wakes: [], digest: [], handoff: note, isDirector: false, fresh: true)
             t.expect(!role.contains("NOTE <item-id>"), "a role that is not the director has no NOTE lines")
         },

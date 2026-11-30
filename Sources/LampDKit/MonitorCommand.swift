@@ -24,9 +24,13 @@ public enum MonitorCommand {
             guard entry.item.owner.project == role.project, entry.item.owner.role == role.role else { return ("\(item) is not \(role.role)'s: a role watches its own items", 1) }
         }
         let desk = MonitorDesk(paths: paths)
+        // The person's is the person's: a role neither replaces it nor takes it away.
+        if !person, desk.of(item)?.setBy == "you" { return ("\(item) is watched by the person: theirs to change", 1) }
         do {
             if clear { return try desk.clear(item) ? ("\(item): no monitor", 0) : ("\(item) had no monitor", 1) }
-            let at = option("at").flatMap { RegistroCommand.parseDate($0, now: now) } ?? option("in").flatMap(TimeInterval.init).map { now + $0 }
+            if let said = option("in"), !(Int(said).map { $0 >= Int(ItemMonitor.soonest) } ?? false) { return ("--in is a whole number of seconds, a minute at least", 2) }
+            if let said = option("max"), Int(said) == nil { return ("--max is a whole number from 1 to 100", 2) }
+            let at = option("at").flatMap { RegistroCommand.parseDate($0, now: now) } ?? option("in").flatMap(Int.init).map { now + TimeInterval($0) }
             guard let at else { return ("--at <when> or --in <seconds>", 2) }
             let monitor = ItemMonitor(item: item, project: entry.item.owner.project, role: entry.item.owner.role, nextAt: at, note: option("note") ?? "",
                                       service: option("service"), maxAttempts: option("max").flatMap(Int.init), setBy: person ? "you" : role.map { "\($0.project)/\($0.role)" } ?? "?")

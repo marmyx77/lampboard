@@ -18,6 +18,18 @@ enum MonitorSuite {
     static func put(_ desk: MonitorDesk, _ m: ItemMonitor) { _ = try? desk.set(m, now: m.nextAt - 3600) }
 
     static let suite = TestSuite("lampd: an item's monitor", [
+        TestCase("E-M4: the verb itself, through lampd's own words: every form parsed, none a usage") { t in
+            guard let m = RunCircuitSuite.machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            TeamSuite.write(m.paths, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which?", "--id", "m1"], at: Date())
+            let set = m.call(["item", "monitor", "--item", "m1", "--in", "3600", "--note", "green?", "--service", "ci", "--max", "3"])
+            t.expectEqual(set.code, 0, set.out)
+            t.expect(set.out.contains("m1: looked at again at"), set.out)
+            t.expectEqual(m.call(["item", "monitor", "--item", "m1", "--at", "2099-01-01T00:00:00Z"]).code, 2, "within a year")
+            t.expectEqual(m.call(["item", "monitor", "--item", "m1", "--clear"]).code, 0)
+            t.expectEqual(m.call(["item", "monitor", "--item", "m1", "--in", "nan"]).code, 2, "no crash")
+        },
+
         TestCase("E-M4: `lampd item monitor` is a role's on its own items and the person's on any; it is kept, refused when wrong, and cleared") { t in
             // theirs: server/src/__tests__/issue-execution-policy-routes.test.ts › issue execution policy routes › rejects child monitor scheduling by a non-assignee agent even with task assignment permission
             // theirs: server/src/__tests__/issue-execution-policy-routes.test.ts › issue execution policy routes › normalizes spoofed child monitor scheduledBy to the assignee actor
@@ -37,13 +49,23 @@ enum MonitorSuite {
             t.expectEqual(ask(["item": "m2", "in": "3600"]).code, 1, "another role's item")
             t.expectEqual(ask(["item": "m1", "in": "3600"], role: nil).code, 1, "nobody's run, not the person")
             t.expectEqual(ask(["item": "m2", "in": "3600"], person: true, role: nil).code, 0, "the person's on any")
-            t.expectEqual(ask(["item": "m1", "in": "10"]).text, "a check is at least a minute from now")
+            t.expectEqual(ask(["item": "m1", "in": "10"]).text, "--in is a whole number of seconds, a minute at least")
             t.expectEqual(ask(["item": "m1"]).code, 2)
             t.expectEqual(ask(["item": "nope", "in": "3600"]).code, 1)
             t.expectEqual(ask(["item": "m1"], clear: true).code, 0)
             t.expectNil(MonitorDesk(paths: p).of("m1"))
             t.expectEqual(ask(["item": "m1"], clear: true).code, 1, "none to clear")
             t.expectNil(MonitorCommand.role(paths: p, cgroup: "0::/user.slice/app.slice/tmux-spawn-1.scope"))
+            // Verifier seven: the person's is the person's; numbers are whole; a minute at least.
+            t.expectEqual(ask(["item": "m1", "in": "3600"], person: true, role: nil).code, 0)
+            t.expectEqual(ask(["item": "m1", "in": "7200"]).code, 1, "a role does not replace the person's")
+            t.expectEqual(ask(["item": "m1"], clear: true).code, 1, "nor takes it away")
+            t.expectEqual(MonitorDesk(paths: p).of("m1")?.setBy, "you")
+            _ = ask(["item": "m1"], clear: true, person: true, role: nil)
+            for bad in ["abc", "1.5", "1e2", "-3"] { t.expectEqual(ask(["item": "m1", "in": "3600", "max": bad]).code, 2, "--max \(bad)") }
+            for bad in ["nan", "inf", "59", "1.5e3", "-60", ""] { t.expectEqual(ask(["item": "m1", "in": bad]).code, 2, "--in \(bad)") }
+            t.expectEqual(ask(["item": "m1", "in": "60"]).code, 0, "a minute is a minute")
+            t.expect(ItemMonitor(item: "x", project: "shop", role: nil, nextAt: Date(timeIntervalSince1970: .nan), setBy: "you").problem(now: now) != nil, "a time that is no time is refused")
         },
 
 
