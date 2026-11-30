@@ -10,8 +10,19 @@ import UIKit
 final class RootHostingController<Content: View>: UIHostingController<Content> {
     var router: SceneRouter?
 
-    override var canBecomeFirstResponder: Bool { true }
+    /// On an iPad alone: an iPhone's keys never apply (`queueKeysApply`), and a root that
+    /// may be first responder is made one by UIKit on its own (more-fix4, bdb099a2: the
+    /// root held it though this code never asked), and brought up the on-screen keyboard
+    /// with the column's More menu, which then took no tap.
+    override var canBecomeFirstResponder: Bool { UIDevice.current.userInterfaceIdiom == .pad }
     private var keyboards: [NSObjectProtocol] = []
+
+    /// Under `-ui-testing`: who made the root first responder, for the UI tests' probe.
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if LaunchOptions.current.uiTesting { OrphanKeyboard.noteRootAsked(took) }
+        return took
+    }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)

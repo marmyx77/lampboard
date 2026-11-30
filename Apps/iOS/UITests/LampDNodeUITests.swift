@@ -244,7 +244,7 @@ final class LampDNodeUITests: LampDNodeCase {
         // Who holds the keyboard, as the app itself says it (`-ui-testing`'s probe).
         let probe = { (id: String) -> String in self.element(id).exists ? self.element(id).label : "no probe" }
         sleep(1)
-        let before = probe("debug.responder"), letGo = probe("debug.resigned")
+        let before = probe("debug.responder"), letGo = probe("debug.resigned"), asked = probe("debug.rootAsked")
         print("RESPONDER before More: \(before) | let go: \(letGo)")
         waitFor("bar.more").tap()
         let settings = app.buttons.matching(NSPredicate(format: "identifier == 'gearshape' AND label == 'Settings'")).firstMatch
@@ -254,7 +254,7 @@ final class LampDNodeUITests: LampDNodeCase {
         let keyboard = app.keyboards.firstMatch.waitForExistence(timeout: 2)
         print("RESPONDER with the menu: \(probe("debug.responder")) | keyboard: \(keyboard)")
         XCTAssertFalse(keyboard, "a keyboard came up with the menu; focus on: \(focused); "
-                       + "before More: \(before); let go: \(letGo); with the menu: \(probe("debug.responder"))")
+                       + "before More: \(before); root asked: \(asked); let go: \(letGo); with the menu: \(probe("debug.responder"))")
         usleep(700_000)
         settings.tap()
         XCTAssertTrue(element("settings.machine.Live node").waitForExistence(timeout: 10),

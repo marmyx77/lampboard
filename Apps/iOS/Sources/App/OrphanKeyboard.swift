@@ -10,6 +10,18 @@ import UIKit
 enum OrphanKeyboard {
     /// What was let go last, in words (`-ui-testing` shows it as `debug.resigned`).
     static var lastLetGo = "nothing"
+    /// The last time the window's root was asked to be first responder, and by whom:
+    /// the first frames of the stack that asked (`-ui-testing`'s `debug.rootAsked`).
+    static var rootAsked = "never"
+
+    static func noteRootAsked(_ took: Bool) {
+        // Frames 2…: past this note and the override itself; the symbol of each, short.
+        let frames = Thread.callStackSymbols.dropFirst(2).prefix(10).map { line -> String in
+            let words = line.split(separator: " ", omittingEmptySubsequences: true)
+            return words.count > 3 ? words[3...].prefix(2).joined(separator: " ") : String(line)
+        }
+        rootAsked = "took=\(took) by " + frames.joined(separator: " < ")
+    }
 
     /// Lets go of the keyboard if a text input holds it. The window's own root, which
     /// takes first responder for the iPad's keys, is no text input and is left alone.
@@ -23,7 +35,8 @@ enum OrphanKeyboard {
     /// around it and its view controller.
     static func describe(_ responder: UIResponder?) -> String {
         guard let responder else { return "none" }
-        var parts = [String(describing: type(of: responder))]
+        var parts = [String(String(describing: type(of: responder)).prefix(40)), "canBecome=\(responder.canBecomeFirstResponder)",
+                     "idiom=\(UIDevice.current.userInterfaceIdiom == .pad ? "pad" : "phone")"]
         if responder is UIKeyInput { parts.append("keyinput") }
         if let view = responder as? UIView {
             parts.append(view.window == nil ? "no-window" : "window")
@@ -46,11 +59,13 @@ enum OrphanKeyboard {
 struct ResponderProbe: View {
     @State private var now = "none"
     @State private var resigned = "nothing"
+    @State private var asked = "never"
 
     var body: some View {
         VStack(spacing: 0) {
             Text(now).accessibilityIdentifier("debug.responder")
             Text(resigned).accessibilityIdentifier("debug.resigned")
+            Text(asked).accessibilityIdentifier("debug.rootAsked")
         }
         .font(.system(size: 2))
         .opacity(0.02)
@@ -61,6 +76,7 @@ struct ResponderProbe: View {
                 let found = OrphanKeyboard.describe(UIResponder.current)
                 if found != now { now = found }
                 if OrphanKeyboard.lastLetGo != resigned { resigned = OrphanKeyboard.lastLetGo }
+                if OrphanKeyboard.rootAsked != asked { asked = OrphanKeyboard.rootAsked }
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
         }
