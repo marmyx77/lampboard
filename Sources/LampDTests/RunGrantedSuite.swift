@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 import LampDKit
 import TestKit
 

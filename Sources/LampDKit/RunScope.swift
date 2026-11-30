@@ -109,6 +109,8 @@ public struct RunScope: Sendable, Equatable {
         let name = verb.path.joined(separator: " ")
         // Its own hooks run inside it, whoever it is.
         if let first = verb.path.first, Self.machine.contains(first) { return nil }
+        // Whose work it is, `lampd work` reads from the processes above whoever asks (D332).
+        if verb.path.first == "work" { return nil }
         if project.isEmpty { return "this run is not known here: nothing of the Registro is its own" }
         // Their answer, by their own word: the one answer an agent writes (A-I22).
         if name == "item respond", Options(rest).value("from-word") != nil { return Options(rest).value("item").flatMap { refusal(item: $0, state()) } }

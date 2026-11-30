@@ -50,6 +50,7 @@ public struct RegistroRound {
         events += RegistroUnreadable.events(skipped: read.skipped, newer: read.skipped > 0 ? store.newer() : 0, state: state, now: now)
         events += RegistroSweep.due(state, now: now)
         events += directors(state, teams: teams, now: now)
+        events += TaskExecutor.stalled(paths, now: now)
         try store.append(events)
         try collector.save(memory)
         // The answers whose agent had no running session, or whose box refused:

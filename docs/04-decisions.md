@@ -8512,7 +8512,7 @@ at a time; a yes or a no may still come. A note's written-out line breaks are br
 
 **Signal to revisit.** A question sent back more than twice.
 
-## D305 · What a role's runs may do is the person's word, kept by `lampd` and read from nowhere else
+## D395 · What a role's runs may do is the person's word, kept by `lampd` and read from nowhere else
 
 **Decided.** A grant (`lampd grant`) says of a role its permissions, the folders it may work in
 besides its own, which of its account's MCP servers it has, and whether it can write only in its
@@ -8541,7 +8541,7 @@ its own folder says so is nobody's decision.
 
 **Signal to revisit.** A program of the same account that writes the store: this is a fence.
 
-## D306 · The person may speak to a run while it goes, when its task says so
+## D396 · The person may speak to a run while it goes, when its task says so
 
 **Decided.** The engine is the CLI with `stream-json`. A task that says `steer` has its instructions
 as the first message of `--input-format stream-json`, and its input stays open. `lampd task say`
@@ -8558,7 +8558,7 @@ closed and the run ends.
 
 **Signal to revisit.** A live run: the echo, the interrupt and the end of input, seen.
 
-## D307 · A check to come is a row, and nobody looks at it until the brakes are in
+## D397 · A check to come is a row, and nobody looks at it until the brakes are in
 
 **Decided.** An item may have one monitor: when to look again, how many times, until when, and what
 is done at its end. A sweep takes up what is due, one sweep alone, for five minutes, and asks its
@@ -9046,9 +9046,12 @@ which refuses a second. Not what a person stopped, before the raise or after; no
 person's pause or STOP holds, which waits for it; not what went on by hand. A window that
 ends lifts the hold and starts nothing. Of a role's own wakes only the last goes on. A start
 that did not answer is not tried again; one that failed ran nothing, and is, three times, a minute
-apart. What the account's window or another's hold refuses waits, with the raise's word. A run
+apart; so is one whose dispatcher died before its unit, once it is lost (`task exec` claims its run
+before it starts anything, and no lost one). What the account's window or another's hold refuses waits, with the raise's word. A run
 stopped anew begins anew, and «keep stopped» takes back what a raise had let go on and that did
-not go yet. What a cap in the way holds is that cap's to let go: by the person's raise of it, not
+not go yet. A role or a project that ends takes its incidents, its
+cards and what was stopped of it along: hired again under the name, it is another's. What a cap in
+the way holds is that cap's to let go: by the person's raise of it, not
 by its window's end. What a window's end left waits for `budget raise` on its incident, or for a
 cap set higher.
 
@@ -9126,6 +9129,79 @@ screen is there; a comment from inside a conversation is refused.
 **Signal to revisit.** Comments whose passage is always gone by the next revision.
 
 
+## D315 · An account's limit is read from how its runs ended, and holds its work
+
+**Decided.** The limit of an account is in the rows of its runs: the last ends of a day, whoever's
+role. Until the reset, and a second, nothing of lampd's own starts on it: a wake is held, a queued
+run waits. What the person asks for after it was met starts. A success on the account, a day of
+age, a newer word of billing, a window read since with room, another account: each ends it. A limit
+that names a model holds that model alone. A cap that refused a run is asked again every ten
+minutes: at every look it wrote a run each time (60 rows in 21 minutes, measured).
+
+**Why.** Each role found the spent window by itself, one failed run each.
+
+**Signal to revisit.** A provider whose limit outlives a success.
+
+## D316 · A window with no reset said comes back in an hour, and that is said to be a guess
+
+**Decided.** «You've hit your 5-hour limit» with nothing after it is a window, and a window comes
+back: an hour, estimated, on a card of its own. Credits, billing and a model's own limit are the
+person's. A bare 429 is a throttle, and a retry's.
+
+**Why.** It sent the person to review a bill that was paid.
+
+**Signal to revisit.** The structured reset, when every record has it.
+
+## D317 · One card per account and reset, closed by work that goes well
+
+**Decided.** The card's identity is the account and the reset, to five minutes: what a window says
+and what the words say are seconds apart. It closes when a run started after it ends well and no
+limit was met since; the reset alone closes nothing.
+
+## D318 · A failure is told when it is over, not while it is tried again
+
+**Decided.** A run whose successor is written leaves no card. Tried enough, one card says how often
+and the last cause, and that an answer it carried has not been read. Off, as it comes, every failure
+is told as before.
+
+**Why.** Paperclip shows an alarm 25 seconds into a retry that ends well.
+
+## D319 · Six automatic starts an hour for one piece of work, and the seventh waits
+
+**Decided.** Every start made because an earlier one did not end well counts, whatever asked for it:
+the plan of retries, a machine that restarted, a start that never was, an agent's retry, recovery.
+The piece of work is the role's, for one item, or the task. At the cap the next waits until the
+oldest leaves the hour; it is not given up. Read in the end's own write. Ten repairs a minute for
+the whole machine, asked at the launch.
+
+**Why.** Theirs gives the retry up, and leaves it uncounted until the sweep has continued once.
+
+## D320 · The machine's brake counts every run nobody asked for
+
+**Decided.** Paperclip's brake, one for the machine, kept in one row and turned at each look and at
+each launch. Automatic is whatever is not the person's, not recoveries alone. Five runs in a row that
+cannot reach the provider open it, as their sandbox's refusals do. What it holds stays queued. The
+person's runs never ask it. It works with the retries off: it starts nothing.
+
+**Signal to revisit.** A second machine whose brake should be the same.
+
+## D321 · How many at once: twenty a machine, and the caps the person says
+
+**Decided.** `lampd task cap` says how many runs go at once: of the machine, a project, a role, an
+account. Never said is twenty for the machine and no limit for the others; «none» is no limit, said.
+The live rows are the count, read in the launch's own transaction. The person's runs count and wait
+as any other.
+
+## D322 · Trying again is a receipt and its run in one write
+
+**Decided.** `lampd task retry` names the run that was seen. The receipt and the run it makes, or the
+countdown it ends, are one transaction: the same run seen is the same answer, whoever asks. Refused
+with its reason: newer work, a run that goes, one that ended well, one nobody can prove ended. An
+agent may when the person said its role may, from that role's own run (its cgroup), three times a day
+a task; its retry is never the person's. The brakes are built and `RetrySwitch.built` still names
+none: the release that ships them says so, with the person.
+
+**Why.** Two phones that press Retry are one run.
 ## D270 · A team's files have one door, what was read is what is changed, and it is the person's
 
 **Decided.** `lampd` writes a team's files — `team apply`, a hire, `role write`, `role
@@ -9262,3 +9338,40 @@ the price» closed the proposal as a no; a cap agreed to was read by nobody.
 first wake.
 
 **Signal to revisit.** A draft nobody finishes or drops for a month.
+## D331 · An item is in one run's hands, and the engine keeps one lock where Paperclip keeps two
+
+**Decided.** `work.run` is the one hold on an item: written in the transaction that asks, by a
+compare-and-set on the row read in it; let go in the same write that ends the run. Paperclip's
+checkout run and execution run are one here, so there is no second look after a lost update.
+A hold whose run has ended, or is not there, is taken over by its own role and said so. Where
+an item stands after its run is what its agent said (`in_review`, `blocked`, back to be done);
+a run in which nothing worked gives it back by itself. What is *done* is the Registro's word
+alone: a piece of work follows the item it is (`CheckoutDesk.follow`), so there is one truth.
+
+**Why.** Two roles on one item, or one role twice, is work done twice and paid twice; two
+places that say «done» end by saying two things.
+
+**Signal to revisit.** Two runs that must share an item.
+
+## D332 · Who works is the process, and no team's work reaches another's
+
+**Decided.** `lampd work take|release|review|block` is a run's alone. Which run is told by the
+processes above whoever asks (the one its exec recorded, by its number and its start) and by the
+unit it is in; a program that shed both is in no run and takes nothing. Whose work an item is
+(`assign`, `depends`, `part`) is the person's word, or that team's director's from its own run.
+What waits for what, and what is part of what, stays within one project, and never in a ring.
+
+**Why.** A word, a variable or a file is written by whoever wants to; a wake across teams by a
+trigger an agent can write was twenty runs in seventy-three seconds.
+
+**Signal to revisit.** The person's verbs signed by a device.
+
+## D333 · lampd runs the roles of a team only behind a word of its own, off
+
+**Decided.** `RoleSwitch` (`rolesRun` in the store): with it off, as it is, lampd starts a team's
+director and nobody else, as before; the receipts of the other roles' wakes are written and
+wait. No verb, no socket and no configuration writes the word.
+
+**Why.** An update that began to start roles would be something automatic switched on by nobody.
+
+**Signal to revisit.** The owner's yes, with retries' brakes in.

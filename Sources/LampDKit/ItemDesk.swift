@@ -69,7 +69,7 @@ public struct ItemDesk {
             guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
             // Work for a role that cannot take it, or not from who gives it.
             let reach = ItemReach(paths: paths, state: state)
-            if let why = RoleAssignDesk(paths: paths).refusal(give: entry, to: action.to ?? "you", by: actor, in: state, reach: reach) { return no(.nobodyToTell, why) }
+            if let why = RoleAssignDesk(paths: paths).refusal(give: entry, to: action.to ?? "you", by: actor, in: state, reach: reach) { return no(.invalid, why) }
             // A name nobody answers to would take the item away and tell no one.
             guard let to = action.to, to != "you" else { return nil }
             guard reach.conversation(of: to, project: entry.item.owner.project) != nil || reach.wakes(to) else {
@@ -112,7 +112,7 @@ public struct ItemDesk {
             guard let to = action.to else { break }
             let reach = ItemReach(paths: paths, state: state)
             // Sent again to another is giving it to that one.
-            if let why = RoleAssignDesk(paths: paths).refusal(give: entry, to: to, by: actor, in: state, reach: reach) { return no(.nobodyToTell, why) }
+            if let why = RoleAssignDesk(paths: paths).refusal(give: entry, to: to, by: actor, in: state, reach: reach) { return no(.invalid, why) }
             if reach.conversation(of: to, project: entry.item.owner.project) == nil {
                 return no(.nobodyToTell, "no conversation of \(GiveTarget.name(of: to)) is known on this machine")
             }

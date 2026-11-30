@@ -40,9 +40,15 @@ extension WakeDesk {
         // A run started by hand, with no wake of its own, keeps the words it was given.
         guard !before.isEmpty else { return }
         let isDirector = Self.isDirector(paths, scope)
-        let entries = isDirector ? footing.entries : []
+        // A run about one piece of work reads that: the digest waits for its own.
+        var footing = footing
+        if !isDirector {
+            footing.entries = self.entries(state, scope, since: try Self.lastRead(tx, scope), now: tx.at)
+            footing.hears = Set(footing.entries.filter { $0.reason == .personAnswered }.map(\.item))
+        }
+        let entries = record.item == nil ? footing.entries : []
         let keys = Set(entries.map(\.key))
-        try Self.derive(tx, scope, entries, since: nil)
+        if record.item == nil { try Self.derive(tx, scope, entries, since: nil) }
         // What the person stopped is read again at their word.
         let lifted = before.contains(where: Self.isPersons)
         for wake in try Self.wakes(tx, scope, Self.waiting) where Self.reason(wake).isDerived && wake.idempotencyKey.map(keys.contains) == true
@@ -51,7 +57,7 @@ extension WakeDesk {
         }
         var claimed: [Engine.Wake] = []
         for wake in try Self.wakes(tx, of: run.id, [.queued]) {
-            if Self.reason(wake).isDerived, isDirector, let key = wake.idempotencyKey, !keys.contains(key) {
+            if Self.reason(wake).isDerived, record.item == nil, let key = wake.idempotencyKey, !keys.contains(key) {
                 try Self.cancel(tx, wake, "its cause is gone")
             } else if footing.hears.contains(wake.item ?? ""), let entry = wake.item.flatMap({ state[$0] }), Self.reason(wake) == .personAnswered,
                       try !DeliveryDesk.handOver(tx, wake, run: run, entry: entry) {
@@ -63,9 +69,14 @@ extension WakeDesk {
         record.spec.session = footing.session
         record.rotatedFrom = footing.leaving
         record.instructionsAtStart = footing.instructionsAtStart ?? record.instructionsAtStart
-        record.spec.instructions = TeamWaker.instructions(project: team.project, director: team.role, wakes: claimed,
-                                                          digest: RegistroDigest.lines(entries), handoff: footing.note,
-                                                          preamble: record.spec.adapter == .claude ? nil : footing.preamble, goal: footing.goal)
+        let preamble = record.spec.adapter == .claude ? nil : footing.preamble
+        if isDirector, record.item == nil {
+            record.spec.instructions = TeamWaker.instructions(project: team.project, director: team.role, wakes: claimed,
+                                                              digest: RegistroDigest.lines(entries), handoff: footing.note, preamble: preamble, goal: footing.goal)
+        } else {
+            record.spec.instructions = try Self.words(tx, scope, run: run, item: record.item.flatMap { state[$0] }, wakes: claimed,
+                                                      lines: entries.map(\.line), footing: footing, preamble: preamble)
+        }
         // A role's deferred tasks, ended: this run carries what they waited for.
         for other in try tx.all(Engine.Execution.self, where: "project = ? AND role = ? AND status = 'deferred' AND id <> ?",
                                 [.text(team.project), .text(team.role), .text(record.id)]) {
@@ -115,7 +126,14 @@ extension WakeDesk {
     /// What a director reads. An answer its own conversation has already, or is
     /// being given, is not said to it a second time.
     func entries(_ state: RegistroState, _ scope: Scope, since: Date?, now: Date) -> [RegistroDigest.Entry] {
-        let all = RegistroDigest.entries(state, project: scope.project, since: since, now: now, director: scope.role)
+        var all = RegistroDigest.entries(state, project: scope.project, since: since, now: now, director: scope.role)
+        if !Self.isDirector(paths, scope) {
+            // What is of class in the project is its director's to read; a role has what is its own.
+            let reach = ItemReach(paths: paths, state: state)
+            all = all.filter { one in
+                one.reason == .itemGiven || (one.reason == .personAnswered && state[one.item].map { reach.answers(scope.role, for: $0) } == true)
+            }
+        }
         guard all.contains(where: { $0.reason == .personAnswered }) else { return all }
         let reach = ItemReach(paths: paths, state: state)
         return all.filter { one in

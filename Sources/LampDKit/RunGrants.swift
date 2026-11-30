@@ -2,7 +2,7 @@ import Foundation
 import LampBoardCore
 
 /// The grants of the roles' runs: a table of `lampd`'s own store, written by the
-/// person's verb and by nothing that reads a project's folder (D226, D305).
+/// person's verb and by nothing that reads a project's folder (D226, D395).
 public struct RunGrants {
     public let paths: LampDPaths
     public init(paths: LampDPaths) { self.paths = paths }

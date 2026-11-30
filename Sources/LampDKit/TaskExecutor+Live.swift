@@ -21,7 +21,7 @@ extension TaskExecutor {
     /// What the other lanes say of a role and of a run, asked by the engine.
     public mutating func circuit() {
         let paths = self.paths
-        spawnedAlive = { RunIdentity($0)?.verdict() == .alive }
+        spawned = { RunIdentity($0)?.verdict() }
         // STOP is asked by itself, and a run waits for it; the rest is the role's life.
         roleGate = { project, role in
             switch RoleGate(paths: paths).ask(project, role) {
