@@ -543,13 +543,13 @@ enum CatalogSuite {
                        "lampd routine schedule --routine r --cron c --zone z", "lampd routine on --trigger t", "lampd routine run --routine r",
                        // A grant and a word in a task are the person's (D270, D271), and the rest of the person's verbs here.
                        "lampd grant set --role shop/qa --tool Bash", "lampd grant revoke --role shop/qa --tool Bash", "lampd 'grant' set x", "x && lampd gr\\ant revoke y",
-                       "lampd task say --task t --text hi", "lampd \"task\" say --task t", "lampd routine test --trigger t", "lampd routine send-test --trigger t", "lampd routine decline --task t",
+                       "lampd task say --task t --text hi", "lampd folder set --project shop --path /srv/x", "lampd folder remove --project shop", "lampd 'folder' remove x", "lampd \"task\" say --task t", "lampd routine test --trigger t", "lampd routine send-test --trigger t", "lampd routine decline --task t",
                        "lampd interview open --task t", "lampd interview dismiss --task t --proposal 1",
                        "lampd interview start --project p --way ask", "lampd interview answer --task t --answers -", "lampd interview skip --task t", "lampd interview say --task t --words -",
                        "lampd interview choose --task t --version 1", "lampd interview change --task t --version 1 --words -", "lampd interview no --task t --version 1", "lampd interview later --task t --version 1"] { t.expect(!verdict(no), no) }
             for yes in ["lampd team check .", "lampd team inputs --folder f", "lampd team live", "lampd skill audit .", "lampd skill list", "lampd skill scan f",
                         "lampd catalog check . --write", "lampd routine list", "lampd routine when --cron c --zone z", "lampd routine pause --routine r", "lampd team chat --project p",
-                        "lampd grant list --role shop/qa", "lampd task show --task t", "lampd interview show --task t", "lampd interview propose --task t", "lampd interview state --task t", "lampd interview ask --task t --questions -", "lampd routine tick"] { t.expect(verdict(yes), yes) }
+                        "lampd grant list --role shop/qa", "lampd folder list", "lampd task show --task t", "lampd interview show --task t", "lampd interview propose --task t", "lampd interview state --task t", "lampd interview ask --task t --questions -", "lampd routine tick"] { t.expect(verdict(yes), yes) }
         },
 
         // MARK: the team folder itself (F04)

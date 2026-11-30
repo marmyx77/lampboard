@@ -152,12 +152,12 @@ enum RoutineMoreSuite {
                 for no in [["routine", "clock", "on"], ["routine", "new", "--project", "x"], ["routine", "on", "--trigger", "t"], ["routine", "run", "--routine", "r"], ["routine", "rotate", "--trigger", "t"],
                            ["routine", "hook", "--routine", "r"], ["routine", "accept", "--task", "t"], ["routine", "timer", "--role", "a/b", "--set", "-"], ["skill", "add", "x"], ["skill", "scan", "f", "--import", "a"],
                            ["team", "inputs", "--folder", "f", "--set", "-"], ["routine", "live", "--trigger", "t"], ["routine", "resume-all"],
-                           ["grant", "set", "--role", "shop/qa"], ["grant", "revoke", "--role", "shop/qa"], ["task", "say", "--task", "t"],
+                           ["grant", "set", "--role", "shop/qa"], ["grant", "revoke", "--role", "shop/qa"], ["task", "say", "--task", "t"], ["folder", "set", "--project", "shop"], ["folder", "remove", "--project", "shop"],
                            ["interview", "start"], ["interview", "answer"], ["interview", "skip"], ["interview", "say"], ["interview", "choose"], ["interview", "change"], ["interview", "no"], ["interview", "later"]] {
                     t.expectNotNil(who.refusal(no), "\(who) \(no)")
                 }
                 for yes in [["routine", "list"], ["routine", "show", "--routine", "r"], ["routine", "report", "--routine", "r"], ["routine", "offer", "--task", "t"], ["routine", "update", "--routine", "r"], ["skill", "list"],
-                            ["skill", "scan", "f"], ["team", "inputs", "--folder", "f"], ["team", "check", "f"], ["routine", "pause", "--routine", "r"], ["routine", "timer", "--role", "a/b"], ["skill"], ["grant", "list"], ["task", "show"], ["routine", "tick"], ["interview", "state"], ["interview", "ask"], ["interview", "propose"]] {
+                            ["skill", "scan", "f"], ["team", "inputs", "--folder", "f"], ["team", "check", "f"], ["routine", "pause", "--routine", "r"], ["routine", "timer", "--role", "a/b"], ["skill"], ["grant", "list"], ["task", "show"], ["routine", "tick"], ["interview", "state"], ["interview", "ask"], ["interview", "propose"], ["folder", "list"]] {
                     t.expectNil(who.refusal(yes), "\(who) \(yes)")
                 }
             }
