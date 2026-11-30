@@ -1067,6 +1067,13 @@ s = open(p).read()
 open(p, "w").write(s.replace('        if let unit = seen.unit, unit != run.execution { return nil }', '        if let unit = seen.unit, unit.isEmpty { return nil }', 1))
 PY
 
+protect Sources/LampDKit/ProcFile.swift
+attack_platform Scripts/test-lampd.sh "a /proc of tmpfs taken for the kernel's" "a file of another filesystem is nothing" <<'PY'
+p = "Sources/LampDKit/ProcFile.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        guard filesystem(fd) == proc else { return nil }\n        var out', '        guard filesystem(fd) == proc || fd >= 0 else { return nil }\n        var out', 1))
+PY
+
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
