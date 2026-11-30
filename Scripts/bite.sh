@@ -894,6 +894,13 @@ s = open(p).read()
 open(p, "w").write(s.replace("return entry.item.proposal == self ? .same(entry.item.id)\n", "return true ? .same(entry.item.id)\n", 1))
 PY
 
+protect Sources/LampDKit/TaskExecutor+Live.swift
+attack_platform Scripts/test-lampd.sh "the plan's review left out of the machine's executor" "the machine's executor asks the plan's review" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Live.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        plan = RunPlan(began:", "        _ = RunPlan(began:", 1))
+PY
+
 protect Sources/LampDKit/RoleHireDesk.swift
 attack_platform Scripts/test-lampd.sh "an agent answering its own proposal" "an agent answers no proposal" <<'PY'
 p = "Sources/LampDKit/RoleHireDesk.swift"

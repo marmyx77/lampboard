@@ -39,6 +39,10 @@ extension TaskExecutor {
                 : "Before anything else, read agents/\(team.role)/\(RoleBundle.entry) in \(record.spec.folder): it says who you are. It is too long to be given to you here."
         }
         goal = { GoalStore(paths: paths).goal($0)?.line }
+        // A plan a run writes first is asked about when the run begins and when it ends (A-I43).
+        let review = PlanReview(paths: paths, planFile: { $0.planFile })
+        plan = RunPlan(began: { try review.began($0, run: $1, spec: $2) },
+                       ended: { end, spec in _ = try review.ended(end.execution, run: end.run, spec: spec, project: end.project, role: end.role, session: end.session, now: end.at) })
     }
 
     /// What the executor sets on a run's unit, of the environment it runs in.

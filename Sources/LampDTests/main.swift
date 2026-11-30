@@ -67,6 +67,7 @@ let suites: [TestSuite] = [
     GoalSuite.suite,
     TeamSuite.suite,
     TeamKeysSuite.suite,
+    SeamSuite.suite,
     ArgumentsSuite.suite,
     ExecutorSuite.suite,
     WorkSuite.wakes,
