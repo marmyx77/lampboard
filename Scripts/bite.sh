@@ -1826,6 +1826,21 @@ s = open(p).read()
 open(p, "w").write(s.replace('                obligation.lead = "\\(host)/\\(obligation.lead)"\n', '', 1))
 PY
 
+# «Drop it» is the person's word, and a dropped task is started again by nobody (D346).
+protect Sources/LampDKit/ItemDesk+Step.swift
+attack_platform Scripts/test-lampd.sh "an agent dropping a card's task" "is dropped as the person's word" <<'PY'
+p = "Sources/LampDKit/ItemDesk+Step.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if let why = PersonOnly.refusal(caller(), to: "drop a card\'s task") { return no(.invalid, why) }\n', '', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Resume.swift
+attack_platform Scripts/test-lampd.sh "a dropped task resumed" "is dropped as the person's word" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Resume.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('        if known.status == .dropped { return .refused(Self.droppedWords(id)) }\n', '', 1).replace('            if found?.status == .dropped { return Self.droppedWords(id) }\n', '', 1))
+PY
+
 # A crash in the six seconds sends nothing: a choice held is kept, never held again (D201).
 protect Sources/LampBoardCore/Registro/InboxSay.swift
 attack_platform Scripts/test-linux.sh "a held choice that leaves after a crash" "nothing leaves by itself" <<'PY'

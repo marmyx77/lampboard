@@ -10,6 +10,8 @@ extension TaskExecutor {
     /// - Parameter onlyIf: refused when it stands otherwise by then.
     public func resume(id: String, now: Date, onlyIf: TaskRecord.Status? = nil, byPerson: Bool = true) -> Outcome {
         guard let known = (try? Store.open(paths).read { try $0.record(id) }) ?? nil else { return .refused("no task \(id)") }
+        // Dropped on the person's word: nothing starts it again (D346, «Drop it»).
+        if known.status == .dropped { return .refused(Self.droppedWords(id)) }
         // Nobody but the person lifts a person's Stop.
         if !byPerson, let last = (try? Store.open(paths).read({ try $0.all(Engine.Run.self, where: "execution = ?", [.text(id)], order: "n").last })) ?? nil,
            Self.stoppedByPerson(last) {
@@ -38,7 +40,10 @@ extension TaskExecutor {
                 try tx.insert(wake)
                 try WakeDesk.attach(tx, wake, to: run.id)
             }
-        }) { found in onlyIf == nil || found?.status == onlyIf ? nil : "\(id) is \(found?.status.rawValue ?? "not there")" }
+        }) { found in
+            if found?.status == .dropped { return Self.droppedWords(id) }
+            return onlyIf == nil || found?.status == onlyIf ? nil : "\(id) is \(found?.status.rawValue ?? "not there")"
+        }
     }
 
     static func stoppedByPerson(_ run: Engine.Run) -> Bool { run.stopRequestedAt != nil && run.stopSource == RunCancellation.Source.operator.rawValue }

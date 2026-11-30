@@ -19,6 +19,8 @@ extension TaskExecutor {
                 return "\(spec.id): its last start or run was cut short; it is never started again by itself: lampd task resume --id \(spec.id)"
             case .deferred: return "\(spec.id) waits on \(known.waitingOn.joined(separator: ", ")): lampd task resume --id \(spec.id)"
             case .suspended: return "\(spec.id) is suspended (\(known.reason ?? "a cap")): lampd task resume --id \(spec.id)"
+            // Dropped on the person's word: never started again, by anybody (D346, «Drop it»).
+            case .dropped: return Self.droppedWords(spec.id)
             case .ready, .done, .failed: return nil
             }
         }

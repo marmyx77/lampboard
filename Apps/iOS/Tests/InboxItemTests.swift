@@ -60,6 +60,7 @@ final class InboxItemTests: XCTestCase {
                     case .already, .notMine: XCTAssertFalse(takes.isDisjoint(with: ["answer", "say"]))
                     case .did: verb(.did)
                     case .step: verb(.step)
+                    case .drop: verb(.drop)
                     case .tick: verb(.tick)
                     case .snooze, .popSnooze: verb(.snooze)
                     case .wake: verb(.wake)

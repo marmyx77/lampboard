@@ -10,6 +10,16 @@ public enum CardStep: Equatable, Sendable {
 
     /// What a machine says when it runs them (`payload.can`).
     public static let can = "step"
+    /// What a machine says when it drops a card's task (`payload.can`).
+    public static let dropCan = "drop"
+
+    /// The task a run's card is about, which «Drop it» drops; nil for a role's test.
+    public var task: String? {
+        switch self {
+        case .retry(let task), .resume(let task): return task
+        case .roleTest: return nil
+        }
+    }
 
     /// The card's step, when `lampd` wrote the card and the step is one of the three.
     public static func of(_ item: RegistroItem) -> CardStep? {

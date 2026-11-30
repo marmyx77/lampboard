@@ -99,7 +99,7 @@ extension Engine {
         public var role: String?
         /// `person` or `auto`.
         public var origin: String
-        /// `ready`, `deferred`, `suspended`, `done`, `failed`, `unknown`.
+        /// `ready`, `deferred`, `suspended`, `done`, `failed`, `unknown`, `dropped` (the person's «Drop it»).
         public var status: String
         public var reason: String?
         public var waitingOn: [String]

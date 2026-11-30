@@ -386,7 +386,7 @@ public enum RegistroInboxJSON {
     }
 
     /// What this `lampd` takes beyond 2.6: a button whose word is missing is not drawn.
-    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version", "request", CardStep.can]
+    public static let can = ["say", "files", "trip", "done", "spoke", "language", "version", "request", CardStep.can, CardStep.dropCan]
 
     public struct RowPayload: Codable, Sendable, Equatable {
         public var id: String

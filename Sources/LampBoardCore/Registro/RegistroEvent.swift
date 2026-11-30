@@ -135,6 +135,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case respond, skip, dismiss
         /// The one step `lampd` wrote on a card of its own, run by it (`CardStep`).
         case step
+        /// The task of a card of `lampd`'s own, dropped on the person's word: «Drop it» (`CardStep.task`).
+        case drop
     }
 
     public var item: String
@@ -239,7 +241,7 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         // Written with the request's own row, in one write (`RequestDesk`).
         case .respond, .skip, .dismiss: return nil
         // What it made is the run's own, or the role's.
-        case .step: return nil
+        case .step, .drop: return nil
         }
     }
 }

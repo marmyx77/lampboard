@@ -45,4 +45,36 @@ extension ItemDesk {
             return said.code == 0 ? nil : no(.invalid, said.text.split(separator: "\n").first.map(String.init) ?? "the test did not pass")
         }
     }
+
+    /// «Drop it» (mock 2): the task of a card of lampd's own, sealed, dropped on the person's word with
+    /// who and when; no run starts, the card goes, and nothing starts the task again. Nil when done.
+    func drop(_ action: RegistroAction, device: String = "", now: Date) -> ItemRefusal? {
+        func no(_ code: ItemRefusal.Code, _ why: String) -> ItemRefusal { ItemRefusal(item: action.item, why: why, code: code) }
+        if let why = PersonOnly.refusal(caller(), to: "drop a card's task") { return no(.invalid, why) }
+        let registro = RegistroStore(paths: paths)
+        guard let entry = registro.state()[action.item] else { return no(.notFound, "no such item") }
+        guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
+        guard let step = CardStep.of(entry.item) else { return no(.invalid, "\(action.item) has no step lampd runs") }
+        guard CardProof(paths: paths).holds(entry.item) else { return no(.invalid, "\(action.item)'s step carries no proof that lampd wrote it") }
+        guard let task = step.task else { return no(.invalid, "\(action.item) has no task to drop") }
+        let owner = entry.item.owner, by = "Dropped by the person" + (device.isEmpty ? "" : ", from \(device)")
+        do {
+            let refused: ItemRefusal? = try Store.open(paths).write { tx in
+                guard var record = try tx.record(task) else { return no(.notFound, "no task \(task)") }
+                guard TaskExecutor.project(record) == owner.project else { return no(.invalid, "\(task) is not a task of \(owner.project)") }
+                if let role = owner.role, record.team?.role != role { return no(.invalid, "\(task) is not a task of \(role) of \(owner.project)") }
+                // In the same write: a run that starts meanwhile is seen here, and the task is not dropped under it.
+                if let open = try tx.openRuns(of: task).first { return no(.invalid, "\(open.id) is on its way: stop it first, or let it end") }
+                record.status = .dropped
+                record.reason = by
+                record.at = now
+                try tx.put(record)
+                return nil
+            }
+            if let refused { return refused }
+        } catch { return no(.invalid, "the store: \(error)") }
+        // Cleared by the person: a problem closes on no other word (RegistroFold).
+        try? registro.append([RegistroEvent(at: now, .closed(item: action.item, reason: .archived, by: "you"))])
+        return nil
+    }
 }

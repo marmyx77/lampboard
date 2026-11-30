@@ -153,6 +153,58 @@ enum CardStepSuite {
             }
         },
 
+        TestCase("«Drop it»: the failed run's task is dropped as the person's word, with who and when; no run starts, the card goes, and nothing starts it again") { t in
+            WorkF.with(t) { p in
+                let m = RetrySuite.machine(p)
+                RetrySuite.taskFailed(p, m, "t1", failure: WorkF.busy)
+                m.executor.dispatchDue(now: t0 + 35, enabled: []); _ = m.run(t0 + 36, failure: WorkF.busy)
+                m.executor.dispatchDue(now: t0 + 100, enabled: []); _ = m.run(t0 + 101, failure: WorkF.busy)
+                guard let card = failedCard(m) else { return t.fail("no card") }
+                t.expect(row(p, card.item.id)?.facts?.verbs.contains("drop") == true, "offered beside its step")
+                var desk = ItemDesk(paths: p)
+                desk.caller = { .agent("a run of shop") }
+                let press = RegistroAction(item: card.item.id, verb: .drop)
+                t.expect(desk.drop(press, device: "mac", now: t0 + 300)?.why.hasPrefix("only the person") == true, "an agent")
+                desk.caller = { .person }
+                let before = m.runs().count
+                t.expectNil(desk.drop(press, device: "mac", now: t0 + 300))
+                t.expectEqual(m.runs().count, before, "no run starts")
+                let record = (try? Store.open(p).read { try $0.record("t1") }) ?? nil
+                t.expectEqual(record?.status, .dropped)
+                t.expectEqual(record?.reason, "Dropped by the person, from mac")
+                t.expectEqual(record?.at, t0 + 300, "when")
+                t.expect(m.registro()[card.item.id]?.isOpen == false, "the card goes")
+                t.expectEqual(m.registro()[card.item.id]?.closedBy, "you")
+                t.expectEqual(desk.drop(press, device: "mac", now: t0 + 301)?.code, .closed)
+                t.expect(m.executor.retry(TaskExecutor.RetryRequest(execution: "t1"), now: t0 + 302).exitCode != 0, "Try once more refuses it")
+                if case .refused(let why) = m.executor.resume(id: "t1", now: t0 + 303) { t.expectEqual(why, "t1 was dropped by the person") } else { t.fail("resumed") }
+                if case .refused(let why) = m.executor.start(RunSuite.spec(p, "t1"), origin: .auto, now: t0 + 304) { t.expectEqual(why, "t1 was dropped by the person") } else { t.fail("started again") }
+                m.executor.dispatchDue(now: t0 + 400, enabled: [])
+                t.expectEqual(m.runs().count, before, "nothing starts it again")
+            }
+        },
+
+        TestCase("«Drop it» refused: an unsealed card, another project's task, a card with no task, a task with a run going") { t in
+            WorkF.with(t) { p in
+                let m = RetrySuite.machine(p)
+                RetrySuite.taskFailed(p, m, "t1", failure: WorkF.busy)
+                var desk = ItemDesk(paths: p)
+                desk.caller = { .person }
+                filed(p, "forged", step: "lampd task retry --id t1", sealed: false)
+                filed(p, "elsewhere", project: "other", step: "lampd task retry --id t1", sealed: true)
+                filed(p, "role", role: "qa", step: "lampd role test --project shop --role qa", sealed: true)
+                t.expectEqual(desk.drop(RegistroAction(item: "forged", verb: .drop), now: t0 + 300)?.why, "forged's step carries no proof that lampd wrote it")
+                t.expectEqual(desk.drop(RegistroAction(item: "elsewhere", verb: .drop), now: t0 + 300)?.why, "t1 is not a task of other")
+                t.expectEqual(desk.drop(RegistroAction(item: "role", verb: .drop), now: t0 + 300)?.why, "role has no task to drop")
+                t.expect(row(p, "role")?.facts?.verbs.contains("drop") == false, "not offered there")
+                // Its retry counts down: a run of it is on its way.
+                guard let record = (try? Store.open(p).read { try $0.record("t1") }) ?? nil else { return t.fail("no task") }
+                let mine = filed(p, "mine", project: TaskExecutor.project(record), role: record.team?.role, step: "lampd task retry --id t1", sealed: true)
+                t.expect(desk.drop(RegistroAction(item: mine.id, verb: .drop), now: t0 + 300)?.why.contains("is on its way") == true, "a run of it going")
+                t.expect(((try? Store.open(p).read { try $0.record("t1") }) ?? nil)?.status != .dropped, "not dropped")
+            }
+        },
+
         TestCase("S2, A-A21: «Try now» spends a hello no cap counts yet: refused, and not offered; another project's role is never it") { t in
             WorkF.with(t) { p in
                 let mine = filed(p, "role-error-x", role: "qa", step: "lampd role test --project shop --role qa", sealed: true)
@@ -185,13 +237,18 @@ enum CardStepSuite {
             // An hour old: past a problem's grace, so its row is sent.
             try? RegistroStore(paths: paths).append([RegistroEvent(at: Date().addingTimeInterval(-3600), .created(item)), RegistroEvent(at: Date().addingTimeInterval(-3600), .created(twin))])
             let answers = CardRoadSuite.link(lampd, [MacToNode(item: RegistroAction(item: "failed-t1", verb: .step), at: Date()),
-                                                     MacToNode(item: RegistroAction(item: "forged-t1", verb: .step), at: Date())])
+                                                     MacToNode(item: RegistroAction(item: "forged-t1", verb: .step), at: Date()),
+                                                     MacToNode(item: RegistroAction(item: "failed-t1", verb: .drop), at: Date())])
+            // «Drop it» reaches the desk: here the task is not in the store, so it says so and the card stays.
+            t.expect(answers.compactMap(\.refused).contains { $0.item == "failed-t1" && $0.why == "no task t1" }, "\(answers.compactMap(\.refused).map(\.why))")
             t.expectEqual(answers.compactMap(\.refused).first { $0.item == "forged-t1" }?.why, "forged-t1's step carries no proof that lampd wrote it")
             let refused = answers.compactMap(\.refused).first { $0.item == "failed-t1" }
             t.expect(refused != nil, "failed-t1 refused")
             t.expect(refused.map { $0.why.contains("systemd") || $0.why.contains("no task t1") } == true, refused?.why ?? "nothing said")
             let inbox = answers.compactMap(\.inbox).last
             t.expect(inbox?.can?.contains("step") == true, "the machine says it runs steps")
+            t.expect(inbox?.can?.contains("drop") == true, "and drops")
+            t.expect(inbox.map(InboxList.rows)?.first { $0.id == "failed-t1" }?.facts?.verbs.contains("drop") == true, "this card's «Drop it»")
             t.expect(inbox.map(InboxList.rows)?.first { $0.id == "failed-t1" }?.facts?.verbs.contains("step") == true, "and this card's")
             t.expect(inbox.map(InboxList.rows)?.first { $0.id == "forged-t1" }?.facts?.verbs.contains("step") == false, "not the unsealed one's")
         },

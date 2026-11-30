@@ -102,6 +102,7 @@ public enum LampDArguments {
              usage: "item give --item id --to <project/role|project#session> [--text t --device d]"),
         Verb(path: ["item", "did"], values: ["item", "device"], usage: "item did --item id [--device d]"),
         Verb(path: ["item", "step"], values: ["item", "device"], usage: "item step --item id [--device d]   (the person's: runs the step lampd wrote on its own card)"),
+        Verb(path: ["item", "drop"], values: ["item", "device"], usage: "item drop --item id [--device d]   (the person's: drops the task of lampd's own card; nothing starts it again)"),
         Verb(path: ["item", "undo"], values: ["item", "device"], usage: "item undo --item id [--device d]"),
         Verb(path: ["item", "run"], values: ["item", "device"], usage: "item run --item id [--device d]"),
         Verb(path: ["item", "split"], values: ["item", "device"], usage: "item split --item id [--device d]"),

@@ -566,6 +566,7 @@ final class InboxDesk {
             return at(.did)
         // A card of lampd's own: its step, run there (D346).
         case .step: return at(.step)
+        case .drop: return at(.drop)
         case .tick(let step, let on): return at(.tick, step: step, on: on)
         case .snooze(let until): return at(.snooze, until: until)
         case .wake: return at(.wake)

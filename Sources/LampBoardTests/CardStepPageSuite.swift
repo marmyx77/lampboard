@@ -30,11 +30,16 @@ enum CardStepPageSuite {
 
         TestCase("A-A16, A-A19: the step a choice where its machine runs it, with the mock's words and key; no command to copy beside it; A-A21's «Try now» waits (S2)") { t in
             let retry = page("lampd task retry --id t1")
-            t.expectEqual(retry?.options.map { [$0.key ?? "", $0.button.title, $0.detail ?? ""] }, [["1", "Try once more", "Starts one new run"]])
+            // Mock 2: «Drop it» beside it, and the step is lampd's proposal once there are two.
+            t.expectEqual(retry?.options.map { [$0.key ?? "", $0.button.title, $0.detail ?? "", $0.proposed ? "*" : ""] },
+                          [["1", "Try once more", "Starts one new run", "*"], ["2", "Drop it", "", ""]])
             t.expectEqual(retry?.options.first?.button.act, .step)
+            t.expectEqual(retry?.options.last?.button.act, .drop)
+            t.expectEqual(page("lampd task resume --id t1")?.options.map(\.button.title), ["Go on from there", "Drop it"])
+            t.expectEqual(page("lampd task retry --id t1", can: can.subtracting(["drop"]))?.options.map { [$0.button.title, $0.proposed ? "*" : ""] },
+                          [["Try once more", ""]], "an older lampd: the step alone")
             t.expect(retry?.actions.contains { $0.act == .step } == false, "once")
             t.expectEqual(retry?.steps.count, 0, "not a command to copy")
-            t.expectEqual(page("lampd task resume --id t1")?.options.first?.button.title, "Go on from there")
             // S2: «Try now» spends a hello no cap counts yet: a command to copy, not a button.
             let role = page("lampd role test --project shop --role qa")
             t.expect(role?.options.contains { $0.button.act == .step } == false, "\(role?.options.map(\.button.title) ?? [])")
@@ -44,7 +49,7 @@ enum CardStepPageSuite {
         TestCase("no button where its machine does not run steps, lampd did not write the card, or lampd did not seal its step (S1): the step is there to copy, as ever") { t in
             for item in [page("lampd task retry --id t1", can: can.subtracting(["step"])), page("lampd task retry --id t1", author: "an agent"),
                          page("lampd task retry --id t1", via: "ask_person"), page("lampd task retry --id t1", proven: false)] {
-                t.expect(item?.options.contains { $0.button.act == .step } == false, "\(item?.options.map(\.button.title) ?? [])")
+                t.expect(item?.options.contains { $0.button.act == .step || $0.button.act == .drop } == false, "\(item?.options.map(\.button.title) ?? [])")
                 t.expectEqual(item?.steps.first?.command, "lampd task retry --id t1")
             }
         },

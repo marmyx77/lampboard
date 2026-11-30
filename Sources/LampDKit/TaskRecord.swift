@@ -15,6 +15,8 @@ public struct TaskRecord: Codable, Equatable, Sendable {
         case failed
         /// Its start or its run was cut short: it may have run, it may not. Never started again by itself.
         case unknown
+        /// Dropped on the person's word from its card («Drop it»): never started again, by anybody.
+        case dropped
     }
 
     public enum Origin: String, Codable, Sendable {

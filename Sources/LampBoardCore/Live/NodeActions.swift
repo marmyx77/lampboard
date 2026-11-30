@@ -229,6 +229,7 @@ public enum NodeAction: Equatable, Sendable {
             words = ["give", "--item", q(action.item), "--to", q(action.to ?? "you")]
             if let text = action.text { words += ["--device", device, "--text", q(text)] }
         case .step: words = ["step", "--item", q(action.item), "--device", device]
+        case .drop: words = ["drop", "--item", q(action.item), "--device", device]
         case .did, .undo, .run, .split: words = [action.verb.rawValue, "--item", q(action.item), "--device", "phone"]
         case .done: words = ["close", "--item", q(action.item), "--reason", "done", "--by", "phone"]
         case .clear: words = ["close", "--item", q(action.item), "--reason", "archived", "--by", "phone"]

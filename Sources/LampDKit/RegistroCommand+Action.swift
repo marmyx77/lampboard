@@ -13,7 +13,7 @@ extension RegistroCommand {
         guard let verb = name.flatMap(RegistroAction.Verb.init(rawValue:)), let item = o.value("item") else { return nil }
         let files = o.values("file")
         switch verb {
-        case .give, .did, .undo, .run, .split, .wake, .reopen, .change, .retry, .join, .close, .tick, .step: break
+        case .give, .did, .undo, .run, .split, .wake, .reopen, .change, .retry, .join, .close, .tick, .step, .drop: break
         // Words with a device are the person's, from outside a conversation; an
         // agent's are `item say` without one.
         case .say, .spoke: guard o.value("device") != nil, !inSession else { return nil }
