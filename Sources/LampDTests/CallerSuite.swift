@@ -46,7 +46,9 @@ enum CallerSuite {
                 t.expect(Caller.of(environment: [:], cgroup: slice + leaf, ancestors: ["systemd"], parentCgroup: manager) != .person, leaf)
             }
             for (cgroup, why) in [(pane, "a tmux pane"), (slice + "vte-spawn-2b1c.scope", "a terminal's shell"), ("0::/user.slice/user-1000.slice/session-3.scope", "an ssh login"),
-                                  ("0::/system.slice/docker-1.scope", "a container")] {
+                                  ("0::/system.slice/docker-1.scope", "a container"),
+                                  (slice + "app-gnome-org.gnome.Terminal-4021.scope", "a terminal the desktop started (verify2)"),
+                                  (slice + "app-code-5678.scope", "an editor's")] {
                 t.expectEqual(Caller.of(environment: [:], cgroup: cgroup, ancestors: ["bash"], parentCgroup: cgroup), .person, why)
             }
         },
@@ -104,6 +106,72 @@ enum CallerSuite {
             }
             t.expect(m.state[q]?.isOpen == true, "the person's question is still theirs")
         },
+        TestCase("a chain longer than a walk, or with a hop that cannot be read, is nobody's; root's sshd is known without reading its link (verify3)") { t in
+            func chain(_ n: Int, top: String = "claude", cut: Int? = nil) -> (String) -> Data? {
+                { path in
+                    let parts = path.split(separator: "/")
+                    guard parts.count == 3, let pid = Int(parts[1]), pid >= 100, pid <= 100 + n else { return nil }
+                    if let cut, pid == 100 + cut { return nil }
+                    let name = pid == 100 + n ? top : "sh"
+                    switch parts[2] {
+                    case "stat": return Data("\(pid) (\(name)) S \(pid == 100 + n ? 0 : pid + 1) 1 1 0 -1 0 0 0 0 0 0 0 0 20 0 1 0 \(pid) 0 0".utf8)
+                    case "status": return Data("Name:\t\(name)\nUid:\t1000\t1000\t1000\t1000\n".utf8)
+                    default: return Data()
+                    }
+                }
+            }
+            t.expect(Caller.ancestors(of: 100, read: { chain(70)($0).map { String(decoding: $0, as: UTF8.self) } }).contains("claude"), "seventy waiting shells do not hide the agent above them")
+            t.expect(Caller.origin(of: 100, read: chain(Caller.originLimit + 10), owner: { _ in nil }).unknown, "more than a walk can read")
+            t.expect(Caller.origin(of: 100, read: chain(20, cut: 7), owner: { _ in nil }).unknown, "a hop that cannot be read")
+            t.expect(!Caller.origin(of: 100, read: chain(20), owner: { _ in nil }).unknown, "a chain read to its top")
+            t.expect(Caller.of(environment: [:], cgroup: pane, ancestors: ["bash"], parentCgroup: pane, unknown: true) != .person)
+            let sshd = Caller.Hop(name: "sshd", root: true)
+            t.expect(Caller.isLogin(sshd, owner: { $0 == "/usr/sbin/sshd" ? (0, 0o755) : nil }), "OpenSSH 9.6: root's sshd, its link not readable, the system's file root's")
+            t.expect(!Caller.isLogin(Caller.Hop(name: "sshd"), owner: { _ in (0, 0o755) }), "not run as root")
+            t.expect(!Caller.isLogin(sshd, owner: { _ in (0, 0o777) }), "a file anybody may write")
+            t.expect(!Caller.isLogin(sshd, owner: { _ in nil }), "no such file")
+            t.expect(!Caller.isLogin(Caller.Hop(name: "python3", root: true), owner: { _ in (0, 0o755) }), "another name")
+        },
+        TestCase("one reading of the parents, each pinned by its start: a parent killed or a pid used again while it was read says nothing (verify3, att4.py)") { t in
+            func stat(_ pid: Int32, _ start: Int) -> Data { Data("\(pid) (sh) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 \(start) 0 0".utf8) }
+            let table: [Int32: Data] = [100: stat(100, 5), 101: stat(101, 7)]
+            func read(_ t: [Int32: Data]) -> (String) -> Data? { { path in Int32(path.split(separator: "/")[1]).flatMap { t[$0] } } }
+            t.expectEqual(Caller.started(100, read: read(table)), "5")
+            var chain = Caller.Chain()
+            chain.pinned = [(100, "5"), (101, "7")]
+            t.expect(chain.intact(parent: 100, read: read(table)), "as it was read")
+            t.expect(!chain.intact(parent: 100, read: read([100: stat(100, 5)])), "a hop gone: killed after it was read")
+            t.expect(!chain.intact(parent: 100, read: read([100: stat(100, 5), 101: stat(101, 9)])), "its pid another process's now")
+            t.expect(!chain.intact(parent: 1, read: read(table)), "this process given to the first one since")
+            // The real road, two hundred times: under a program named claude, a shell starts lampd and is killed at once.
+            guard let m = RunCircuitSuite.machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            let q = m.call(["item", "new", "--kind", "question", "--project", "att", "--title", "Delete?", "--detail", "d", "--option", "yes=Yes", "--option", "no=No", "--if-nothing", "nothing"])
+                .out.split(separator: "\n").first.map(String.init) ?? ""
+            _ = TaskRunnerSuite.script(in: m.home + "/bin", "claude", "for i in $(seq 200); do /bin/sh -c \"env -i HOME='\(m.home)' LAMPBOARD_HOME='\(m.home)' PATH=/usr/bin:/bin '\(m.lampd)' item answer --item \(q) --option yes --device iphone >> '\(m.home)/race' 2>&1 & sleep 0.01; kill -9 \\$\\$\"; done; sleep 2")
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: m.home + "/bin/claude")
+            p.environment = m.environment
+            try? p.run()
+            p.waitUntilExit()
+            t.expect(m.state[q]?.isOpen == true, "two hundred tries, the person's question still theirs: \(FakeCodex.read(m.home, "race").split(separator: "\n").prefix(3))")
+        },
+        TestCase("the real lampd: seventy waiting shells under an agent do not make it the person") { t in
+            guard let m = RunCircuitSuite.machine(t) else { return }
+            defer { try? FileManager.default.removeItem(atPath: m.home) }
+            let q = m.call(["item", "new", "--kind", "question", "--project", "att", "--title", "Delete?", "--detail", "d", "--option", "yes=Yes", "--option", "no=No", "--if-nothing", "nothing"])
+                .out.split(separator: "\n").first.map(String.init) ?? ""
+            _ = TaskRunnerSuite.script(in: m.home, "deep", "if [ \"$1\" -gt 0 ]; then /bin/sh '\(m.home)/deep' $(( $1 - 1 )); exit $?; fi\n"
+                                       + "env -i HOME='\(m.home)' LAMPBOARD_HOME='\(m.home)' PATH=/usr/bin:/bin '\(m.lampd)' item answer --item \(q) --option yes --device iphone > '\(m.home)/deep.out' 2>&1")
+            _ = TaskRunnerSuite.script(in: m.home + "/bin", "claude", "/bin/sh '\(m.home)/deep' 70")
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: m.home + "/bin/claude")
+            p.environment = m.environment
+            try? p.run()
+            p.waitUntilExit()
+            t.expect(FakeCodex.read(m.home, "deep.out").contains("run by claude"), FakeCodex.read(m.home, "deep.out"))
+            t.expect(m.state[q]?.isOpen == true, "the person's question is still theirs")
+        },
         TestCase("setsid -f: reparented to the user's manager, no variable, no agent above, still in the run's unit") { t in
             t.expect(Caller.of(environment: [:], cgroup: unit, ancestors: ["systemd"], parentCgroup: manager) != .person)
         },
@@ -111,6 +179,8 @@ enum CallerSuite {
             t.expect(Caller.of(environment: [:], cgroup: "0::/", ancestors: [], apart: true) != .person, "the namespace")
             t.expect(Caller.of(environment: [:], cgroup: "0::/", ancestors: [], parentCgroup: manager) != .person, "a root cgroup under a process whose is not")
             t.expect(Caller.isApart(map: "1000 1000 1", own: "user:[2]", first: nil), "a map of its own")
+            t.expect(Caller.isApart(map: "1000 1000 1", own: "user:[2]", first: "user:[2]"), "unshare -Upf --mount-proc: its own /proc shows a first process in its namespace (verify3)")
+            t.expect(Caller.isApart(map: "0 1000 1", own: "user:[2]", first: "user:[2]"), "unshare -Urpf")
             t.expect(Caller.isApart(map: "", own: "user:[2]", first: "user:[1]"), "no map at all")
             t.expect(!Caller.isApart(map: "         0          0 4294967295\n", own: "user:[1]", first: nil), "the machine's own")
             t.expect(!Caller.isApart(map: nil, own: nil, first: nil), "no /proc: not Linux, nothing to read")

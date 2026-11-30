@@ -9265,7 +9265,14 @@ used anywhere else, is refused, and so is a write without one where one was give
   run included (verify6: a role's unit asked the person's tmux for a window that lifted their Stop);
   and a chain of parents that reaches the machine's first process or the user's manager with no
   login of the system's on the way (`setsid -f`, `env -i`). The person's own verbs come from a login
-  of theirs, the Inbox or the Mac; from tmux they are refused, and the refusal says why.
+  of theirs, the Inbox or the Mac; from tmux they are refused, and the refusal says why. A chain of
+  parents read to its top, however long (seventy waiting shells hid an agent from a walk of 64), or
+  it is unknown and nobody's; a hop that cannot be read is the same. A user namespace is told by its
+  own map, which a /proc mounted inside it cannot change (`unshare -Upf --mount-proc`). Root's sshd
+  is known by its name, its root uid and the system's file by that name when its link cannot be read
+  (OpenSSH 9.6 hides it from the account). **Still a fence**: an agent that can start containers
+  can do anything root can, and a container's own first process ends a chain as the lane's test
+  containers do; the wall is the person's signature on their verbs (the «firma» question).
   What lampd does it does inside itself, never through its command line. Still a fence: the same account
   can rewrite the binary itself; the wall is the person's signature.
 - Paperclip signs a token with the server's key. Here the agent is of the same account and could read

@@ -37,7 +37,7 @@ extension TaskExecutor {
         let (heard, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
         var spec = placed(heard, run)
         // Where the last look found it, not where a link points by now (E-C1).
-        if Self.isAgents(record), case .success(let folder) = SpecGate.folder(spec.folder, paths: paths) { spec.folder = folder }
+        if isAgents(record), case .success(let folder) = SpecGate.folder(spec.folder, paths: paths) { spec.folder = folder }
         // A Codex retry after a passing failure goes down its ladder (E-T10).
         let fallback = CodexFallback.of(adapter: spec.adapter, lane: run.lane, attempt: run.attempt)
         spec = fallback?.applied(spec) ?? spec
@@ -99,13 +99,20 @@ extension TaskExecutor {
         return result
     }
 
-    /// A task an agent handed in: started by no rule of a team's and by nobody's hand.
-    static func isAgents(_ record: TaskRecord) -> Bool { record.origin == .auto && record.team == nil }
+    /// The engine setting that says an agent handed a task in, and whose it is.
+    static func agentKey(_ execution: String) -> String { "agent-started:\(execution)" }
+
+    /// A task an agent handed in, as lampd marked it when it was started (D370): whatever team
+    /// it was given since (TaskRoads), never by what its own spec says.
+    func isAgents(_ record: TaskRecord) -> Bool {
+        guard let store = try? Store.open(paths) else { return record.origin == .auto }
+        return ((try? store.read { try $0.setting(Self.agentKey(record.id)) }) ?? nil) != nil
+    }
 
     /// Why an agent's task is not run in its folder now (E-C1, D370), at every launch: start,
     /// resume, retry, recovery.
     func agentFolder(_ record: TaskRecord) -> String? {
-        guard Self.isAgents(record), case .failure(let why) = SpecGate.folder(record.spec.folder, paths: paths) else { return nil }
+        guard isAgents(record), case .failure(let why) = SpecGate.folder(record.spec.folder, paths: paths) else { return nil }
         return "\(why) (asked again where it starts)"
     }
 

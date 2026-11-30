@@ -29,7 +29,10 @@ func taskVerb() {
         // The task as a transient unit (D179): its row first, then systemd-run.
         let road = TaskRoads.start(paths: paths, environment: environment, scope: bound?.scope)
         if let why = road.refusal { fail(why, code: 1) }
-        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") || Caller.current(environment: environment) != .person ? .auto : .person, team: road.team, now: Date())
+        let caller = Caller.current(environment: environment)
+        let startedBy: String? = caller == .person ? nil : road.team.map { "\($0.project)/\($0.role)" } ?? "agent"
+        let outcome = executor().start(readSpec(), origin: arguments.contains("--auto") || caller != .person ? .auto : .person, team: road.team,
+                                       startedBy: startedBy, now: Date())
         print(outcome.line)
         exit(outcome.exitCode)
     case "resume":

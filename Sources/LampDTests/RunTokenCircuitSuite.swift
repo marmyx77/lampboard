@@ -108,7 +108,7 @@ enum RunTokenCircuitSuite {
             t.expectNil(check(p, "item answer --item q --option a --device iphone", seen(above: [me])), "what is below a process that had one is the person's again")
             t.expect(!RunTokens(paths: p).wasGiven(task: "t1") && RunTokens(paths: p).wasGiven(task: "t2"))
         },
-        TestCase("in a namespace of its own making, with no unit and no run above to read, nothing is its own; a container's own namespace is not one") { t in
+        TestCase("in a namespace of its own making, with no unit and no run above to read, nothing is its own; a container's user namespace of its own is one too") { t in
             let p = ExecutorSuite.home()
             defer { try? FileManager.default.removeItem(atPath: p.home) }
             guard let (token, _) = running(p) else { return t.fail("no token") }
@@ -119,7 +119,8 @@ enum RunTokenCircuitSuite {
             t.expectNil(check(p, "version", seen(apart: true)))
             t.expect(!RunBinding.isApart(map: "         0          0 4294967295\n", own: "a", first: nil), "the machine's own")
             t.expect(!RunBinding.isApart(map: nil, own: nil, first: nil), "a Mac")
-            t.expect(!RunBinding.isApart(map: "0 1000 1", own: "user:[1]", first: "user:[1]"))
+            // A map of its own with a first process in it is unshare -Urpf --mount-proc as much as a rootless container: apart (verify3).
+            t.expect(RunBinding.isApart(map: "0 1000 1", own: "user:[1]", first: "user:[1]"))
             t.expect(RunBinding.isApart(map: "0 1000 1", own: "user:[2]", first: "user:[1]") && RunBinding.isApart(map: "1000 1000 1", own: "user:[2]", first: nil))
             t.expect(RunBinding.isApart(map: "0 1000 1", own: nil, first: nil) && RunBinding.isApart(map: "0 1000 1", own: nil, first: "user:[1]"), "what cannot be read is not the machine's own")
         },

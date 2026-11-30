@@ -31,7 +31,7 @@ public enum Caller: Equatable, Sendable {
     ///     (`setsid -f`, a server's child), so who started it cannot be read above it.
     ///   - login: a login of the system's own (root's sshd, login, tailscaled) is above it.
     public static func of(environment: [String: String], cgroup: String, ancestors: [String], apart: Bool = false,
-                          parentCgroup: String? = nil, unreadable: Bool = false, orphaned: Bool = false, login: Bool = false) -> Caller {
+                          parentCgroup: String? = nil, unreadable: Bool = false, orphaned: Bool = false, login: Bool = false, unknown: Bool = false) -> Caller {
         if let name = variables.first(where: { !(environment[$0] ?? "").isEmpty }) { return .agent("run from an agent's session: \(name) is set") }
         if cgroup.contains(TaskExecutor.unitPrefix) { return .agent("run inside a role's run") }
         if let program = ancestors.first(where: programs.contains) { return .agent("run by \(program)") }
@@ -41,6 +41,7 @@ public enum Caller: Equatable, Sendable {
         if let server = ancestors.first(where: { name in multiplexers.contains { name == $0 || name.hasPrefix($0 + ":") } }) {
             return .agent("run in a pane of \(server): who typed in it cannot be told; the person's own words come from a login of theirs, the Inbox or the Mac")
         }
+        if unknown { return .agent("its parents cannot all be read, or are too many to read: who started it cannot be told") }
         if orphaned, !login { return .agent("its parents reach the machine's or the user's manager with no login of the person's on the way: who started it cannot be told") }
         if apart { return .agent("run in a user namespace of its own") }
         if unreadable { return .agent("what /proc says of it cannot be read") }
@@ -71,12 +72,17 @@ public enum Caller: Equatable, Sendable {
         let hasProc = FileManager.default.fileExists(atPath: "/proc/self")
         let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8))
         let parent = getppid()
-        let origin = Self.origin(of: ProcessInfo.processInfo.processIdentifier)
-        return of(environment: environment, cgroup: cgroup ?? "", ancestors: ancestors(of: ProcessInfo.processInfo.processIdentifier),
-                  apart: hasProc && isApart(map: try? String(contentsOfFile: "/proc/self/uid_map", encoding: .utf8),
-                                            own: link("/proc/self/ns/user"), first: link("/proc/1/ns/user")),
-                  parentCgroup: parent > 1 ? try? String(contentsOfFile: "/proc/\(parent)/cgroup", encoding: .utf8) : nil,
-                  unreadable: hasProc && cgroup == nil, orphaned: origin.orphaned, login: origin.login)
+        // One reading of the parents for every answer, then a look that it still holds.
+        let chain = Self.chain(of: ProcessInfo.processInfo.processIdentifier)
+        let decided = of(environment: environment, cgroup: cgroup ?? "", ancestors: hasProc ? chain.names : [],
+                         apart: hasProc && isApart(map: try? String(contentsOfFile: "/proc/self/uid_map", encoding: .utf8),
+                                                   own: link("/proc/self/ns/user"), first: link("/proc/1/ns/user")),
+                         parentCgroup: parent > 1 ? try? String(contentsOfFile: "/proc/\(parent)/cgroup", encoding: .utf8) : nil,
+                         unreadable: hasProc && cgroup == nil, orphaned: chain.orphaned, login: chain.login, unknown: hasProc && chain.unknown)
+        if hasProc, decided == .person, !chain.intact() {
+            return .agent("its parents changed while they were read: who started it cannot be told")
+        }
+        return decided
     }
 
     private static func link(_ path: String) -> String? { try? FileManager.default.destinationOfSymbolicLink(atPath: path) }
@@ -86,7 +92,10 @@ public enum Caller: Equatable, Sendable {
     static func isApart(map: String?, own: String?, first: String?) -> Bool {
         guard let map else { return false }
         if map.split(whereSeparator: \.isWhitespace).map(String.init) == ["0", "0", "4294967295"] { return false }
-        return own == nil || first == nil || own != first
+        // Any other map is a namespace somebody made; its own /proc can show a first process in it
+        // (verify3: unshare -Upf --mount-proc), so the map alone says it.
+        _ = (own, first)
+        return true
     }
 
     /// The conversation this process is in (T-C09): what its agent's program gave the program
@@ -130,7 +139,7 @@ public enum Caller: Equatable, Sendable {
     static func ancestors(of pid: Int32, read: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) }) -> [String] {
         var out: [String] = []
         var current = pid
-        for _ in 0..<64 {
+        for _ in 0..<originLimit {
             guard let stat = read("/proc/\(current)/stat"), let close = stat.lastIndex(of: ")"),
                   let parent = stat[stat.index(after: close)...].split(separator: " ").dropFirst().first.flatMap({ Int32($0) }), parent > 1 else { return out }
             if let open = read("/proc/\(parent)/stat"), let from = open.firstIndex(of: "("), let to = open.lastIndex(of: ")") {
