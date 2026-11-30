@@ -130,7 +130,12 @@ enum BudgetSignal {
     static func age(_ paths: LampDPaths) -> TimeInterval {
         var info = stat()
         guard stat(path(paths), &info) == 0 else { return .infinity }
-        return Date().timeIntervalSince1970 - (Double(info.st_mtim.tv_sec) + Double(info.st_mtim.tv_nsec) / 1e9)
+        #if canImport(Darwin)
+        let time = info.st_mtimespec
+        #else
+        let time = info.st_mtim
+        #endif
+        return Date().timeIntervalSince1970 - (Double(time.tv_sec) + Double(time.tv_nsec) / 1e9)
     }
 
     /// The file as it stands: another when a cap was written since.
