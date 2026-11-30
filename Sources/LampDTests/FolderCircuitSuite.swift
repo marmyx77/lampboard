@@ -62,7 +62,7 @@ enum FolderCircuitSuite {
                 go(c)
                 t.expect(c.ended("two"), "it ended: \(c.run("two").map { "\($0.state)" } ?? "-")")
                 let lines = log(c)
-                t.expectEqual(lines.map { String($0.prefix(5)) }, ["start", "end 1", "start", "end 1"].map { String($0.prefix(5)) }.enumerated().map { $0.offset % 2 == 0 ? "start" : String(lines[$0.offset].prefix(5)) })
+                t.expectEqual(lines.map { String($0.prefix(4)) }, ["star", "end ", "star", "end "], "one, then the other")
                 t.expect(!lines.contains("overlap"), "\(lines)")
                 let gap = moment(lines.count > 2 ? lines[2] : nil) - moment(lines.count > 1 ? lines[1] : nil)
                 t.expect(gap > 0 && gap <= 2, "\(gap) s after")

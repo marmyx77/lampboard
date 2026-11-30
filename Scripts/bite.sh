@@ -2836,7 +2836,7 @@ open(p, "w").write(s.replace('"-c", "core.hooksPath=/dev/null", ', "", 1))
 PY
 
 protect Sources/LampBoardCore/Folders/FolderTurn.swift
-attack_platform Scripts/test-lampd.sh "two runs in one folder set to one at a time" "fifty starts at once in one folder" <<'PY'
+attack_platform Scripts/test-lampd.sh "two runs in one folder set to one at a time" "«serialize» of one task alone makes it wait" <<'PY'
 p = "Sources/LampBoardCore/Folders/FolderTurn.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("let alone = concurrency == .serialize ? holders.first : holders.first { !$0.shares }", "let alone = holders.first { !$0.shares }", 1))
