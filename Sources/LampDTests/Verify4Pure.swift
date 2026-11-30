@@ -103,13 +103,7 @@ enum Verify4Pure {
             }
             t.expectEqual([order, rule, lost], [0, 0, 0])
         },
-        TestCase("P3b a partial that saw MORE than the first whole one: known spending is not lowered, or it is said") { t in
-            let list = [KeptReceipt(id: "live", source: "live", seq: 1, receipt: CostReceipt(complete: false, model: "m", tokens: TaskTokens(input: 500))),
-                        KeptReceipt(id: "res", source: "result", seq: 1, receipt: CostReceipt(complete: true, model: "m", tokens: TaskTokens(input: 100), microUsd: 1))]
-            let got = RunAccount.read(list)
-            print("P3b", got.applied!.id, got.covered, got.debts)
-            t.expect(got.applied?.id == "live" || got.debts.contains("live"), "500 seen live, 100 said at the end: 400 vanish in silence")
-        },
+        // P3b taken out: a whole that says less than a part replaces it, Paperclip's rule and their ported case run-cost-accounting :281 :496 (CostSuite); verify4 accepted it under T-K04.
         TestCase("P4 live spending: 2000 random checkpoints against the rule") { t in
             var r = RNG(3); var bad = 0
             for _ in 0..<500 {

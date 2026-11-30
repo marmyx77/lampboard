@@ -272,7 +272,7 @@ enum CostLedgerSuite {
                 try seed(store, "live", state: .running, ended: nil)
                 try checkpoint(p, "live", tokens: 5)
                 _ = try RunCosts(paths: p).settleAll()
-                t.expectEqual(try ["refused", "proof", "silent", "lost", "unsure", "live"].map { try standing(store, $0 + "#1") ?? "-" }, ["none", "none", "waiting", "waiting", "waiting", "-"])
+                t.expectEqual(try ["refused", "proof", "silent", "lost", "unsure", "live"].map { try standing(store, $0 + "#1") ?? "-" }, ["none", "none", "waiting", "waiting", "none", "-"], "unsure: lost before its unit started, it ran nothing")
                 t.expectEqual(try rows(store).count, 0)
                 let now = t0 + 60 + CostQuality.receiptWait - 1
                 func gaps(_ now: Date) throws -> [CostQuality.Gap] {
@@ -283,7 +283,7 @@ enum CostLedgerSuite {
                 t.expectEqual(try gaps(now + 1).first { $0.id == "silent#1" }?.reason, .receiptUnavailable, "fifteen minutes, and it is only a word (cost-data-quality :138)")
                 t.expectEqual(try standing(store, "silent#1"), "waiting")
                 let r = try store.read { try CostReports($0).report(CostRange(allTime: true), by: nil, zone: .current) }
-                t.expectEqual([r.waitingRuns, r.debts], [3, 0])
+                t.expectEqual([r.waitingRuns, r.debts], [2, 0])
                 t.expect(!r.isComplete, "said not to be the whole")
                 // cost-data-quality :230: looking again invents nothing; the late receipt is recorded once.
                 t.expectEqual(try RunCosts(paths: p).settleAll(), [])

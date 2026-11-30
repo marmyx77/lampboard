@@ -26,6 +26,8 @@ final class BudgetedProcess: TaskProcess {
     private var attempt = 0
     private var seq = 0
     private var meter = LiveMeter()
+    /// The attempts before this one in the same run: their spending is the run's too.
+    private var before: [LiveMeter] = []
     private var writtenAt: Date?
     private var written = 0
     private var slices: [String: Slice] = [:]
@@ -57,6 +59,7 @@ final class BudgetedProcess: TaskProcess {
 
     func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
         attempt += 1
+        if meter.tokens.total > 0 { before.append(meter) }
         meter = LiveMeter()
         if let refused = refused() { return TaskProcessOutput(status: 1, stdout: "", stderr: refused, stopped: true) }
         return try inner.run(invocation, deadline: deadline) { [self] text in
@@ -125,12 +128,13 @@ final class BudgetedProcess: TaskProcess {
 
     /// What it used of a cap, in the cap's unit; nil for dollars it has no price of.
     private func use(_ policy: BudgetPolicy) -> Int? {
+        let all = before + [meter]
         switch policy.metric {
-        case .tokens, .percent: return meter.tokens.total
+        case .tokens, .percent: return all.reduce(0) { $0 + $1.tokens.total }
         case .worth, .owed:
             if policy.metric == .owed, billing == .subscriptionIncluded || billing == .fixed { return 0 }
             var sum = 0
-            for (model, tokens) in meter.byModel {
+            for (model, tokens) in all.flatMap(\.byModel) {
                 guard let price = RateCard.listValue(model: model, tokens: tokens)?.microUsd else { return nil }
                 sum += price
             }

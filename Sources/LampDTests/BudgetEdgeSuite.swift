@@ -361,10 +361,20 @@ enum BudgetEdgeSuite {
                 for id in ids { try b.write { try $0.told(id + "#1") }; try b.end(id, .cancelled, by: "budget"); try b.suspend(id) }
                 _ = b.round()
                 guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
-                try b.write { try $0.raise(hard, to: 500, by: "person") }
+                try b.write { try $0.raise(hard, to: 5000, by: "person") }
                 let launcher = ExecutorSuite.FakeLauncher(paths: b.p)
-                t.expectEqual(b.round(b.executor(launcher)).resumed.sorted(), ids.sorted())
-                t.expectEqual(b.round(b.executor(launcher)).resumed, [])
+                // Each start holds its slice (D258): what the room does not let start now goes on
+                // when those before it are over, each once.
+                var went: [String] = []
+                for _ in 0..<8 {
+                    let now = b.round(b.executor(launcher)).resumed
+                    went += now
+                    for id in now { try b.end(id, .succeeded, run: 2) }
+                    _ = try RunCosts(paths: b.p).settleAll()
+                    b.clock.tick(120)
+                }
+                t.expectEqual(went.sorted(), ids.sorted())
+                t.expectEqual(Set(went).count, went.count, "once each")
             }
         },
         TestCase("budget-evaluation-work :43 many charges at once, from many processes: every one recorded, one incident, one card (real processes)") { t in

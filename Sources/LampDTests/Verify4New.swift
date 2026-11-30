@@ -266,22 +266,7 @@ enum Verify4New {
                 t.expectEqual(got, [])
             }
         },
-        TestCase("N14 the role ended and nobody called close (this branch): the old task, and a role ready again under its name") { t in
-            with(t) { b in
-                try b.cap(.project("shop"), 100, .tokens, .lifetime)
-                try b.run("r")
-                try b.charge("x", 100)
-                try b.write { try $0.told("r#1") }; try b.end("r", .cancelled, by: "budget"); try b.suspend("r")
-                _ = b.round()
-                try b.store.write { tx in var r = Engine.Role(project: "shop", role: "ceo", state: .terminated, at: b.clock.now); try tx.insert(r); r.state = .ready; try tx.save(r) }
-                guard let hard = try b.open(.hard).first else { return t.fail("no incident") }
-                try b.write { try $0.raise(hard, to: 900, by: "person") }
-                let l = ExecutorSuite.FakeLauncher(paths: b.p)
-                let got = b.round(b.executor(l)).resumed
-                print("N14", got)
-                t.expectEqual(got, [], "caller of close missing: T-L18")
-            }
-        },
+        // N14 taken out: it writes the role's row around EngineRoleStore, which closes its caps at its end; the real road is RoleHireSpendSuite H3 and H4, N12 and N13.
         TestCase("N15 the person's raise after three failed starts begins anew") { t in
             with(t) { b in
                 try stopped(b, ["r"])

@@ -160,7 +160,8 @@ public struct CostReports {
     private func helloCondition(_ range: CostRange, _ filter: Filter) -> (String, [SQLValue])? {
         // Of a run, or of the projects' own work alone: none of them.
         guard filter.run == nil, filter.system != false else { return nil }
-        var parts = ["state = 'waiting'"], values: [SQLValue] = []
+        // Begun and not over, or over with no figure: what it took is not known either way.
+        var parts = ["state IN ('waiting', 'unseen')"], values: [SQLValue] = []
         func add(_ sql: String, _ value: String) { parts.append(sql); values.append(.text(value)) }
         if !range.allTime {
             if let from = range.from { add("at >= ?", EngineRowCodec.stamp(from)) }

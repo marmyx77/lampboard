@@ -64,7 +64,10 @@ public struct HelloCosts {
             let account = Self.account(config)
             let read = Self.read(output, config, billing: try CostAccounts.billing(tx, account: account), at: tx.at)
             try tx.query("UPDATE costHellos SET session = ?, endedAt = ? WHERE id = ?", [read.session.map { .text($0) } ?? .null, .text(at), .text(id)])
-            guard let receipt = read.receipt.map(RunCosts.valued) else { return }
+            // Over, and nothing said of what it took: not known, and it holds nothing more.
+            guard let receipt = read.receipt.map(RunCosts.valued) else {
+                return _ = try tx.query("UPDATE costHellos SET state = 'unseen' WHERE id = ?", [.text(id)])
+            }
             let scope = CostLedger.Scope(project: config.project, role: config.role, account: account, kind: .hello, session: read.session, source: "hello")
             for (n, share) in receipt.shares.enumerated() {
                 _ = try CostLedger(tx: tx).insert(CostLedger.event(share, of: receipt, scope: scope, key: "\(id)/\(n)", supersedes: nil, occurredAt: tx.at, at: tx.at),

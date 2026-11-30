@@ -44,18 +44,10 @@ public struct RunAccount: Sendable, Equatable {
         for other in whole where other.id != applied.id && !out.debts.contains(other.id) {
             if grown(from: other.receipt, to: applied.receipt) { out.covered.append(other.id) } else { out.debts.append(other.id) }
         }
-        // A part that saw more than the whole says something else: said, never lost in silence.
-        for part in receipts where !part.receipt.complete && strictlyMore(part.receipt, than: applied.receipt) {
-            out.covered.removeAll { $0 == part.id }
-            out.debts.append(part.id)
-        }
         out.applied = applied
         return out
     }
 
-    static func strictlyMore(_ a: CostReceipt, than b: CostReceipt) -> Bool {
-        (a.tokens?.total ?? 0) > (b.tokens?.total ?? 0) && grown(from: b, to: a)
-    }
 
     /// With no whole one, the one that saw the most: a lower bound, not a total.
     private static func partial(_ receipts: [KeptReceipt]) -> RunAccount {
