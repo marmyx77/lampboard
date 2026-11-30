@@ -17,6 +17,7 @@ extension RetrySuite {
 
     static let brakes = TestSuite("lampd: the brakes on what starts by itself", [
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module database wiring › a lasting outage gets at most the task's hourly cap of automatic attempts across the sweep and the transient lane
         TestCase("E-T9: a role that always fails starts by itself six times in an hour, whatever asks; the seventh waits for the oldest to leave") { t in
             WorkF.with(t) { p in
                 let m = machine(p)
@@ -41,6 +42,7 @@ extension RetrySuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › records exhaustion before escalating a plan-resume failure
         TestCase("E-T8: while it counts down nobody is told; tried enough, one card that says how often; it closes when it works") { t in
             WorkF.with(t) { p in
                 let m = woken(p)
@@ -59,6 +61,7 @@ extension RetrySuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › interrupted preparation retry schedule › retries a preparation a restart interrupted at once, and backs off only if it keeps being interrupted
         TestCase("E-T12: refused by systemd twice: tried at once, then at thirty seconds, and the third goes; never by the switch off's own road") { t in
             WorkF.with(t) { p in
                 let m = machine(p)
@@ -74,6 +77,7 @@ extension RetrySuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › does not schedule provider work for a quota that needs account repair
         TestCase("E-T7: what waiting does not change is said and not tried again: a start too long, an account, a payload; a full disk waits in a lane of its own (E-T18)") { t in
             for detail in ["the run could not start: Argument list too long (E2BIG)"] {
                 var f = TaskFailure(category: .other, detail: detail)
@@ -215,6 +219,7 @@ extension RetrySuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module database wiring › binds retry-now to the requested issue and persists its actor before promotion
         TestCase("E-T14: what counts down goes now at the person's word, once, with what it carried; two taps are one run") { t in
             WorkF.with(t) { p in
                 let m = machine(p)
@@ -264,6 +269,7 @@ extension RetrySuite {
             t.expectNil(RetryCommand.execution("0::/user.slice/session-2.scope\n"))
         },
 
+        // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › leaves a %s cancellation race winner alone
         TestCase("E-X6: a cancel and a promotion at the same moment have one winner; a Stop whose process died before it asked the unit is asked again") { t in
             for n in 0..<20 {
                 WorkF.with(t) { p in

@@ -146,6 +146,15 @@ file saying so at its top, and listed here with the source it follows.
 | `Sources/LampBoardCore/Work/RetryGate.swift` | `server/src/modules/run-dispatch/domain/policy.ts`, `decideScheduledRetryGate` | one list of facts; what passes is told from what does not |
 | `Sources/LampBoardCore/Work/RetryAsk.swift` | `server/src/services/task-retry.ts`, `agent-task-retry.ts` | a pure decision; the receipt and its run are one write |
 | `Sources/LampBoardCore/Work/Concurrency.swift` | `server/src/modules/execution-admission/domain/policy.ts` | scopes of one person's machine |
+| `Sources/LampBoardCore/Attention/AttentionCard.swift` | `server/src/services/attention.ts` (ranks, order, obligations); `ui/src/lib/attention-obligations.ts` | one person; a value in place of a mutated array |
+| `Sources/LampBoardCore/Attention/AttentionHide.swift` | `server/src/services/inbox-dismissals.ts`; `ui/src/lib/attention-obligations.ts` `inboxCardMatchesFilters` | a card's id for its key |
+| `Sources/LampBoardCore/Attention/RequestCollapse.swift` | `server/src/services/attention-source-eligibility.ts` `collapsePendingConfirmationsToNewest` | over LampBoard's requests |
+| `Sources/LampBoardCore/Attention/AttentionExcerpt.swift` | `server/src/services/attention.ts` `stripMarkdown`, `excerpt` | NSRegularExpression |
+| `Sources/LampBoardCore/Attention/AttentionAge.swift` | `server/src/services/attention.ts` `resolveAttentionStale`, `escalateStaleAudience` | the escalation owner passed in |
+| `Sources/LampBoardCore/Attention/RunHistory.swift` | `server/src/services/attention-provider-limits.ts` `attentionRunHistory` | over runs in memory |
+| `Sources/LampBoardCore/Attention/BlockerAttention.swift` | `server/src/services/issues.ts` `readIssueBlockerAttentionBatch`; `attention.ts` the terminal blockers' order | pure, over facts the caller read |
+| `Sources/LampBoardCore/Attention/InboxCounts.swift` | `server/src/services/inbox-dismissals.ts`, `routes/inbox-mine.ts`, `inbox-mine-read.ts` | over the Registro's Inbox |
+| `Sources/LampBoardCore/Attention/InboxTidy.swift` | `server/src/services/inbox-agent-policy.ts`, `decision-retention.ts` | disabled by default, no road to another mode |
 | `Sources/LampBoardCore/Limits/AccountLimit.swift` | `server/src/services/native-runtime/native-startup-retry.ts`, `provider-quota-reset.ts` | the runs of an account; a window with no reset comes back; a model's limit is its own |
 | `Sources/LampBoardCore/Limits/LimitResume.swift` | `server/src/services/native-runtime/provider-limit-resume.ts` | a pure decision over facts |
 | `Sources/LampBoardCore/Limits/LimitCard.swift` | `server/src/services/attention-provider-limits.ts` | the episode is the item's identity; one person |

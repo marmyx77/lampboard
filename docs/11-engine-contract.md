@@ -76,7 +76,8 @@ its two companions with it.
 | 50–59 | 5 schedules | `Store/StoreMigrations+Schedules.swift` |
 | 60–69 | 6 requests and products | `Store/StoreMigrations+Requests.swift` |
 | 70–79 | D folders | `Store/StoreMigrations+Folders.swift` |
-| 80–89 | the agents | `Store/StoreMigrations+Agents.swift` |
+| 80–84 | the agents | `Store/StoreMigrations+Agents.swift` |
+| 85–89 | 8 attention | `Store/StoreMigrations+Attention.swift` |
 
 ### The files of before, and going back
 
@@ -339,6 +340,8 @@ Its events: `retry.scheduled`, `retry.off`, `retry.exhausted`, `retry.never`, `r
 what its folder was when it was given (`given`), and what it left (`report`, `leftHead`, `leftChanges`, `leftBy`), read
 before its end is written. `folderWaits` (`run`, `askedAt`): who waits for a folder; a line counts while its run is
 `queued`. Event: `folder.changed`. Part D writes them, with `FolderFault` for the checks; no other table.
+Lane 8's (steps 85–89): `quotaCards` (the key of an account's limit card: `key`, `account`,
+`resetsAt`, `openedAt`, `closedAt`), claimed in the write that makes it (D369).
 
 A writer of one column beside a state (lane 1's recorder) names that column alone. A `move`
 writes the whole row from the one it has just read in its own transaction, never from an older

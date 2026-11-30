@@ -427,6 +427,8 @@ case "rotation":
     if reason != nil && noteBytes == 0 { exit(4) }
 
 case "inbox":
+    // The badge's figures, and no item's words (A-A34).
+    if arguments.contains("--counts") { let out = InboxCountsCommand.run(paths: paths, json: arguments.contains("--json")); print(out.text); exit(out.code) }
     let store = RegistroStore(paths: paths)
     let state = store.state()
     let beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date

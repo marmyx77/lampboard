@@ -168,6 +168,16 @@ on, until it closes or is written as a new item.
 
 A refusal comes back as today: `NodeToMac.refused`, `v1` `bad_request`.
 
+## One obligation, one card *(D363)*
+
+Rows that are one obligation carry `facts.obligation`, an addition: an app that does not know it
+draws each row as ever. The rows stay where they are, all of them; an app folds.
+
+| field of `facts.obligation` | |
+|---|---|
+| `lead` | the id of the row that leads it; on the lead, its own id |
+| `evidence` | on the lead only, what comes with it in order, each `id`, `label` («Blocked by this run»…), `title`, `detail`; empty elsewhere |
+
 ## A request: a form beside the row *(D237)*
 
 An item that asks with a form has `facts.request`; `payload.can` says `request`. Without

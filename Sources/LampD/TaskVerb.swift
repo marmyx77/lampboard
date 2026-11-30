@@ -79,6 +79,11 @@ func taskVerb() {
         guard let group = option("group").flatMap(pid_t.init), group > 1, let mark = option("mark"), !mark.isEmpty else { fail("task guard --group <n> --mark <word>") }
         RunGuard.watch(group: group, mark: mark, grace: option("grace").flatMap(Double.init) ?? RunLimits().grace)
         exit(0)
+    case "history":
+        // The runs that went wrong, a hundred a page (A-A30).
+        let out = TaskHistoryCommand.run(paths: paths, before: option("before"), json: arguments.contains("--json"))
+        print(out.text)
+        exit(out.code)
     case "list":
         let executor = TaskExecutor(paths: paths, launcher: SystemdRunLauncher(tool: "/bin/false"), selfPath: "",
                                     settings: config.caps, windows: { _ in .unknown })

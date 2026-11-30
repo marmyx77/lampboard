@@ -150,6 +150,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var trip: ItemTrip?
     /// The form it asks with (D237), when it is one.
     public var request: RequestFacts?
+    /// One obligation, one card (A-A22): on its lead, what comes with it; on the rest, the lead.
+    public var obligation: ItemObligation?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep

@@ -10146,3 +10146,84 @@ wake key) sits in the round and in the items' and tasks' writes: lane work's and
 role kind of D380 as its agent. A-M13 (scope at the write): what a role that only checks may
 write is enforced here (D381); that it acts only inside the tree it watches needs the tree
 (A-M11) and the service's own record (A-M12), and is theirs.
+## D360 · A failed run's card waits for the retries, carries the one step, and goes with a newer run
+
+**Decided.** While a run's retry counts down, nobody is told (D318). Once the retries are spent,
+one card per piece of work (the role, or the task) says how often it was tried, with the step
+`lampd task retry --id`. A newer run of the same work takes it away, at the next look, as a rule's
+recovery: the newer run is the answer now. Another task's run does not.
+
+## D361 · A run nobody can prove ended has its card until it is resumed
+
+**Decided.** The card «ended and said nothing» stays while nothing is done, and goes when a newer
+run of that work starts. Nothing starts one by itself (D243).
+
+## D362 · A role in error is one card with its reason
+
+**Decided.** The card's key is the role. A new reason closes the old card and opens another; no
+error closes it. lampd writes it from the role's own row, at each look.
+
+## D363 · One obligation, one card
+
+**Decided.** Paperclip's rule, as they ported it: a lead by rank (a budget stop, an approval, a
+failed run, the blocked work), one placement for its members, evidence after its lead, a hide that
+is the lead's. The screens fold; the engine keeps every card.
+
+What holds blocked work up is walked to its leaves, eight deep at most and never round a cycle:
+one row per terminal blocker, with the work it holds through others too, the heaviest first; no row
+while any branch has work going; a blocked item is never named as its own blocker. lampd reads it from
+the store at each look: `work` for where each stands, part C's `workLinks` and lane requests'
+`workWaits` for what each waits on, a run's row for work going, the Registro for what the person
+has in hand. One card per terminal blocker, «holds N»; a table that is not there is said, never
+taken for «nothing waits».
+
+In the Inbox lampd joins its own cards: a role's failed run leads the «holds N» cards of the same
+project and role, which are «Blocked by this run». Paperclip ties a run to the issues its own issue
+blocks; a lampd run belongs to a role, so the role is the tie. Each row of the obligation says it in
+`facts.obligation` (docs/10); an item an agent wrote joins nothing, whatever key it carries.
+
+## D364 · Only the newest ordinary confirmation of an item is asked
+
+**Decided.** For one item and one addressee. A settled newer one hides the older; a cancelled or
+failed one does not. A gate of one action and a quality review are independent both ways. A request
+here has no work item of its own: the asker is the role that wrote it, in its project. lampd leaves
+the older out of the Inbox it builds.
+
+In lampd the asker is the role that wrote it, on one `subject`, as a newer request takes an older's
+place (A-I12): a confirmation written `parallel` is never folded, and what makes one governed (a tool,
+a secret, a connection) or a quality review is read in its payload as written.
+
+## D365 · A card's excerpt is its words, not its markdown
+
+**Decided.** 159 characters and three dots, as theirs; `#`, `-`, `_` inside a word stay.
+
+## D366 · Old cards move, never vanish
+
+**Decided.** Nobody's for seven days: to everyone. Required and a month unanswered: to the
+project's director, else to everyone. Thirty days with no change: stale. Its gate stays closed.
+
+## D367 · The runs that went wrong, a hundred a page
+
+**Decided.** Failed, timed out or held by a limit, the newest first, each with why and what came
+of it; the cursor is the moment and the id. `lampd task history` says it.
+
+A badge reads `lampd inbox --counts`: how many need you, are broken, are to know and are
+not seen, and none of their words. What could not be read is named, and the counts are then «at
+least». A list read at once is bounded: a hundred tasks, two hundred runs, and it says there is more.
+
+## D368 · An agent never puts away the person's cards
+
+**Decided.** Paperclip's policy is open by default. Here it is disabled, and nothing writes another
+mode. A proposal to archive pins each card's version, and nothing is archived when one has moved.
+
+**Why.** An Inbox an agent can empty is one the person cannot trust.
+
+## D369 · One key for a quota card, whoever meets the limit
+
+**Decided.** A window read at its end (lane 4's park) and the provider's own words write the same
+card: the account and its reset, to five minutes (D317). A park with no reset keeps the account's.
+With nothing held for it and nothing run since, a card goes at its reset: what it said is no longer
+true. While a limit met after a run that went well holds, it stays.
+The key is claimed in engine.db (step 85, `quotaCards`): what is open is read and the new one
+written in one transaction, so two that meet the limit at the same moment write one card. A card
+that closes frees its key.
