@@ -291,12 +291,12 @@ enum SurvivorCircuitSuite {
 
         TestCase("L_500: a service that answers 500 is not healthy") { t in
             guard let fd = LoopbackTCP.listen(port: 0), let port = LoopbackTCP.boundAddress(fd)?.port else { return t.fail("no port") }
-            defer { Glibc.close(fd) }
+            defer { shut(fd) }
             Thread.detachNewThread {
                 while let connection = UnixSocket.accept(fd) {
                     _ = UnixSocket.readSome(connection)
                     _ = UnixSocket.sendAll(connection, Array("HTTP/1.0 500 Oops\r\n\r\n".utf8))
-                    Glibc.close(connection)
+                    shut(connection)
                 }
             }
             t.expectEqual(LiveProductReader.service("http://127.0.0.1:\(port)/"), .some(LiveProduct.Service(isRunning: true, isHealthy: false)))
@@ -350,4 +350,13 @@ enum SurvivorCircuitSuite {
             t.expect(Q.result(lampd, "c")["outcome"] as? String != "withdrawn", "not taken back")
         },
     ]
+
+    /// A descriptor closed on Linux and on a Mac alike.
+    static func shut(_ fd: Int32) {
+        #if canImport(Glibc)
+        _ = Glibc.close(fd)
+        #else
+        _ = Darwin.close(fd)
+        #endif
+    }
 }
