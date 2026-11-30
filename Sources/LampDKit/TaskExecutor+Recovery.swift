@@ -12,8 +12,11 @@ extension TaskExecutor {
         { tx, project, item in
             guard RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: brakes) else { return try RecoveryDesk.noBrake(tx, project, item) }
             let since = EngineRowCodec.stamp(tx.at.addingTimeInterval(-RetryAllowance.window))
-            let starts = try tx.query("SELECT r.createdAt AS at FROM runs r JOIN executions x ON x.id = r.execution WHERE r.project = ? AND x.item = ? AND r.createdAt > ?",
-                                      [.text(project), .text(item), .text(since)]).compactMap { $0["at"]?.text.flatMap(EngineRowCodec.date) }
+            // Of the item's own task, or of a role's run a wake about the item started.
+            let starts = try tx.query("""
+                SELECT r.createdAt AS at FROM runs r WHERE r.project = ? AND r.createdAt > ?
+                AND (EXISTS (SELECT 1 FROM executions x WHERE x.id = r.execution AND x.item = ?) OR EXISTS (SELECT 1 FROM wakes w WHERE w.run = r.id AND w.item = ?))
+                """, [.text(project), .text(since), .text(item), .text(item)]).compactMap { $0["at"]?.text.flatMap(EngineRowCodec.date) }
             if case .refused(let until, _) = RetryAllowance.continuation(starts, now: tx.at) { return until }
             return nil
         }

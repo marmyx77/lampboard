@@ -61,6 +61,18 @@ enum RetrySuite {
                 }
                 t.expect(try asked(all, at: t0 + 400) != nil, "six in the hour")
                 t.expectNil(try asked(all, at: t0 + 3700), "an hour after the first")
+                // A role's run that a wake about the item started is a start of it, though its task names no item.
+                try store.write { tx in
+                    let x = Engine.Execution(id: "r", origin: "auto", status: "done", spec: StoreChild.spec("r"), createdAt: t0 + 3700, updatedAt: t0 + 3700)
+                    try tx.insert(x)
+                    let run = Engine.Run(execution: "r", n: 1, project: "shop", role: "qa", state: .failed, unit: "u", account: "a", at: t0 + 3700)
+                    try tx.insert(run)
+                    var wake = WakeDesk.make(.init(project: "shop", role: "qa"), .continuationNeeded, source: .automation, item: "i1", by: .lampd, RecoveryDesk.actor, at: t0 + 3700)
+                    wake.run = run.id
+                    try tx.insert(wake)
+                }
+                t.expect(try asked(all, at: t0 + 3710) != nil, "a start of i1 ten seconds ago: spaced")
+                t.expectNil(try asked(all, at: t0 + 3710 + 7200), "and free two hours on")
             }
         },
 
