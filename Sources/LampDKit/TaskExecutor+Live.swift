@@ -48,6 +48,7 @@ extension TaskExecutor {
                 : "Before anything else, read agents/\(team.role)/\(RoleBundle.entry) in \(record.spec.folder): it says who you are. It is too long to be given to you here."
         }
         goal = { GoalStore(paths: paths).goal($0)?.line }
+        RecoveryDesk.allowance = Self.recoveryAllowance(brakes: brakes)
         // A plan a run writes first is asked about when the run begins and when it ends (A-I43).
         let review = PlanReview(paths: paths, planFile: { $0.planFile })
         plan = RunPlan(began: { try review.began($0, run: $1, spec: $2) },

@@ -53,7 +53,25 @@ public enum RegistroDigest {
         /// What the executor said of the reader's own runs: read with the rest, and no
         /// reason to start another. One that fails would wake itself for ever.
         public var own = false
+        /// Of a card lampd wrote itself, whatever author it names: an absence, a failure, a cap,
+        /// what its capture took from a turn (D329). It names who asks for the wake.
+        public var lampds = false
+        /// Its wake waits while nothing starts by itself (D242, D329): a card lampd wrote,
+        /// whatever author it names. The person's answer and gift are never held.
+        public var automatic = false
+        /// The person's own act: their answer, or what they gave.
+        public var persons = false
+        /// Who wrote the card: a role's own card never wakes that role (D329).
+        public var author = ""
     }
+
+    /// The roads by which lampd itself writes a card: what the executor and its caps say, an
+    /// absence, recovery, the director's silence, a cap's budget, what cannot be read, and
+    /// what the capture takes from a turn. Decided by the road, never by the author's word.
+    public static let lampdsRoads: Set<String> = [ItemSource.executor, "invariant", "recovery", "lampd", "budget", "registro", RegistroUnreadable.unreadable, "block", "net"]
+
+    /// Whether lampd wrote it, by its road or by its name.
+    public static func isLampds(_ item: RegistroItem) -> Bool { item.author == "lampd" || lampdsRoads.contains(item.source.via) }
 
     /// What a digest says, one by one. A thing that happens again has another key;
     /// one that only stands has the same.
@@ -62,7 +80,9 @@ public enum RegistroDigest {
         func add(_ reason: WakeReason, _ entry: RegistroState.Entry, _ line: String, at: Date, occurrence: String? = nil) {
             let key = occurrence.map { WakeKey.item(reason, entry.item.id, $0) } ?? WakeKey.item(reason, entry.item.id, at: at)
             let own = entry.item.source.via == ItemSource.executor && entry.item.owner.role != nil && entry.item.owner.role == director
-            out.append(Entry(reason: reason, item: entry.item.id, key: key, line: line, at: at, own: own && reason != .personAnswered && reason != .itemGiven))
+            let persons = reason == .personAnswered || reason == .itemGiven
+            out.append(Entry(reason: reason, item: entry.item.id, key: key, line: line, at: at, own: own && !persons,
+                             lampds: isLampds(entry.item) && !persons, automatic: isLampds(entry.item) && !persons, persons: persons, author: entry.item.author))
         }
         func after(_ date: Date) -> Bool { since.map { date > $0 } ?? true }
         let mine = state.all.filter { $0.item.owner.project == project }

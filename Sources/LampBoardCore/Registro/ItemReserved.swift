@@ -1,17 +1,17 @@
 import Foundation
 
-/// The items only `lampd` writes: a cap's card. Its identity is its own id, under a
+/// The items only `lampd` writes: a cap's card, its question of a run nobody can prove. Its identity is its own id, under a
 /// prefix nobody else may use, and a card is written once: said again, on any road,
 /// it changes nothing.
 public enum ItemReserved {
     public static let prefix = "lampd:card:"
-    static let idPrefix = "budget-"
+    static let idPrefixes = ["budget-", "recovery-"]
 
     public static func key(_ id: String) -> String { prefix + id }
 
-    /// `budget-` and a UUID.
+    /// `budget-` or `recovery-`, and a UUID.
     public static func isCard(_ id: String) -> Bool {
-        id.hasPrefix(idPrefix) && UUID(uuidString: String(id.dropFirst(idPrefix.count))) != nil
+        idPrefixes.contains { id.hasPrefix($0) && UUID(uuidString: String(id.dropFirst($0.count))) != nil }
     }
 
     /// Why an agent's writing is refused, or nil.

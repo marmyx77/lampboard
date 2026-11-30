@@ -10,19 +10,27 @@ import LampBoardCore
 ///   lampd work assign --item id --to role [--priority p] [--backlog]   given to a role: the person's, or its team's director's
 ///   lampd work depends --item id --on id,…               what it waits for (none: nothing)
 ///   lampd work part --item id [--of id]                  part of another
+///   lampd work messages --project p --role r | edit --id m --text t --version n | discard --id m | order --project p --role r --ids … | now --id m
+///                                                        what you said to a role and no run has read yet
+///   lampd work session --project p --role r [--item id] --fresh | --from-run id | --max-runs n …   the next run's session, and how long one goes on
+///   lampd work timer --project p --role r --every <minutes> … | --off   when a role looks by itself
 public enum WorkCommand {
 
     public typealias Output = TeamCommand.Output
 
     public static func main(_ arguments: [String], paths: LampDPaths, environment: [String: String] = ProcessInfo.processInfo.environment) -> Int32 {
-        let said = run(Array(arguments.dropFirst()), paths: paths, caller: .current(environment: environment, paths: paths), now: Date())
+        let said = run(Array(arguments.dropFirst()), paths: paths, caller: .current(environment: environment, paths: paths),
+                       executor: { TaskExecutor.live(paths: paths, config: LampDConfig.load(paths.configFile).config, environment: environment) }, now: Date())
         FileHandle.standardOutput.write(Data((said.text + "\n").utf8))
         return said.code
     }
 
-    static func run(_ args: [String], paths: LampDPaths, caller: WorkCaller, now: Date) -> Output {
+    static func run(_ args: [String], paths: LampDPaths, caller: WorkCaller, executor: () -> TaskExecutor? = { nil }, now: Date) -> Output {
         let verb = args.first ?? "", o = Options(Array(args.dropFirst()))
         do {
+            if ["messages", "edit", "discard", "order", "now"].contains(verb) { return try messages(verb, paths, o, caller, executor: executor, now: now) }
+            if verb == "session" { return try session(paths, o, caller, now: now) }
+            if verb == "timer" { return try timer(paths, o, caller, now: now) }
             if verb == "show" { return try show(paths, project: o.value("project"), item: o.value("item"), json: o.flag("json")) }
             guard let item = o.value("item")?.trimmed.nilIfEmpty else { return Output(text: "work \(verb) needs --item", code: 2) }
             switch verb {
@@ -32,7 +40,7 @@ public enum WorkCommand {
             case "block": return try block(paths, item, on: list(o.value("on")), caller, now: now)
             case "assign":
                 guard let role = o.value("to")?.trimmed.nilIfEmpty else { return Output(text: "work assign needs --to", code: 2) }
-                return try assign(paths, item, to: role, backlog: o.flag("backlog"), priority: o.value("priority"), caller, now: now)
+                return try assign(paths, item, to: role, backlog: o.flag("backlog"), priority: o.value("priority"), caller, executor: executor, now: now)
             case "depends": return try change(paths, item, caller, now: now) { tx, state in
                 try CheckoutDesk.depends(tx, item, on: list(o.value("on")), by: caller, state: state)
                 let on = try tx.blockers(of: item)
@@ -43,7 +51,7 @@ public enum WorkCommand {
                 try CheckoutDesk.part(tx, item, of: parent, by: caller, state: state)
                 return parent.map { "\(item) is part of \($0)" } ?? "\(item) is part of nothing"
             }
-            default: return Output(text: "lampd work show|take|release|review|block|assign|depends|part", code: 2)
+            default: return Output(text: "lampd work show|take|release|review|block|assign|depends|part|session|timer|messages|edit|discard|order|now", code: 2)
             }
         } catch let refused as CheckoutDesk.Refused {
             return Output(text: refused.description, code: 2)
@@ -115,7 +123,7 @@ public enum WorkCommand {
         }
     }
 
-    static func assign(_ paths: LampDPaths, _ item: String, to role: String, backlog: Bool, priority: String?, _ caller: WorkCaller, now: Date) throws -> Output {
+    static func assign(_ paths: LampDPaths, _ item: String, to role: String, backlog: Bool, priority: String?, _ caller: WorkCaller, executor: () -> TaskExecutor?, now: Date) throws -> Output {
         let state = RegistroStore(paths: paths).state()
         guard let entry = state[item] else { throw CheckoutDesk.Refused("no such item: \(item)") }
         let project = entry.item.owner.project
@@ -125,9 +133,21 @@ public enum WorkCommand {
         if case .no(let why) = RoleGate(paths: paths).ask(project, role), !RoleGate(paths: paths).mayWait(project, role) { throw CheckoutDesk.Refused(why) }
         let done = try TaskLedger(paths: paths).transact(now: now) { tx in
             try CheckoutDesk.follow(tx, state)
-            return try CheckoutDesk.assign(tx, item, to: role, backlog: backlog, priority: priority, by: caller, state: state)
+            let done = try CheckoutDesk.assign(tx, item, to: role, backlog: backlog, priority: priority, by: caller, state: state)
+            if done.changed { try CheckoutDesk.wake(tx, done.row, by: caller, automatic: RetrySwitch.isOn(word: tx.setting(RetrySwitch.name))) }
+            return done
         }
+        // Whoever still works on it as another's stops: two do not work on one thing (E-X5).
+        if let from = done.from, from != role { stopOld(paths, project: project, role: from, item: item, executor: executor, by: caller, now: now) }
         return Output(text: done.changed ? "\(item) is \(role)'s" + (done.row.state == .backlog ? ", for later" : "") : "\(item) is \(role)'s already", code: 0)
+    }
+
+    /// The run of the one it was taken from, stopped as a reassignment's: in line, it is over already.
+    static func stopOld(_ paths: LampDPaths, project: String, role: String, item: String, executor: () -> TaskExecutor?, by: WorkCaller, now: Date) {
+        guard let run = (try? Store.open(paths).read({ tx in try tx.openRuns(project: project, role: role).first { run in
+            try run.state.isLive && tx.get(Engine.Execution.self, run.execution)?.item == item
+        } })) ?? nil, let executor = executor() else { return }
+        _ = executor.stop(id: run.execution, .requested(by: by == .person ? .user : .agent, id: by.name, reason: "\(item) was given to another", at: now), patience: 2)
     }
 
     private static func change(_ paths: LampDPaths, _ item: String, _ caller: WorkCaller, now: Date,
@@ -148,6 +168,8 @@ public enum WorkCommand {
         let item: String, project: String, state: WorkState
         let role: String?, run: String?, since: String?, priority: String
         let waitsFor: [String], partOf: String?
+        /// Where it stands, said of one item alone.
+        let summary: String?
     }
 
     static func show(_ paths: LampDPaths, project: String?, item: String?, json: Bool) throws -> Output {
@@ -157,7 +179,8 @@ public enum WorkCommand {
                        [project, project, item, item].map { $0.map { .text($0) } ?? .null }, order: "project, createdAt, item").map { row in
                 Wire(item: row.item, project: row.project, state: row.state, role: row.role, run: row.run, since: row.lockedAt.map(EngineRowCodec.stamp),
                      priority: row.priority, waitsFor: try tx.unresolvedBlockers(of: row.item),
-                     partOf: try tx.query("SELECT other FROM workLinks WHERE item = ? AND kind = 'child_of'", [.text(row.item)]).first?["other"]?.text)
+                     partOf: try tx.query("SELECT other FROM workLinks WHERE item = ? AND kind = 'child_of'", [.text(row.item)]).first?["other"]?.text,
+                     summary: item == nil ? nil : try tx.summary(row.item))
             }
         }
         if json {
@@ -168,7 +191,7 @@ public enum WorkCommand {
         guard !rows.isEmpty else { return Output(text: "no work", code: 3) }
         return Output(text: rows.map { r in
             "\(r.item)  \(r.state.rawValue)" + (r.role.map { "  \(r.project)/\($0)" } ?? "  nobody's") + (r.run.map { "  in the hands of \($0)" } ?? "")
-                + (r.waitsFor.isEmpty ? "" : "  waits for \(r.waitsFor.joined(separator: ", "))")
+                + (r.waitsFor.isEmpty ? "" : "  waits for \(r.waitsFor.joined(separator: ", "))") + (r.summary.map { "\n\n" + $0 } ?? "")
         }.joined(separator: "\n"), code: 0)
     }
 }

@@ -35,3 +35,33 @@ extension TaskExecutor {
         return asked
     }
 }
+
+/// T-H09: who proposed a role is told what the person said of it, once, by a wake of its own.
+extension TaskExecutor {
+
+    /// One wake for each answer the person gave to a proposal of a role's, in the last window;
+    /// its key makes it one however often it is looked at, and a crash between the answer and
+    /// the wake is mended by the next look. Born kept while nothing starts by itself.
+    @discardableResult
+    func proposersTold(now: Date) -> Int {
+        guard Store.exists(paths), let store = try? Store.open(paths, now: { now }) else { return 0 }
+        let since = now.addingTimeInterval(-RegistroState.answerWindow)
+        let answered = RegistroStore(paths: paths).state().all.filter { entry in
+            guard entry.item.proposal != nil, entry.item.owner.role != nil, let closed = entry.closed, closed.reason == .answered else { return false }
+            return closed.at > since
+        }
+        guard !answered.isEmpty else { return 0 }
+        return ((try? store.write { tx -> Int in
+            let automatic = RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: brakes)
+            var made = 0
+            for entry in answered {
+                guard let proposer = entry.item.owner.role else { continue }
+                let outcome = entry.answer == RoleProposal.add ? "yes" : entry.answer == RoleProposal.notNow ? "no" : "changes"
+                let wake = WakeDesk.make(.init(project: entry.item.owner.project, role: proposer), .decisionResolved, source: .automation,
+                                         item: entry.item.id, by: .lampd, "roles", key: WakeKey.decision(entry.item.id, outcome: outcome), at: tx.at)
+                if try WakeRound.ask(tx, wake, automatic: automatic) { made += 1 }
+            }
+            return made
+        }) ?? 0)
+    }
+}

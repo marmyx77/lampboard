@@ -25,7 +25,7 @@ extension RoutineDesk {
         return Timer(project: project, role: role, policy: policy, last: date(row["lastAt"]) ?? made, version: row["version"]?.int ?? 0, updatedBy: row["updatedBy"]?.text ?? "")
     }
 
-    public func timers() throws -> [Timer] { try store.read { try $0.query("SELECT * FROM roleTimers ORDER BY project, role").compactMap(Self.timer) } }
+    public func timers() throws -> [Timer] { try store.read { try $0.query("SELECT * FROM routineTimers ORDER BY project, role").compactMap(Self.timer) } }
 
     /// The person's word alone.
     public func setTimer(_ project: String, _ role: String, _ policy: RoleTimer, asker: RoutineAsker) throws {
@@ -33,7 +33,7 @@ extension RoutineDesk {
         guard TeamAction.isName(project), TeamAction.isName(role) else { throw Problem("a role is <project>/<role>") }
         if policy.enabled { try assignable(project, role) }
         try store.write { tx in
-            _ = try tx.query("INSERT INTO roleTimers (project, role, policy, lastAt, version, updatedBy, createdAt, updatedAt) VALUES (?, ?, ?, NULL, 1, ?, ?, ?) "
+            _ = try tx.query("INSERT INTO routineTimers (project, role, policy, lastAt, version, updatedBy, createdAt, updatedAt) VALUES (?, ?, ?, NULL, 1, ?, ?, ?) "
                              + "ON CONFLICT (project, role) DO UPDATE SET policy = excluded.policy, updatedBy = excluded.updatedBy, updatedAt = excluded.updatedAt, version = version + 1",
                              [.text(project), .text(role), .text(Self.json(policy)), .text(asker.name), .text(EngineRowCodec.stamp(tx.at)), .text(EngineRowCodec.stamp(tx.at))])
         }
@@ -67,7 +67,7 @@ extension RoutineDesk {
         for t in try timers() where out.count < only {
             guard let due = try due(t, zone: zone, workToDo: workToDo), due <= at else { continue }
             let won = try store.write { tx in
-                try !tx.query("UPDATE roleTimers SET lastAt = ?, version = version + 1, updatedAt = ? WHERE project = ? AND role = ? AND version = ? RETURNING role",
+                try !tx.query("UPDATE routineTimers SET lastAt = ?, version = version + 1, updatedAt = ? WHERE project = ? AND role = ? AND version = ? RETURNING role",
                               [.text(EngineRowCodec.stamp(at)), .text(EngineRowCodec.stamp(at)), .text(t.project), .text(t.role), .int(Int64(t.version))]).isEmpty
             }
             if won { out.append(t) }

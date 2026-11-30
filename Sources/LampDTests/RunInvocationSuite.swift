@@ -109,8 +109,13 @@ enum RunInvocationSuite {
             let r = RunHealSuite.exec(p, ex, id: "i1", FakeClaude.say(FakeClaude.result("Done.")), configDir: p.home + "/account")
             let kept = ex.ledger.snapshot().lastRun("i1")?.evidence?.invocation
             t.expectEqual(kept, r?.run?.invocation)
-            t.expectEqual(kept?.tool, p.home + "/claude")
-            t.expectEqual(kept?.arguments, fixed)
+            // Masked wherever bwrap is (lane run): what was started is the command inside the mask.
+            let masked = kept.flatMap { k -> [String]? in
+                guard k.tool.hasSuffix("/bwrap"), let cut = k.arguments.firstIndex(of: "--") else { return nil }
+                return Array(k.arguments[(cut + 1)...])
+            }
+            t.expectEqual(masked?.first ?? kept?.tool, p.home + "/claude")
+            t.expectEqual(masked.map { Array($0.dropFirst()) } ?? kept?.arguments, fixed)
             t.expectEqual(kept?.directory, ExecutorSuite.folder(p))
             t.expectEqual(kept?.configDir, p.home + "/account", ":831")
             t.expectEqual(kept?.home, ProcessInfo.processInfo.environment["HOME"], ":831")

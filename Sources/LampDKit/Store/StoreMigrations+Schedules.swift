@@ -45,7 +45,7 @@ extension StoreMigrations {
         name TEXT PRIMARY KEY NOT NULL, isOn INTEGER NOT NULL, "by" TEXT NOT NULL, at TEXT NOT NULL
     ) STRICT;
 
-    CREATE TABLE roleTimers (
+    CREATE TABLE routineTimers (
         project TEXT NOT NULL, role TEXT NOT NULL, policy TEXT NOT NULL, lastAt TEXT, version INTEGER NOT NULL, updatedBy TEXT NOT NULL,
         createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL, PRIMARY KEY (project, role)
     ) STRICT;

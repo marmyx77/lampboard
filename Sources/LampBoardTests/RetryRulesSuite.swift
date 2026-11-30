@@ -235,6 +235,22 @@ enum RetryRulesSuite {
             t.expect(printed != nil && printed != .maxTurns, "\(String(describing: printed))")
         },
 
+        // Verifier six, E-T6 at d7f26012: the default of two and the cap of ten had no case.
+        TestCase("E-T6: two continuations of a turn limit unless the role says more, and never more than ten; none when it says none") { t in
+            func after(_ done: Int, _ most: Int? = nil) -> RetryPlan.Verdict {
+                let chain = [RetryPlan.Link(lane: nil, attempt: 0, at: now)] + (0..<done).map { RetryPlan.Link(lane: .maxTurns, attempt: $0 + 1, at: now) }
+                return most.map { RetryPlan.after(.maxTurns, chain: chain, now: now, sample: 0.5, maxTurns: $0) } ?? RetryPlan.after(.maxTurns, chain: chain, now: now, sample: 0.5)
+            }
+            let soon = at(RetryPlan.maxTurnsDelay)
+            t.expectEqual(after(0), .retry(lane: .maxTurns, attempt: 1, max: 2, at: soon), "the first, of two")
+            t.expectEqual(after(1), .retry(lane: .maxTurns, attempt: 2, max: 2, at: soon))
+            t.expectEqual(after(2), .exhausted(lane: .maxTurns, attempts: 2, max: 2), "a third is the person's")
+            t.expectEqual(after(9, 50), .retry(lane: .maxTurns, attempt: 10, max: 10, at: soon), "fifty asked is ten")
+            t.expectEqual(after(10, 50), .exhausted(lane: .maxTurns, attempts: 10, max: 10))
+            t.expectEqual(after(0, 0), .exhausted(lane: .maxTurns, attempts: 0, max: 0), "none said is none")
+            t.expectEqual(after(0, -3), .exhausted(lane: .maxTurns, attempts: 0, max: 0))
+        },
+
         // theirs: server/src/modules/execution-admission/domain/policy.test.ts › task execution policy › keeps never-configured distinct from explicit unlimited
         TestCase(":13 keeps never-configured distinct from explicit unlimited") { t in
             t.expectEqual(set(.absent, .null), .configured(nil)); t.expectEqual(set(.absent, json(#"{"maxConcurrentTasks":null}"#)), .configured(nil))

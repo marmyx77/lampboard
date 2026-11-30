@@ -20,7 +20,9 @@ public enum WakeAsker: Equatable, Sendable {
     }
 
     public static func current(environment: [String: String], paths: LampDPaths) -> WakeAsker {
-        of(.current(environment: environment), cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? "", environment: environment, paths: paths)
+        // The process that asks says whose run it is in, before anything written does.
+        if case .run(_, let project, let role) = WorkCaller.current(environment: environment, paths: paths) { return .role(project: project, role: role) }
+        return of(.current(environment: environment), cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? "", environment: environment, paths: paths)
     }
 
     static func unit(in cgroup: String) -> String? {

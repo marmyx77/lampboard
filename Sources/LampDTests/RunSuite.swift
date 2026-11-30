@@ -72,6 +72,27 @@ enum RunSuite {
                 _ = try m.executor.ledger.transact(now: t0 + 10) { try TaskExecutor.askStop($0, "t1", stop()) }
                 t.expectEqual(m.executor.lastGate(run, record), .stopAsked)
             }
+            // Verifier six, E-X1 at d7f26012: whose a Stop is was written as the person's whatever asked it.
+            for (asked, source) in [(stop(), "operator"), (stop(.system, "role"), "control_plane"),
+                                    (RunCancellation(source: .controlPlane, expected: true, initiator: .system, by: "budget", reason: "the cap", at: t0 + 10), "control_plane")] {
+                WorkF.with(t) { p in
+                    guard let (m, _, _) = running(p, t) else { return }
+                    _ = try m.executor.ledger.transact(now: t0 + 10) { try TaskExecutor.askStop($0, "t1", asked) }
+                    let row = get(p, "t1#1")
+                    t.expectEqual(row?.stopSource, source, "\(asked.by ?? "-")'s Stop")
+                    t.expectEqual(row.map(TaskExecutor.stoppedByPerson), source == "operator", "the person's only when it is theirs")
+                }
+            }
+            // Verifier six, E-Q17 at d7f26012: the role's own life asked at the last look had no case.
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                guard let (m, run, record) = running(p, t) else { return }
+                var mine = record
+                mine.team = TaskRecord.TeamRef(project: "shop", role: "ceo")
+                t.expectNil(m.executor.lastGate(run, mine), "a role that may run")
+                m.executor.roleGate = { project, role in "\(project)/\(role): its test failed" }
+                t.expectEqual(m.executor.lastGate(run, mine), .role("shop/ceo: its test failed"), "its test failed since the dispatch")
+            }
             WorkF.with(t) { p in
                 let m = launched(p)
                 _ = m.run(t0 + 5)
@@ -106,6 +127,22 @@ enum RunSuite {
                 m.executor.draining = { false }
                 _ = m.executor.dispatchDue(now: t0 + 60, enabled: [])
                 t.expectEqual(m.launcher.units.count, 1)
+            }
+        },
+
+        // Verifier six, E-Q12 at d7f26012: the look's own drain guard had no case (the dispatcher's covered it).
+        TestCase("E-Q12: while lampd closes a look writes nothing: no wake, no end, no recovery; the next lampd's look does") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = Machine(p)
+                WorkF.item(p, "b1", at: t0)
+                m.executor.draining = { true }
+                m.look(t0 + 1); m.look(t0 + 61)
+                t.expectEqual(m.said(), [], "nothing while it closes")
+                t.expectEqual(try Store.open(p).read { try $0.query("SELECT count(*) AS n FROM recoveryRuns") }.first?["n"]?.int, 0)
+                m.executor.draining = { false }
+                m.look(t0 + 62); m.look(t0 + 122)
+                t.expect(!m.said().isEmpty, "the next look takes it up: \(m.said())")
             }
         },
 

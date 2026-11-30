@@ -191,7 +191,7 @@ enum AnswerOnceSuite {
             typealias W = TeamWorkSuite
             let events = W.created(W.item("u", .blocked, role: "qa"))
             func verdict(_ events: [RegistroEvent], directed: Bool) -> AssignedWork.Verdict? {
-                AssignedWork.check(RegistroState(events: events), project: "shop", facts: .init(now: W.at(10), directed: directed)).first?.verdict
+                AssignedWork.check(RegistroState(events: events), project: "shop", facts: .init(now: W.at(10), director: "lead", directed: directed)).first?.verdict
             }
             t.expectEqual(verdict(events, directed: false), .violation(.unknownBlock), "nobody is started for it")
             t.expectEqual(verdict(events, directed: true), .waiting(.review))

@@ -528,7 +528,9 @@ enum AgentRunSuite {
             }
             let ran = FakeCodex.read(p.home, "ran").split(separator: "\n").map(String.init)
             t.expectEqual(ran.filter { $0.hasSuffix("/.ssh") }.count, 0, "neither goes into ~/.ssh: the agent's by its mark, the director's by the protected places: \(ran)")
-            t.expect(ExecutorSuite.task(p, "later")?.reason?.contains("asked again where it starts") == true, ExecutorSuite.task(p, "later")?.reason ?? "no reason")
+            // Refused at its launch, by its mark or by the folder's own gate (part D's FolderGate, which looks first).
+            let why = ExecutorSuite.task(p, "later")?.reason ?? "no reason"
+            t.expect(why.contains("asked again where it starts") || why.contains("where no run works"), why)
         },
         TestCase("an agent gives itself an agent: its folder, its role's file, teams.json: its role is not run by it until the person says, and one item asks them (verify2, V/ld2.sh)") { t in
             let p = ExecutorSuite.home(), t0 = ExecutorSuite.t0
@@ -686,7 +688,6 @@ enum AgentRunSuite {
             func why(_ dir: String?) -> String? { grants.refusal(TaskSpec(id: "t", adapter: .codex, folder: "/w", instructions: "x", configDir: dir), project: "shop", role: "ceo") }
             t.expectNil(why("/accounts/one"))
             t.expect(why("/accounts/two") != nil && why(nil) != nil, "another account")
-
             func size() -> Int { FileManager.default.contents(atPath: p.registroFile)?.count ?? 0 }
             TeamWaker.notAllowed(paths: p, project: "shop", role: "ceo", why: "one", now: t0)
             let once = size()

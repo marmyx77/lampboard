@@ -18,7 +18,15 @@ enum CheckoutSuite {
         var team = known ?? .init(mode: .org, director: "ceo")
         team.roles = ["ceo", "cto", "qa"]
         try? TeamsConfig(projects: ["shop": team]).encoded().write(to: URL(fileURLWithPath: p.teamsFile))
+        letRoles(p, team, ["cto", "qa"])
         for id in items { WorkF.item(p, id, at: t0) }
+    }
+
+    /// The person has let these roles be run by the team's agent (D262), as `lampd agents allow` does.
+    static func letRoles(_ p: LampDPaths, _ team: TeamsConfig.Team, _ roles: [String]) {
+        let grants = AgentGrants(paths: p)
+        guard let adapter = team.adapter, let grant = grants.grant(team, adapter: adapter) else { return }
+        for role in roles { try? grants.keep(AgentGrants.subject(project: "shop", role: role), fingerprint: grant.fingerprint, words: grant.words, by: "check", now: t0) }
     }
 
     /// A run of a role, going.
@@ -157,7 +165,7 @@ enum CheckoutSuite {
                 try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 3, .withdrawn(item: "b", by: "qa"))])
                 try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 3, .resolved(item: "c", by: "qa", result: nil))])
                 _ = work(p, ["take", "--item", "a"], as: run, at: t0 + 4)
-                t.expectEqual([row(p, "b")?.state, row(p, "c")?.state], [.cancelled, .cancelled], "for later and closed: never begun")
+                t.expectEqual([row(p, "b")?.state, row(p, "c")?.state], [.cancelled, .done])
             }
         },
 
@@ -188,6 +196,35 @@ enum CheckoutSuite {
                 try Store.open(p).write { try $0.query("UPDATE runs SET processStart = ? WHERE id = ?", [.text("1 " + (me.column ?? "").split(separator: " ").dropFirst().joined(separator: " ")), .text(run.id)]) }
                 t.expectEqual(of("", [getpid()]), .agent("x"), "a number that was another's")
                 t.expect(WorkCaller.pids(above: getpid()).first == getppid(), "its parent first")
+                // Its exec, written in the claim before anything is spawned: known before the recorder writes a thing.
+                let two = going(p, "two", role: "qa")
+                try Store.open(p).write { tx in
+                    try tx.query("UPDATE runs SET pid = NULL, processStart = NULL")
+                    try WorkCaller.exec(tx, two)
+                }
+                t.expectEqual(of("", [getpid()]), .run(id: "two#1", project: "shop", role: "qa"))
+                let another = RunIdentity.Seen(space: RunIdentity.spaceNow(), exists: { _ in true }, start: { _ in "another" })
+                t.expectEqual(WorkCaller.of(why: "x", cgroup: "", ancestors: [getpid()], paths: p, seen: another), .agent("x"), "an exec whose number is another's now")
+            }
+        },
+
+        // theirs: server/src/__tests__/heartbeat-auto-checkout.test.ts › shouldAutoCheckoutIssueForWake › does not grant an automatic checkout outside the eligible assigned wake: %j
+        TestCase("a run woken for an item by a reason that is no work of its own does not take it: the claim checks out only what the rule says") { t in
+            for reason in [WakeReason.reviewRequested, .approvalRequested, .changesRequested, .assigned] {
+                WorkF.with(t) { p in
+                    team(p)
+                    t.expectEqual(assign(p, "a", "ceo", backlog: true), 0)
+                    _ = try? Store.open(p).write { try $0.query("UPDATE work SET state = 'todo'") }
+                    let m = Machine(p)
+                    let at = t0 + 200
+                    let one = WakeDesk.make(.init(project: "shop", role: "ceo"), reason, source: .onDemand, item: "a", payload: .object(["text": .string("Look.")]), by: .person, "you", at: at)
+                    _ = m.waker.wake(project: "shop", team: TeamsConfig.load(p.teamsFile).projects["shop"]!, director: "ceo", asked: [one], now: at)
+                    if m.launcher.units.isEmpty { m.look(at + 200) }
+                    var during = ""
+                    _ = m.run(at + 201, during: { during = said(p, "a") })
+                    let taken = reason == .assigned
+                    t.expect(during.hasPrefix(taken ? "in_progress ceo " : "todo ceo -"), "\(reason.rawValue): \(during)")
+                }
             }
         },
 

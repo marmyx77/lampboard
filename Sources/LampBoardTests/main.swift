@@ -169,6 +169,13 @@ let suites: [TestSuite] = [
     TeamInstallSuite.suite,
     FirstTaskSuite.suite,
     TeamWorkSuite.suite,
+    RecoveryCoreSuite.suite,
+    RecoveryCoreSuite.pace,
+    RecoveryCoreSuite.continuations,
+    RecoveryCoreSuite.losses,
+    RecoveryCoreSuite.said,
+    RecoveryCoreSuite.handoffs,
+    WorkGraphSuite.suite,
     TeamSheetsSuite.suite,
     TeamMergeSuite.suite,
     TeamMergeFuzzSuite.suite,
@@ -308,6 +315,6 @@ let suites: [TestSuite] = [
     CostSuite.suite,
     BudgetSuite.suite,
     QuotaRowSuite.suite,
-] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites
+] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites + SessionRulesSuite.suites + [DependencyWakeSuite.suite] + [TimerPolicySuite.suite] + [QueueOrderSuite.suite] + FolderRulesSuite.suites + FolderTurnSuite.suites
 
 exit(TestRunner.runAndReport(suites, filters: TestRunner.filters(in: Array(CommandLine.arguments.dropFirst()))))

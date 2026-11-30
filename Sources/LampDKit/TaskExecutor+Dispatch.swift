@@ -179,6 +179,7 @@ extension TaskExecutor {
         }
         let moved = try tx.move(Engine.Run.self, id, seen: .queued, event: .dispatch, by: "dispatcher")
         guard let won = moved.won else { throw Held.gone(nil) }
+        try Self.noteAbout(tx, won)
         try tx.tell(won)
         return .go(won, record)
     }

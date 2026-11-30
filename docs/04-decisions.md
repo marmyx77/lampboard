@@ -9234,6 +9234,98 @@ folders of one name are two accounts and two files.
 
 **Signal to revisit.** A provider with no such endpoint.
 
+## D339 · Two runs in one folder go in together and are told, unless the person says one at a time
+
+**Decided.** As theirs on a folder of the person's own machine: with nothing set (`auto`) or
+`allow`, a second run goes into a folder somebody works in, and is told who is there and to
+coordinate through commits. Set to `serialize` (`lampd folder set --together serialize`, of the
+machine's projects, a project, a folder or a task) it waits, queued: not refused, not charged, its
+wakes kept, and it goes when the one before ends, the earliest first. A run that asked to be alone
+is waited for by every other. A folder is the top of its checkout, by its bytes; one of no
+repository is everything inside it; a worktree and a submodule are folders of their own.
+
+**Why.** One at a time by default was built first and turned eight cases of four lanes red that run
+a team's roles side by side in one folder (E-B3's three roles, E-Q2's hung launch). Theirs never
+locks a local folder. The wait is the person's to ask for, and with worktrees (D344) nobody shares.
+
+**Signal to revisit.** Two roles that undo each other's edits: then `serialize`, or worktrees, by default.
+
+## D340 · A holder silent for an hour holds nothing, unless its process is there
+
+**Decided.** As theirs, sixty minutes; a process proven alive holds for as long as it lives. What
+something else runs (`external`) holds nothing: nobody here can say when it is over.
+
+**Why.** A dead holder must park nobody for ever; a quiet one must not be overtaken.
+
+**Signal to revisit.** A run of hours with no output whose process nobody recorded.
+
+## D341 · A task's worktree is taken up as its last run left it, or left as it is and another is made
+
+**Decided.** The same commit, the same changes not committed, nobody inside, nothing half done,
+the branch written down: it is taken up, its own work and all. Anything else is left exactly as it
+is and said, and the task has another worktree, whose run is told where the old one is. On another
+branch, or of another repository, nothing runs: the person is told. Work a run left that nobody saw
+end is not gone on from. What it begins from is what is here: nothing is fetched.
+
+**Why.** Paperclip resets an unstarted worktree to its base, moves a branch forward, and can put a
+dirty one aside: each writes over a folder that may be somebody's.
+
+**Signal to revisit.** A task that has three worktrees.
+
+## D342 · What this engine made and wrote down, and nothing else, is taken away, by the person's word
+
+**Decided.** A worktree's line is written before git is asked; git keeps the engine's mark as the
+reason it is locked, which is the proof it made it and what keeps `prune` off one on a disk that is
+not there. Nothing is taken away by itself. `lampd folder remove` is the person's: never forced, and
+refused with every reason there is: a change, a file git has not, ignored ones too, a commit no
+remote has when asked now, a stash of its branch or of nobody's, something half done, a process in
+it, a live run, another disk, another mark. Its branch stays. A folder, a branch or a worktree that
+was there is never taken over: another name is.
+
+**Why.** Folders of people. An ignored file may be the only copy of a key.
+
+Amended after verifier three found a commit lost: a commit only the worktree's own HEAD has been at
+(one made on no branch, one a rebase left) keeps it, as theirs (`unique_reflog_commits`). The
+removal looks before it touches anything, moves the worktree aside (`git worktree move`), marks it,
+looks again there with no run let in, and asks git unforced; refused, it is moved back and marked.
+And whatever the reflog says (none kept, or expired): a commit `git fsck --no-reflogs --unreachable`
+finds keeps it when it was written since the worktree was, as theirs' `unreachable_base_objects`: by
+its object file's change time, which nobody sets back (a commit's date is its author's word), its
+pack's for one in a pack, and kept for one in none. An older one (an amend in the person's own
+checkout) is no work of its. More than 2000 such commits, or a HEAD that has been at more than
+2000, keeps it too.
+
+**Signal to revisit.** Twenty worktrees that all say they may go.
+
+Amended with lane agents: a run never works in a folder of keys or of lampd's and Claude Code's
+own (`~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.docker`, `~/.config/lampd`,
+`~/.local/state/lampd`, `~/.claude`), wherever a link points from, at the launch and at the last
+look, whoever caused it; and a folder that was another the last time the same task, or the same
+role, was given it is refused. The list becomes lane agents' `SpecGate.protectedRefusal` when the
+two meet.
+
+## D343 · Nothing a repository's own settings name is run when its folder is made ready
+
+**Decided.** Hooks, the file watcher and the filters of the repository's own configuration are off
+for git when `lampd` asks it, and a remote is not asked where that configuration names a program.
+
+**Why.** An agent can write them, and `lampd`'s service is not in its run: a hook it left would run
+as the person.
+
+**Signal to revisit.** A repository whose filters are its own and not the machine's: its files come
+out unfiltered in a worktree.
+
+## D344 · Every task in its project's folder, until the person says worktrees
+
+**Decided.** The machine, a project, a folder or a task is set with `lampd folder set`, by the person
+alone. With nothing set a task works where it always did. A role's own files stay in the project
+(`agents/<role>/`, under git): no separate home (E-K6), so what waits for it is the role's one run at a
+time (E-T17). What makes and unmakes a dev server is the project's own (E-K7).
+
+**Why.** A worktree by default would move every team's work out of sight the day it is installed.
+
+**Signal to revisit.** The person asking for worktrees twice.
+
 ## D262 · An agent is one entry of the registry, and what it does not take is refused
 
 **Decided.** The executor runs the agents of one list (`AgentRegistry`, `Agents.builtIn`):
@@ -9768,6 +9860,149 @@ wait. No verb, no socket and no configuration writes the word.
 **Why.** An update that began to start roles would be something automatic switched on by nobody.
 
 **Signal to revisit.** The owner's yes, with retries' brakes in.
+
+## D334 · A role has a session for each piece of work, and a change of what it was begun with begins another
+
+**Decided.** A session's scope is the role, and the piece of work the run is about. What a run
+begins with — agent, model, effort, permissions, instructions, skills, connections — is kept as
+fingerprints of its parts (`runConfigs`), with its folder; the next run of that session compares
+them, and a change begins a fresh one whose events and prompt say what changed and never with
+which value. Moments, ids of a run, paths and tokens are no part of it. A session an older lampd
+began has none, and goes on until it has: Paperclip begins every one of them again, which on an
+update would pay for each role's whole context at once. Of what an agent keeps for itself
+(Claude Code, Codex) nothing is rotated by a count; of the others at 200 runs, 2,000,000
+of input or 72 hours, or as the person says (`lampd work session`). The person's own word — that
+run's session, or a fresh one — comes before all of it, once.
+
+**Why.** One session for all a role does mixes its work, and one that goes on after its model or
+its permissions changed does what nobody configured any more.
+
+**Signal to revisit.** A role with an environment of its own (E-E): it is a part by then.
+
+## D335 · What lampd causes by itself is written, and kept until it may start anything by itself
+
+**Decided.** A piece of work whose blockers ended, a parent whose parts ended, a waiter of one
+that is stuck on the person: a wake each, written once for that state, by the look. While
+`RetrySwitch` is off it is born held (`automatic_off`) and rides with whatever else starts the
+role; the moment the word is on, it goes. A role's clock is not even claimed. The wakes of the
+roles that are not directors wait as `roles_off` while `RoleSwitch` is off (D333).
+
+**Why.** A cause forgotten because nothing starts yet is work lost on the day it may.
+
+**Signal to revisit.** Retries on.
+
+## D336 · Where a piece of work stands is written again by the write that ends each run
+
+**Decided.** One text an item (`workSummaries`): what is asked, what the last run did or what it
+failed at, the files it named, the next step. The next run reads it whatever its session, and so
+does a fresh session that has no transcript behind it. What a provider said of a failure is one
+line of it, as everything another wrote.
+
+**Why.** A session is lost, rotated or another's; the work is not.
+
+**Signal to revisit.** A page for it on the Mac and the phone (the screens' lanes).
+
+## D337 · What the person said waits behind a run as their own, and «now» stops what runs as a message's
+
+**Decided.** A message of the person's to a role is a wake of its own, and stays theirs until
+a run has read it: `lampd work edit` from the version they read, `discard`, `order`, `now`. Taken
+back, a run that was only for it is taken back with it; a run already started has it, and says so
+(`message_already_started`). `now` puts it first and stops the turn that runs with the source
+`queued_message`: what that turn had read is told again with the new words, in the run behind it,
+and not by itself a second time (`interrupted`). Only the person touches these, from their own
+hands (`WorkCaller.person`).
+
+**Why.** «Stop, do Y» with a Stop and a new wake is two gestures, and the first loses what was read.
+
+**Signal to revisit.** A screen for it on the Mac and the phone.
+
+## D338 · Given to another, the first's run in line is over
+
+**Decided.** When a piece of work changes hands, the run of the one it was taken from that has
+not started is cancelled (`item_reassigned`), its wakes about it are nobody's, and the new one is
+woken at once; one that runs is stopped as the reassignment's. A run about it of anybody else is
+left alone. An item given on a screen (`given`) is the same assignment, once for each gift.
+
+**Why.** Two roles on one thing is work done twice.
+
+**Signal to revisit.** Two roles meant to share an item.
+
+## D323 · A block is not lifted before the run that takes it up
+
+Paperclip lifts a block when its sweep continues the task, and puts it back exactly — its
+time, its unblock owner, that the owner was told — when admission refuses. Here the sweep asks
+for a wake and changes nothing else: the checkout of the run that takes the item lifts it. A
+refused continuation has nothing to put back, and a kill between the two leaves nothing half
+done. `blocked_with_live_run` is therefore no absence: the run has it.
+
+## D324 · A wait is a fact that was looked at
+
+An item that says it is blocked on a question, an approval, a review, a limit, a cap or a stop
+waits only while there is one: an open question of its role, a window that opens at a known
+time, a cap that holds, a run the person stopped. With nothing behind it, it is an absence,
+and says what it claimed. A credential is the exception: only the person has one, and the block
+itself is the question.
+
+## D325 · A run, or a wake, is a path for its own item
+
+The run of a role used to cover every item of the role, and what the team's page judged was
+not what the round judged. Both read `RecoveryDesk.facts`, item by item: the runs that had a
+wake about it, that carry it out, or that hold it. What `lampd` wrote itself is a notice: it is
+work only once it is given to somebody, so an absence never breeds another.
+
+## D326 · Not sure is alive
+
+A run that systemd calls gone is ended; its work is taken up again by itself only when its own
+recorded process is dead too — another boot, a number nobody has, a number somebody else has.
+Where that cannot be told, the item is left and said. A run past any end and with no proof is
+asked of the person, once for the version of its row, by a card only `lampd` writes; «it has
+stopped» goes on with it, unless it is seen alive.
+
+## D327 · What a run's end asks for is looked at once, after it
+
+Not in the end's own transaction: a process killed between the two leaves it whole for the next
+look, and `recoveryRuns` makes it once. A run that fails for its own fault is continued once,
+told what was cut and which of its actions have an outcome nobody knows; that one failing too is
+one card — the failure's own — with the cause and the next step. While retries are off nothing is
+asked for, and what would have been is written beside the run (D242).
+
+## D328 · With no brake put, recovery takes nothing up
+
+The cap over every automatic road together (E-T9) is lane A's. Recovery keeps none of its own:
+`RecoveryDesk.allowance` is put by whoever has it, and until then it answers «not now» to the
+sweep and to a run's end alike. A switch that is on by mistake starts nothing.
+
+## D329 · A card lampd writes wakes nobody by itself
+
+Verifier six, on a real systemd with the retries off: a director whose run failed with a 529
+started again at 19, 34 and 38 minutes, each time woken by a card of lampd's own — «Nobody will
+pick this up» about its item, then about the failure's own card — through `problem_broken` and
+`problem_back`. D248 kept out only what the executor writes of a reader's own runs. Now every
+card lampd wrote itself (an absence, a failure, a director not responding, a cap) is read with
+the rest of the digest, and the wake it causes is automatic: born held `automatic_off` while
+nothing starts by itself, let go only when the retries are on, and then counted with the
+automatic starts. Only the person's act, or the person's words, starts a run for it.
+
+**Amended (verifier seven, at a5df85ba).** Two roads still woke a director with the retries
+off: lampd's capture wrote a director's own «PROBLEM: …» as a card with the author `agent`, and
+its `problem_broken` started the director again at 17 minutes; a cap's, a park's and a
+rejection's card were written under the worker's name. «lampd's own» was read from the author
+word. It is now read from the road the card came in by (`RegistroDigest.lampdsRoads`: the
+executor and its caps, an absence, recovery, the director's silence, a budget, what cannot be
+read, and the capture's `block` and `net`), whatever author it names. The person's answer and
+what they gave go at once. A role's own card (`lampd item new` from a role's run) still wakes
+its director: the switch is about restarts, not the team's own conversation. Two brakes keep that
+from being a retry by another door. A card never wakes the role that wrote it, and one about an
+item whose newest run of that role failed or was cut short is kept with the rest while nothing
+starts by itself. Every start a role's card causes is counted under the hour's cap (E-T9,
+`work.card` at its launch), so a role that keeps writing cards to restart its director meets the
+cap; the person's own word waiting behind such a run lets it go.
+
+Considered and refused: holding every wake but the person's act, an agent's card too. It would
+stop the team's own conversation while the retries are off: no director would read its roles'
+cards until the person spoke. About forty-five cases across five lanes stood on that loop, and the
+switch was never meant to stop it. Refused by the coordinator, 30 November.
+
 ## D370 · An agent's run is in a registered project's folder, on the account it was given
 
 **Decided.** A spec an agent hands `lampd task start|run` or `agents test` names a folder that is a

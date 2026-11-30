@@ -1310,7 +1310,7 @@ protect Sources/LampBoardCore/Teams/RoleChain.swift
 attack_swift "a chain that does not see a manager who is over" "a healthy chain has nothing to mend" 1 <<'PY'
 p = "Sources/LampBoardCore/Teams/RoleChain.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("status: over.contains($0.slug) ? .terminated : paused", "status: paused", 1))
+open(p, "w").write(s.replace("            if boss.status == .terminated { broke(.terminated, found) }\n", "", 1))
 PY
 
 chapter "What was spent, and the caps"
@@ -1383,6 +1383,251 @@ attack_platform Scripts/test-lampd.sh "a number that was another's process taken
 p = "Sources/LampDKit/CheckoutDesk+Caller.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("return identity.verdict(seen) == .alive", "return true", 1))
+PY
+
+protect Sources/LampBoardCore/Work/SessionRules.swift
+attack_swift "a timer about a piece of work taken for one about nothing" "a timer about nothing begins a fresh session" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/SessionRules.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('known.needsFreshSession(scoped: scoped)', 'known.needsFreshSession(scoped: !scoped)', 1))
+PY
+
+protect Sources/LampBoardCore/Work/SessionFingerprint.swift
+attack_swift "a secret named by its value" "a secret is the version it has" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/SessionFingerprint.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let version = secrets[key]', 'if let version = secrets[key], version.isEmpty', 1))
+PY
+
+protect Sources/LampBoardCore/Work/DependencyWake.swift
+attack_swift "a self-block woken straight back" "said to wait by its own role: never woken back" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/DependencyWake.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return !(r.by == owner && !changed)', 'return true', 1))
+PY
+
+protect Sources/LampBoardCore/Work/TimerPolicy.swift
+attack_swift "a cap of no money that still rings" "a cap of no money is never" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/TimerPolicy.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('|| dailyRuns == 0 || dailyMicroUsd == 0', '|| dailyRuns == 0', 1))
+PY
+
+protect Sources/LampBoardCore/Work/QueueLine.swift
+attack_swift "recovery taking a person's turn" "many slots at once: recovery's share" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/QueueLine.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('!remaining.contains(where: \\.holdsRecoveryShare), ', '', 1))
+PY
+
+protect Sources/LampBoardCore/Work/ContinuationSummary.swift
+attack_swift "an old summary's paths before the latest run's" "the latest run's paths before the older ones" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/ContinuationSummary.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('touched([run.result, section(before, "Files touched")])', 'touched([section(before, "Files touched"), run.result])', 1))
+PY
+
+protect Sources/LampDKit/WakeDesk+Messages.swift
+attack_platform Scripts/test-lampd.sh "a message changed from an older reading" "changed until a run reads it" <<'PY'
+p = "Sources/LampDKit/WakeDesk+Messages.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let version, version != wake.version { throw MessageFault.changed(version: wake.version) }', '', 1))
+PY
+
+protect Sources/LampDKit/CheckoutDesk+Work.swift
+attack_platform Scripts/test-lampd.sh "a reassignment that leaves the first's run in line" "given to another while the first's run is in line" <<'PY'
+p = "Sources/LampDKit/CheckoutDesk+Work.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('            if let before = row.role { try takeFrom(tx, item, role: before, project: row.project) }\n', '', 1))
+PY
+
+protect Sources/LampDKit/WakeDesk+Round.swift
+attack_platform Scripts/test-lampd.sh "a role's clock that rings an hour early" "over the hour that happens twice" <<'PY'
+p = "Sources/LampDKit/WakeDesk+Round.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("due <= tx.at else { continue }", "due <= tx.at.addingTimeInterval(3600) else { continue }", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Dispatch.swift
+protect Sources/LampDKit/WakeDesk+Pass.swift
+attack_platform Scripts/test-lampd.sh "every one-run guard of a role taken out, the rows' and the unit's" "a race for real" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Dispatch.swift"
+s = open(p).read()
+s = s.replace("        if let one = before.first { throw Held.predecessor(one.id) }\n", "        _ = before\n", 1)
+s = s.replace("first(where: { $0.id != id && $0.state.isLive }) { throw Held.predecessor(one.id) }", "first(where: { $0.id != id && $0.state.isLive && false }) { throw Held.predecessor(one.id) }", 1)
+s = s.replace("            if let unit = unitStillThere(before: run, known) { throw Held.predecessor(unit) }", "            if let unit = unitStillThere(before: run, known), false { throw Held.predecessor(unit) }", 1)
+open(p, "w").write(s)
+p = "Sources/LampDKit/WakeDesk+Pass.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        if let open = try tx.openRuns(of: role.scope).first {", "        if let open = try tx.openRuns(of: role.scope).first(where: { _ in false }) {", 1))
+PY
+
+protect Sources/LampBoardCore/Registro/RegistroDigest.swift
+attack_platform Scripts/test-lampd.sh "lampd's own card read from its author word" "a card lampd writes wakes nobody while nothing starts by itself" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroDigest.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('item.author == "lampd" || lampdsRoads.contains(item.source.via)', 'item.author == "lampd"', 1))
+PY
+
+protect Sources/LampBoardCore/Registro/RegistroDigest.swift
+attack_platform Scripts/test-lampd.sh "the capture's cards taken for a role's" "a card lampd writes wakes nobody while nothing starts by itself" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroDigest.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(', "block", "net"]', ']', 1))
+PY
+
+protect Sources/LampDKit/WakeDesk.swift
+attack_platform Scripts/test-lampd.sh "a role woken by its own card" "a role's own card never wakes that role" <<'PY'
+p = "Sources/LampDKit/WakeDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if !entry.persons, entry.author == scope.role { continue }\n", "", 1))
+PY
+
+protect Sources/LampDKit/WakeDesk.swift
+attack_platform Scripts/test-lampd.sh "a card about an item whose last run failed, let go" "a role's own card never wakes that role" <<'PY'
+p = "Sources/LampDKit/WakeDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('return [RunState.failed, .timedOut, .interrupted].map(\\.rawValue).contains(last ?? "")', 'return last == "never"', 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "a role's cards' starts under no cap" "count under the hour's cap" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if repair || card, run.lane == nil, try !RetryDesk.personWaits", "if repair, run.lane == nil, try !RetryDesk.personWaits", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Retry.swift
+attack_platform Scripts/test-lampd.sh "the person's word stuck behind a card's capped run" "count under the hour's cap" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Retry.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("run.lane == nil, try !RetryDesk.personWaits(tx, run),", "run.lane == nil,", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/AssignedWork.swift
+attack_swift "a project's signal that names every absence, five hundred lines of it" "an absence becomes one item with its identity" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/AssignedWork.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let shown = findings.prefix(3).map(\\.detail)", "let shown = findings.prefix(500).map(\\.detail)", 1))
+PY
+
+protect Sources/LampDKit/TeamWaker+Absences.swift
+attack_platform Scripts/test-lampd.sh "a card of one item from before left open beside the project's signal" "what nobody will pick up is one signal for the project" <<'PY'
+p = "Sources/LampDKit/TeamWaker+Absences.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            if known.hasPrefix(key + \":\") { out.append(RegistroEvent(at: now, .probe(identityKey: known, ok: true))) }\n", "", 1))
+PY
+
+protect Sources/LampDKit/TeamWaker+Absences.swift
+attack_platform Scripts/test-lampd.sh "a project's signal that passes with work still nobody's" "what nobody will pick up is one signal for the project" <<'PY'
+p = "Sources/LampDKit/TeamWaker+Absences.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(".probe(identityKey: key, ok: violations.isEmpty)", ".probe(identityKey: key, ok: true)", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/AssignedWork.swift
+attack_swift "a block that says nothing, an absence whatever its director" "a block that says nothing waits for a director that runs" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/AssignedWork.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("f.reviewPending = f.reviewPending || (facts.director != nil && facts.directed) || entry.directorNote != nil", "break", 1))
+PY
+
+protect Sources/LampBoardCore/Teams/AssignedWork.swift
+attack_swift "a director's note that does not answer a block that says nothing" "a block that says nothing waits for a director that runs" 1 <<'PY'
+p = "Sources/LampBoardCore/Teams/AssignedWork.swift"
+s = open(p).read()
+open(p, "w").write(s.replace(" || entry.directorNote != nil", "", 1))
+PY
+
+protect Sources/LampDKit/RecoveryDesk+Facts.swift
+attack_platform Scripts/test-lampd.sh "the director's standing not read into the facts" "the director has what is blocked while it runs" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Facts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        out.directed = try Self.directed(tx, project: project, director: director)\n", "", 1))
+PY
+
+protect Sources/LampDKit/RecoveryDesk+Facts.swift
+attack_platform Scripts/test-lampd.sh "a director whose last run failed taken as having what is blocked" "the director has what is blocked while it runs" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Facts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return last == RunState.succeeded.rawValue", "return last != \"\"", 1))
+PY
+
+protect Sources/LampBoardCore/Work/RetryPlan.swift
+attack_swift "three continuations of a turn limit by default" "two continuations of a turn limit unless the role says more" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/RetryPlan.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("public static let maxTurnsDefault = 2", "public static let maxTurnsDefault = 3", 1))
+PY
+
+protect Sources/LampBoardCore/Work/RetryPlan.swift
+attack_swift "a role's turn-limit continuations with no cap" "two continuations of a turn limit unless the role says more" 1 <<'PY'
+p = "Sources/LampBoardCore/Work/RetryPlan.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("min(max(0, maxTurns), maxTurnsCap)", "max(0, maxTurns)", 1))
+PY
+
+protect Sources/LampDKit/TeamWaker.swift
+attack_platform Scripts/test-lampd.sh "a look that writes while lampd closes" "while lampd closes a look writes nothing" <<'PY'
+p = "Sources/LampDKit/TeamWaker.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard !executor.draining() else { return [:] }", "", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Claim.swift
+attack_platform Scripts/test-lampd.sh "a role whose life failed since the dispatch, started at the last look" "read again at the last look" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Claim.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        if let team = record.team, let why = roleGate(team.project, team.role) { return .role(why) }\n", "", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Stop.swift
+attack_platform Scripts/test-lampd.sh "every Stop written as the person's" "read again at the last look" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Stop.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("$0.stopSource = request.source.rawValue", "$0.stopSource = RunCancellation.Source.operator.rawValue", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Dispatch.swift
+attack_platform Scripts/test-lampd.sh "a launch that does not say what its wakes were about" "the launch names b1" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Dispatch.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        try Self.noteAbout(tx, won)\n", "", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Recovery.swift
+attack_platform Scripts/test-lampd.sh "an item's hour that forgets the starts a hold took from their wakes" "and the six are still counted" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Recovery.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("e.kind = ? AND j.value = ?", "e.kind = ? AND j.value = ? AND 0", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+Recovery.swift
+attack_platform Scripts/test-lampd.sh "an item's hour counting another project's starts" "another project's starts of an item of the same name" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+Recovery.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("FROM runs r WHERE r.project = ? AND", "FROM runs r WHERE (r.project = ? OR 1) AND", 1))
+PY
+
+protect Sources/LampDKit/CheckoutDesk.swift
+attack_platform Scripts/test-lampd.sh "every wake checking out its item whatever its reason" "no work of its own does not take it" <<'PY'
+p = "Sources/LampDKit/CheckoutDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard auto else { continue }", "_ = auto", 1))
+PY
+
+protect Sources/LampDKit/CheckoutDesk.swift
+attack_platform Scripts/test-lampd.sh "a run known only once its recorder has written" "two roles take the same item at the same moment" <<'PY'
+p = "Sources/LampDKit/CheckoutDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("        try WorkCaller.exec(tx, run)\n", "", 1))
+PY
+
+protect Sources/LampDKit/TaskExecutor+SessionRules.swift
+attack_platform Scripts/test-lampd.sh "a session resumed in another folder than its own" "placed in another folder than its session's" <<'PY'
+p = "Sources/LampDKit/TaskExecutor+SessionRules.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("SessionRules.moved(saved: before.folder, now: try tx.runFolder(record))", "SessionRules.moved(saved: before.folder, now: record.spec.folder)", 1))
 PY
 
 # A run lost one night a year, and one that comes twice: no day but those two shows it.
@@ -2049,7 +2294,7 @@ protect Sources/LampBoardCore/Teams/AssignedWork.swift
 attack_swift "a block its director answered called work nobody picks up" "said by it once it wrote" 1 <<'PY'
 p = "Sources/LampBoardCore/Teams/AssignedWork.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('facts.directed || entry.directorNote != nil ?', 'facts.directed ?', 1))
+open(p, "w").write(s.replace(' || entry.directorNote != nil', '', 1))
 PY
 
 # And a project named after the worktree its session happened to be in.
@@ -3204,11 +3449,11 @@ open(p, "w").write(s.replace('if item.edition != nil, entry.asked.shapeChanged(b
 PY
 
 # Z1: a director that failed and is not started again is nobody (D207).
-protect Sources/LampDKit/TeamWaker+Absences.swift
+protect Sources/LampDKit/RecoveryDesk+Facts.swift
 attack_platform Scripts/test-lampd.sh "a failed director still counted on" "its failed run is one" <<'PY'
-p = "Sources/LampDKit/TeamWaker+Absences.swift"
+p = "Sources/LampDKit/RecoveryDesk+Facts.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('case .failed, .unknown: return false', 'case .unknown: return false', 1))
+open(p, "w").write(s.replace('return last == RunState.succeeded.rawValue', 'return last != ""', 1))
 PY
 
 # Z1: the one signal per item of 2.6.1 closes.
@@ -4177,6 +4422,38 @@ s = open(p).read()
 open(p, "w").write(s.replace("guard checkHome || fixture else {", "guard checkHome || fixture || port > 0 else {", 1))
 PY
 
+# Recovery (D323-D327): nothing of it starts anything while retries are off.
+protect Sources/LampDKit/RecoveryDesk+Sweep.swift
+attack_platform Scripts/test-lampd.sh "recovery asking for a wake with the retries off" "an item with no path is said, and nothing is asked for" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Sweep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("guard on else { return .off }", "", 1))
+PY
+
+# Two lampd that see the same item are one claim, because the second reads the facts again.
+protect Sources/LampDKit/RecoveryDesk+Sweep.swift
+attack_platform Scripts/test-lampd.sh "a claim on facts read before the lock" "the facts are read again under the lock" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Sweep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let fresh = RegistroStore(paths: paths).state()", "let fresh = state", 1))
+PY
+
+# Not sure is alive (D326).
+protect Sources/LampDKit/RecoveryDesk+Sweep.swift
+attack_platform Scripts/test-lampd.sh "work taken from a process nobody proved gone" "nor a process that is not proven gone" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Sweep.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("return identity.verdict() == .dead", "return identity.verdict() != .alive", 1))
+PY
+
+# A continuation that fails too is the person's, not a third run (E-W12).
+protect Sources/LampDKit/RecoveryDesk+Ends.swift
+attack_platform Scripts/test-lampd.sh "a continuation continued for ever" "one continuation, told what was cut" <<'PY'
+p = "Sources/LampDKit/RecoveryDesk+Ends.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("f.alreadyFailed = reasons.contains { PointlessContinuation.isContinuation($0) }", "f.alreadyFailed = false", 1))
+PY
+
 # A team's files, work given, and a yes (D270-D274).
 protect Sources/LampDKit/Roles/TeamDesk.swift
 attack_platform Scripts/test-lampd.sh "a file that leaves a team deleted, not kept" "a restore takes away a file that is no text and a later one brings it back" <<'PY'
@@ -4275,6 +4552,47 @@ attack_platform Scripts/test-lampd.sh "a run that goes on past its cap" "a run i
 p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if stopping { return true }", "if stopping { return false }", 1))
+PY
+
+# The folders of people (D339-D343).
+protect Sources/LampBoardCore/Folders/FolderFreshness.swift
+attack_platform Scripts/test-lampd.sh "a run on work somebody else left" "its own work not committed goes on in it" <<'PY'
+p = "Sources/LampBoardCore/Folders/FolderFreshness.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if seen.head != left.head || seen.changes != left.changes {", "if seen.head == \"never\" {", 1))
+PY
+
+protect Sources/LampDKit/WorktreeKeeper.swift
+attack_platform Scripts/test-lampd.sh "a folder taken away with a file git has not" "each thing in it keeps it" <<'PY'
+p = "Sources/LampDKit/WorktreeKeeper.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("git.changes(ignored: true)", "git.changes()", 1))
+PY
+
+attack_platform Scripts/test-lampd.sh "a folder taken away with a commit only its HEAD remembers" "only its HEAD remembers them" <<'PY'
+p = "Sources/LampDKit/WorktreeKeeper.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("            out += try Self.onlyInReflog(git, gitDirectory: gitDirectory)\n", "", 1))
+PY
+
+attack_platform Scripts/test-lampd.sh "a folder taken away by force" "git, never forced, keeps it" <<'PY'
+p = "Sources/LampDKit/WorktreeKeeper.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('["worktree", "remove", "--", aside]', '["worktree", "remove", "--force", "--force", "--", aside]', 1))
+PY
+
+protect Sources/LampDKit/WorktreeGit.swift
+attack_platform Scripts/test-lampd.sh "a hook of the repository's run by lampd" "nothing a repository's own settings name is run" <<'PY'
+p = "Sources/LampDKit/WorktreeGit.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('"-c", "core.hooksPath=/dev/null", ', "", 1))
+PY
+
+protect Sources/LampBoardCore/Folders/FolderTurn.swift
+attack_platform Scripts/test-lampd.sh "two runs in one folder set to one at a time" "«serialize» of one task alone makes it wait" <<'PY'
+p = "Sources/LampBoardCore/Folders/FolderTurn.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("let alone = concurrency == .serialize ? holders.first : holders.first { !$0.shares }", "let alone = holders.first { !$0.shares }", 1))
 PY
 
 protect Sources/LampDKit/Budgets/BudgetedProcess.swift

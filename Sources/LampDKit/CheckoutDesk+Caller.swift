@@ -20,30 +20,42 @@ public enum WorkCaller: Equatable, Sendable {
     public static func current(environment: [String: String], paths: LampDPaths) -> WorkCaller {
         guard case .agent(let why) = Caller.current(environment: environment) else { return .person }
         let cgroup = (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""
-        let above = pids(above: ProcessInfo.processInfo.processIdentifier)
-        // A run's process is written down just after it starts: one that asks at once waits for it.
-        for _ in 0..<20 {
-            let found = of(why: why, cgroup: cgroup, ancestors: above, paths: paths)
-            guard case .agent = found, someUnnamed(paths) else { return found }
-            usleep(100_000)
-        }
-        return of(why: why, cgroup: cgroup, ancestors: above, paths: paths)
+        return of(why: why, cgroup: cgroup, ancestors: pids(above: ProcessInfo.processInfo.processIdentifier), paths: paths)
     }
 
-    /// A run is going whose process is not written yet.
-    private static func someUnnamed(_ paths: LampDPaths) -> Bool {
-        guard Store.exists(paths), let store = try? Store.open(paths) else { return false }
-        return ((try? store.read { try $0.query("SELECT 1 FROM runs WHERE state = 'running' AND pid IS NULL AND unit <> ? LIMIT 1", [.text(TaskExecutor.externalUnit)]) }) ?? []).isEmpty == false
+    /// The run's own exec, written in the claim's transaction, before anything is spawned:
+    /// whatever its agent asks, its exec is above it already (E-Q15). Nothing waits for a
+    /// write that comes after.
+    static let execKind = "work.exec"
+
+    static func exec(_ tx: StoreTransaction, _ run: Engine.Run) throws {
+        let me = RunIdentity.of(ProcessInfo.processInfo.processIdentifier)
+        guard let column = me.column else { return }
+        try tx.note(run: run.id, kind: execKind, sourceEvent: execKind, by: "exec", payload: .object(["pid": .number(Double(me.pid)), "processStart": .string(column)]))
+    }
+
+    /// The identities a run is known by: its exec's, then what its recorder wrote of its agent.
+    static func identities(_ tx: StoreTransaction, _ run: Engine.Run) throws -> [RunIdentity] {
+        var out: [RunIdentity] = []
+        for event in try tx.all(Engine.RunEvent.self, where: "run = ? AND kind = ?", [.text(run.id), .text(execKind)]) {
+            guard case .object(let f)? = event.payload, case .number(let pid)? = f["pid"], case .string(let column)? = f["processStart"] else { continue }
+            var row = run
+            row.pid = Int(pid)
+            row.pgid = nil
+            row.processStart = column
+            if let one = RunIdentity(row) { out.append(one) }
+        }
+        if let recorded = RunIdentity(run) { out.append(recorded) }
+        return out
     }
 
     static func of(why: String, cgroup: String, ancestors: [Int32], paths: LampDPaths, seen: RunIdentity.Seen = .now) -> WorkCaller {
         guard Store.exists(paths), let store = try? Store.open(paths), let live = try? store.read({ tx in
-            try tx.all(Engine.Run.self, where: "state = 'running' AND project IS NOT NULL AND role IS NOT NULL")
+            try tx.all(Engine.Run.self, where: "state = 'running' AND project IS NOT NULL AND role IS NOT NULL").map { ($0, try identities(tx, $0)) }
         }) else { return .agent(why) }
-        let found = live.first { run in
-            guard let identity = RunIdentity(run), ancestors.contains(identity.pid) else { return false }
-            return identity.verdict(seen) == .alive
-        } ?? WakeAsker.unit(in: cgroup).flatMap { unit in live.first { $0.execution == unit } }
+        let found = live.first { _, known in
+            known.contains { ancestors.contains($0.pid) && $0.verdict(seen) == .alive }
+        }?.0 ?? WakeAsker.unit(in: cgroup).flatMap { unit in live.first { $0.0.execution == unit }?.0 }
         guard let run = found, let project = run.project, let role = run.role else { return .agent(why) }
         return .run(id: run.id, project: project, role: role)
     }
