@@ -16,10 +16,10 @@ public enum RoutineAsker: Equatable, Sendable {
     static let variables = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "LAMPBOARD_RUN_MARK", "CODEX_SANDBOX", "OPENCODE"]
     /// An agent's program anywhere above: a session it started is its own.
     static let programs: Set<String> = ["claude", "codex", "opencode", "agy", "gemini", "aider", "goose", "cursor-agent", "amp", "crush", "qwen"]
-    /// Where the person comes in: their terminal, or a login over the network. tmux and
-    /// zellij are not: a server of theirs is anybody's who started it.
-    static let doors: Set<String> = ["sshd", "sshd-session", "login", "gnome-terminal-", "gnome-terminal-server", "kitty", "wezterm-gui", "alacritty", "ghostty", "konsole", "xterm",
-                                     "foot", "code", "Terminal", "iTerm2"]
+    /// Where the person comes in: a login over the network, or at the console. A terminal
+    /// window is not: an agent can open one and run in it at once; nor are tmux and zellij,
+    /// whose server is anybody's who started it.
+    static let doors: Set<String> = ["sshd", "sshd-session", "tailscaled", "login"]
 
     /// One process above, as `/proc` shows it.
     public struct Link: Equatable, Sendable {
@@ -53,9 +53,9 @@ public enum RoutineAsker: Equatable, Sendable {
     public static func why(environment: [String: String], me: Link, above: [Link]) -> String? {
         if let name = variables.first(where: { !(environment[$0] ?? "").isEmpty }) { return "\(name) is set" }
         if let program = above.first(where: { programs.contains($0.name) }) { return "\(program.name) is above it" }
-        guard let at = above.firstIndex(where: { doors.contains($0.name) && $0.systemProgram }) else { return "no terminal or login of the person's is above it" }
+        guard let at = above.firstIndex(where: { doors.contains($0.name) && $0.systemProgram }) else { return "no login of the person's is above it" }
         let door = above[at], below = at > 0 ? above[at - 1] : me
-        if door.name.hasPrefix("sshd") {
+        if door.name != "login" {
             guard let from = below.from else { return "its login does not say where it came from" }
             if from.client == from.server || from.client.hasPrefix("127.") || from.client == "::1" || from.client.hasPrefix("::ffff:127.") { return "it logged in from this machine" }
         }
@@ -94,7 +94,7 @@ public enum RoutineAsker: Equatable, Sendable {
     /// `routine tick` is not: with the clock off it does nothing, and on it does what the clock does.
     static let persons: [String: Set<String>] = [
         "routine": ["new", "schedule", "reschedule", "on", "resume", "restore", "run", "clock", "hook", "rehook", "rotate", "test", "send-test", "live", "duplicate", "accept", "decline", "bring-back", "resume-all"],
-        "interview": ["open", "dismiss", "start", "answer", "skip", "say", "choose", "change", "no", "later"], "grant": ["set", "revoke"], "task": ["say"], "skill": ["add", "update", "reset", "remove", "rename", "fork", "edit", "new", "assign"],
+        "interview": ["open", "dismiss", "start", "answer", "skip", "say", "choose", "change", "no", "later"], "grant": ["set", "revoke"], "task": ["say"], "folder": ["set", "remove"], "skill": ["add", "update", "reset", "remove", "rename", "fork", "edit", "new", "assign"],
     ]
 
     public func refusal(_ arguments: [String]) -> String? {

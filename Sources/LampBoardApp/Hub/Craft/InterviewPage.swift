@@ -30,6 +30,13 @@ struct HubInterviewPage: View {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 14) {
                     if let why = interview.why { RecNote(tone: .bad, icon: .know, title: "Not done", text: why) { EmptyView() } }
+                    if let w {
+                        // Fixed words, no model's (T-O02): who it is, and for what.
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(w.role).css(12, .semibold).foregroundStyle(HubPalette.inkSoft)
+                            Text("Hello. I am \(w.role), for \(w.project).").wraps(13.5).foregroundStyle(HubPalette.inkSoft)
+                        }
+                    }
                     ForEach(Array(interview.said.enumerated()), id: \.offset) { _, line in you(line.text, line.at) }
                     if let w { card(w) } else { RecSkeleton(rows: 3) }
                 }

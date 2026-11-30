@@ -34,7 +34,8 @@ enum AskerSuite {
 
         TestCase("the person: a terminal or a login of theirs, from elsewhere, nothing of an agent's above, one namespace") { t in
             t.expectEqual(asker([:], me, login), .person)
-            t.expectEqual(asker([:], me, [link("bash", pid: 91), link("gnome-terminal-", pid: 60), link("systemd", pid: 1, ns: nil)]), .person)
+            t.expectEqual(asker([:], me, [link("bash", pid: 91), link("login", pid: 60), link("systemd", pid: 1, ns: nil)]), .person, "at the console")
+            t.expectEqual(asker([:], me, [link("zsh", pid: 90, from: ("198.51.100.7", "198.51.100.10")), link("tailscaled", pid: 50), link("systemd", pid: 1, ns: nil)]), .person, "over tailscale")
             t.expectNil(RoutineAsker.why(environment: ["CLAUDECODE": ""], me: me, above: login), "an empty variable says nothing")
         },
         TestCase("verifier three: env -u, env -i, setsid and unshare are an agent's, each said why") { t in
@@ -42,19 +43,23 @@ enum AskerSuite {
                 t.expectEqual(asker(environment, me, above), .agent, way)
                 t.expectNotNil(RoutineAsker.why(environment: environment, me: me, above: above), way)
             }
-            t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: ways[2].3), "no terminal or login of the person's is above it")
+            t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: ways[2].3), "no login of the person's is above it")
             t.expectEqual(RoutineAsker.why(environment: [:], me: ways[4].2, above: login), "it is in a user namespace of its own")
             t.expectEqual(RoutineAsker.why(environment: [:], me: link("LampD", pid: 100, cgroup: "0::/", system: false), above: login), "it is in a cgroup namespace of its own")
         },
         TestCase("what looks like the person and is not: a variable, a door of its own making, a login from this machine, a namespace it cannot show") { t in
             t.expectEqual(RoutineAsker.why(environment: ["CLAUDECODE": "1"], me: me, above: login), "CLAUDECODE is set")
-            t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [link("sshd", pid: 50, system: false), link("systemd", pid: 1, ns: nil)]), "no terminal or login of the person's is above it")
+            t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [link("sshd", pid: 50, system: false), link("systemd", pid: 1, ns: nil)]), "no login of the person's is above it")
             for from in [("127.0.0.1", "127.0.0.1"), ("192.0.2.10", "192.0.2.10"), ("::1", "::1")] {
                 t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [link("zsh", pid: 90, from: from)] + login.dropFirst()), "it logged in from this machine", from.0)
             }
             t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [link("zsh", pid: 90)] + login.dropFirst()), "its login does not say where it came from")
             t.expectEqual(RoutineAsker.why(environment: [:], me: link("LampD", pid: 100, ns: nil, system: false), above: login), "it is in a user namespace of its own")
-            t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [link("tmux: server", pid: 40), link("systemd", pid: 1, ns: nil)]), "no terminal or login of the person's is above it")
+            t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [link("tmux: server", pid: 40), link("systemd", pid: 1, ns: nil)]), "no login of the person's is above it")
+            // A window an agent can open, and run in at once, is no door (lane agents, one door).
+            for window in ["gnome-terminal-", "kitty", "konsole", "xterm", "code"] {
+                t.expectEqual(RoutineAsker.why(environment: [:], me: me, above: [link("bash", pid: 91), link(window, pid: 60), link("systemd", pid: 1, ns: nil)]), "no login of the person's is above it", window)
+            }
             t.expectEqual(RoutineAsker.of(environment: [:], me: link("LampD", cgroup: "0::/user.slice/lampboard-task-abc.service"), above: login, team: { $0 == "abc" ? .init(project: "shop", role: "qa") : nil }),
                           .role(project: "shop", role: "qa"))
         },

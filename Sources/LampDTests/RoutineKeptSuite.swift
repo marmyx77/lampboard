@@ -64,6 +64,7 @@ enum RoutineKeptSuite {
             let back = try? d.restore(r.id, to: 1, asker: .person)
             t.expectEqual(back?.revision, 3)
             t.expectEqual(back?.routine.title, "Daily report")
+            t.expectEqual((try? d.revisions(r.id))?.first?.snapshot.routine.env, ["B_KEY"], "the names of its secrets come back with it (a planted fault survived here)")
             t.expectEqual((try? d.revisions(r.id))?.first?.restoredFrom, 1)
             t.expectEqual((try? d.revisions(r.id))?.map(\.n), [3, 2, 1])
             t.expectEqual((try? d.runs(r.id))?.count, 2)
