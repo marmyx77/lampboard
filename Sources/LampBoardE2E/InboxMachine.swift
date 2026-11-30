@@ -21,7 +21,9 @@ final class InboxMachine {
 
     private var inbox: RegistroInbox {
         RegistroInbox(state: state, context: .init(now: Date(), heartbeat: Date(), route: { [routes] in routes[$0.item.owner.project] },
-                                                   targets: { [targets] in targets[$0] ?? [] }, request: { [requests] in requests[$0.item.id] }))
+                                                   targets: { [targets] in targets[$0] ?? [] }, request: { [requests] in requests[$0.item.id] },
+                                                   // It stands for lampd, whose seal it does not keep: a step it is given is sealed.
+                                                   proven: { _ in true }))
     }
 
     /// What it says now, as the app's test file keeps it.

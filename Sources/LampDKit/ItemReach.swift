@@ -70,7 +70,8 @@ public struct ItemReach: Sendable {
         return RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
                                      stopped: RegistroSwitches(paths: paths).stopped, language: LanguageFile.chosen(paths),
                                      route: { reach.route($0) }, targets: { reach.targets(project: $0) },
-                                     request: { entry in forms[entry.item.id].map { RequestFacts.whole(RequestDesk.settled($0, as: entry), preparing: preparing.contains(entry.item.id), changed: changed[entry.item.id]) } })
+                                     request: { entry in forms[entry.item.id].map { RequestFacts.whole(RequestDesk.settled($0, as: entry), preparing: preparing.contains(entry.item.id), changed: changed[entry.item.id]) } },
+                                     proven: { [proof = CardProof(paths: paths)] in proof.holds($0) })
     }
 
     /// A page of the done items.

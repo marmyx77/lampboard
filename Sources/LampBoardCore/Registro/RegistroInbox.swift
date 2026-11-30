@@ -61,11 +61,14 @@ public struct RegistroInbox: Sendable {
         public var targets: @Sendable (String) -> [GiveTarget]
         /// The form an item asks with, as this machine keeps it.
         public var request: @Sendable (RegistroState.Entry) -> RequestFacts?
+        /// Whether `lampd` sealed the card's step (`RegistroItem.stepProof`); only `lampd` can tell.
+        public var proven: @Sendable (RegistroItem) -> Bool
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
                     targets: @escaping @Sendable (String) -> [GiveTarget] = { _ in [] },
-                    request: @escaping @Sendable (RegistroState.Entry) -> RequestFacts? = { _ in nil }) {
+                    request: @escaping @Sendable (RegistroState.Entry) -> RequestFacts? = { _ in nil },
+                    proven: @escaping @Sendable (RegistroItem) -> Bool = { _ in false }) {
             self.now = now
             self.heartbeat = heartbeat
             self.directorsDown = directorsDown
@@ -75,6 +78,7 @@ public struct RegistroInbox: Sendable {
             self.route = route
             self.targets = targets
             self.request = request
+            self.proven = proven
         }
     }
 

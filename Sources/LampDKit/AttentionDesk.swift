@@ -60,7 +60,7 @@ struct AttentionDesk {
                                     title: "\(role.role) of \(role.project) is in error", detail: error, owner: ItemOwner(project: role.project, role: role.role),
                                     account: "-", author: "lampd", source: ItemSource(text: error, via: ItemSource.executor), createdAt: now, identityKey: key)
             item.step = "lampd role test --project \(role.project) --role \(role.role)"
-            out.append(RegistroEvent(at: now, .created(item)))
+            out.append(RegistroEvent(at: now, .created(CardProof(paths: paths).seal(item))))
         }
         return out
     }
