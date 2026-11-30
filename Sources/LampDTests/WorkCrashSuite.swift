@@ -77,8 +77,13 @@ enum WorkCrashSuite {
                 t.expectEqual(Set(byItem.keys), Set(written), "lost: \(Set(written).subtracting(byItem.keys).sorted().prefix(5))")
                 t.expectEqual(try tx.all(Engine.Run.self).filter { !$0.state.isEnded }.map(\.id), [], "no run left open")
                 let runs = try tx.all(Engine.Run.self)
-                let some = try tx.all(Engine.Wake.self).prefix(6).map { "\($0.reason) \($0.state) \($0.holdReason ?? "-") \($0.run ?? "-")" }
-                t.expect(runs.count >= rounds / 3, "it ran, as the rounds came: \(runs.map { "\($0.id) \($0.state)" }) \(some)")
+                // D329: a round that finds the role at work hands its items to the run that goes on.
+                // How many rounds found it so is the machine's timing, not lampd's: what is asked is
+                // that every item was taken by a run, one that ran and ended well, and that one ran.
+                let well = Set(runs.filter { "\($0.state)" == "succeeded" }.map(\.id))
+                t.expect(!well.isEmpty, "a run ran: \(runs.map { "\($0.id) \($0.state)" })")
+                let astray = delivered.filter { $0.run.map(well.contains) != true }.map { "\($0.item ?? "?") \($0.run ?? "-")" }
+                t.expectEqual(astray, [], "each item delivered by a run that took it and ended well")
             }
             let log = ((try? String(contentsOfFile: p.home + "/read.log", encoding: .utf8)) ?? "").split(separator: "\n").compactMap { $0.split(separator: " ").first.map(String.init) }
             t.expectEqual(Set(log).count, log.count, "a run answered twice")
