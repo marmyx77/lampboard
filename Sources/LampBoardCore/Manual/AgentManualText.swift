@@ -355,7 +355,7 @@ lampd item new --kind problem --project <folder> --title "No data from the live 
   --identity live-feed --every 300
 lampd item probe --project <folder> --identity live-feed --fail    # each check that fails
 lampd item probe --project <folder> --identity live-feed --ok      # each check that passes
-lampd item probe --project <folder> --identity live-feed --fail --confirmed  # a check with its own threshold, past it
+lampd item probe --project <folder> --identity live-feed --fail --confirmed   # a check with its own threshold, past it
 ```
 
 It shows after fifteen minutes down (at once with `--confirmed`, for a check that already
