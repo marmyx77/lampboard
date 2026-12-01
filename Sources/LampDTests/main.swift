@@ -137,6 +137,7 @@ let suites: [TestSuite] = [
     RecoverLaneSuite.graph,
     RecoverLaneSuite.prompts,
     RecoverLaneSuite.watchdog,
+    RecoverLaneSuite.finish,
     AttentionDeskSuite.suite,
     InboxCountsSuite.suite,
     LimitSuite.suite,

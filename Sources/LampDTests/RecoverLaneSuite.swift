@@ -557,6 +557,30 @@ enum RecoverLaneSuite {
             }
         },
 
+        // theirs (adapted): server/src/__tests__/issue-watchdogs-routes.test.ts › issue watchdog routes › enforces persisted watchdog scope for issue mutations and child creation
+        TestCase("A-M13: a watchdog's run writes inside the work it watches alone; it reads anything; another run is not bound by it") { t in
+            WorkF.with(t) { p in
+                try watched(p)
+                WorkF.item(p, "c", at: t0)
+                let run = Engine.Run.id("w", 1)
+                try Store.open(p, now: { t0 }).write { tx in
+                    try tx.insert(Engine.Execution(id: "w", origin: "auto", status: "ready", spec: StoreChild.spec("w"), createdAt: t0, updatedAt: t0))
+                    try tx.insert(Engine.Run(execution: "w", n: 1, project: "shop", role: "ceo", state: .running, unit: "u", account: "a", at: t0))
+                    var wake = WakeDesk.make(.init(project: "shop", role: "ceo"), .watchdogReview, source: .automation, item: "a", by: .lampd, "watchdog", at: t0)
+                    wake.run = run
+                    try tx.insert(wake)
+                }
+                t.expectNil(WatchdogScope.refusal(["work", "release", "--item", "b"], run: run, paths: p), "a part of it")
+                t.expectNil(WatchdogScope.refusal(["item", "show", "--item", "c"], run: run, paths: p), "reading")
+                t.expect(WatchdogScope.refusal(["work", "release", "--item", "c"], run: run, paths: p)?.contains("not part of a") == true)
+                t.expect(WatchdogScope.refusal(["work", "block", "--item", "b", "--on", "c"], run: run, paths: p)?.contains("c is not part of a") == true, "every item it names")
+                t.expectNil(WatchdogScope.refusal(["work", "release", "--item", "c"], run: "other#1", paths: p), "another run")
+                // Another watchdog's work inside it.
+                _ = WatchdogCommand.run(paths: p, item: "b", role: "qa", instructions: nil, clear: false, now: t0)
+                t.expect(WatchdogScope.refusal(["work", "release", "--item", "b"], run: run, paths: p)?.contains("another watchdog's work") == true)
+            }
+        },
+
         // theirs (adapted): server/src/__tests__/issue-watchdogs-routes.test.ts › issue watchdog routes › creates, updates, reads, lists, and removes an issue watchdog with activity logs
         TestCase("A-M12: the watch is the person's: an agent is refused by the real binary; a role the team does not have is refused; --clear takes it away; off, the wake is kept held") { t in
             t.expect(PersonOnly.gate(["item", "watchdog", "--item", "a", "--role", "ceo"], caller: { .agent("a run") })?.contains("only the person may set who watches a piece of work") == true)
@@ -568,6 +592,82 @@ enum RecoverLaneSuite {
                 let held = try Store.open(p).read { try $0.all(Engine.Wake.self, where: "reason = ?", [.text(WakeReason.watchdogReview.rawValue)]) }
                 t.expectEqual(held.map { "\($0.state.rawValue) \($0.holdReason ?? "-")" }, ["held automatic_off"])
                 t.expectEqual(WatchdogCommand.run(paths: p, item: "a", role: nil, instructions: nil, clear: true, now: t0).code, 0)
+                t.expectNil(WatchdogDesk(paths: p).of("a"))
+            }
+        },
+    ])
+
+    // MARK: A-M05, E-R20, A-M15
+
+    static let finish = TestSuite("lampd: recover by itself — the wake rendered whole, stranded work by its class, the watch from the Mac (A-M05, E-R20, A-M15)", [
+
+        TestCase("A-M05: a role's run reads why it is woken, the person's words in order and whose, its parts as they stand, and what it waits for") { t in
+            WorkWakesSuite.with(t) { s in
+                _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                sql(s.p, "INSERT INTO workLinks (item, kind, other, by, at) VALUES ('b', 'child_of', 'a', 'check', '2027-01-01T00:00:00.000Z')")
+                sql(s.p, "INSERT INTO workWaits (item, waitsFor) VALUES ('a', 'c')")
+                try RegistroStore(paths: s.p).append([RegistroEvent(at: s.now, .said(item: "a", message: ItemMessage(id: "m-you-1", by: "you", text: "Use the blue button.", at: s.now), back: nil))])
+                s.look(1)
+                let read = s.m.run(s.now + 5) ?? ""
+                t.expect(read.contains("## Why you are woken") && read.contains("- reason: issue_assigned"), String(read.prefix(1500)))
+                t.expect(read.contains("Use the blue button.") && read.contains("from the person"), String(read.prefix(2500)))
+                t.expect(read.contains("Its parts:\n- b:"), String(read.suffix(1500)))
+                t.expect(read.contains("It waits for: c. c is still open"), String(read.suffix(1500)))
+            }
+        },
+
+        // theirs: server/src/services/recovery/service.ts#classifyContinuationFailure at dadbc495
+        TestCase("E-R20: what no try changes is the person's at once; a passing fault three times, a minute then two apart; anything else once; progress a moment ago waits") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let store = try Store.open(p, now: { t0 })
+                try store.write { tx in
+                    var x = Engine.Execution(id: "e", origin: "auto", status: "failed", spec: StoreChild.spec("e"), createdAt: t0, updatedAt: t0)
+                    x.project = "shop"; x.item = "i"
+                    try tx.insert(x)
+                    for (n, code) in [(1, RunErrorClass.loginRequired.rawValue), (2, "process_lost"), (3, "it_broke")] {
+                        var run = Engine.Run(execution: "e", n: n, project: "shop", role: "qa", state: .failed, unit: "u", account: "a", at: t0)
+                        run.errorCode = code; run.endedAt = t0 - 3600
+                        try tx.insert(run)
+                    }
+                }
+                func verdict(_ n: Int, at: Date) throws -> RecoveryDesk.Stranded { try Store.open(p, now: { at }).read { try RecoveryDesk.stranded($0, run: Engine.Run.id("e", n), project: "shop", item: "i") } }
+                func claim(_ at: Date) throws {
+                    try Store.open(p).write { try $0.query("INSERT INTO recoveryClaims (id, project, role, item, violation, stateKey, attempt, outcome, message, at, updatedAt) VALUES (?, 'shop', 'qa', 'i', 'no_pending_path', 'k', 1, 'queued', 'm', ?, ?)",
+                                                          [.text(UUID().uuidString), .text(EngineRowCodec.stamp(at)), .text(EngineRowCodec.stamp(at))]) }
+                }
+                guard case .block = try verdict(1, at: t0) else { return t.fail("never: \(try verdict(1, at: t0))") }
+                t.expectEqual(try verdict(2, at: t0), .go, "transient, none spent")
+                t.expectEqual(try verdict(3, at: t0), .go, "plain, none spent")
+                try claim(t0)
+                t.expectEqual(try verdict(2, at: t0 + 10), .wait(t0 + 60), "a minute after the first")
+                guard case .block = try verdict(3, at: t0 + 10) else { return t.fail("plain: once") }
+                try claim(t0 + 60)
+                t.expectEqual(try verdict(2, at: t0 + 70), .wait(t0 + 180), "two after the second")
+                try claim(t0 + 180)
+                guard case .block = try verdict(2, at: t0 + 400) else { return t.fail("transient: three") }
+                // Progress shown a moment ago.
+                try Store.open(p, now: { t0 }).write { tx in
+                    _ = try tx.query("UPDATE runs SET endedAt = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 - 60)), .text(Engine.Run.id("e", 2))])
+                    try tx.note(run: Engine.Run.id("e", 2), kind: StoreTransaction.progressKind, sourceEvent: "progress", by: "exec")
+                }
+                t.expectEqual(try verdict(2, at: t0), .wait(t0 - 60 + RecoveryDesk.progressGrace))
+            }
+        },
+
+        // theirs (adapted): server/src/__tests__/issue-watchdogs-routes.test.ts › issue watchdog routes › creates, updates, reads, lists, and removes an issue watchdog with activity logs
+        TestCase("A-M15: the Mac's watch: set from the role page as the person's act, refused to an agent, taken off") { t in
+            WorkF.with(t) { p in
+                try watched(p)
+                _ = WatchdogCommand.run(paths: p, item: "a", role: nil, instructions: nil, clear: true, now: t0)
+                let desk = CrewDesk(paths: p, environment: ["HOME": p.home], caller: .person, now: { t0 })
+                let set = desk.answer(CrewAsk(.watchdog, project: "shop", role: "ceo", text: "Mind the release date.", path: "a", on: true))
+                t.expect(set.ok, set.words ?? "")
+                t.expectEqual(WatchdogDesk(paths: p).of("a")?.role, "ceo")
+                t.expectEqual(WatchdogDesk(paths: p).of("a")?.instructions, "Mind the release date.")
+                t.expect(CrewDesk(paths: p, environment: ["HOME": p.home], caller: .agent("a run"), now: { t0 }).answer(CrewAsk(.watchdog, project: "shop", role: "ceo", path: "b", on: true)).ok == false)
+                t.expectNil(WatchdogDesk(paths: p).of("b"))
+                t.expect(desk.answer(CrewAsk(.watchdog, project: "shop", role: "ceo", path: "a", on: false)).ok)
                 t.expectNil(WatchdogDesk(paths: p).of("a"))
             }
         },

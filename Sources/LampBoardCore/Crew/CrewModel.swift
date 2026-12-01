@@ -202,6 +202,19 @@ public struct CrewSkip: Codable, Equatable, Sendable {
     public init(title: String, at: Date, why: String) { self.title = title; self.at = at; self.why = why }
 }
 
+/// A piece of work this role watches (A-M15).
+public struct CrewWatch: Codable, Equatable, Sendable, Identifiable {
+    public var item: String
+    public var title: String
+    public var instructions: String?
+    /// The stop it was woken for last, when it was.
+    public var lastStop: String?
+    public var id: String { item }
+    public init(item: String, title: String, instructions: String? = nil, lastStop: String? = nil) {
+        self.item = item; self.title = title; self.instructions = instructions; self.lastStop = lastStop
+    }
+}
+
 /// Everything a role's page shows beside its settings and its files.
 public struct CrewRolePage: Codable, Equatable, Sendable {
     public var project: String
@@ -224,6 +237,8 @@ public struct CrewRolePage: Codable, Equatable, Sendable {
     public var openItems: Int
     public var heir: String
     public var hasCosts: Bool
+    /// What it watches (A-M15); nil from a lampd that has no watchdogs.
+    public var watches: [CrewWatch]?
     /// Its own clock, as lampd runs it; nil when it has none, or the machine does not say.
     public var clock: CrewClock?
     /// The last time it was woken, and by what, in a person's words.

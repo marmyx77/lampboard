@@ -170,7 +170,7 @@ public enum WakePrompt {
     // MARK: the wake's own part
 
     // theirs: packages/adapter-utils/src/server-utils.ts#renderPaperclipWakePrompt at dadbc495
-    static func render(_ wake: WakeContext.Wake, resumed: Bool, ownsBrief: Bool) -> String {
+    public static func render(_ wake: WakeContext.Wake, resumed: Bool, ownsBrief: Bool) -> String {
         var lines = [resumed ? "## What changed" : "## Why you are woken", ""]
         lines.append(resumed ? "You go on in the same conversation. Read what is new and continue the task."
             : "Use what is here before looking anything up. This is about the task below: handle it before another.")
