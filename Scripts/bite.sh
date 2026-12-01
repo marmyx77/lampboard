@@ -4017,10 +4017,12 @@ PY
 # a reader of the project's STOP like the brake and the guard.
 protect Sources/LampDKit/TaskExecutor+Resume.swift
 suites "lampd: the full executor"
-attack_platform Scripts/test-lampd.sh "a stopped project's task started again" "a project's own STOP holds the resume" <<'PY'
+attack_platform Scripts/test-lampd.sh "a stopped project's task started again" "› defer: a project's own STOP holds the resume" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Resume.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("        facts.stopped = isStopped(record)\n", "", 1))
+# Not taken out: a `var` never mutated is an error in the strict build, and the gate went red
+# on the build and never on the case.
+open(p, "w").write(s.replace("        facts.stopped = isStopped(record)\n", "        facts.stopped = false\n", 1))
 PY
 
 # One team stopped and the others going on: a STOP that only the global file
