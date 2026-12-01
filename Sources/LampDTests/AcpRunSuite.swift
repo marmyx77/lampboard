@@ -48,6 +48,14 @@ enum AcpRunSuite {
         return box.get
     }
 
+    /// A process whose command line names this path, still alive.
+    static func alive(_ path: String) -> Bool {
+        ((try? FileManager.default.contentsOfDirectory(atPath: "/proc")) ?? []).contains { pid in
+            guard Int(pid) != nil, let data = FileManager.default.contents(atPath: "/proc/\(pid)/cmdline") else { return false }
+            return String(decoding: data, as: UTF8.self).contains(path)
+        }
+    }
+
     static let suite = TestSuite("lampd: Claude Code on the ACP engine", [
         TestCase("E-E33: a run on ACP is asked as the CLI would be, read as the CLI is read, and says its engine") { t in
             // theirs (adapted): packages/adapters/claude-local/src/server/acp.test.ts › claude_local ACP lane › maps Claude config to the ACPX Claude target
@@ -64,6 +72,7 @@ enum AcpRunSuite {
             t.expectEqual(options?["allowedTools"] as? [String], TaskRunner.defaultTools)
             t.expectEqual(options?["allowDangerouslySkipPermissions"] as? Bool, false, "bypass is not one of its modes")
             t.expectEqual(options?["promptSuggestions"] as? Bool, false, "no call the CLI does not make")
+            t.expectEqual(options?["disallowedTools"] as? [String], AcpPlan.notOnTheCommandLine, "no tool the CLI has not")
             t.expect(!FileManager.default.fileExists(atPath: r.p.home + "/cli-ran"), "the CLI was not run")
         },
         TestCase("E-E33: the CLI, said, is the CLI: no bridge is asked") { t in
@@ -163,6 +172,20 @@ enum AcpRunSuite {
             _ = runs(r, spec(r, "SLOW list", steer: true), mailbox: box) { _ = box.say(.cancelTurn(at: Date())) }
             t.expect(FakeAcpBridge.methods(r.bridge).contains("session/cancel"), "session/cancel was sent")
             t.expect(Date().timeIntervalSince(started) < 7, "it did not wait out the turn")
+        },
+        TestCase("E-X1: a Stop ends a run on ACP whole: lampd's engine, its bridge, what they started; nothing is left") { t in
+            let r = rig()
+            let asked = RunSignals()
+            Thread {
+                _ = RunMailSuite.until { FakeAcpBridge.methods(r.bridge).contains("session/prompt") }
+                usleep(300_000)
+                asked.ask(SIGTERM)
+            }.start()
+            let result = TaskRunner.run(spec(r, "SLOW list"), process: LiveTaskProcess(signals: asked), claude: r.claude, home: r.p.home,
+                                        environment: r.environment, lampd: AcpRun.here)
+            t.expectEqual(result.run?.askedBy, "SIGTERM")
+            t.expect(result.outcome != .pass, "\(result.outcome)")
+            t.expect(RunMailSuite.until(3) { !alive(r.bridge) }, "no bridge is left")
         },
         TestCase("E-E5: on ACP a grant is the same mode as on the CLI, never wider; confinement refuses ACP") { t in
             // theirs (adapted): packages/adapters/claude-local/src/server/acp.test.ts › claude_local ACP lane › requires explicit CLI selection for local filesystem or network scope

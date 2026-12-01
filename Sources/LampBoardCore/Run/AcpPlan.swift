@@ -88,6 +88,11 @@ public struct AcpPlan: Equatable, Sendable {
         return plan
     }
 
+    /// Tools a session over the bridge has that the command line's `-p` has not (read off
+    /// Claude Code 2.1.333's init on both engines, 1 December 2026): taken away, so a run on
+    /// ACP can do nothing it could not do on the command line. Switching its own mode is one.
+    public static let notOnTheCommandLine = ["EnterPlanMode", "ExitPlanMode", "SendToProject", "SendToProjectContext"]
+
     /// Only the raw messages the command line prints: no partial message, no stream event.
     public static let rawMessages: [[String: String]] = ["system", "assistant", "user", "result", "rate_limit_event"].map { ["type": $0] }
 
@@ -107,6 +112,7 @@ public struct AcpPlan: Equatable, Sendable {
         if !directories.isEmpty { options["additionalDirectories"] = directories }
         if let mcpServers { options["mcpServers"] = mcpServers }
         if strictMcp { options["strictMcpConfig"] = true }
+        options["disallowedTools"] = Self.notOnTheCommandLine
         var meta: [String: Any] = ["claudeCode": ["options": options, "emitRawSDKMessages": Self.rawMessages]]
         if let appendSystemPrompt { meta["systemPrompt"] = ["append": appendSystemPrompt] }
         return meta
