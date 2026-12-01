@@ -46,7 +46,12 @@ struct HubRoleNow: View {
                 }
                 HubRoleSteps(steps: [("Folder and instructions", role.error == nil ? .going : .failed, nil, role.error), ("Test", .waiting, nil, nil)])
             }
-            if role.error != nil { HStack { Button("Try again") { act(.init(.retry, project: project, role: slug)) }.crew(.primary, .small).disabled(!context.canAct) }.padding(.top, 8) }
+            if role.error != nil {
+                HStack {
+                    Button("Try again") { act(.init(.retry, project: project, role: slug)) }.crew(.primary, .small).disabled(!context.canAct)
+                    clearError
+                }.padding(.top, 8)
+            }
         }
         if [.terminating, .cleaningUp].contains(role.state) {
             CrewNote(icon: .wait, title: "Leaving: waiting for its last run to end", text: (role.pendingReason.map { "Waiting: \($0). " } ?? "") + "The folder is kept until the process is gone.") {
@@ -65,9 +70,16 @@ struct HubRoleNow: View {
     private func cut(_ run: CrewRun) -> some View {
         CrewNote(look: .warn, icon: .know, title: "Not known how the last run ended", text: "\(run.title). Nothing was repeated by itself.") {
             Button("Go on from there") { act(.init(.again, project: project, role: slug, task: run.task), "It goes on from where it was") }.crew(.primary, .small).disabled(!context.canAct)
+            clearError
             CrewOffControl(title: "Drop it", why: CrewOff.drop)
             Text(CrewOff.drop).css(12).foregroundStyle(HubPalette.muted)
         }
+    }
+
+    /// Its error back to idle (T-L20): nothing is started, what it did is kept.
+    private var clearError: some View {
+        Button("Clear error") { act(.init(.clear, project: project, role: slug), "Idle again. Nothing was started.") }
+            .crew(.plain, .small).disabled(!context.canAct).accessibilityIdentifier("hub.role.clear")
     }
 
     // MARK: - What holds it

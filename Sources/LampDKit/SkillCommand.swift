@@ -17,7 +17,7 @@ import LampBoardCore
 ///   lampd skill versions --skill ref | given --role project/role
 ///
 /// Adding looks first (`SkillAudit`): a hard stop keeps nothing. A role's skills are
-/// kept here; no run is given them yet (T-S10), and `assign` says so.
+/// kept here, and each run of the role on Claude Code is given them (T-S10).
 public enum SkillCommand {
 
     public typealias Output = TeamCommand.Output
@@ -98,7 +98,7 @@ public enum SkillCommand {
                 let change = try store.update { try $0.assign(role, g.one("mode"), g.words) }
                 let lines = ["\(role): \(change.skills.isEmpty ? "no skills" : change.skills.joined(separator: ", "))"]
                     + change.missing.map { "· \($0) is no skill any more: remove it, or keep it again" }
-                return Output(text: (lines + ["· kept; no run is given a role's skills yet"]).joined(separator: "\n"), code: 0)
+                return Output(text: (lines + ["· its next run on Claude Code has them; an agent that takes no skills is said to lack them"]).joined(separator: "\n"), code: 0)
             default: return Output(text: "no such verb", code: 2)
             }
         } catch let usage as Usage {

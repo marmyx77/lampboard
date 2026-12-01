@@ -121,5 +121,21 @@ enum HelloSpendSuite {
             _ = try Store.open(b.paths)
             t.expectNotNil(costs.refusal(config()))
         },
+        TestCase("T-K16: a first-task interview's run is the system's own cost, apart from the project's work; another run of the role is its work") { t in
+            BudgetBookSuite.with(t) { b in
+                try b.store.write { _ = try $0.query("INSERT INTO interviews (task, project, role, mode, createdAt) VALUES ('first-shop', 'shop', 'ceo', 'plan', '2026-12-01T10:00:00Z')") }
+                for id in ["first-shop", "work"] {
+                    try b.run(id)
+                    try CostLedgerSuite.result(b.p, id, models: [("m", id == "work" ? 70 : 30, 0)])
+                    try b.end(id, .succeeded)
+                    _ = try RunCosts(paths: b.p).settle(run: id + "#1")
+                }
+                let system = try b.store.read { try CostReports($0).total(CostRange(allTime: true), .init(system: true)).input }
+                let work = try b.store.read { try CostReports($0).total(CostRange(allTime: true), .init(project: "shop", system: false)).input }
+                t.expectEqual(system, 30, "the interview, apart")
+                t.expectEqual(work, 70, "the project's work, without it")
+                t.expectEqual(try b.store.read { try $0.query("SELECT kind FROM costDetails ORDER BY rowid").compactMap { $0["kind"]?.text } }, ["interview", "work"])
+            }
+        },
     ])
 }

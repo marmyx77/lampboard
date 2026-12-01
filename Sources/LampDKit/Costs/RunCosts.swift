@@ -148,10 +148,17 @@ public struct RunCosts {
             return try stand(run, nothing ? .none : .waiting, tx: tx)
         }
         let execution = try tx.get(Engine.Execution.self, run.execution)
-        let scope = Self.scope(run, execution: execution, source: applied.source == "result" ? "run" : applied.source)
+        var scope = Self.scope(run, execution: execution, source: applied.source == "result" ? "run" : applied.source)
+        // A project's first-task interview is the system's own cost, not the project's work (T-K16).
+        if try Self.isInterview(run.execution, tx) { scope.kind = .interview }
         let wrote = try CostLedger(tx: tx).charge(Self.valued(applied.receipt), scope: scope, prefix: "run:\(run.id)", occurredAt: run.endedAt ?? run.updatedAt)
         let standing: Standing = !read.debts.isEmpty ? .debt : applied.receipt.complete ? .settled : .partial
         return try stand(run, standing, tx: tx) || wrote
+    }
+
+    /// A task an interview opened (`lampd interview start`), by its own row.
+    static func isInterview(_ execution: String, _ tx: StoreTransaction) throws -> Bool {
+        try !tx.query("SELECT 1 FROM interviews WHERE task = ? LIMIT 1", [.text(execution)]).isEmpty
     }
 
     static func scope(_ run: Engine.Run, execution: Engine.Execution?, source: String) -> CostLedger.Scope {
