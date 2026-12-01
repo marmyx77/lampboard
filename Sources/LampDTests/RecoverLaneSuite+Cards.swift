@@ -113,4 +113,41 @@ extension RecoverLaneSuite {
             t.expectEqual(row()?.section, .fyi, "a request looks after it: not the person's yet")
         },
     ])
+
+    // MARK: T-R30: a routine run whose run the person dropped
+
+    static let routineDrop = TestSuite("lampd: recover by itself — a routine's failed run, dropped by the person (T-R30)", [
+
+        TestCase("T-R30: a routine fires, qa's run fails, the person drops its card with the real binary: the held wake is cancelled with why, and the routine run ends failed") { t in
+            WorkF.with(t) { p in
+                CheckoutSuite.team(p, items: [])
+                _ = try? Store.open(p).write { try $0.set(RoleSwitch.name(project: "shop"), to: RoleSwitch.on, by: "check") }
+                let clock = RoutineSuite.Clock()
+                clock.now = t0
+                guard let d = RoutineSuite.desk(t, p, clock), let r = try? RoutineSuite.make(d, role: "qa") else { return t.fail("no routine") }
+                let fired = try? d.fire(r.id, key: nil, given: [:], by: "you")
+                let round = RoutineRound.live(paths: p, config: LampDConfig.load(p.configFile).config, now: { clock.now })
+                _ = try? round.run(now: { clock.now })
+                let m = Machine(p)
+                m.look(t0 + 1); m.look(t0 + 61)
+                guard let qa = m.runs().last(where: { $0.role == "qa" }) else { return t.fail("qa never ran: \(m.said())") }
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                m.look(t0 + 100)
+                t.expectEqual(try? d.runs(r.id).first?.state, .itemCreated, "it waits for its wake: held, \(m.said())")
+                guard let card = m.registro().all.first(where: { $0.isOpen && $0.item.identityKey == "executor:failed:shop/qa" }) else { return t.fail("no card: \(m.registro().all.map(\.item.title))") }
+                let dropped = binary(p, ["item", "drop", "--item", card.item.id])
+                t.expectEqual(dropped.code, 0, dropped.out)
+                t.expectEqual(((try? Store.open(p).read { try $0.record(qa.execution) }) ?? nil)?.status, .dropped)
+                let wake = m.wakes().first { $0.reason == WakeReason.routine.rawValue }
+                t.expectEqual(wake?.state, .cancelled, "\(m.said())")
+                t.expect(wake?.error?.contains("dropped") == true, wake?.error ?? "no reason")
+                clock.now = t0 + 200
+                _ = try? round.run(now: { clock.now })
+                let run = try? d.runs(r.id).first { $0.id == fired?.id }
+                t.expectEqual(run?.state, .failed)
+                t.expect(run?.error?.contains("cancelled") == true, run?.error ?? "-")
+            }
+        },
+    ])
 }
+
