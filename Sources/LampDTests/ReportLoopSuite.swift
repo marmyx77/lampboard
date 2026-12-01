@@ -39,13 +39,17 @@ enum ReportLoopSuite {
         // theirs: server/src/__tests__/issue-thread-interaction-routes.test.ts › issue thread interaction routes › wakes the addressed agent when an interaction is created
         TestCase("routes :882: a request addressed to one agent wakes it, once, with what it is asked and how to answer") { t in
             guard let lampd = A.home(t) else { return }
-            t.expectEqual(A.ask(lampd, "a1", #","addressee":"shop/qa""#, role: "engineer", run: "e1#1").code, 0)
+            let filed = A.ask(lampd, "a1", #","addressee":"shop/qa""#, role: "engineer", run: "e1#1")
+            t.expectEqual(filed.code, 0)
+            t.expect(!filed.out.contains("director"), filed.out)
             let qa = wakes(lampd, "qa").filter { $0.reason == WakeReason.interactionPending.rawValue }
             t.expectEqual(qa.count, 1)
             t.expectEqual(qa.first?.idempotencyKey, "interaction-pending:a1")
             t.expectEqual(qa.first?.item, "a1")
             t.expectEqual(qa.first?.state, .requested)
             t.expectEqual(qa.first?.actor, "shop/engineer")
+            // Addressed to an agent, it is not a role's question taken to the director first.
+            t.expectEqual(Q.state(lampd)["a1"]?.item.kind, .question)
             t.expect(text(qa.first).contains("Ship build 12?") && text(qa.first).contains("item reply --item a1"), text(qa.first))
             // Asked again under the same key, it is the same request: no second wake.
             t.expectEqual(A.ask(lampd, "a2", #","addressee":"shop/qa""#, role: "engineer", run: "e1#1").code, 0)
@@ -53,6 +57,17 @@ enum ReportLoopSuite {
             // Addressed to nobody, nobody is woken.
             t.expectEqual(A.ask(lampd, "b", "", role: "engineer", run: "e1#1").code, 0)
             t.expect(!wakes(lampd, "director").contains { $0.reason == WakeReason.interactionPending.rawValue }, "the person's card wakes no agent")
+        },
+        TestCase("in an Org chart a request addressed to a role goes to it, not to the director as the role's question to the person does") { t in
+            guard let lampd = A.home(t) else { return }
+            _ = FileManager.default.createFile(atPath: Q.desk(lampd).paths.teamsFile,
+                                               contents: Data(#"{"shop":{"mode":"org","director":"director","roles":["director","qa","engineer"]}}"#.utf8))
+            let filed = A.ask(lampd, "a1", #","addressee":"shop/qa""#, role: "engineer", run: "e1#1")
+            t.expectEqual(filed.code, 0, filed.err)
+            t.expectEqual(filed.out.trimmed, "a1 (to shop/qa)")
+            t.expectEqual(Q.state(lampd)["a1"]?.item.kind, .question)
+            t.expectEqual(A.ask(lampd, "b1", "", role: "engineer", run: "e1#1").out.trimmed, "b1 (to the director)")
+            t.expectEqual(Q.state(lampd)["b1"]?.item.kind, .blocked)
         },
         TestCase("the addressee's answer: its own wake goes, and the one who asked is woken with the answer") { t in
             guard let lampd = A.home(t) else { return }
