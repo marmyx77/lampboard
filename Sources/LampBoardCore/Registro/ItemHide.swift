@@ -18,12 +18,25 @@ public struct ItemArchive: Codable, Sendable, Hashable {
     public var by: String
     /// What it asked then: anything else brings it back.
     public var print: String
+    /// Put away by an agent, or on its proposal (D420): the run, why, and by which road.
+    public var run: String?
+    public var why: String?
+    public var how: String?
 
-    public init(at: Date, by: String, print: String) {
+    public init(at: Date, by: String, print: String, run: String? = nil, why: String? = nil, how: String? = nil) {
         self.at = at
         self.by = by
         self.print = print
+        self.run = run
+        self.why = why
+        self.how = how
     }
+
+    /// The road of a card put away on an agent's proposal: `proposal <role>`.
+    public static let proposal = "proposal "
+
+    /// An agent put it away, not the person nor the rule of time.
+    public var byAgent: Bool { by.hasPrefix(ItemActor.agentPrefix) }
 
     /// The device named by the rule of time.
     public static let rule = "lampd"
@@ -116,6 +129,14 @@ extension RegistroState {
             update(item) { entry in
                 guard entry.isOpen, entry.archive == nil else { return }
                 entry.archive = ItemArchive(at: at, by: by, print: entry.fingerprint)
+                entry.snoozedUntil = nil
+                entry.snoozePrint = nil
+                entry.markedUnread = false
+            }
+        case .tidied(let item, let by, let run, let why, let how):
+            update(item) { entry in
+                guard entry.isOpen, entry.archive == nil else { return }
+                entry.archive = ItemArchive(at: at, by: by, print: entry.fingerprint, run: run, why: why, how: how)
                 entry.snoozedUntil = nil
                 entry.snoozePrint = nil
                 entry.markedUnread = false

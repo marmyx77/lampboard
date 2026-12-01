@@ -290,7 +290,7 @@ public struct RegistroState: Sendable {
              .delivery(let id, _, _, _), .handed(let id, _, _, _, _), .did(let id, _), .checked(let id, _), .ran(let id, _, _, _),
              .split(let id, _), .reopened(let id, _),
              .said(let id, _, _), .carried(let id, _, _, _, _), .picked(let id, _), .nudged(let id, _), .settled(let id, _), .ticked(let id, _, _, _), .woken(let id, _),
-             .changed(let id, _), .retried(let id, _, _), .spoke(let id, _), .archived(let id, _), .restored(let id, _), .kept(let id, _),
+             .changed(let id, _), .retried(let id, _, _), .spoke(let id, _), .archived(let id, _), .restored(let id, _), .kept(let id, _), .tidied(let id, _, _, _, _),
              .triaged(let id, _, _), .unread(let id, _):
             return [id]
         case .joined(let id, let into, _): return [id, into]
@@ -377,7 +377,7 @@ public struct RegistroState: Sendable {
             update(item) { if $0.isOpen, $0.item.kind != .problem { $0.closed = (.superseded, at); $0.closedBy = by } }
         case .snoozed(let item, let until):
             update(item) { $0.putOff(until) }
-        case .archived, .restored, .kept, .triaged, .unread: hide(event)
+        case .archived, .restored, .kept, .triaged, .unread, .tidied: hide(event)
         case .given(let item, let to):
             update(item) { entry in
                 guard entry.isOpen else { return }

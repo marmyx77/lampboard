@@ -108,20 +108,38 @@ public struct ItemSnapshot: Sendable, Equatable {
     public var mark: String
     /// Of a tree that may be stopped: what is under it, as it was shown.
     public var under: [String]?
+    /// Of a card an archive proposal names (D420): what it asks, and when anything last
+    /// happened to it, as they were proposed. Theirs pins a version and an activity.
+    public var print: String?
+    public var activity: String?
 
-    public init(status: String, owner: String, mark: String, under: [String]? = nil) {
+    public init(status: String, owner: String, mark: String, under: [String]? = nil, print: String? = nil, activity: String? = nil) {
         self.status = status
         self.owner = owner
         self.mark = mark
         self.under = under
+        self.print = print
+        self.activity = activity
     }
 
-    public init(_ entry: RegistroState.Entry, work: Engine.Work?, under: [String]? = nil) {
+    /// The pin of a card put away on a proposal: its fingerprint, and whether it is away.
+    public static func pin(_ entry: RegistroState.Entry) -> (print: String, activity: String) {
+        (entry.fingerprint + (entry.archive == nil ? "" : "|away"), "\(entry.changedAt.timeIntervalSince1970)")
+    }
+
+    // theirs: server/src/services/decision-retention.ts#archiveReviewedManifest (archive_proposal_stale) at dadbc495
+    /// Not what it was when it was signed: another mark, or, where it was pinned, another print or moment.
+    public func moved(from signed: ItemSnapshot) -> Bool {
+        mark != signed.mark || (signed.print != nil && (print != signed.print || activity != signed.activity))
+    }
+
+    public init(_ entry: RegistroState.Entry, work: Engine.Work?, under: [String]? = nil, pinned: Bool = false) {
         status = work?.state.rawValue ?? entry.closed?.reason.rawValue ?? "open"
         owner = entry.givenTo ?? "\(entry.item.owner.project)/\(entry.item.owner.role ?? "")"
         mark = [entry.item.title, entry.closed?.reason.rawValue ?? "open", entry.givenTo ?? "", entry.item.owner.role ?? "", "\(entry.thread.count)", "\(entry.askedAt.timeIntervalSince1970)",
                 work.map { "\($0.state.rawValue)@\($0.version)" } ?? "-"].joined(separator: "|")
         self.under = under
+        if pinned { (print, activity) = Self.pin(entry) }
     }
 
     /// Settled, the way work is: nothing is left to do there.
@@ -131,6 +149,8 @@ public struct ItemSnapshot: Sendable, Equatable {
     public var json: Engine.JSON {
         var out: [String: Engine.JSON] = ["status": .string(status), "owner": .string(owner), "mark": .string(mark)]
         if let under { out["under"] = .array(under.map(Engine.JSON.string)) }
+        if let print { out["print"] = .string(print) }
+        if let activity { out["activity"] = .string(activity) }
         return .object(out)
     }
 
@@ -138,7 +158,10 @@ public struct ItemSnapshot: Sendable, Equatable {
         guard case .object(let fields)? = json, case .string(let status)? = fields["status"], case .string(let owner)? = fields["owner"], case .string(let mark)? = fields["mark"] else { return nil }
         var under: [String]?
         if case .array(let ids)? = fields["under"] { under = ids.compactMap { if case .string(let id) = $0 { return id }; return nil } }
-        self.init(status: status, owner: owner, mark: mark, under: under)
+        var print: String?, activity: String?
+        if case .string(let text)? = fields["print"] { print = text }
+        if case .string(let text)? = fields["activity"] { activity = text }
+        self.init(status: status, owner: owner, mark: mark, under: under, print: print, activity: activity)
     }
 
     public static func read(_ json: Engine.JSON) -> [String: ItemSnapshot] {

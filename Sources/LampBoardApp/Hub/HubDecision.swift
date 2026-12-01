@@ -7,9 +7,13 @@ struct HubDecision: View {
     let card: RequestCard
 
     var body: some View {
-        let bundle = feed.bundle(card)
-        if let bundle { HubDecisionBundle(feed: feed, bundle: bundle) }
-        if bundle?.isTogether != true { options }
+        // An agent's proposal to put cards away is chosen card by card (D420).
+        if let effect = HubTidyCard.effect(card) { HubTidyCard(feed: feed, card: card, effect: effect) }
+        else {
+            let bundle = feed.bundle(card)
+            if let bundle { HubDecisionBundle(feed: feed, bundle: bundle) }
+            if bundle?.isTogether != true { options }
+        }
     }
 
     private var options: some View {
@@ -118,6 +122,7 @@ struct HubDecisionIcon: View {
         .create: "M8 3v10M3 8h10", .say: "M8 13V3.5M3.8 7.5L8 3.3l4.2 4.2", .set: "M3 8.5l3 3 7-7",
         .give: "M5.8 5A2.2 2.2 0 1 1 10.2 5A2.2 2.2 0 1 1 5.8 5z M3.5 13A4.5 4.3 0 0 1 12.5 13",
         .unblock: "M6.5 9.5l3-3M7 4.5l1.2-1.2a3 3 0 0 1 4.3 4.3L11.3 9M9 11.5l-1.2 1.2a3 3 0 0 1-4.3-4.3L4.7 7",
+        .archive: "M2.5 3.5h11v3h-11z M3.5 6.5v6h9v-6 M6.5 9h3",
         .none: "M2.3 8A5.7 5.7 0 1 1 13.7 8A5.7 5.7 0 1 1 2.3 8z M8 4.8V8l2.2 1.6"]
     @MainActor private static var drawn: [String: Path] = [:]
 

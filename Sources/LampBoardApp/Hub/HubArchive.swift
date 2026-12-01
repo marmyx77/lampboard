@@ -20,6 +20,8 @@ struct HubArchivePlaces: View {
         }
         .padding(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
         if let line = line { Text(line).words(12.5).foregroundStyle(HubPalette.muted).padding(EdgeInsets(top: 10, leading: 16, bottom: 2, trailing: 16)) }
+        // Whether agents may put things away is said where what they put away is (D420).
+        if feed.looking.place == .archived { HubTidyPolicy(feed: feed) }
     }
 
     private var line: String? {
@@ -44,6 +46,7 @@ struct HubArchiveActs: View {
 
     var body: some View {
         if item.row.view == .archived {
+            HubTidyWho(facts: item.row.facts)
             MockFlow(spacing: 6) {
                 Button("Bring it back") { feed.press(ItemButton(.restore, "Bring it back")) }.buttonStyle(InboxButtonStyle.acts(.primary))
                     .accessibilityIdentifier("hub.inbox.action.restore")

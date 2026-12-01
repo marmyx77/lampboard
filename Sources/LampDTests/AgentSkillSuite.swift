@@ -371,7 +371,7 @@ enum AgentSkillSuite {
             let around = (path as NSString).deletingLastPathComponent
             t.expectEqual(try? FileManager.default.contentsOfDirectory(atPath: around), ["lampboard"])
             t.expectEqual((try? FileManager.default.subpathsOfDirectory(atPath: path))?.sorted(),
-                          ["SKILL.md", "references", "references/commands.md", "references/examples.md", "references/tasks.md", "references/teams.md"])
+                          ["SKILL.md", "references", "references/commands.md", "references/examples.md", "references/tasks.md", "references/teams.md", "references/tidy.md"])
             let printed = lampd.run(["skill"]).out
             let written = FileManager.default.contents(atPath: path + "/SKILL.md").map { String(decoding: $0, as: UTF8.self) } ?? ""
             t.expect(printed == written + "\n", "printed \(printed.count), written \(written.count)")

@@ -26,6 +26,7 @@ public enum AgentManual {
     static let references: [(name: String, sections: [String])] = [
         ("tasks", ["Running a task"]),
         ("teams", ["In an Org chart team", "Rotating a long session", "When an owner is gone", "Teams"]),
+        ("tidy", ["Tidying the person's Inbox"]),
     ]
 
     /// The contract, whole: what goes before a run's own instructions.
@@ -76,7 +77,8 @@ public enum AgentManual {
     private static let pointers = """
     Read when they are needed: `references/commands.md` (every command, with its options),
     `references/examples.md` (an item of each kind, whole), `references/tasks.md` (running a task),
-    `references/teams.md` (a team's roles, its director, its files).
+    `references/teams.md` (a team's roles, its director, its files), `references/tidy.md` (putting away
+    the person's cards you already solved, one or by a proposal).
 
 
     """

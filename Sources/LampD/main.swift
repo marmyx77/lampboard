@@ -152,6 +152,8 @@ if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(p
     ?? bound.refusal ?? WatchdogScope.refusal(arguments, run: bound.scope?.run, paths: paths) { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
 proveRuns()
+// Agents putting away the person's cards, and the person's word on it (D420).
+if let tidied = TidyCommand.output(arguments, paths: paths, who: { .init(actor: RoleAssignDesk.current(paths: paths, environment: environment, scope: bound?.scope), asker: RequestAsker.current(environment: environment, scope: bound?.scope), scope: bound?.scope, session: Caller.session(environment: environment)) }, input: { FileHandle.standardInput.readDataToEndOfFile() }) { said(tidied) }
 if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) ?? RetriesCommand.output(arguments, paths: paths) ?? WatchdogCommand.output(arguments, paths: paths) { said(rules) }
 
 switch arguments.first {

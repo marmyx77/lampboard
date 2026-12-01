@@ -67,7 +67,7 @@ struct HubInboxAsk: View {
     }
 
     @ViewBuilder private var check: some View {
-        switch item.check {
+        switch feed.card(item.row)?.isTidy == true ? nil : item.check {
         case .line(let text)?:
             Text(text).words(13).foregroundStyle(HubPalette.muted).padding(.top, 10).accessibilityIdentifier("hub.inbox.check")
         case .notYet(let text)?:

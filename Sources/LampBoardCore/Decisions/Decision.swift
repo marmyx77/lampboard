@@ -14,6 +14,21 @@ public struct DecisionEffect: Sendable, Equatable {
         case give
         case stop = "stop_tree"
         case unblock
+        /// Puts away the person's cards named in it, each pinned as it was proposed: all of
+        /// those the person keeps ticked, or none (D420, A-A14).
+        case archive = "archive_cards"
+    }
+
+    /// A card an archive proposal names, with why; unticked, it starts left out.
+    public struct Card: Sendable, Equatable {
+        public var item: String
+        public var reason: String
+        public var ticked: Bool
+        public init(item: String, reason: String, ticked: Bool = true) {
+            self.item = item
+            self.reason = reason
+            self.ticked = ticked
+        }
     }
 
     /// Whether a target that moved since it was proposed still takes it.
@@ -40,6 +55,7 @@ public struct DecisionEffect: Sendable, Equatable {
     /// A role of the item's project.
     public var role: String?
     public var removes: [String]
+    public var cards: [Card] = []
 
     public init(kind: Kind, item: String, staleness: Staleness, text: String? = nil, draft: Draft? = nil, status: WorkState? = nil, role: String? = nil, removes: [String] = []) {
         self.kind = kind
@@ -55,7 +71,7 @@ public struct DecisionEffect: Sendable, Equatable {
     /// Every item it names.
     public var items: [String] {
         var out: [String] = []
-        for id in [item, draft?.parent].compactMap({ $0 }) + (draft?.waitsFor ?? []) + removes where !out.contains(id) { out.append(id) }
+        for id in [item, draft?.parent].compactMap({ $0 }) + (draft?.waitsFor ?? []) + removes + cards.map(\.item) where !out.contains(id) { out.append(id) }
         return out
     }
 
@@ -68,6 +84,7 @@ public struct DecisionEffect: Sendable, Equatable {
         case .give: return "Gives \(item) to \(role ?? "")" + (text.map { ", saying: \($0)" } ?? "")
         case .stop: return "Stops \(item) and what is under it, saying: \(text ?? "")"
         case .unblock: return "Lets \(item) go on without \(removes.joined(separator: ", "))"
+        case .archive: return "Puts away \(cards.count) card\(cards.count == 1 ? "" : "s") until each changes: " + cards.map { "\($0.item) (\($0.reason))" }.joined(separator: ", ")
         }
     }
 }

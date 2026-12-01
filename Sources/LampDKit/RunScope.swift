@@ -100,6 +100,8 @@ public struct RunScope: Sendable, Equatable {
     /// yes or no (`FirstTaskGate.mayClose`, Paperclip's onboardingFirstTaskCompletionAllowed).
     public static let interviewVerbs: [String] = ["ask", "plan", "propose", "close", "show", "state", "skill"]
     static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver", "resubmit", "require", "monitor"]
+    /// The person's cards an agent puts away under their policy, or proposes to (D420).
+    static let tidy: Set<String> = ["tidy"]
     static let byProject: Set<String> = ["new", "probe", "list", "prior", "stats"]
     /// By an item or by a product of one.
     static let byProduct: Set<String> = ["product"]
@@ -107,7 +109,7 @@ public struct RunScope: Sendable, Equatable {
     static let byRequest: Set<String> = ["reply"]
     /// The one list: what a run is refused, what its program may call without asking, and what
     /// docs/09 says are read from here.
-    public static let itemVerbs: [String] = byItem.union(byProject).union(byProduct).union(byRequest).sorted()
+    public static let itemVerbs: [String] = byItem.union(byProject).union(byProduct).union(byRequest).union(tidy).sorted()
 
     /// Why this command is not the run's, or nil. Looks at nothing it does not have to.
     /// - Parameters:
@@ -137,6 +139,8 @@ public struct RunScope: Sendable, Equatable {
             return item.flatMap { refusal(item: $0, state()) }
         }
         if Self.byRequest.contains(what) { return nil }
+        // Tidying (D420): its own project's cards, said by `TidyDesk`; the policy is read, and set by the person alone.
+        if what == "tidy" { return tidyRefusal(verb.path.last ?? "", o, state) }
         // The requests of every project it may answer: only those are listed.
         if what == "list", o.flag("answerable") { return nil }
         if Self.byProject.contains(what) { return refusal(project: o.value("project"), name, o, state) }
@@ -146,6 +150,14 @@ public struct RunScope: Sendable, Equatable {
             return o.value("item").flatMap { refusal(item: $0, state()) }
         }
         return "\(name) is not one a run uses"
+    }
+
+    private func tidyRefusal(_ verb: String, _ o: Options, _ state: () -> RegistroState) -> String? {
+        switch verb {
+        case "archive", "restore": return o.value("item").flatMap { refusal(item: $0, state()) }
+        case "propose", "candidates": return o.value("project").flatMap { $0 == project ? nil : "this run is \(project)'s: \($0) is another project" }
+        default: return nil
+        }
     }
 
     private func refusal(project named: String?, _ name: String, _ o: Options, _ state: () -> RegistroState) -> String? {

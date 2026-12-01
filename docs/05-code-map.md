@@ -1,13 +1,13 @@
 # Code map
 
-~319,100 lines of Swift across fourteen targets. For each file: what it contains, why
+~320,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  90,740 lines · 627 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    55,447 lines · 281 files   shell: AppKit, network, windows
-  LampBoardTests/  52,218 lines · 277 files   3502 cases, instantaneous
+  LampBoardCore/  91,102 lines · 628 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,636 lines · 282 files   shell: AppKit, network, windows
+  LampBoardTests/  52,340 lines · 278 files   3510 cases, instantaneous
   LampBoardE2E/    9,953 lines · 39 files   332 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         50,266 lines · 393 files   lampd: the Linux machine's service
-  LampD/              1,044 lines · 6 files   lampd's command line
-  LampDTests/         50,713 lines · 199 files   lampd's suite, on Linux
+  LampDKit/         50,674 lines · 396 files   lampd: the Linux machine's service
+  LampD/              1,046 lines · 6 files   lampd's command line
+  LampDTests/         51,017 lines · 200 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3389,7 +3389,8 @@ lanes ui-cards and ui-lists.
 | `RunHistory.swift` | the runs that went wrong, a hundred a page, why and what came of it (D367) |
 | `BlockerAttention.swift` | what holds blocked work up, walked to its leaves: cycle-safe, eight deep, a row per terminal blocker with its weight (D363) |
 | `InboxCounts.swift` | what a badge needs and nothing more; what could not be read is said; lists bounded (D367) |
-| `InboxTidy.swift` | an agent never puts away the person's cards: disabled, and nothing writes another mode (D368) |
+| `InboxTidy.swift` | whether agents may put away the person's cards: open as it comes, an allowlist or disabled, by the person's word; the typed denials (D420, which takes the place of D368) |
+| `InboxGarden.swift` | the gardening scan: each open card in one bucket, A and B proposed ticked, C unticked, D kept, what cannot be read kept; only what was offered is taken (D420) |
 | `ItemAge.swift` | an old card on its page: «Nobody on it for 8 days», why it came, never withdrawn (D366) |
 | `ItemComes.swift` | one obligation on its lead's page: «Comes with it», counted once, each in its words (A-A22, D363) |
 | `CardStep.swift` | the one step `lampd` writes on a card of its own, read back into one of three verbs and never run as shell (D346) |
@@ -3787,6 +3788,11 @@ it does and what came of it; choices marked one by one and sent together.
 The list as mock 2 draws it (D354): what the person does to it, its View panel, chips, receipts
 and states; a group's heading, the place of a row put away, those with nothing new; its notes,
 fields and menus; its picture for the tests.
+
+### `HubTidy.swift`
+Agents putting away the person's cards (D420): at the head of Archived, whether they may (any agent,
+some, never) and which roles; under a card one put away, who and why; an agent's proposal to put
+several away, ticked card by card, «Put away N» or «None of them», and none when one changed.
 
 ### `HubListClose.swift` · `HubArchive.swift` · `HubListBoxes.swift`
 Under an item: by when, the menu to close, the withdrawal and why it is here; the places of
@@ -4303,7 +4309,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3502 cases
+## `LampBoardTests/` — 3510 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4682,6 +4688,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `WorkFolder.swift` | which folders an agent's files may come from: its task's, else its project's, never the one it names (D288) |
 | `Caller.swift` | who runs a command, the person or an agent (D232) |
 | `PersonVerbs.swift` | the verbs that answer or act for the person, refused when an agent runs them, `mac-link` included (D285) |
+| `TidyDesk.swift` · `TidyCommand.swift` · `DecisionEffects+Archive.swift` | `lampd item tidy`: the person's policy in lampd's store, an agent's archive and its way back with who, run and why, a proposal of up to fifty cards filed as a decision, the cards left out before, the scan; accepted, the ticked cards put away in one write or none when one moved (D420) |
 | `RunScope.swift` | what a run started by the executor may say and read in the Registro: its own project's items and what its role was given, and none of the person's verbs (D239) |
 | `AgentSkill.swift` · `SkilledProcess.swift` · `SkillCommand.swift` | the manual on disk, one read-only folder a version, and which version a conversation started with; the run given it (`--add-dir`, its own item verbs allowed, the contract after a fresh run's instructions); `lampd skill` (D236) |
 | `RegistroCollect.swift` | `lampd rotation --session <id>`: whether to rotate, the handoff checked to exist (exit 4 when it does not), the instructions' fingerprint; `lampd tokens --session <id> [--since t]`: a conversation's four counters, one message counted once; `lampd handoff --session <id>`: the fresh session's note from a transcript, sub-agents left out; `lampd collect [--since 6h]`: each conversation file read from where the last run stopped, once it has been quiet a minute and a half — a file seen for the first time only for its last, recent turn —; the person writing since the last read is a free message, which closes the net's questions there; the assistant's last words before the person spoke again, and the last answer of a file, given to `TurnCapture`; sub-agents skipped; offsets and the last turn kept in `collect.json`; a conversation another tool runs in its own hidden folder of the home (an observer echoing other agents' blocks) raises nothing |
@@ -4892,7 +4899,8 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/test-claude-account.sh` | `claude-account.sh` in a home of its own: 22 checks, red on a link Claude Code replaced with a file and on a history of the account's own |
 | `Scripts/run-remote.sh` | the same gate on the test Mac: pushes the branch to a bare repository there, runs `test.sh` in a worktree of its own under a lock and a time limit; where that Mac is lives in the git-ignored `.env.machines` |
 | `Scripts/check-contract.sh` | the assumptions about Claude Code, static or `--live`; `--record` re-records the golden baseline; `--node` on a Linux machine, from lampd's copy, without running Claude Code for its version |
-| `Scripts/probe-recover-live.sh` | P4's live probe on a machine with a real `systemd --user`: the person's word on retries, a run the machine's shutdown cuts (E-R12), a quiet run folded (E-M3), a monitor swept (E-M4), a finding named and nobody woken (E-R13, E-R14), the watchdog's bug line parsed (A-M14); a home of its own under /tmp, PASS/FAIL a line |
+| `Scripts/probe-tidy-live.sh` | D420's live probe: a real lampd in a home and port of its own, a role that puts a card away under the person's policy and is refused under theirs, an agent that may not set it, a proposal chosen card by card, and one whose card moved; PASS/FAIL a line |
+| `Scripts/probe-recover-live.sh` | P4's live probe on a machine with a real `systemd --user`: the person's word on retries, a run the machine's shutdown cuts (E-R12), a quiet run folded (E-M3), a monitor swept (E-M4); a home of its own under /tmp, PASS/FAIL a line |
 | `Scripts/lampd-build.sh` | `lampd` as one static Linux binary, with the Static Linux SDK in the `swift` image pinned by digest (D178). Exits 3 without docker |
 | `Scripts/lampd-install.sh` | installs `lampd` for this account from this checkout: the binary and its link, the contract's runner, the units and `deploy/tmux/lampboard.conf` (as `~/.config/lampd/tmux.conf`, read by a line of the person's own `~/.tmux.conf`, never written) marked with their commit; refuses a unit it did not write; the ACP bridge, or says how to run Claude on the command line; `--uninstall` |
 | `Scripts/acp-bridge-install.sh` · `deploy/acp/package.json` · `package-lock.json` | the ACP bridge (D405) into a folder of lampd's own: its npm hash the pinned one or nothing is fetched, every package of the lock checked by `npm ci`, no install script, no platform binary |
