@@ -17,6 +17,7 @@
 #   5. E-R13, E-R14: work that waits (`work depends`) on work put aside: the finding kept, its card
 #      naming the candidate, nobody woken.
 #   6. A-M14: `item bug … --evidence <link> --evidence <link>` is parsed.
+#   7. E-R4, E-R5, E-R6: an item of the role's with no path is claimed and woken; `lampd retries` says it.
 set -u
 L=${1:-${LAMPD:-}}
 [ -x "$L" ] || { echo "usage: probe-live.sh <lampd binary>"; exit 2; }
@@ -128,5 +129,14 @@ w=$(db "SELECT count(*) FROM wakes WHERE reason = 'issue_graph_liveness_backstop
 # 6. A-M14: the command line the watchdog's prompt teaches is parsed (outside a run it is refused for that, not for an option).
 out=$("$L" item bug --from w1 --title "The probe's bug" --evidence https://example.com/log/1 --evidence https://example.com/log/2 2>&1)
 case "$out" in *"unknown option"*) fail "A-M14 $out" ;; *) pass "A-M14 --evidence is taken: $(echo "$out" | head -1)" ;; esac
+
+# 7. E-R4, E-R5: work of ceo's with no path (an item of its own, no wake, no run): after the 90 s the
+#    sweep leaves it to settle, it is claimed and woken in one, and `lampd retries` says so.
+"$L" item new --kind problem --project demo --role ceo --title "The probe's work nobody started" --id w7 > /dev/null 2>&1
+echo "INFO waiting for the sweep to take up w7 (up to 4 min)…"
+for i in $(seq 48); do "$L" look > /dev/null 2>&1; [ -n "$(db "SELECT 1 FROM recoveryClaims WHERE item = 'w7'")" ] && break; sleep 5; done
+claim=$(db "SELECT violation || ' ' || outcome FROM recoveryClaims WHERE item = 'w7' ORDER BY at LIMIT 1")
+[ -n "$claim" ] && pass "E-R5 w7 claimed: $claim" || fail "E-R5 w7 never claimed (wakes: $(db "SELECT reason || ' ' || state FROM wakes WHERE item = 'w7'"))"
+"$L" retries | grep -q -- "- w7 (ceo)" && pass "E-R6 lampd retries says it" || fail "E-R6 lampd retries does not say w7"
 
 [ $FAILS -eq 0 ] && echo "ALL PASS" || { echo "$FAILS FAILED"; exit 1; }

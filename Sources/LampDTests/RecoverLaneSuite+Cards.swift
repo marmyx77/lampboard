@@ -280,5 +280,22 @@ extension RecoverLaneSuite {
             }
         },
     ])
+
+    // MARK: E-R4…R7: what the sweep took up, said
+
+    static let sweepSaid = TestSuite("lampd: recover by itself — what the sweep took up, in `lampd retries` (E-R4…R7)", [
+
+        TestCase("E-R4, E-R6: work of qa's with no path is claimed and woken, and `lampd retries` says it: the hour's count, the item, why, the try and how it went") { t in
+            WorkF.with(t) { p in
+                let m = RecoverySuite.on(p)
+                RecoverySuite.problem(p, "p1", at: t0 - 600)
+                RecoverySuite.round(m, t0)
+                t.expectEqual(RecoverySuite.claims(m), ["p1 no_pending_path queued"])
+                let said = RetriesCommand.run(paths: p, verb: nil, now: t0 + 10).text
+                t.expect(said.contains("Taken up by itself in the last hour: 1"), said)
+                t.expect(said.contains("- p1 (qa): no_pending_path, try 1, queued — Continued by itself"), said)
+            }
+        },
+    ])
 }
 
