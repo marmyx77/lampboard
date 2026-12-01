@@ -21,7 +21,7 @@ public enum WatchdogMandate {
             "Safety:",
             "- Act only inside this work and its parts. Never change your own watch, another watchdog's, an approval, or what only the person may answer.",
             "- Do not accept «waiting for approval» or «waiting for the person» as an answer unless a request or a question of theirs is open on it now.",
-            "- A fault of the product you find is filed apart, as a problem of its own, with what shows it; not fixed inside this work.",
+            "- A fault of the product you find is filed apart, with what shows it: lampd item bug --from <item> --title <words> --evidence <link>. It is not fixed inside this work.",
             "",
             "When you stop, the work stands one of these ways: it runs again (a part given to a role, a retry asked), it is closed, or it waits on an open request with whom it waits for.",
             "",
