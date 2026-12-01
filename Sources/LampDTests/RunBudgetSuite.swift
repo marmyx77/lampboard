@@ -24,6 +24,7 @@ enum RunBudgetSuite {
             let began = Date()
             let r = ex.exec(id: "b1", run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, body), home: p.home)
             t.expectEqual(r?.failure?.code, .overBudget)
+            t.expectEqual(r?.failure?.detail, "token budget of 3000 exceeded: 6150 spent, 5020 of them by its sub-agents")
             t.expect(Date().timeIntervalSince(began) < 20, "stopped while it went: \(Date().timeIntervalSince(began)) s")
             t.expectEqual((try? Store.open(p).read { try $0.get(Engine.Run.self, "b1#1")?.stopBy }) ?? nil, "budget")
             // Under it, its sub-agents and its stream together, it goes on to its end.
