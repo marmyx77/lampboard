@@ -71,6 +71,7 @@ struct RunSupervision {
     private mutating func reason(now: Date) -> Stop? {
         if shared.wasAsked != nil { return .asked }
         if shared.isOver { return .budget }
+        if endedAt == nil, shared.probe?.isOver(now: now) == true { shared.passedBudget(); return .budget }
         if let until, now >= until, shared.sawResultAt == nil { return .deadline }
         if let at = shared.sawResultAt ?? endedAt, now.timeIntervalSince(at) >= limits.terminalGrace,
            endedAt != nil || !shared.hasMail || now.timeIntervalSince(at) >= limits.mailGrace { return .leftovers }

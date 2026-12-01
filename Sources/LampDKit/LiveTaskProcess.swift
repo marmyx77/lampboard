@@ -44,12 +44,15 @@ public struct LiveTaskProcess: TappedTaskProcess {
         private var ended = false
         private let signals: RunSignals?
         private let mailbox: RunMailbox?
+        /// Its budget against what the stream does not say (R3); asked by the supervision's tick.
+        let probe: RunBudgetProbe?
         private(set) var out: OutputTail
         private(set) var err: OutputTail
 
-        init(tail: Int, signals: RunSignals?, mailbox: RunMailbox? = nil) {
+        init(tail: Int, signals: RunSignals?, mailbox: RunMailbox? = nil, probe: RunBudgetProbe? = nil) {
             self.signals = signals
             self.mailbox = mailbox
+            self.probe = probe
             out = OutputTail(cap: tail)
             err = OutputTail(cap: tail)
         }
@@ -108,7 +111,7 @@ public struct LiveTaskProcess: TappedTaskProcess {
             }
         }
         defer { held?.dismiss() }
-        let shared = Shared(tail: limits.outputTail, signals: signals, mailbox: invocation.mailbox)
+        let shared = Shared(tail: limits.outputTail, signals: signals, mailbox: invocation.mailbox, probe: invocation.budgetProbe)
         // Its identity is written before it reads a word of its instructions (E2).
         tap?.began(invocation, pid: child.pid)
         let readers = Self.read(child, invocation: invocation, shared: shared, tap: tap, line: line)

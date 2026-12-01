@@ -106,6 +106,7 @@ let suites: [TestSuite] = [
     WakeLaneSuite.comments,
     WakeLaneSuite.clocks,
     WakeLaneSuite.caps,
+    RunBudgetSuite.suite,
     WorkCausesSuite.messages,
     WorkKillSuite.suite,
     RunSuite.moves,
