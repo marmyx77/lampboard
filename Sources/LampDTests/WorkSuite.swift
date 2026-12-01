@@ -513,7 +513,7 @@ enum WorkSuite {
             }
         },
 
-        TestCase("team wake: a director lampd runs is not handed to anybody; a role it does not run is refused, with a receipt") { t in
+        TestCase("team wake: a director lampd runs is not handed to anybody; a role it does not run yet keeps the wake held, and it goes on the team's word (G1)") { t in
             WorkF.with(t) { p in
                 WorkF.shop(p)
                 let m = Machine(p)
@@ -522,10 +522,12 @@ enum WorkSuite {
                 t.expectEqual(ours.code, 3); t.expect(ours.text.hasPrefix("queued person_message") && ours.text.contains("lampd runs ceo itself"), ours.text)
                 t.expectEqual(m.states(), ["queued"], "no run is marked with nobody behind it")
                 let other = TeamCommand.wake(paths: p, project: "shop", role: "qa", trigger: .message, now: t0 + 6)
-                t.expectEqual(other, .init(text: "skip not_invokable: lampd runs a team's director alone; nothing was started", code: 3))
-                t.expectEqual(m.wakes().last?.state, .skipped); t.expectEqual(m.wakes().last?.error, "not_invokable")
+                t.expectEqual(other, .init(text: "hold roles_off: kept; \(RecoveryDesk.notRun("shop"))", code: 3))
+                t.expectEqual(m.wakes().last.map { "\($0.state.rawValue) \($0.holdReason ?? "-")" }, "held roles_off")
                 m.look(t0 + 7)
-                t.expectEqual(m.launcher.units.count, 1, "and lampd starts it")
+                t.expectEqual(m.launcher.units.count, 1, "and lampd starts the director's")
+                _ = m.run(t0 + 8)
+                t.expectEqual(m.wakes().last { $0.role == "qa" }.map { "\($0.state.rawValue) \($0.holdReason ?? "-")" }, "held roles_off", "still kept")
             }
         },
     ])

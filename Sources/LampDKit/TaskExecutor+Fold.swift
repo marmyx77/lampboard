@@ -4,7 +4,7 @@ import LampBoardCore
 /// A run gone quiet after it closed its own work is over in fact (E-M3): its process ended,
 /// and its run settled as having ended well. Looked at at every look, before what is queued
 /// is dispatched; nothing else of a quiet run is touched here.
-// theirs: server/src/modules/active-run-watchdog/application/use-cases.ts#scanSilentActiveRuns at dadbc495
+// theirs: server/src/modules/active-run-watchdog/application/use-cases.ts#createScanSilentActiveRuns at dadbc495
 extension TaskExecutor {
 
     /// The quiet runs whose work closed in their own run, folded; what it came to.

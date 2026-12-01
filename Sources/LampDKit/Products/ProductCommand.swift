@@ -1,7 +1,7 @@
 import Foundation
 import LampBoardCore
 
-/// `lampd item product add|update|move|list`: the agent's verb for what it made.
+/// `lampd item product add|update|move|remove|list`: the agent's verb for what it made.
 public enum ProductCommand {
 
     public static func run(_ args: [String], desk: ProductDesk, now: Date) -> Result<String, LampDError> {
@@ -19,6 +19,9 @@ public enum ProductCommand {
                     return .failure(.invalid("item product move needs --product and --to: \(Self.events.keys.sorted().joined(separator: ", "))"))
                 }
                 return said(try desk.move(id, event, by: o.value("by") ?? "agent"))
+            case "remove":
+                guard let id = o.value("product") else { return .failure(.invalid("item product remove needs --product")) }
+                return said(try desk.remove(id))
             case "list":
                 guard let item = o.value("item") else { return .failure(.invalid("item product list needs --item")) }
                 let rows = try desk.list(item: item)
@@ -27,7 +30,7 @@ public enum ProductCommand {
                 guard let id = o.value("product") else { return .failure(.invalid("item product preview needs --product")) }
                 return try preview(id, desk: desk)
             default:
-                return .failure(.invalid("item product add | update | move | list | preview"))
+                return .failure(.invalid("item product add | update | move | remove | list | preview"))
             }
         } catch {
             return .failure(.io("\(error)"))

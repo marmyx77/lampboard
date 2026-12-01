@@ -1,5 +1,5 @@
 // The sweep of the monitors ported from Paperclip (github.com/paperclipai/paperclip),
-// server/src/services/heartbeat/scheduling.ts (`dispatchDueIssueMonitors`) at dadbc495.
+// server/src/services/heartbeat/scheduling.ts (`tickDueIssueMonitors`) at dadbc495.
 // MIT, Copyright (c) 2025 Paperclip AI. Changed: a monitor's check is a wake of its role's,
 // asked as any other that lampd makes by itself (held while nothing starts by itself), and
 // its end is the owner woken or a card to the person. See Ported/PAPERCLIP.md.
@@ -32,7 +32,7 @@ extension TaskExecutor {
     }
 
     /// One monitor whose time came: told, put off, or over for good.
-    // theirs: server/src/services/heartbeat/scheduling.ts#dispatchDueIssueMonitors at dadbc495
+    // theirs: server/src/services/heartbeat/scheduling.ts#tickDueIssueMonitors at dadbc495
     private func look(_ monitor: ItemMonitor, _ due: ItemMonitor.Due, state: RegistroState, enabled: Set<String>, automatic: Bool, now: Date) -> MonitorDesk.Looked {
         // Never on work that is over (A-M23).
         guard let entry = state[monitor.item], entry.isOpen else { return .never("its item is over") }

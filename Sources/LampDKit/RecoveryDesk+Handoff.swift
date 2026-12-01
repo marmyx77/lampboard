@@ -1,5 +1,5 @@
-// The caller of the successful-run handoff ported from Paperclip (github.com/paperclipai/
-// paperclip), server/src/services/recovery/successful-run-handoff.ts and the disposition
+// The caller of the successful-run handoff ported from Paperclip
+// (github.com/paperclipai/paperclip), server/src/services/recovery/successful-run-handoff.ts and the disposition
 // repair of server/src/services/recovery/disposition-repair.ts at dadbc495. MIT, Copyright
 // (c) 2025 Paperclip AI. Changed: the facts are read from lampd's store and the Registro; the
 // corrective ask is a wake of the same role's. See Ported/PAPERCLIP.md.

@@ -37,6 +37,7 @@ struct HubCrewChart: View {
             }
             if let problem = crew.problems[key], host != nil { old(problem, crew.teams[key]?.at, host: host ?? "") }
             if let why = crew.teams[key]?.problem { CrewNote(look: .bad, icon: .know, title: "The team's life could not be read", text: why) { retry(host) } }
+            if let host, let team = crew.teams[key], let on = team.rolesRun { HubRolesRun(crew: crew, project: ref.name, host: host, on: on, engineOn: team.engineOn ?? false) }
             if many || filter != .all { filters(many: many) } else { Color.clear.frame(height: 8) }
             VStack(alignment: .leading, spacing: 6) {
                 you(page.you)

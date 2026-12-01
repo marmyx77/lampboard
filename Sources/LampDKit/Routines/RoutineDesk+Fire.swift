@@ -136,8 +136,14 @@ extension RoutineDesk {
             return (run, RunDetail(source: .schedule, fingerprint: fingerprint, revision: routine.revision, role: nil, by: "routine", causedBy: nil))
         }
         var written: [Engine.RoutineRun] = []
+        var paused = false
         let won = try store.write { tx -> Bool in
             written = []
+            // Paused or put away since it was read: its moment is not taken (T-R03).
+            guard try tx.get(Engine.Routine.self, routine.id)?.state == .active else {
+                paused = true
+                return false
+            }
             let set: [String: SQLValue] = ["nextAt": Self.stamp(next), "lastFiredAt": Self.stamp(at), "lastResult": .text(skipped.map { "skipped: \($0)" } ?? "received \(runs.count)")]
             guard try tx.claim(Engine.RoutineTrigger.self, trigger.id, column: "nextAt", seen: Self.stamp(trigger.nextAt), set: set, by: "tick") else { return false }
             for (run, detail) in runs {
@@ -158,7 +164,7 @@ extension RoutineDesk {
             return true
         }
         guard won else {
-            out.lost.append(trigger.id)
+            if !paused { out.lost.append(trigger.id) }
             return
         }
         for run in written { if skipped != nil || run.error != nil { out.skipped.append(run) } else { out.received.append(run) } }

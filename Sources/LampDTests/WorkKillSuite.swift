@@ -49,7 +49,7 @@ enum WorkKillSuite {
         TestCase("each write killed at each point of its transaction, and a hundred more at random: whole or not at all; asked again, it is done") { t in
             WorkF.with(t) { p in
                 CheckoutSuite.team(p, items: (0..<6).map { "i\($0)" })
-                try Store.open(p).write { try $0.set(RetrySwitch.name, to: "on", by: "check") }
+                try Store.open(p).write { try $0.set(RetrySwitch.name, to: "on", by: "check"); try $0.set(RoleSwitch.name, to: "on", by: "check") }
                 let run = CheckoutSuite.going(p, "keep", role: "qa")
                 _ = WorkCommand.run(["timer", "--project", "shop", "--role", "qa", "--every", "15"], paths: p, caller: .person, now: t0)
                 var now = t0 + 2000
@@ -92,7 +92,7 @@ enum WorkKillSuite {
         TestCase("fifty processes at each gate: one interval claimed, one message taken back, one change of it, and a piece of work given by fifty at once has one owner and one wake") { t in
             WorkF.with(t) { p in
                 CheckoutSuite.team(p, items: ["i0"])
-                try Store.open(p).write { try $0.set(RetrySwitch.name, to: "on", by: "check") }
+                try Store.open(p).write { try $0.set(RetrySwitch.name, to: "on", by: "check"); try $0.set(RoleSwitch.name, to: "on", by: "check") }
                 _ = WorkCommand.run(["timer", "--project", "shop", "--role", "qa", "--every", "15"], paths: p, caller: .person, now: t0)
                 func storm(_ what: String, at: Date, _ args: (Int) -> [String]) -> [String] {
                     try? FileManager.default.removeItem(atPath: p.home + "/op.log")

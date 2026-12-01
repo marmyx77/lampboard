@@ -74,6 +74,8 @@ extension RecoveryDesk {
             f.budgetStop = limits[role]?.budget ?? false
             f.limitUntil = limits[role]?.until
             out.roles[role] = f
+            // G12: the card says why nothing will start it, and the command that would.
+            if role != director, try !tx.runsRoles(project) { out.notStarted[role] = RecoveryDesk.notRun(project) }
         }
         let since: SQLValue = .text(EngineRowCodec.stamp(now.addingTimeInterval(-Self.factsWindow)))
         // What is over is read thin: there is much of it, and its last is all that counts.
@@ -169,7 +171,8 @@ extension RecoveryDesk {
         case .requested: return true
         case .held:
             guard let hold = WakeDesk.hold(wake) else { return fresh }
-            if hold.waitsForAnother { return false }
+            // Kept until the person lets the team's roles start: no path of its own (G12).
+            if hold.waitsForAnother || hold == .rolesOff { return false }
             // Behind a run that is no more.
             return hold == .running || hold == .behind ? roleOpen || fresh : true
         // A run that took it up and is no more, long ago, is no path.

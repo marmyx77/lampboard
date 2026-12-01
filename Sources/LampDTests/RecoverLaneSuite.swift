@@ -1,5 +1,5 @@
 import Foundation
-import LampBoardCore
+@testable import LampBoardCore
 @testable import LampDKit
 import TestKit
 
@@ -21,8 +21,7 @@ enum RecoverLaneSuite {
 
     static let shutdown = TestSuite("lampd: recover by itself — the machine's shutdown and a process lost (E-R12)", [
 
-        // theirs: server/src/services/heartbeat/recovery.ts#markRunsInterruptedForShutdown at dadbc495 (the stamp) and
-        // server/src/services/heartbeat/retries.ts#usesServerRestartLane (its lane)
+        // theirs: server/src/services/heartbeat/retries.ts#usesServerRestartLane at dadbc495
         TestCase("E-R12: a run the machine's shutdown cuts is stamped server_shutdown_interrupted and goes on in the restart lane, uncharged") { t in
             WorkF.with(t) { p in
                 let m = RetrySuite.woken(p)
@@ -95,7 +94,7 @@ enum RecoverLaneSuite {
 
     static let fold = TestSuite("lampd: recover by itself — a quiet run whose work it closed itself (E-M3)", [
 
-        // theirs: server/src/modules/active-run-watchdog/domain/policy.test.ts › shouldFoldTerminalSource at dadbc495
+        // theirs: server/src/modules/active-run-watchdog/domain/policy.test.ts › domain › shouldFoldTerminalSource › folds a terminal source only with same-run terminal evidence
         TestCase("E-M3: a run quiet past five minutes, whose work its own role closed while it ran, is folded: ended well, by the fold, once") { t in
             WorkF.with(t) { p in
                 let run = try silent(p)
@@ -114,7 +113,7 @@ enum RecoverLaneSuite {
             }
         },
 
-        // theirs: server/src/modules/active-run-watchdog/domain/policy.test.ts › shouldFoldTerminalSource › a terminal status alone is not enough evidence
+        // theirs: server/src/modules/active-run-watchdog/domain/policy.test.ts › domain › shouldFoldTerminalSource › does not fold a terminal source without same-run terminal evidence
         TestCase("E-M3: closed by somebody else, closed before it began, still open, or the person said wait: it is not folded") { t in
             for (name, by, at, snooze) in [("the person", "you", 30.0, false), ("before it began", "dev", -30, false), ("open", "", 30, false), ("waited on", "dev", 30, true)] {
                 WorkF.with(t) { p in
@@ -175,7 +174,7 @@ enum RecoverLaneSuite {
             }
         },
 
-        // theirs: server/src/__tests__/issue-monitor-scheduler.test.ts › issue monitor scheduler › clears monitors on closed issues without waking
+        // theirs (adapted): server/src/__tests__/issue-monitor-scheduler.test.ts › issue monitor scheduler › clears due monitors that cannot be dispatched and records a skip
         TestCase("A-M23: never on work that is over: its item closed, the monitor goes and nobody is woken") { t in
             WorkF.with(t) { p in
                 let m = watched(p, on: true)
@@ -186,7 +185,7 @@ enum RecoverLaneSuite {
             }
         },
 
-        // theirs: server/src/services/heartbeat/issue-monitor-deferral.test.ts › parks deferred monitors while the hold is unchanged
+        // theirs (adapted): server/src/services/heartbeat/issue-monitor-deferral.test.ts › issue monitor deferral state › parks on an active recovery hold with null retryAt and ignores deferral state after monitor replacement
         TestCase("E-M5: under STOP it is parked, not lost, and told when STOP is lifted; a run of its role going on puts it off 30 s, then 60") { t in
             WorkF.with(t) { p in
                 let m = watched(p, on: true)
@@ -229,7 +228,7 @@ enum RecoverLaneSuite {
 
     static let handoff = TestSuite("lampd: recover by itself — a run that ended well and left its work in progress (E-R16, A-M08, E-R18)", [
 
-        // theirs: server/src/services/recovery/successful-run-handoff.test.ts › enqueues one corrective wake for a successful run that left the issue in progress
+        // theirs: server/src/services/recovery/successful-run-handoff.test.ts › successful run handoff decision › queues one normal-model corrective wake to the original agent when a successful run has no disposition
         TestCase("E-R16, A-M08: asked once, the same role, with its own report fenced as untrusted, the four ways, and «do not do it again»") { t in
             let before = RecoveryDesk.allowance
             RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
@@ -254,7 +253,7 @@ enum RecoverLaneSuite {
             }
         },
 
-        // theirs: server/src/services/recovery/successful-run-handoff.test.ts › skips when the issue already has a valid disposition
+        // theirs: server/src/services/recovery/successful-run-handoff.test.ts › successful run handoff decision › does not queue when the issue already has a valid disposition
         TestCase("E-R16: not asked when the work has a path: closed, waiting on another, watched by a check, or with the switch off") { t in
             let before = RecoveryDesk.allowance
             RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
@@ -273,7 +272,6 @@ enum RecoverLaneSuite {
             }
         },
 
-        // theirs: server/src/services/recovery/disposition-repair.test.ts › schedules owner-sticky repairs at 0, 1, 2, 4 and 8 minutes
         TestCase("E-R18: a corrective run that fails is asked again on the ladder, owner-sticky: a minute, then two, at most a tenth more") { t in
             let before = RecoveryDesk.allowance
             RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
@@ -327,6 +325,21 @@ enum RecoverLaneSuite {
             }
         },
 
+        TestCase("D410, the stop brake: a retry that counts down does not start under STOP, nor under its project's; it goes once STOP is lifted") { t in
+            for project in [false, true] {
+                WorkF.with(t) { p in
+                    let m = RetrySuite.woken(p)
+                    _ = m.run(t0 + 70, failure: WorkF.busy)
+                    if project { try RegistroSwitches(paths: p).setStopped(project: "shop", true) } else { try RegistroSwitches(paths: p).setStopped(true) }
+                    for s in stride(from: 75.0, to: 400, by: 20) { m.look(t0 + s) }
+                    t.expectEqual(m.launcher.units.count, 1, "held under STOP (\(project ? "the project's" : "all"))")
+                    if project { try RegistroSwitches(paths: p).setStopped(project: "shop", false) } else { try RegistroSwitches(paths: p).setStopped(false) }
+                    for s in stride(from: 400.0, to: 500, by: 20) { m.look(t0 + s) }
+                    t.expectEqual(m.launcher.units.count, 2, "and goes once it is lifted: \(m.states())")
+                }
+            }
+        },
+
         TestCase("D410: what counts down to its retry is listed with its time and how to start it now (E-T14)") { t in
             WorkF.with(t) { p in
                 let m = RetrySuite.woken(p)
@@ -342,7 +355,7 @@ enum RecoverLaneSuite {
 
     static let page = TestSuite("lampd: recover by itself — what the role page says, and «Retry now» (E-T14)", [
 
-        // theirs: server/src/__tests__/issue-scheduled-retry-routes.test.ts › promotes a scheduled retry when the board asks to retry now
+        // theirs: server/src/__tests__/issue-scheduled-retry-routes.test.ts › starts a scheduled retry now when the task Retry is clicked during its countdown
         TestCase("E-T14: a retry that counts down is in line with its time and its lane; the Mac's «Retry now» starts it at once, once") { t in
             WorkF.with(t) { p in
                 let m = RetrySuite.woken(p)
@@ -369,7 +382,7 @@ enum RecoverLaneSuite {
 
     static let graph = TestSuite("lampd: recover by itself — work blocked behind a leaf nobody will move (E-R13, E-R14)", [
 
-        // theirs: server/src/services/recovery/issue-graph-liveness.test.ts › flags a blocked issue whose blocker is assigned to an uninvokable agent
+        // theirs (adapted): server/src/__tests__/issue-liveness.test.ts › issue graph liveness classifier › detects cancelled blockers and uninvokable blocker assignees deterministically
         TestCase("E-R13, E-R14: a waits for b, whose role is gone: the person is told once, and the one above it is woken about b") { t in
             WorkWakesSuite.with(t) { s in
                 _ = s.person(["assign", "--item", "a", "--to", "qa"])
@@ -383,7 +396,7 @@ enum RecoverLaneSuite {
                 try TeamsConfig(projects: ["shop": team]).encoded().write(to: URL(fileURLWithPath: s.p.teamsFile))
                 s.look(100); s.look(100); s.look(100)
                 let cards = s.m.registro().all.filter { $0.isOpen && $0.item.title == "Blocked with nobody to move it" }
-                t.expectEqual(cards.count, 1, "\(s.m.registro().all.map(\.item.title))")
+                t.expectEqual(cards.count, 1, "\(s.m.registro().all.map { "\($0.item.title) \($0.isOpen)" }) a: \(s.work("a")) b: \(s.work("b")) \((try? Store.open(s.p).read { try RecoveryDesk.actions($0, "1 = 1").map { "\($0.state.rawValue) \($0.note ?? "")" } }) ?? [])")
                 t.expect(cards.first?.item.detail?.contains("whose role, cto") == true, cards.first?.item.detail ?? "")
                 t.expect(cards.first?.item.detail?.contains("ceo is the one to look at it") == true, cards.first?.item.detail ?? "")
                 let woken = s.m.wakes().filter { $0.reason == WakeReason.graphBackstop.rawValue }
@@ -395,6 +408,7 @@ enum RecoverLaneSuite {
             }
         },
 
+        // theirs: server/src/__tests__/issue-liveness.test.ts › issue graph liveness classifier › does not flag a live blocked chain with an active assignee and wake path
         TestCase("E-R13: nothing is said when the blocker has a path: its role is there and may run") { t in
             WorkWakesSuite.with(t) { s in
                 _ = s.person(["assign", "--item", "a", "--to", "qa"])
@@ -412,7 +426,7 @@ enum RecoverLaneSuite {
 
     static let prompts = TestSuite("lampd: recover by itself — what a run that goes on reads (A-M04, A-M17)", [
 
-        // theirs: packages/adapter-utils/src/server-utils.test.ts › recovery wakes lead with the cause-specific instruction
+        // theirs (adapted): packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › asks process-loss retries to lead with the work instead of narrating recovery
         TestCase("A-M17: the run that goes on after the machine's shutdown reads the instruction of its cause, and to lead with the work") { t in
             WorkF.with(t) { p in
                 let m = RetrySuite.woken(p)
@@ -424,7 +438,7 @@ enum RecoverLaneSuite {
             }
         },
 
-        // theirs: packages/adapter-utils/src/server-utils.test.ts › simplified English interactions are asked only when switched on
+        // theirs: packages/adapter-utils/src/server-utils.test.ts › renderPaperclipWakePrompt › renders the simplified-english interaction directive only when the payload enables it
         TestCase("A-M18: with plainWords in lampd's configuration every run is told how to write what it asks the person; without it, nothing") { t in
             for on in [false, true] {
                 WorkF.with(t) { p in
@@ -439,7 +453,7 @@ enum RecoverLaneSuite {
             }
         },
 
-        // theirs: packages/adapter-utils/src/server-utils.test.ts › selectPaperclipTaskMarkdown › resumed sessions get the compact task, assignment wakes the full one
+        // theirs (adapted): packages/adapter-utils/src/prompt-sections.test.ts › task and event section ownership › preserves resumed wake data without reintroducing generic procedures
         TestCase("A-M04: whole on a fresh conversation or a wake that gives work; its title alone on a resumed one woken by the person's words") { t in
             let wake = { (reason: WakeReason) in WakeDesk.make(.init(project: "shop", role: "qa"), reason, source: .onDemand, item: "a", by: .person, "you", at: t0) }
             let run = Engine.Run(execution: "e", n: 2, project: "shop", role: "qa", state: .launched, unit: "u", account: "a", at: t0)

@@ -46,6 +46,8 @@ public final class LampDService: @unchecked Sendable {
     public internal(set) var hookPortProblem: String?
     /// The port the hooks' listener is bound to, when held.
     public internal(set) var hookPort: UInt16?
+    /// The road for routines' calls from outside, when the person opened one (R08).
+    public internal(set) var routineDoor: RoutineDoor?
     let hookPortOverride: UInt16?
     /// Why the engine does nothing, when it does not: `status` and `doctor` say it. The lights do not wait for it.
     public internal(set) var engineProblem: String?
@@ -78,6 +80,7 @@ public final class LampDService: @unchecked Sendable {
         }
         listener = fd
         takeHookPort()
+        openRoutineDoor()
         startEngine()
         stopOnSignals()
         // One look before saying ready, so that the first phone gets rows; the
@@ -87,7 +90,8 @@ public final class LampDService: @unchecked Sendable {
         log.write("serving \(paths.socket) as \(config.name)")
         LampDThread.start { [self] in acceptLoop() }
         LampDThread.start { [self] in pollLoop() }
-        if config.registro { LampDThread.start { [self] in registroLoop() } }
+        // Always there: it looks at the configuration at each round (D404).
+        LampDThread.start { [self] in registroLoop() }
         if config.allowance { LampDUsage.refresh(paths: paths, name: config.name) }
         mainLoop()
         shutDown()
@@ -184,6 +188,7 @@ public final class LampDService: @unchecked Sendable {
         let deadline = Date().addingTimeInterval(2)
         for connection in open { connection.waitUntilWritten(before: deadline) }
         tee?.leave()
+        routineDoor?.shut()
         if listener >= 0 {
             shutdown(listener, Int32(SHUT_RDWR))
             close(listener)

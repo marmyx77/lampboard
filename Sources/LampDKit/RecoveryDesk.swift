@@ -20,9 +20,11 @@ struct RecoveryDesk {
 
     /// Whether lampd runs this role by itself (D333): a director, or every role behind the word.
     static func runs(_ tx: StoreTransaction, _ paths: LampDPaths, _ scope: WakeDesk.Scope) throws -> Bool {
-        try scope.task != nil || WakeDesk.isDirector(paths, scope) || tx.runsRoles()
+        try scope.task != nil || WakeDesk.isDirector(paths, scope) || tx.runsRoles(scope.project)
     }
-    static let notRun = "lampd runs no role but a team's director"
+    static let notRun = "this team's roles do not start by themselves (lampd team roles on)"
+    /// The same, with the command whole.
+    static func notRun(_ project: String) -> String { "this team's roles do not start by themselves: lampd team roles on --project \(project)" }
 
     // MARK: actions
 

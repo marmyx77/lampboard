@@ -1,5 +1,5 @@
-// The caller of the issue-graph liveness walk ported from Paperclip (github.com/paperclipai/
-// paperclip), server/src/services/recovery/issue-graph-liveness.ts at dadbc495. MIT, Copyright
+// The caller of the issue-graph liveness walk ported from Paperclip
+// (github.com/paperclipai/paperclip), server/src/services/recovery/issue-graph-liveness.ts at dadbc495. MIT, Copyright
 // (c) 2025 Paperclip AI. Changed: the nodes are a project's pieces of work in lampd's store, the
 // edges what each waits for; a finding is a card to the person once, and its first candidate is
 // woken when lampd starts work by itself. See Ported/PAPERCLIP.md.
@@ -62,7 +62,9 @@ extension RecoveryDesk {
             node.person = row.role == nil && entry?.item.owner.role == nil
             node.creator = entry?.item.author
             node.running = row.run == nil ? 0 : 1
-            node.wakes = try tx.query("SELECT count(*) AS n FROM wakes WHERE item = ? AND state IN ('requested', 'held', 'queued')", [.text(row.item)]).first?["n"]?.int ?? 0
+            // Its own role's: a backstop wake of somebody else's about it is no path of its own.
+            node.wakes = try tx.query("SELECT count(*) AS n FROM wakes WHERE item = ? AND role = ? AND state IN ('requested', 'held', 'queued')",
+                                      [.text(row.item), .text(row.role ?? "")]).first?["n"]?.int ?? 0
             node.questions = state.all.filter { $0.isOpen && $0.item.related?.contains(row.item) == true && [ItemKind.question, .onlyYou].contains($0.item.kind) }.count
             if monitors.contains(row.item) { node.monitorAt = now.addingTimeInterval(60) }
             return node

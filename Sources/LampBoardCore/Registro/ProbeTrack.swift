@@ -13,6 +13,8 @@ public struct ProbeTrack: Sendable, Hashable {
 
     public var downSince: Date?
     public var confirmedBroken = false
+    /// When it turned Broken in this item's life: the grace's end, or the moment its check confirmed it.
+    public var brokenAt: Date?
     public var okStreak = 0
     public var lastRun: Date?
     public var lastError: Date?
@@ -35,22 +37,29 @@ public struct ProbeTrack: Sendable, Hashable {
         return next
     }
 
-    mutating func record(ok: Bool?, at: Date) {
+    /// - Parameter confirmed: a failure its check confirmed already (`item probe --fail --confirmed`, G5): broken now.
+    mutating func record(ok: Bool?, at: Date, confirmed: Bool = false) {
         lastRun = at
         guard let ok else { lastError = at; return }
         lastError = nil
         if ok {
             if let since = downSince {
                 episodes.append(Episode(start: since, end: at))
-                if at.timeIntervalSince(since) >= Self.grace { confirmedBroken = true }
+                if at.timeIntervalSince(since) >= Self.grace, !confirmedBroken {
+                    confirmedBroken = true
+                    brokenAt = since.addingTimeInterval(Self.grace)
+                }
                 downSince = nil
             }
             okStreak += 1
         } else {
             okStreak = 0
             if downSince == nil { downSince = at }
+            let was = confirmedBroken
+            if confirmed { confirmedBroken = true }
             if let since = downSince, at.timeIntervalSince(since) >= Self.grace { confirmedBroken = true }
             if flapping(now: at) { confirmedBroken = true }
+            if !was, confirmedBroken, let since = downSince { brokenAt = confirmed ? at : min(at, since.addingTimeInterval(Self.grace)) }
         }
     }
 
@@ -61,6 +70,15 @@ public struct ProbeTrack: Sendable, Hashable {
         guard downSince == nil else { return false }
         if !confirmedBroken && !flapping(now: lastRun ?? .distantPast) { return true }
         return okStreak >= Self.watchRuns
+    }
+
+    /// Since when the drop going on now has been Broken; nil while it is not, or not down.
+    /// A second drop of an item already Broken is Broken from its start.
+    public func brokenSince(now: Date) -> Date? {
+        guard let since = downSince else { return nil }
+        if confirmedBroken { return max(brokenAt ?? since, since) }
+        if now.timeIntervalSince(since) >= Self.grace { return since.addingTimeInterval(Self.grace) }
+        return flapping(now: now) ? since : nil
     }
 
     /// Down time in the last window, as a share of it.

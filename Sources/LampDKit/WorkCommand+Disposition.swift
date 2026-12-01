@@ -1,5 +1,5 @@
 // The disposition gate ported from Paperclip (github.com/paperclipai/paperclip),
-// server/src/routes/issues.ts (`assertAgentInReviewDisposition`, the valid review paths) at
+// server/src/routes/issues.ts (`assertInReviewReviewPath`, the valid review paths) at
 // dadbc495. MIT, Copyright (c) 2025 Paperclip AI. Changed: lampd's paths — a review the person
 // must give, a question or request this run asked, the person's own work, a check set on it.
 // See Ported/PAPERCLIP.md.

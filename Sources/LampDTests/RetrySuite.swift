@@ -27,12 +27,12 @@ enum RetrySuite {
 
     static let suite = TestSuite("lampd: retries, and the switch", [
 
-        TestCase("off as it comes: a 529 is not tried again in an hour; with the word alone it is not; with every brake and no word it is not") { t in
-            for (name, word, brakes) in [("as it comes", false, false), ("the word alone", true, false), ("the brakes alone", false, true)] {
+        TestCase("off as it comes: a 529 is not tried again in an hour; with the word and no brake it is not; with every brake and no word it is not") { t in
+            for (name, word, brakes) in [("as it comes", false, true), ("the word, no brake", true, false), ("the brakes alone", false, true)] {
                 WorkF.with(t) { p in
                     let m = woken(p, false)
                     if word { WorkF.switchOn(p) }
-                    if brakes { m.executor.brakes = Set(RetrySwitch.Brake.allCases) }
+                    m.executor.brakes = brakes ? Set(RetrySwitch.Brake.allCases) : []
                     _ = m.run(t0 + 70, failure: WorkF.busy)
                     for s in stride(from: 80.0, to: 3700, by: 30) { m.look(t0 + s) }
                     t.expectEqual(m.states(), ["failed"], name); t.expectEqual(m.launcher.units.count, 1, name)

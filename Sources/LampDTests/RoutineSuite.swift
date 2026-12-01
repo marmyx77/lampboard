@@ -326,7 +326,7 @@ enum RoutineSuite {
             t.expectEqual(run(p, ["routine", "tick"]).code, 3)
             t.expectEqual(run(p, ["routine", "new", "--project", "shop", "--title", "{{n}}", "--role", "qa", "--variables", "-"], #"[{"name":"n","type":"number","defaultValue":3}]"#).code, 0)
             let id = (try? desk(t, p)?.list(project: "shop").first?.id) ?? ""
-            t.expect(run(p, ["routine", "run", "--routine", id, "--var", "n=4"]).text.hasSuffix("received: 4\n· nothing carries runs out yet: they are received and wait"), "its words")
+            t.expect(run(p, ["routine", "run", "--routine", id, "--var", "n=4"]).text.hasSuffix("received: 4\n· nothing carries runs out on this machine: they are received and wait (lampd config: registro and executor are off)"), "its words")
             t.expectEqual(run(p, ["routine", "run", "--routine", id, "--var", "n"]).code, 2)
             idle(t, p)
         },

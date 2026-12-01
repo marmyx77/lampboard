@@ -193,6 +193,7 @@ struct RootView: View {
             }
         }
         .modifier(RootChrome(router: router, compact: compact, handlePending: { handlePending(empty: $0) }, shortcuts: shortcuts))
+        .overlay(alignment: .topLeading) { if LaunchOptions.current.uiTesting { ResponderProbe() } }
         // The badge counts what waits, before the tab is ever opened: read when a machine comes up.
         .task(id: liveSources) { await store.loadInbox() }
     }

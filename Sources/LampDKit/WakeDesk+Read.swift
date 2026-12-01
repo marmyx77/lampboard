@@ -89,7 +89,7 @@ extension WakeDesk {
         if isDirector, record.item == nil {
             record.spec.instructions = TeamWaker.instructions(project: team.project, director: team.role, wakes: claimed,
                                                               digest: RegistroDigest.lines(entries), handoff: footing.note, preamble: preamble, goal: footing.goal,
-                                                              fresh: footing.session == nil)
+                                                              fresh: footing.session == nil, standing: try Self.standing(tx, scope, claimed))
         } else {
             record.spec.instructions = try Self.words(tx, scope, run: run, item: record.item.flatMap { state[$0] }, wakes: claimed,
                                                       lines: entries.map(\.line), footing: footing, preamble: preamble)
@@ -180,12 +180,27 @@ extension WakeDesk {
         return claimed.compactMap { wake in
             guard let item = wake.item, let entry = state[item] else { return nil }
             switch Self.reason(wake) {
+            // A continuation is the answer's own road: read, it is delivered (A-I23).
+            case .interactionResolved, .decisionResolved:
+                guard let asked = Self.request(of: wake), let one = state[asked], hears(scope, one, reach) else { return nil }
+                return RegistroEvent(at: now, .delivery(item: asked, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             case .personAnswered where hears(scope, entry, reach):
                 return RegistroEvent(at: now, .delivery(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             case .itemGiven where !entry.gift.delivered, .assigned where !entry.gift.delivered && [scope.role, "\(scope.project)/\(scope.role)"].contains(entry.givenTo):
                 return RegistroEvent(at: now, .handed(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
+            // The person's comment on it: read by this run, and so carried (E-W2 issue_commented).
+            case .commented:
+                guard case .object(let fields)? = wake.payload, case .string(let message)? = fields["message"],
+                      entry.thread.contains(where: { $0.message.id == message && !$0.way.delivered }) else { return nil }
+                return RegistroEvent(at: now, .carried(item: item, message: message, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             default: return nil
             }
         }
+    }
+
+    /// The request a wake carries the settling of.
+    static func request(of wake: Engine.Wake) -> String? {
+        guard case .object(let fields)? = wake.payload, case .string(let id)? = fields["request"] else { return nil }
+        return id
     }
 }

@@ -43,16 +43,27 @@ public struct RunBinding {
     /// one named after another run, or after a run that ended, proves nothing, and neither does a
     /// unit's name that is not the proved run's, nor a token that is another run's. Nil: no run's.
     func proved(_ seen: Seen, now: Date) -> RunScope? {
-        // What it reads of itself is in a namespace of its own, or a /proc that is not the kernel's: nothing is proved.
-        if seen.isApart { return nil }
         let tokens = RunTokens(paths: paths)
-        guard let run = tokens.run(above: seen.above), run.state.isLive else { return nil }
+        // What it reads of its parents is in a namespace of its own, or a /proc that is not the kernel's: they prove nothing.
+        guard !seen.isApart, let run = tokens.run(above: seen.above) else { return provedByToken(seen, tokens, now: now) }
+        guard run.state.isLive else { return nil }
         if let unit = seen.unit, unit != run.execution { return nil }
         if let token = seen.environment[RunToken.variable], !token.isEmpty {
             guard case .success(let record) = tokens.verify(token, now: now), record.run == run.id else { return nil }
         }
         guard let scope = RunScope.of(task: run.execution, paths: paths) else { return nil }
         return RunScope(project: scope.project, role: scope.role, run: run.id)
+    }
+
+    /// Where the processes above are cut, the run's own token proves it (G2): a run in bubblewrap
+    /// sees its pid namespace's first process, never the unit's `task exec`. The token is told to
+    /// the run alone and is good only while its run goes on; it is taken only in the unit it was
+    /// made for, as `WorkCaller` takes the unit's execution. A token in another unit, or in none, is not.
+    private func provedByToken(_ seen: Seen, _ tokens: RunTokens, now: Date) -> RunScope? {
+        guard let unit = seen.unit, let token = seen.environment[RunToken.variable], !token.isEmpty,
+              case .success(let record) = tokens.verify(token, now: now), record.execution == unit,
+              let scope = RunScope.of(task: record.execution, paths: paths) else { return nil }
+        return RunScope(project: scope.project, role: scope.role, run: record.run)
     }
 
     /// The verbs of an item that only read.

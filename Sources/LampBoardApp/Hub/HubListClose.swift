@@ -38,6 +38,10 @@ struct HubListClose: View {
                 }
             }
             .padding(.top, 14)
+            // Who may answer it, as lampd says (A-U05).
+            if let may = InboxClose.mayAnswer(item.row) {
+                Text(may).words(12).foregroundStyle(HubPalette.muted).padding(.top, 6).accessibilityIdentifier("hub.inbox.mayAnswer")
+            }
             if feed.closing { HubListCloseMenu(feed: feed, item: item, menu: menu).padding(.top, 4) }
             if feed.withdrawing { withdraw }
         }

@@ -11,6 +11,29 @@ public enum RecurringWords {
     static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     static let fullMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
+    // MARK: calls from outside (R08)
+
+    /// The address to copy: whole when the machine hears calls from outside, its
+    /// path alone when only the machine itself can call it.
+    public static func callAddress(_ path: String, road: String?) -> String {
+        guard let road else { return path }
+        return "http://" + road + path
+    }
+
+    /// Who can reach the address, said under it.
+    public static func callReach(road: String?, machine: String) -> String {
+        guard let road else {
+            return "Only \(machine) itself can call it: calls from outside are off there (routineCalls in lampd's configuration)."
+        }
+        let host = road.split(separator: ":").first.map(String.init) ?? road
+        return host == "0.0.0.0" ? "Heard on every network \(machine) is on, port \(road.split(separator: ":").last ?? "")." : "Heard on \(host) only."
+    }
+
+    /// The warning over a call that needs nothing.
+    public static func anyoneCalls(road: String?) -> String {
+        road == nil ? "Anything on its machine that has the address can start it" : "Anyone who can reach its machine and has the address can start it"
+    }
+
     /// A schedule in words; one the words do not reach has its own times.
     public static func schedule(_ cron: String) -> String {
         let p = cron.split(separator: " ").map(String.init)

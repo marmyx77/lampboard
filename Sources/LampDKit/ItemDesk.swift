@@ -22,7 +22,7 @@ public struct ItemDesk {
 
     /// Whether the verb is the person's alone on this item, as `RoleHireDesk.refusal` has it for the command.
     static func persons(_ item: RegistroItem, _ verb: RegistroAction.Verb) -> Bool {
-        if item.kind == .roleProposal || item.source.via == TeamEdits.via { return roleVerbs.contains(verb) }
+        if item.kind == .roleProposal || [TeamEdits.via, TeamRegistration.via].contains(item.source.via) { return roleVerbs.contains(verb) }
         return RoleProposal.isRouted(item) && [.answer, .change, .undo, .reopen].contains(verb)
     }
     /// An answer about a change of a team's files carried out.
@@ -40,7 +40,10 @@ public struct ItemDesk {
             guard RegistroStore(paths: paths).state()[item]?.item.proposal != nil else { return }
             RoleHireDesk.live(paths).run(item)
         }
-        edits = { item in TeamEdits(paths: paths).answered(item) }
+        edits = { item in
+            TeamEdits(paths: paths).answered(item)
+            TeamRegistration(paths: paths).answered(item)
+        }
     }
 
     /// The item's own check, as `ItemCheck` lets it be: exit 0, done.

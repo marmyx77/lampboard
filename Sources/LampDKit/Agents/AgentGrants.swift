@@ -196,8 +196,9 @@ extension AgentsCommand {
             case (nil, let project?, let role?):
                 let subject = AgentGrants.subject(project: project, role: role)
                 guard allow else { return .init(text: try grants.drop(subject) ? "\(project)/\(role) is run by Claude Code alone" : "nothing was allowed to \(project)/\(role)", code: 0) }
-                guard let team = TeamsConfig.load(paths.teamsFile).projects[project], team.director == role else {
-                    return .init(text: "\(role) is not the director of \(project): the executor wakes directors", code: 2)
+                // Every role of the team may be let (D404): its roles start by themselves on the person's word.
+                guard let team = TeamsConfig.load(paths.teamsFile).projects[project], team.director == role || team.roles?.contains(role) == true else {
+                    return .init(text: "\(role) is not a role of \(project) in teams.json", code: 2)
                 }
                 switch TeamSpec.agent(team, role: role, registry: AgentFolders.load(paths).registry) {
                 case .failure(let error): return .init(text: error.message, code: 2)

@@ -54,6 +54,10 @@ public struct LampDConfig: Equatable, Sendable {
     public var pullRequestHosts: [String] = []
     /// What an agent asks the person is written in plain, short English (A-M18); off as it comes.
     public var plainWords = false
+    /// Where calls from outside reach the routines (R08, `RoutineDoor`): an IPv4
+    /// address and a port, `"192.0.2.7:31010"`. nil, the default: only this
+    /// machine can call a routine, on lampd's loopback port.
+    public var routineCalls: String?
 
     public static let defaultName = "Linux"
     public static let defaultProbeInterval: TimeInterval = 5
@@ -127,6 +131,9 @@ public struct LampDConfig: Equatable, Sendable {
             let read = Self.agents(agents)
             config.agents = read.agents
             if read.refused { problems.append("agents") }
+        }
+        if let door = object["routineCalls"] {
+            if let text = door as? String, RoutineDoor.address(text) != nil { config.routineCalls = text.trimmingCharacters(in: .whitespaces) } else if !(door is NSNull) { problems.append("routineCalls") }
         }
         if let hosts = object["pullRequestHosts"] {
             if let named = hosts as? [String], named.allSatisfy({ !$0.isEmpty && !$0.contains("/") }) { config.pullRequestHosts = named } else { problems.append("pullRequestHosts") }

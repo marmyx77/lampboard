@@ -930,13 +930,13 @@ which of the two is happening is what stops the next person hunting for a bug.
 
 | | |
 |---|---|
-| Domain tests | **3389**, instantaneous |
-| End-to-end tests | **328**, about a minute |
+| Domain tests | **3403**, instantaneous |
+| End-to-end tests | **330**, about a minute |
 | Build | clean, no warnings — CI builds with `-warnings-as-errors` |
 | Unbounded process waits | **0** — every one carries a deadline |
 | Documentation gates | **13**, each with a mutation that proves it fails |
 | Mutations committed by `bite.sh` | **141**, all caught |
-| Longest file | 800 lines, `main.swift` of lampd (limit the project sets itself: 800) |
+| Longest file | 799 lines, `AgentRunSuite.swift` of lampd's suite (limit the project sets itself: 800) |
 | Realignment pass, on the actor that draws | **~55 ms**, down from ~150 before the Codex probe moved off it; measured, not estimated |
 
 ## 27 August — sessions in a terminal

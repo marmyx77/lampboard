@@ -39,7 +39,7 @@ extension WakeDesk {
         return reasons.contains { WakePrompt.assigning.contains($0) } || recoveryCause(run: run, wakes: wakes) != nil
     }
 
-    // theirs: packages/adapter-utils/src/server-utils.ts (simplifiedEnglishInteractions) at dadbc495
+    // Follows packages/adapter-utils/src/server-utils.ts (simplifiedEnglishInteractions) at dadbc495.
     /// How to write what the person is asked, when the person turned it on (A-M18).
     static let plainWords = "When you ask the person something (a question, a request, a step only they can take, its options): write it in plain, short English, "
         + "as ASD-STE100 Simplified Technical English does. Say what they need to know to decide, and what happens for each choice. "

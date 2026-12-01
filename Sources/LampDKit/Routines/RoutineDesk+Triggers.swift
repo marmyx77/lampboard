@@ -142,16 +142,17 @@ extension RoutineDesk {
 
     /// The checks a role does at each wake, with what each last came to.
     public func standing(project: String, role: String) throws -> [StandingCheck] {
-        let rows = try store.read { tx in
-            try tx.all(Engine.Routine.self, where: "project = ? AND role = ? AND state = 'active'", [.text(project), .text(role)], order: "title, id").filter { r in
-                try Self.triggers(tx, r.id).contains { t in try t.enabled && Self.detail(tx, trigger: t.id).standing }
-            }
+        try store.read { try Self.standing($0, project: project, role: role) }
+    }
+
+    /// The same, in a transaction of the caller's: a timer's wake reads them in its prompt.
+    static func standing(_ tx: StoreTransaction, project: String, role: String) throws -> [StandingCheck] {
+        let rows = try tx.all(Engine.Routine.self, where: "project = ? AND role = ? AND state = 'active'", [.text(project), .text(role)], order: "title, id").filter { r in
+            try Self.triggers(tx, r.id).contains { t in try t.enabled && Self.detail(tx, trigger: t.id).standing }
         }
         return try rows.map { r in
-            let last = try store.read { tx in
-                try tx.query("SELECT r.createdAt AS at, r.payload AS payload FROM routineRuns r JOIN routineRunDetails d ON d.run = r.id WHERE r.routine = ? AND d.source = 'standing' ORDER BY r.createdAt DESC, r.id DESC LIMIT 1",
-                             [.text(r.id)]).first
-            }
+            let last = try tx.query("SELECT r.createdAt AS at, r.payload AS payload FROM routineRuns r JOIN routineRunDetails d ON d.run = r.id WHERE r.routine = ? AND d.source = 'standing' ORDER BY r.createdAt DESC, r.id DESC LIMIT 1",
+                                    [.text(r.id)]).first
             return StandingCheck(routine: r.id, title: r.title, instructions: r.description, last: last.flatMap(Self.last))
         }
     }

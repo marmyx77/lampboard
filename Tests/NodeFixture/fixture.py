@@ -31,6 +31,8 @@ gate's container makes.
                              conversation in each, and the executor on for them
     fixture.py pocket-runs   with the service going: their directors' runs, two caps
                              reached, three runs going on, work waiting behind one
+    fixture.py pocket-keep   for ever: a run going on that lampd ended after its hour
+                             is given again, unless the person ended it
 """
 import json, os, signal, subprocess, sys, time
 
@@ -557,14 +559,19 @@ def pocket():
     print("pocket: %s" % ", ".join(pocket_names()))
 
 
-def queue_runs(*modes, project=None):
-    """What the next runs do, in this order: of one project's folder, or of any."""
-    path = os.path.join(HOME, ".lampd-fixture", "claude-runs")
-    if project:
-        os.makedirs(os.path.join(HOME, ".lampd-fixture", "claude-runs.d"), exist_ok=True)
-        path = os.path.join(HOME, ".lampd-fixture", "claude-runs.d", project)
-    with open(path, "a") as handle:
+def queue_runs(*modes):
+    """What the next runs of any project do, in this order."""
+    with open(os.path.join(HOME, ".lampd-fixture", "claude-runs"), "a") as handle:
         handle.write("".join(mode + "\n" for mode in modes))
+
+
+def next_run(project, mode):
+    """What the next run in a project's folder does: this one, whatever was said before.
+    One role runs at a time and the work is given one piece at a time, so the next run
+    is the one for the work given now (a queue went out of order once a run timed out)."""
+    os.makedirs(os.path.join(HOME, ".lampd-fixture", "claude-runs.d"), exist_ok=True)
+    with open(os.path.join(HOME, ".lampd-fixture", "claude-runs.d", project), "w") as handle:
+        handle.write(mode + "\n")
 
 
 def tasks(project):
@@ -610,7 +617,7 @@ def pocket_runs():
                   "--amount", str(POCKET_CAP), "--hard", "on")
     running = [name for name in names if name.split("-")[0] in POCKET_LIVE]
     for name in running:
-        queue_runs("quiet" if name.startswith("quiet-") else "live", project=name)
+        next_run(name, "quiet" if name.startswith("quiet-") else "live")
         give(name, "Work going on in " + name)
     for name in names:
         if name in running:
@@ -622,9 +629,85 @@ def pocket_runs():
     # What the person's Resume starts, once: a run that finishes.
     waiting = [name for name in running if name.startswith("run-")]
     for name in waiting:
-        queue_runs("finish", project=name)
+        gave_waiting(name, ((role_page(name).get("role") or {}).get("run") or {}).get("run"))
+        next_run(name, "finish")
         give(name, "Work waiting in " + name)
     print("pocket runs: %s" % ", ".join(names))
+
+
+PERSONS = ("stopped by mac", "stopped by phone", "stopped by you", "the role is paused")
+
+
+def pocket_keep():
+    """Keeps the runs going on (lampd-node.sh starts it beside the flip): lampd ends a
+    run after an hour («no answer within 3600 s»), and a device's cases may come later.
+    A run- stop- or quiet-<device> with no run going is given its run again, unless its
+    last run was ended by the person (a Stop, a Pause) or a role is held: what a case did
+    stays done. run-<device> gets its waiting work again once its run goes."""
+    while True:
+        for name in pocket_names():
+            kind = name.split("-")[0]
+            if kind not in POCKET_LIVE:
+                continue
+            try:
+                keep_one(name, kind)
+            except (SystemExit, Exception) as problem:
+                print("pocket-keep: %s: %s" % (name, problem), flush=True)
+        time.sleep(30)
+
+
+def keep_one(name, kind):
+    """One project of pocket_keep. Its run going on is read from its role page, by the
+    work it is about: a run of other work (the waiting one, after a timeout) is waited
+    for, not taken for the run going on."""
+    page = role_page(name)
+    going = (page.get("role") or {}).get("run")
+    if going:
+        # Waiting work once for each run going on: the line is read on lampd's next round,
+        # so a piece just given is not in it yet (two were given, 30 November).
+        if kind == "run" and going.get("title", "").startswith("Work going on") and waited_for(name) != going.get("run"):
+            gave_waiting(name, going.get("run"))
+            next_run(name, "finish")
+            give(name, "Work waiting in " + name)
+        return
+    found = tasks(name)
+    last = found[-1][2] if found else ""
+    held = (page.get("role") or {}).get("holds") or []
+    if any(word in last for word in PERSONS) or held:
+        return
+    next_run(name, "quiet" if kind == "quiet" else "live")
+    give(name, "Work going on in " + name)
+
+
+KEEP = os.path.join(HOME, ".lampd-fixture", "keep.json")
+
+
+def waited_for(name):
+    """The run going on that waiting work was last given behind, in a project."""
+    try:
+        return json.load(open(KEEP)).get(name)
+    except (OSError, ValueError):
+        return None
+
+
+def gave_waiting(name, run):
+    try:
+        kept = json.load(open(KEEP))
+    except (OSError, ValueError):
+        kept = {}
+    kept[name] = run
+    with open(KEEP + ".tmp", "w") as handle:
+        json.dump(kept, handle)
+    os.replace(KEEP + ".tmp", KEEP)
+
+
+def role_page(name):
+    """Its director's page, as `lampd ask` answers the phone's read."""
+    ask = json.dumps({"crew": {"id": "keep", "verb": "role", "project": name, "role": "lead"}}).encode()
+    try:
+        return json.loads(lampd_run("ask", data=ask)).get("crew", {}).get("role", {}) or {}
+    except ValueError:
+        return {}
 
 
 if __name__ == "__main__":
@@ -646,6 +729,8 @@ if __name__ == "__main__":
         pocket()
     elif command == "pocket-runs":
         pocket_runs()
+    elif command == "pocket-keep":
+        pocket_keep()
     elif command == "box" and len(sys.argv) == 5:
         box(sys.argv[2], sys.argv[3], sys.argv[4])
     elif command == "box-log":
