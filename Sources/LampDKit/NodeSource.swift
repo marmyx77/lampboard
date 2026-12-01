@@ -228,7 +228,7 @@ public final class NodeSource: V1Source, @unchecked Sendable {
             beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date
         }
         let state = RegistroStore(paths: paths).state()
-        return RegistroInboxJSON.payload(ItemReach.inbox(paths: paths, state: state, now: now, heartbeat: beat))
+        return ItemReach.payload(paths: paths, state: state, now: now, heartbeat: beat)
     }
 
     /// The day's readings, read from their folder at each ask (D4): a machine

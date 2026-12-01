@@ -48,7 +48,7 @@ extension RegistroCommand {
                  .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _), .reopened(let item, _),
                  .said(let item, _, _), .carried(let item, _, _, _, _), .picked(let item, _), .nudged(let item, _), .settled(let item, _),
                  .ticked(let item, _, _, _), .woken(let item, _), .changed(let item, _), .retried(let item, _, _), .spoke(let item, _),
-                 .archived(let item, _), .restored(let item, _), .kept(let item, _), .triaged(let item, _, _), .unread(let item, _):
+                 .archived(let item, _), .restored(let item, _), .kept(let item, _), .triaged(let item, _, _), .unread(let item, _), .tidied(let item, _, _, _, _):
                 id = item
             case .ownerGone(let owner, _):
                 // An owner with nothing open is a name mistyped, not a success.

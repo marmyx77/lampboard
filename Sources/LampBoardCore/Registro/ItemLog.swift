@@ -109,7 +109,15 @@ public enum ItemLog {
         case .archived(_, let by):
             guard was?.archive == nil, now.archive != nil else { return nil }
             return (by == ItemArchive.rule ? "Archived by itself: nothing for 90 days" : "Archived " + ItemWords.who(by), nil)
-        case .restored: return was?.archive != nil ? ("Brought back by you", nil) : nil
+        case .tidied(_, let by, _, let why, let how):
+            guard was?.archive == nil, now.archive != nil else { return nil }
+            // On an agent's proposal it is the person's yes; else the agent's own hand, with why.
+            let who = how.hasPrefix(ItemArchive.proposal) ? "Archived " + ItemWords.who(by) + " on " + String(how.dropFirst(ItemArchive.proposal.count)) + "'s proposal"
+                : "Archived by " + ItemWords.device(by)
+            return (who + ": " + why, nil)
+        case .restored(_, let by):
+            guard was?.archive != nil else { return nil }
+            return (by.hasPrefix(ItemActor.agentPrefix) ? "Brought back by " + ItemWords.device(by) : "Brought back by you", nil)
         case .kept: return was?.keptAt == nil ? ("Kept: never archived by itself", nil) : nil
         case .triaged(_, let when, let by): return ("\(ItemActor(by).isAgent ? ItemWords.device(by) : "You"): \(ItemTriage.label(when))", nil)
         case .seen, .relinked, .snoozed, .unread:

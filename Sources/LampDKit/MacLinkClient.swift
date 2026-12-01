@@ -224,7 +224,7 @@ public final class MacLinkClient: @unchecked Sendable {
         }
         guard due else { return nil }
         let beat = (try? FileManager.default.attributesOfItem(atPath: paths.rowsFile)[.modificationDate]) as? Date
-        let payload = RegistroInboxJSON.payload(ItemReach.inbox(paths: paths, state: store.state(), now: now, heartbeat: beat))
+        let payload = ItemReach.payload(paths: paths, state: store.state(), now: now, heartbeat: beat)
         lock.withLock { lastInbox = (signature, now) }
         return payload
     }
@@ -341,6 +341,19 @@ public final class MacLinkClient: @unchecked Sendable {
             let answer = stopped(stop, at: line.at)
             FileHandle.standardError.write(Data("lampd mac-link: stop \(stop.task): \(answer.words)\n".utf8))
             if let text = MacNodeLink.encode(NodeToMac(stopped: answer, at: line.at)) { _ = write(text) }
+            return
+        }
+        // Whether agents may put the person's cards away: the person's word, from their Mac (D420).
+        if let policy = line.tidy {
+            if let why = PersonOnly.refusal(caller(), to: "say whether agents may put their cards away") {
+                FileHandle.standardError.write(Data("lampd mac-link: tidy refused: \(why)\n".utf8))
+                return
+            }
+            do {
+                if let why = try TidyDesk(paths: paths).set(policy, by: "mac", now: line.at) { FileHandle.standardError.write(Data("lampd mac-link: tidy not kept: \(why)\n".utf8)) }
+            } catch { FileHandle.standardError.write(Data("lampd mac-link: tidy not kept: \(error)\n".utf8)) }
+            // Said back on the next beat.
+            lock.withLock { lastInbox = nil }
             return
         }
         // A team stopped, resumed or woken from the project page: files, as the command line writes them.

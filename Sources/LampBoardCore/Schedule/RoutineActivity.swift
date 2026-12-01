@@ -110,6 +110,7 @@ extension RegistroEvent.Change {
         // The list's (D350-D352): put away, brought back, kept, by when, not read.
         case .archived(let item, let by): return ("archived", item, by)
         case .restored(let item, let by): return ("restored", item, by)
+        case .tidied(let item, let by, _, _, _): return ("tidied", item, by)
         case .kept(let item, let by): return ("kept", item, by)
         case .triaged(let item, _, let by): return ("triaged", item, by)
         case .unread(let item, let device): return ("unread", item, device)

@@ -93,6 +93,15 @@ public struct ItemReach: Sendable {
         return RegistroInbox(state: state, context: context)
     }
 
+    /// The Inbox as it travels to the person's devices, with the person's word on tidying (D420).
+    public static func payload(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInboxJSON.Payload {
+        var payload = RegistroInboxJSON.payload(inbox(paths: paths, state: state, now: now, heartbeat: heartbeat))
+        let tidy = TidyDesk(paths: paths)
+        payload.tidy = tidy.policy()
+        payload.tidyRoles = tidy.roles()
+        return payload
+    }
+
     static func context(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInbox.Context {
         let config = LampDConfig.load(paths.configFile).config
         let reach = ItemReach(paths: paths, state: state, config: config)

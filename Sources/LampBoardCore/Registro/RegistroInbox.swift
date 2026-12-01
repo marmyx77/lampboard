@@ -428,6 +428,9 @@ public enum RegistroInboxJSON {
         /// This machine's sequence: the Registro's events read for it. A client keeps the newest
         /// of a machine and drops a late, older one, which would bring an answered row back (A-U17).
         public var seq: Int?
+        /// Whether agents may put the person's cards away here, and the roles they may name (D420).
+        public var tidy: InboxTidy.Policy?
+        public var tidyRoles: [String]?
     }
 
     public struct Counts: Codable, Sendable, Equatable {
@@ -628,6 +631,7 @@ extension RegistroInboxJSON {
         var counts: Counts?
         var cans: [Set<String>] = []
         var languages: Set<String> = []
+        var tidies: [InboxTidy.Policy] = []
         for host in inboxes.keys.sorted() {
             let inbox = inboxes[host]!
             needsYou += inbox.needsYou
@@ -640,6 +644,7 @@ extension RegistroInboxJSON {
             if let own = inbox.counts { counts = (counts ?? Counts()) + own }
             cans.append(Set(inbox.can ?? []))
             if let language = inbox.language { languages.insert(language) }
+            if let tidy = inbox.tidy, !tidies.contains(tidy) { tidies.append(tidy) }
             if let at = inbox.heartbeat { beat = beat.map { min($0, at) } ?? at } else { cantCheck = true }
             rows += inbox.rows.map { hosted($0, host) }
         }
@@ -673,6 +678,6 @@ extension RegistroInboxJSON {
                        // Only what every machine takes.
                        can: cans.dropFirst().reduce(cans.first ?? []) { $0.intersection($1) }.sorted(),
                        // Said only where the machines agree.
-                       language: languages.count == 1 ? languages.first : nil)
+                       language: languages.count == 1 ? languages.first : nil, tidy: tidies.count == 1 ? tidies.first : nil)
     }
 }

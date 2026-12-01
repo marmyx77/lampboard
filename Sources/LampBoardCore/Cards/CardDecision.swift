@@ -5,7 +5,7 @@ import Foundation
 extension RequestCard {
 
     public struct Effect: Sendable, Equatable, Identifiable {
-        public enum Icon: String, Sendable { case say, create, set, give, stop, unblock, none }
+        public enum Icon: String, Sendable { case say, create, set, give, stop, unblock, archive, none }
         /// Of one being done, or done.
         public enum Stage: String, Sendable { case ok, failed, skipped, running, waiting }
         public var id: Int
@@ -68,11 +68,13 @@ extension RequestCard {
         case .give: return (.give, "\(name) goes to \(effect.role ?? "")")
         case .stop: return (.stop, "Stops \(name) and what is under it")
         case .unblock: return (.unblock, "\(name) no longer waits for \(effect.removes.map(title).joined(separator: ", "))")
+        case .archive: return (.archive, "Puts away \(effect.cards.count) card\(effect.cards.count == 1 ? "" : "s") until each changes")
         }
     }
 
     private func detail(_ effect: DecisionEffect) -> String? {
         if effect.kind == .create, let waits = effect.draft?.waitsFor, !waits.isEmpty { return "after \(waits.map(title).joined(separator: ", "))" }
+        if effect.kind == .archive { return effect.cards.map { "\(title($0.item)): \($0.reason)" }.joined(separator: " · ").nilIfEmpty }
         // What the person will write is not shown as its template.
         guard effect.text?.contains("{{input.") != true else { return nil }
         return effect.text?.split(whereSeparator: \.isNewline).joined(separator: " ").nilIfEmpty

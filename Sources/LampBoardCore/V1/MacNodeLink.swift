@@ -160,11 +160,13 @@ public struct MacToNode: Codable, Equatable, Sendable {
     public var skill: SkillAsk?
     /// What the person does in a project's first conversation.
     public var interview: InterviewAsk?
+    /// Whether agents may put the person's cards away, as the person says it here (D420).
+    public var tidy: InboxTidy.Policy?
     public var at: Date
 
     public init(presence: MacPresence? = nil, settings: MacNodeSettings? = nil, command: V1Command? = nil,
                 migration: RowPreferencesWire? = nil, item: RegistroAction? = nil, team: TeamAction? = nil,
-                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, request: ItemRequestFetch? = nil, crew: CrewAsk? = nil, spend: SpendAsk? = nil, stop: MacRunStop? = nil, routine: RoutineAction? = nil, skill: SkillAsk? = nil, interview: InterviewAsk? = nil, at: Date) {
+                done: DoneQuery? = nil, upload: ItemUpload? = nil, fetch: ItemFetch? = nil, request: ItemRequestFetch? = nil, crew: CrewAsk? = nil, spend: SpendAsk? = nil, stop: MacRunStop? = nil, routine: RoutineAction? = nil, skill: SkillAsk? = nil, interview: InterviewAsk? = nil, tidy: InboxTidy.Policy? = nil, at: Date) {
         self.presence = presence
         self.settings = settings
         self.command = command
@@ -181,13 +183,14 @@ public struct MacToNode: Codable, Equatable, Sendable {
         self.routine = routine
         self.skill = skill
         self.interview = interview
+        self.tidy = tidy
         self.at = at
     }
 
     /// Why the line cannot be taken, or `nil`.
     public var problem: String? {
         let set = [presence != nil, settings != nil, command != nil, migration != nil, item != nil, team != nil,
-                   done != nil, upload != nil, fetch != nil, request != nil, crew != nil, spend != nil, stop != nil, routine != nil, skill != nil, interview != nil].filter { $0 }.count
+                   done != nil, upload != nil, fetch != nil, request != nil, crew != nil, spend != nil, stop != nil, routine != nil, skill != nil, interview != nil, tidy != nil].filter { $0 }.count
         if set != 1 { return "a line from the Mac carries exactly one thing" }
         if let command, let problem = command.problem { return problem }
         if command?.action == .focus { return "focus is a device's, not the Mac's" }

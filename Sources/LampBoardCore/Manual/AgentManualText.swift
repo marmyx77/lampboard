@@ -405,6 +405,40 @@ A project installs the hook as `PreToolUse` with the command
 `sh -c '"$HOME/.local/bin/lampd" guard 2>/dev/null; exit 0'`, so that a `lampd`
 that cannot answer never blocks the work.
 
+## Tidying the person's Inbox
+
+When a card in front of the person is about something you have already solved, put it away rather
+than leave it there. It is reversible: the card is not closed, it says who put it away and why, the
+person can bring it back, and it comes back by itself the moment it changes.
+
+```
+lampd item tidy policy                                      # may agents put cards away here, and which
+lampd item tidy archive --item <id> --reason "Fixed in run 3: the check passes again"
+lampd item tidy restore --item <id>
+```
+
+The person decides whether agents may (`open`, an `allowlist` of `project/role`, or `disabled`);
+you read it and never set it. A refusal starts with its code: `inbox_management_disabled` and
+`inbox_agent_not_allowed` mean ask instead; `inbox_card_kept_by_person` means the person said keep.
+In a run, only your own project's cards.
+
+To garden many cards at once, scan, propose, and let the person choose:
+
+1. `lampd item tidy candidates --project <p> [--stale-days 60]` puts every open card in one bucket:
+   A (its task is closed, its problem fixed) and B (nothing for 60 days) are proposed ticked, C
+   (quiet, but tasks wait on it) unticked, D is kept and never proposed. Unknown safety is a keep:
+   never move a D card into a proposal.
+2. `lampd item tidy propose --project <p> --cards -` with
+   `{"cards":[{"item":"<id>","reason":"<why>","ticked":true}]}` on the standard input: at most 50,
+   each with its own reason, C cards with `"ticked":false`. The person ticks which go. Cards they
+   left out before start unticked: do not propose them again ticked.
+3. You are told how it ended. All of the ticked cards are put away exactly as they were proposed,
+   or none: `archive_proposal_stale` names the card that changed. Scan again and propose again on
+   how they are now; never put away one by one what the person did not choose.
+
+Never close, settle, snooze or withdraw the person's cards to tidy them: putting away is the one
+road, and it is theirs to undo.
+
 ## In an Org chart team
 
 A role's questions and steps for the person go to the director as `blocked` items.

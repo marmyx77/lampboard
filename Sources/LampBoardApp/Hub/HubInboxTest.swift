@@ -218,6 +218,11 @@ extension HubInboxFeed {
             guard let button = buttons.first(where: { $0.id == id }), button.enabled else { return false }
             press(button)
         }
+        // D420: the person's word on tidying, and a proposal's cards, as their buttons do.
+        if let mode = (wish["tidyMode"] as? String).flatMap(InboxTidy.Mode.init(rawValue:)), let said = tidyPolicy {
+            setTidy(InboxTidy.Policy(mode: mode, allowed: (wish["tidyAllow"] as? [String]) ?? said.policy.allowed), host: said.host)
+        }
+        if !tidyTest(wish) { return false }
         if let id = wish["card"] as? String {
             guard let act = CardAct(id: id), press(card: act) else { return false }
         }
