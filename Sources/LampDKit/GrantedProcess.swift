@@ -73,6 +73,8 @@ struct GrantedProcess: TaskProcess {
         // only; confined as the command line is, where theirs leaves ACP unconfined.
         if AcpLaunch.isAcp(invocation) { paths += AcpLaunch.confinedPaths(invocation) }
         if let scratch = invocation.environment[RunVariables.scratch] ?? nil { paths.append(.init(scratch, writable: true)) }
+        // Its role's home, lampd's own folder for it (E-K6).
+        if let home = invocation.environment[AgentHome.variable] ?? nil, home.hasPrefix("/") { paths.append(.init(home, writable: true)) }
         let fm = FileManager.default
         var out = invocation
         out.tool = bwrap
