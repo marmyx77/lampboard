@@ -417,6 +417,9 @@ enum WorkCausesSuite {
                 t.expectEqual(s.person(["edit", "--id", id, "--text", "Do Y.", "--version", old]).code, 0)
                 let stale = s.person(["edit", "--id", id, "--text", "Do Z.", "--version", old])
                 t.expect(stale.code == 3 && stale.text.hasPrefix("message_changed:"), stale.text)
+                // Taken back from an older reading too: told, and it stays (the edit has its own compare as well).
+                let gone = s.person(["discard", "--id", id, "--version", old])
+                t.expect(gone.code == 3 && gone.text.hasPrefix("message_changed:"), "a discard from an older reading is told and takes nothing back: \(gone.text)")
                 t.expectEqual(s.by("ceo", ["edit", "--id", id, "--text", "Mine.", "--version", version(s, id)]).code, 2)
                 t.expectEqual(WorkCommand.run(["discard", "--id", id], paths: s.p, caller: .agent("x"), now: s.now).code, 2)
                 t.expectEqual(s.person(["edit", "--id", "w-nothing", "--text", "x", "--version", "1"]).code, 2)
