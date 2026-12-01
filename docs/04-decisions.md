@@ -11131,7 +11131,7 @@ fact 3).
 **Signal to revisit.** A night that spends more than its caps say, or a lane that starts the same
 failing run more than six times in an hour.
 
-## D411 · A liveness finding is the person's at once; a silent run is a signal, not a card
+## D422 · A liveness finding is the person's at once; a silent run is a signal, not a card
 
 Proposed by the recover lane (agent), 1 December 2026, agreed by the coordinator for the alpha; the
 owner ratifies. It narrows G6's director window for one kind of card, and leaves G6 otherwise.
