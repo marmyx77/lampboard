@@ -34,8 +34,11 @@ public struct DecisionDesk {
         if let why = try rights.refusal(decision.items, roles: decision.effects.compactMap { $0.role ?? $0.draft?.role }, state, tx) { return why }
         var shots: [String: Engine.JSON] = [:]
         let stops = Set(decision.effects.filter { $0.kind == .stop }.map(\.item))
+        // The person's cards it would put away, each open, not away, not kept (D420).
+        let cards = Set(decision.effects.filter { $0.kind == .archive }.flatMap(\.cards).map(\.item))
+        if let why = TidyDesk.refusal(proposing: decision, state) { return why }
         for id in decision.items {
-            guard let shot = try Self.snapshot(id, tree: stops.contains(id), state, tx) else { return "\(id) is not there" }
+            guard let shot = try Self.snapshot(id, tree: stops.contains(id), pinned: cards.contains(id), state, tx) else { return "\(id) is not there" }
             if let under = shot.under, let why = try rights.refusal(under, roles: [], state, tx) { return why }
             shots[id] = shot.json
         }
@@ -55,9 +58,9 @@ public struct DecisionDesk {
         DecisionSigning.spec(row.item, payload: payload, snapshots: row.snapshots, origin: [row.project, row.role, row.session, row.run], expiresAt: row.expiresAt)
     }
 
-    static func snapshot(_ id: String, tree: Bool, _ state: RegistroState, _ tx: StoreTransaction) throws -> ItemSnapshot? {
+    static func snapshot(_ id: String, tree: Bool, pinned: Bool = false, _ state: RegistroState, _ tx: StoreTransaction) throws -> ItemSnapshot? {
         guard let entry = state[id] else { return nil }
-        return ItemSnapshot(entry, work: try tx.get(Engine.Work.self, id), under: tree ? try under(id, tx) : nil)
+        return ItemSnapshot(entry, work: try tx.get(Engine.Work.self, id), under: tree ? try under(id, tx) : nil, pinned: pinned)
     }
 
     // theirs: server/src/services/decisions.ts#collectDescendantIds at dadbc495

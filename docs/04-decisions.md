@@ -9953,6 +9953,8 @@ mode. A proposal to archive pins each card's version, and nothing is archived wh
 
 **Why.** An Inbox an agent can empty is one the person cannot trust.
 
+**Taken back.** By D420 (1 December 2026, the owner's word). The text above stays as it was decided.
+
 ## D369 · One key for a quota card, whoever meets the limit
 
 **Decided.** A window read at its end (lane 4's park) and the provider's own words write the same
@@ -11130,3 +11132,45 @@ fact 3).
 
 **Signal to revisit.** A night that spends more than its caps say, or a lane that starts the same
 failing run more than six times in an hour.
+
+## D420 · Agents may put away the person's cards, under the person's word
+
+Decided by the owner, in the owner's own words, on 1 December 2026: agents must be able to archive,
+or the owner ends up buried under cards of problems already solved. Not proposed by an agent.
+It takes the place of D368, whose text stays.
+
+**Decided.**
+- An agent puts away a card of the person's with `lampd item tidy archive --item id --reason <why>`,
+  and brings one back with `item tidy restore`. A card put away says who (`agent:project/role`, or a
+  conversation), in which run, why, and by which road; the Mac shows it under Archived with its way
+  back. It comes back by itself when it changes, and then no agent's name stays on it.
+- The person's policy decides it, as Paperclip's: open (the default, theirs), an allowlist of
+  `project/role`, or disabled. It is kept in lampd's store, said by `lampd item tidy policy` and by
+  the Archived page of the Mac. Setting it is the person's alone (`PersonOnly`, and the Mac's own
+  link); a name that is no role of a team here is refused. Every refusal is typed:
+  `inbox_management_disabled`, `inbox_agent_not_allowed` (an allowlist without it, or an agent that
+  nothing names, as their low-trust one), and for the card itself `inbox_card_not_open`,
+  `inbox_card_already_archived`, `inbox_card_kept_by_person` (the person said keep),
+  `inbox_card_of_another_project` (a run puts away its own project's).
+- An agent may also propose up to fifty cards of one project, each with its reason
+  (`lampd item tidy propose`). The proposal is a decision whose one effect, `archive_cards`, names
+  them; its signed snapshot pins each card's fingerprint and its last activity. The person ticks
+  which go, card by card; only cards that were proposed can be left out
+  (`archive_selection_not_offered`). Chosen, the ticked ones are put away in one write, or, when any
+  card of the set moved, none (`archive_proposal_stale`, naming which). The proposer's authority is
+  read again at that moment (its role still in its team), and what came of it is told to the agent.
+  Cards the person left out of an earlier proposal start unticked.
+  A proposal is allowed under every policy, «Never» included: it puts nothing away by itself, and
+  the person decides (the coordinator's word, 1 December 2026).
+- `lampd item tidy candidates` is the gardening scan of the agents' skill: each open card in one
+  bucket. A (its task is closed, its problem fixed) and B (nothing for sixty days) start ticked; C
+  (quiet, with tasks waiting on it) is offered unticked; D is kept: what only the person can do, a
+  deadline to come, a problem still there, a card kept, recent activity, and whatever could not be
+  read.
+- Work the person completes leaves their Inbox as theirs; work an agent completes is listed Without
+  you, where the person sees it, and nothing is put away for them.
+
+**Why.** Cards of problems an agent already solved stay in front of the person until the person
+clears them one by one. A card put away is not decided and not closed: it says who and why, has its
+way back, and returns when it changes, so the Inbox stays the person's to trust.
+

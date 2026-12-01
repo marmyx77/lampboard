@@ -55,6 +55,8 @@ enum RoleClearSuite {
             t.expectEqual(failed?.status, .error)
             t.expect(failed?.error?.hasPrefix(RoleRunSettle.prefix) == true && failed?.error?.contains("LEAK") == false, failed?.error ?? "no words")
             t.expectEqual(c.lampd(["role", "list", "--project", "shop", "--json"]).out.contains(#""shown":"error""#), true)
+            let listed = c.lampd(["role", "list", "--project", "shop"]).out
+            t.expect(listed.contains("shop/ceo: error. " + RoleRunSettle.prefix), "the line says what the JSON shows, with its reason: \(listed)")
             c.claude(CostCircuit.ended(10))
             t.expect(ran(c, "e2"))
             t.expectEqual(CrewSuite.standing(c, "ceo")?.work ?? .idle, .idle)

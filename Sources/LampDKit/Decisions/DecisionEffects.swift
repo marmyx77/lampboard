@@ -38,6 +38,8 @@ struct DecisionEffects {
         if let why = try rights.refusal(effect.items + tree, roles: [effect.role, effect.draft?.role].compactMap { $0 }, state, tx) {
             return .failed("deny_decision_intersection", ["reason": .string("deny_decision_intersection"), "message": .string(why)])
         }
+        // All of the cards as they were proposed, or none (D420): its own pins, its own code.
+        if effect.kind == .archive { return try archive(effect, shots, tx) }
         if effect.staleness == .strict {
             // What an earlier strict effect of this very choice touched was compared then, and
             // changed by it since.
@@ -55,6 +57,7 @@ struct DecisionEffects {
         case .create: return try create(effect, values, n, tx)
         case .stop: return try stop(effect, tree, text ?? "", n, tx)
         case .unblock: return try unblock(effect, tx)
+        case .archive: return try archive(effect, shots, tx)
         }
     }
 

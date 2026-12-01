@@ -155,6 +155,10 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     /// Put away until it changes: when, and by whom.
     public var archivedAt: Date?
     public var archivedBy: String?
+    /// Put away by an agent, or on its proposal (D420): why, in which run, by which road.
+    public var archivedWhy: String?
+    public var archivedRun: String?
+    public var archivedHow: String?
     /// Never put away by itself; else when it will be.
     public var kept: Bool?
     public var archivesAt: Date?
@@ -270,6 +274,9 @@ extension ItemFacts {
         facts.cameBackAt = entry.cameBackAt
         facts.archivedAt = entry.archive?.at
         facts.archivedBy = entry.archive?.by
+        facts.archivedWhy = entry.archive?.why
+        facts.archivedRun = entry.archive?.run
+        facts.archivedHow = entry.archive?.how
         facts.kept = entry.keptAt == nil ? nil : true
         facts.archivesAt = entry.archivesAt.flatMap { context.now.timeIntervalSince(entry.changedAt) >= ItemArchive.agingAfter ? $0 : nil }
         facts.waiting = item.waiting?.rawValue

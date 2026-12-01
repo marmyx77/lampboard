@@ -71,6 +71,8 @@ public struct RunBinding {
 
     static func writes(_ arguments: [String]) -> Bool {
         guard let (verb, _) = LampDArguments.find(arguments), verb.path.first == "item", let what = verb.path.dropFirst().first else { return false }
+        // Tidying (D420): the policy and the scan only read.
+        if what == "tidy" { return !["policy", "candidates"].contains(verb.path.last ?? "") }
         return !reads.contains(what) && !(what == "product" && verb.path.last == "list")
     }
 

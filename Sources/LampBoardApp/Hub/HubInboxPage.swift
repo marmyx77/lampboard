@@ -77,7 +77,7 @@ struct HubInboxItemView: View {
         HubInboxTrip(feed: feed, clock: feed.clock, item: item)
         HubInboxProducts(feed: feed, previews: feed.previews, row: item.row)
         HubInboxAsk(feed: feed, item: item)
-        HubListClose(feed: feed, item: item)
+        if feed.card(item.row)?.isTidy != true { HubListClose(feed: feed, item: item) }
         if let said = feed.said {
             Text(said).words(12.5).foregroundStyle(feed.saidBad ? InboxInk.redInk : HubPalette.muted).padding(.top, 10)
                 .accessibilityIdentifier("hub.inbox.sent")

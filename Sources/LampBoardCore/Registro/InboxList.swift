@@ -655,7 +655,11 @@ extension ItemWords {
     }
 
     /// Who put it away, and what brings it back.
-    func putAway(_ row: RegistroInboxJSON.RowPayload) -> String {
-        row.facts?.archivedBy == ItemArchive.rule ? "Put away by itself: nothing for 90 days" : "Put away by you, comes back if it changes"
+    public func putAway(_ row: RegistroInboxJSON.RowPayload) -> String {
+        let by = row.facts?.archivedBy ?? ""
+        if by == ItemArchive.rule { return "Put away by itself: nothing for 90 days" }
+        // An agent's own hand says whose (D420); on its proposal it was the person's yes.
+        if by.hasPrefix(ItemActor.agentPrefix) { return "Put away by \(by.dropFirst(ItemActor.agentPrefix.count)), comes back if it changes" }
+        return "Put away by you, comes back if it changes"
     }
 }

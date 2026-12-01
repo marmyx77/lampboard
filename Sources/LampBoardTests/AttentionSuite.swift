@@ -198,16 +198,6 @@ enum AttentionSuite {
         },
 
         // theirs: server/src/__tests__/inbox-agent-policy-routes.test.ts › inbox agent policy routes › returns the open default and lets users update their own policy
-        // theirs: server/src/__tests__/inbox-archive-routes.test.ts › inbox archive routes › returns stable typed denials for unresolved, disabled, allowlist, and low-trust actors
-        TestCase("A-A14, A-A32: an agent never puts away the person's cards: disabled as it comes, and no mode is written by anything") { t in
-            t.expectEqual(InboxTidy.mode, .disabled, "theirs is open; here a person's Inbox is theirs alone (D368)")
-            t.expectEqual(InboxTidy.ask(role: "lampmaster", cards: 1), .disabled)
-            t.expectEqual(InboxTidy.ask(role: "qa", cards: 1, mode: .allowlist, allowed: ["lampmaster"]), .notAllowed)
-            t.expectEqual(InboxTidy.ask(role: "lampmaster", cards: 51, mode: .open), .tooMany)
-            // theirs: server/src/__tests__/decisions-service.test.ts › decisionService › binds bulk archive acceptance to the exact signed, versioned manifest
-            t.expectEqual(InboxTidy.stillTheSame(pinned: ["a": 1, "b": 3], now: ["a": 1, "b": 4]), ["b"], "one moved: nothing is archived, and it says which")
-        },
-
         TestCase("A-A30: what went wrong, the newest first, a hundred a page, with why and what came of it; the cursor goes on where it stopped") { t in
             var runs = (0..<150).map { RunHistory.Run(id: "r\($0)", task: "t\($0 % 3)", state: .failed, at: t0 + Double($0)) }
             runs.append(.init(id: "q", task: "t9", state: .failed, errorFamily: "provider_quota", at: t0 + 0.5))

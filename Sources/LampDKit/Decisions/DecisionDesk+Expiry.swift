@@ -112,7 +112,9 @@ extension DecisionDesk {
         return try Store.open(paths).read { tx in
             var out: [String: [String]] = [:]
             for row in try tx.all(Engine.Decision.self, where: "state = 'open'") {
-                let moved = try ItemSnapshot.read(row.snapshots).filter { id, shot in try Self.snapshot(id, tree: false, state, tx)?.mark != shot.mark }.keys.sorted()
+                let moved = try ItemSnapshot.read(row.snapshots).filter { id, shot in
+                    try Self.snapshot(id, tree: false, pinned: shot.print != nil, state, tx)?.moved(from: shot) ?? true
+                }.keys.sorted()
                 if !moved.isEmpty { out[row.item] = moved }
             }
             return out

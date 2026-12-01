@@ -18,7 +18,7 @@ extension AppDelegate {
                 fleet.send(line, to: host)
                 return true
             },
-            isConnected: { [weak fleet] host in fleet?.lampdHealthy.contains(host) == true },
+            isConnected: { [weak fleet] host in HubTestNode.reachable(host, healthy: fleet?.lampdHealthy) },
             expects: { [weak fleet] in fleet?.lampdHealthy.isEmpty == false })
         guard AppConfig.isUsingHomeOverride else { return link }
         let machine = HubInboxTestMachine.shared, host = HubInboxTestMachine.host

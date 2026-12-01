@@ -14,7 +14,7 @@ public enum Caller: Equatable, Sendable {
     /// lampd's own words to a run count as much as its agent's: a person's shell has none of them.
     static let variables = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "LAMPBOARD_RUN_MARK", "LAMPBOARD_RUN_ID",
                             "LAMPBOARD_RUN_PROJECT", "LAMPBOARD_RUN_ROLE", "LAMPBOARD_RUN_TOKEN", "CODEX_SANDBOX", "OPENCODE", "GEMINI_CLI"]
-    static let programs: Set<String> = ["claude", "codex", "gemini", "opencode", "agy"]
+    static let programs: Set<String> = ["claude", "codex", "gemini", "opencode", "agy", NousNames.program]
     /// Servers whose panes anybody of the account can type in.
     static let multiplexers: Set<String> = ["tmux", "screen", "SCREEN", "zellij", "abduco", "dtach"]
 

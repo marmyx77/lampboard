@@ -187,7 +187,7 @@ enum AgentRunSuite {
             defer { try? FileManager.default.removeItem(atPath: p.home) }
             let root = AgentFolders.path(p)
             t.expectEqual(root, p.home + "/config/agents")
-            t.expectEqual(AgentFolders.load(p).all.count, 5, "no folder is no agent")
+            t.expectEqual(AgentFolders.load(p).all.count, AgentRegistry.builtIn.count, "no folder is no agent")
             func folder(_ name: String, _ manifest: String?) {
                 try? FileManager.default.createDirectory(atPath: root + "/" + name, withIntermediateDirectories: true)
                 if let manifest { _ = FileManager.default.createFile(atPath: "\(root)/\(name)/agent.json", contents: Data(manifest.utf8)) }
@@ -202,11 +202,11 @@ enum AgentRunSuite {
             func allow(_ type: String, _ caller: Caller = .person) -> TeamCommand.Output {
                 AgentsCommand.grant(allow: true, agent: type, project: nil, role: nil, paths: p, caller: caller, now: Date())
             }
-            t.expectEqual(AgentFolders.load(p).registry.all.count, 5, "none is here until the person says")
+            t.expectEqual(AgentFolders.load(p).registry.all.count, AgentRegistry.builtIn.count, "none is here until the person says")
             t.expectEqual(AgentFolders.load(p).problems, ["\(root)/bad/agent.json: not JSON", "\(root)/big/agent.json: it is past 65536 bytes", "claude is not allowed yet: lampd agents allow --agent claude",
                                                          "\(root)/empty/agent.json: there is none", "mine is not allowed yet: lampd agents allow --agent mine"])
             t.expectEqual(allow("mine", .agent("run by claude")).text, "what runs a role is the person's to allow (run by claude)")
-            t.expectEqual(AgentFolders.load(p).registry.all.count, 5)
+            t.expectEqual(AgentFolders.load(p).registry.all.count, AgentRegistry.builtIn.count)
             for bad in ["bad", "empty", "nowhere"] { t.expectEqual(allow(bad).code, 2, bad) }
             t.expectEqual(allow("claude").code, 0)
             t.expectEqual(AgentFolders.load(p).problems.filter { $0.contains("claude") }, ["claude is one of lampd's own agents"], "allowed or not, its name is not its own")
@@ -225,14 +225,14 @@ enum AgentRunSuite {
             t.expectEqual([r.outcome.rawValue, r.text, r.adapter.rawValue], ["pass", "Done.", "mine"], r.failure?.detail ?? "")
             t.expect(((try? String(contentsOfFile: p.home + "/seen", encoding: .utf8)) ?? "").contains(#""model":"m1""#), "the spec, whole")
             var ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
-            t.expectEqual(ex.start(spec, origin: .person, now: Date()), .refused("no agent called «mine» here: there are claude, command, process, http, codex"))
+            t.expectEqual(ex.start(spec, origin: .person, now: Date()), .refused("no agent called «mine» here: there are claude, command, process, http, codex, gemini, \(NousNames.word)"))
             ex.agents = agents
             guard case .launched = ex.start(spec, origin: .person, now: Date()) else { return t.fail("not started") }
             t.expectEqual(TaskExecutor.accountKey(spec), "mine:default")
             spec.maxTurns = 3
             t.expectEqual(ex.start(spec, origin: .person, now: Date()), .refused("Mine takes no maxTurns"))
             t.expectEqual(TaskRunner.run(spec, process: LiveTaskProcess(), claude: nil, home: "/home/dev").failure?.detail,
-                          "the run could not start: no agent called «mine» here: there are claude, command, process, http, codex")
+                          "the run could not start: no agent called «mine» here: there are claude, command, process, http, codex, gemini, \(NousNames.word)")
             func changed(_ what: String, _ change: () -> Void) {
                 change()
                 t.expectNil(AgentFolders.load(p).registry.find(TaskAdapter(rawValue: "mine")), what)
@@ -278,7 +278,7 @@ enum AgentRunSuite {
             try? FileManager.default.removeItem(atPath: run)
             t.expectEqual(rows()["codex"]?["installed"] as? Bool, false)
             t.expectNil(rows()["opencode"], "it changed: it is not the one that was allowed")
-            t.expectEqual(rows().count, 5)
+            t.expectEqual(rows().count, AgentRegistry.builtIn.count)
             t.expect(m.call(["agents", "--runs"]).out.contains("codex (Codex): not installed, takes resume"))
             t.expect(m.call(["agents"]).out.hasPrefix(#"{"agents""#), "what the Mac asks is what it was")
         },
@@ -291,7 +291,7 @@ enum AgentRunSuite {
                 }
             }
             t.expectEqual(agent(TeamsConfig.Team(mode: .org, director: "director", adapter: .codex)), "codex")
-            t.expectEqual(agent(TeamsConfig.Team(mode: .org, director: "director", adapter: TaskAdapter(rawValue: "gone"))), "no agent called «gone» here: there are claude, command, process, http, codex")
+            t.expectEqual(agent(TeamsConfig.Team(mode: .org, director: "director", adapter: TaskAdapter(rawValue: "gone"))), "no agent called «gone» here: there are claude, command, process, http, codex, gemini, \(NousNames.word)")
             t.expectEqual(agent(TeamsConfig.Team(mode: .org, director: "director")), "claude", "no folder to read")
             var team = TeamsConfig.Team(mode: .org, director: "director", command: "/bin/x", configDir: "/c", maxTurns: 5, tokens: 9, timeoutSeconds: 60, inactivitySeconds: 120, model: "gpt-5.5", effort: "high",
                                        settings: ["search": .bool(true)])
@@ -387,7 +387,7 @@ enum AgentRunSuite {
             runs("opencode")
             let launched = fake.units.count
             let refused = waker.wake(project: "shop", team: config, director: "ceo", now: t0 + day * 86_400)
-            t.expectEqual(refused, .none("ceo's agent is opencode, and the executor does not run it: it runs claude, command, process, http, codex"))
+            t.expectEqual(refused, .none("ceo's agent is opencode, and the executor does not run it: it runs claude, command, process, http, codex, gemini, \(NousNames.word)"))
             t.expectEqual(fake.units.count, launched)
         },
         TestCase("an agent's spec carries a closed list: each of the nine that verify2 tried is refused by the real lampd, and nothing is started (V/ld.sh); the person's are not") { t in

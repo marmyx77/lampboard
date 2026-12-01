@@ -152,8 +152,9 @@ public struct RequestCard: Sendable {
 
     static func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
 
-    /// Who may answer. One person answers every request a machine of today keeps.
-    public var audience: String { "Only you can answer" }
+    /// Who may answer, as the machine that keeps the request said it (A-U05): the same words as its
+    /// row. Nil when it said nothing (a `lampd` that predates them): an app never guesses it.
+    public var audience: String? { facts.mayAnswer?.short }
 
     /// What it is about, at its version (A-I09).
     public struct About: Sendable, Equatable {

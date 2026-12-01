@@ -111,10 +111,10 @@ enum AgentManualSuite {
         TestCase("the skill is the manual cut in files: nothing lost, references on demand, headed as a skill") { t in
             let skill = file("SKILL.md")
             t.expect(skill.hasPrefix("---\nname: lampboard\ndescription: >\n"), String(skill.prefix(80)))
-            t.expectEqual(files().map(\.path), ["SKILL.md", "references/tasks.md", "references/teams.md", "references/commands.md", "references/examples.md"])
+            t.expectEqual(files().map(\.path), ["SKILL.md", "references/tasks.md", "references/teams.md", "references/tidy.md", "references/commands.md", "references/examples.md"])
             let all = files().map(\.text).joined()
             for line in AgentManual.text.split(separator: "\n") where !all.contains(line) { t.fail("lost: \(line)") }
-            for name in ["commands", "examples", "tasks", "teams"] {
+            for name in ["commands", "examples", "tasks", "teams", "tidy"] {
                 t.expect(skill.contains("`references/\(name).md`"), name)
                 t.expect(file("references/\(name).md").count > 100 || name == "commands", "\(name) is empty")
             }

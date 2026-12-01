@@ -29,7 +29,8 @@ enum DecisionSuite {
                        #"{"type":"stop_tree","item":"a","staleness":"strict","reason":"No longer needed"}"#,
                        #"{"type":"unblock","item":"a","staleness":"strict","removes":["b"]}"#]
             let read = decision(effects(six.joined(separator: ","), style: "destructive"))
-            t.expectEqual(read?.effects.map(\.kind), DecisionEffect.Kind.allCases)
+            // Theirs are six; ours has a seventh, the archive proposal's own (D420), read in TidySuite.
+            t.expectEqual(read?.effects.map(\.kind), DecisionEffect.Kind.allCases.filter { $0 != .archive })
             let draft = read?.effects[1].draft
             t.expectEqual([draft?.title, draft?.role, draft?.parent, draft?.waitsFor.joined()], ["Follow up", "qa", "a", "b"])
             t.expectEqual(read?.effects[2].status, .done)

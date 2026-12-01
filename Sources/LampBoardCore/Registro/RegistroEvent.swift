@@ -99,6 +99,10 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         /// Put away until it changes, by the person or by the rule of time; and back.
         case archived(item: String, by: String)
         case restored(item: String, by: String)
+        /// Put away by an agent under the person's policy, or by the person on an agent's
+        /// proposal (D420): who, in which run, why, and by which road (`open`, `allowlist`,
+        /// `proposal <decision>`). It comes back when it changes, as an archive does.
+        case tidied(item: String, by: String, run: String?, why: String, how: String)
         /// Never put away by itself.
         case kept(item: String, by: String)
         /// By when the person wants to decide it, set by them or by an agent.

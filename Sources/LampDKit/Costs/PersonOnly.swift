@@ -28,6 +28,8 @@ public enum PersonOnly {
         case ("item", "watchdog"): what = "set who watches a piece of work"
         case ("places", let verb?) where verb != "list": what = "change where an agent's files may come from"
         case ("answers", let verb?) where verb != "list": what = "change who may answer a project's requests"
+        // Whether agents may put the person's cards away is the person's word (D420).
+        case ("item", "tidy") where arguments.dropFirst(2).first == "policy" && arguments.contains("--mode"): what = "say whether agents may put their cards away"
         default: return nil
         }
         return refusal(caller(), to: what)
