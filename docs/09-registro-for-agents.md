@@ -205,6 +205,14 @@ request that names it, and hand the work over with `lampd work review --item <id
 `lampd work verdict`: approved, the work is done; changes asked, or sent back, it comes back to
 you as to do, and you are woken to read their note on the item.
 
+Who may give that verdict is the work's review rule: `anyone` (the default), `not_creator` (not
+the role that handed it over), or `human_only`. `lampd work review-policy --item <id> --policy …`
+sets it: the person sets any, a run only makes it stricter. To have named reviewers look at it,
+hand it over, then ask each with a `request_confirmation` whose `target` is
+`{"type":"custom","key":"completion_review"}`, addressed to a role or to nobody (the person).
+Each answers their own card: the work is done when the last says yes and none waits, and comes
+back to you as to do on any no. A refusal by the rule ends with `review_policy_denied`.
+
 A file you made goes with `lampd item deliver --item <id> --file report.md`, from the folder it
 is in: summed, kept up to 2 MB, and once for its bytes, so that the same command again is the
 same product. Exit 0 and a receipt: it is there. The folder is your task's, your project's, or a

@@ -261,6 +261,8 @@ public enum LampDArguments {
         Verb(path: ["work", "review"], values: ["item"], usage: "work review --item id   (the run that has it)"),
         Verb(path: ["work", "verdict"], values: ["item", "note"], flags: ["approve", "changes", "back"], freeText: true,
              usage: "work verdict --item id --approve | --changes --note n | --back   (the person's: work in review, and what it made)"),
+        Verb(path: ["work", "review-policy"], values: ["item", "policy"],
+             usage: "work review-policy --item id --policy anyone|not_creator|human_only   (who gives that verdict: yours; a run only makes it stricter)"),
         Verb(path: ["work", "block"], values: ["item", "on"], usage: "work block --item id [--on id,…]   (the run that has it)"),
         Verb(path: ["work", "assign"], values: ["item", "to", "priority"], flags: ["backlog"], usage: "work assign --item id --to role [--priority p] [--backlog]   (yours, or the team's director's)"),
         Verb(path: ["work", "depends"], values: ["item", "on"], usage: "work depends --item id [--on id,…]   (yours, or the team's director's)"),
