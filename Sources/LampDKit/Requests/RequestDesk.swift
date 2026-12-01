@@ -130,6 +130,7 @@ public struct RequestDesk {
             try tx.insert(row)
         }
         try RequiredReviewDesk.keep(request, item.id, tx)
+        try RequestWakes.addressed(tx, row, title: item.title, asker: asker)
         if case .decision(let decision) = request.payload {
             // Its proposer is who runs it; only the person may name a role for another.
             var origin = item
@@ -306,6 +307,7 @@ public struct RequestDesk {
 
     private func write(_ outcome: RequestOutcome, _ row: Engine.Request, _ store: Store, device: String, now: Date) throws -> Answered {
         let words = Self.carried(outcome.words, item: row.item)
+        let entry = RegistroStore(paths: paths).state()[row.item]
         let won = try store.write { tx -> Bool in
             if try RequiredReviewDesk.isTaskClosed(row.item, tx) { throw NotProposed(why: "\(row.item) reviews for a task that has ended") }
             guard let event = outcome.event else {
@@ -315,17 +317,24 @@ public struct RequestDesk {
                 try tx.post(Self.said(row.item, words, what: nil, device: device, now: now))
                 return true
             }
-            guard try tx.move(Engine.Request.self, row.item, seen: .pending, version: row.version, event: event, by: "item respond", change: {
-                $0.result = outcome.result
+            // A yes to suggested work makes it, in this write, or nothing is written (A-I08).
+            let result = try SuggestedWork(paths: paths).made(outcome, row, entry: entry, tx, now: now)
+            guard let moved = try tx.move(Engine.Request.self, row.item, seen: .pending, version: row.version, event: event, by: "item respond", change: {
+                $0.result = result
                 $0.resolvedBy = device
                 $0.resolvedAt = now
-            }).won != nil else { return false }
+            }).won else {
+                // What the yes made goes with it.
+                if row.kind == .suggestTasks { throw NotProposed(why: "\(row.item) was answered a moment ago from elsewhere") }
+                return false
+            }
             if row.kind == .decision {
                 // Its answer is said when its effects are done, with what came of each.
                 guard let choice = Self.choice(outcome.result), try DecisionDesk(paths: paths).chosen(row.item, choice, device: device, tx, now: now) else { throw DecisionDesk.Lost() }
                 return true
             }
             try tx.post(RegistroEvent(at: now, .answered(item: row.item, option: nil, text: words, seq: nil, device: device)))
+            try RequestWakes.settled(tx, moved, entry: entry, newlyResolved: outcome.resolved, by: device)
             return true
         }
         _ = try? store.flush([.registro])

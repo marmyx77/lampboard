@@ -89,6 +89,21 @@ public struct ProductDesk {
         }
     }
 
+    // theirs: server/src/services/work-products.ts#remove at dadbc495
+    /// Taken off its item; what was said of it on the item stays. One the person has read for a
+    /// review keeps its review: it is archived, not removed.
+    public func remove(_ id: String) throws -> Wrote {
+        guard Store.exists(paths) else { return .refused("no such product: \(id)") }
+        return try Store.open(paths).write { tx in
+            guard let row = try tx.get(Engine.Product.self, id) else { return .refused("no such product: \(id)") }
+            if try !tx.query("SELECT 1 FROM reviews WHERE product = ? LIMIT 1", [.text(id)]).isEmpty {
+                return .refused("\(id) has a review of the person's: move it to archived instead")
+            }
+            try tx.query("DELETE FROM products WHERE id = ?", [.text(id)])
+            return .written(row)
+        }
+    }
+
     // MARK: read
 
     /// An item's products, the primary first, then the latest.

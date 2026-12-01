@@ -137,7 +137,8 @@ public enum WorkState: String, EngineState {
     public static let moves: [Event: [WorkState: WorkState]] = [
         .plan: [.backlog: .todo, .todo: .todo],
         .checkout: [.backlog: .inProgress, .todo: .inProgress, .blocked: .inProgress, .inReview: .inProgress, .inProgress: .inProgress],
-        .release: [.inProgress: .todo, .todo: .todo],
+        // Out of review back to its role too: the person's yes to what it asked (A-I26).
+        .release: [.inProgress: .todo, .inReview: .todo, .todo: .todo],
         .review: [.inProgress: .inReview, .inReview: .inReview],
         .block: [.todo: .blocked, .inProgress: .blocked, .inReview: .blocked, .blocked: .blocked],
         .finish: [.todo: .done, .inProgress: .done, .inReview: .done, .blocked: .done, .done: .done],

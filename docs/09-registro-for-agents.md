@@ -198,8 +198,12 @@ A thing somebody can look at goes on the item it is of:
 address, or `--file report.md --line 40` for a file in the folder. The types: `preview_url`,
 `runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`. The same
 `--provider` and `--external` is the same product, brought up to date; `--primary` is the one
-to look at first. `lampd item product move --product <id> --to ready_for_review` asks for a
-look, and `merged`, `closed` or `failed` says how it ended; the verdict is the person's.
+to look at first. `lampd item product move --product <id> --to ready_for_review` marks it
+ready, and asks nobody: to have it looked at, ask for it too, with a `request_item_verdicts`
+request that names it, and hand the work over with `lampd work review --item <id>`. `merged`,
+`closed` or `failed` says how it ended. The verdict is the person's, on their app or with
+`lampd work verdict`: approved, the work is done; changes asked, or sent back, it comes back to
+you as to do, and you are woken to read their note on the item.
 
 A file you made goes with `lampd item deliver --item <id> --file report.md`, from the folder it
 is in: summed, kept up to 2 MB, and once for its bytes, so that the same command again is the

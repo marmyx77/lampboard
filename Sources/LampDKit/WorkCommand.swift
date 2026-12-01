@@ -6,6 +6,7 @@ import LampBoardCore
 ///   lampd work show [--project p] [--item id] [--json]   each piece of work, its role, the run that has it, what it waits for
 ///   lampd work take --item id [--expect state,…]         the item in this run's hands: exit 0 taken, 3 somebody else's (do not ask again)
 ///   lampd work release|review --item id                  given back to be done, or handed over to be looked at
+///   lampd work verdict --item id --approve | --changes --note n | --back   the person's word on work in review (A-A18)
 ///   lampd work block --item id --on id,…                 it waits for these, and this run lets it go
 ///   lampd work assign --item id --to role [--priority p] [--backlog]   given to a role: the person's, or its team's director's
 ///   lampd work depends --item id --on id,…               what it waits for (none: nothing)
@@ -37,6 +38,7 @@ public enum WorkCommand {
             case "take": return try take(paths, item, expect: o.value("expect"), caller, now: now)
             case "release": return try letGo(paths, item, .release, caller, now: now)
             case "review": return try letGo(paths, item, .review, caller, now: now)
+            case "verdict": return try verdict(paths, item, o, caller, now: now)
             case "block": return try block(paths, item, on: list(o.value("on")), caller, now: now)
             case "assign":
                 guard let role = o.value("to")?.trimmed.nilIfEmpty else { return Output(text: "work assign needs --to", code: 2) }
@@ -51,7 +53,7 @@ public enum WorkCommand {
                 try CheckoutDesk.part(tx, item, of: parent, by: caller, state: state)
                 return parent.map { "\(item) is part of \($0)" } ?? "\(item) is part of nothing"
             }
-            default: return Output(text: "lampd work show|take|release|review|block|assign|depends|part|session|timer|messages|edit|discard|order|now", code: 2)
+            default: return Output(text: "lampd work show|take|release|review|verdict|block|assign|depends|part|session|timer|messages|edit|discard|order|now", code: 2)
             }
         } catch let refused as CheckoutDesk.Refused {
             return Output(text: refused.description, code: 2)
@@ -193,5 +195,19 @@ public enum WorkCommand {
             "\(r.item)  \(r.state.rawValue)" + (r.role.map { "  \(r.project)/\($0)" } ?? "  nobody's") + (r.run.map { "  in the hands of \($0)" } ?? "")
                 + (r.waitsFor.isEmpty ? "" : "  waits for \(r.waitsFor.joined(separator: ", "))") + (r.summary.map { "\n\n" + $0 } ?? "")
         }.joined(separator: "\n"), code: 0)
+    }
+}
+
+extension WorkCommand {
+    /// `lampd work verdict`: the person's word on a piece of work in review and what it made (A-A18, A-W02).
+    static func verdict(_ paths: LampDPaths, _ item: String, _ o: Options, _ caller: WorkCaller, now: Date) throws -> Output {
+        guard case .person = caller else { throw CheckoutDesk.Refused("only the person says what a review comes to, from their app or their own terminal; nothing was done") }
+        let chosen = ReviewVerdict.Action.allCases.filter { o.flag($0.rawValue) }
+        guard chosen.count == 1, let action = chosen.first else { return Output(text: "work verdict needs one of --approve, --changes, --back", code: 2) }
+        do {
+            return Output(text: try ReviewVerdict(paths: paths).decide(item, action, note: o.value("note"), by: "you", now: now), code: 0)
+        } catch let refused as ReviewVerdict.Refused {
+            return Output(text: refused.description, code: 2)
+        }
     }
 }
