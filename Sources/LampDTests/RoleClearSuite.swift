@@ -43,7 +43,10 @@ enum RoleClearSuite {
             t.expectEqual(try Store.open(c.paths).read { try $0.all(Engine.Run.self, where: "role = 'ceo'").count }, 1, "nothing was started, nothing taken away")
             // The life's own error: cleared, unparked, in the state it was.
             try stand(c, "cto", .verifying, error: "The test failed: the agent did not say hello")
-            t.expectEqual(clear(c, "cto")?.ok, true)
+            // In this process: the link's own round would tend a role being tested, and say nothing of the clear.
+            let cleared = RoleClear.run(paths: c.paths, project: "shop", role: "cto", caller: .person)
+            t.expectEqual(cleared.code, 0, cleared.text)
+            t.expect(cleared.text.contains("is cleared"), cleared.text)
             let after = CrewSuite.standing(c, "cto")
             t.expectNil(after?.error)
             t.expectEqual(after?.operation?.retryRequired, false)
