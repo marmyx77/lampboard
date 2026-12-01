@@ -49,6 +49,7 @@ enum LoginSuite {
                         "https://claude.ai/oauth/authorize?redirect_uri=https%3A%2F%2Fevil.example.com",
                         "https://claude.ai/oauth/authorize"] {
                 t.expectNil(ClaudeLogin.url(in: bad), bad)
+                t.expectNil(ClaudeLogin.safe(bad), bad)
             }
             t.expect(ClaudeLogin.isCode("abc-DEF_123#state"))
             t.expect(!ClaudeLogin.isCode("sk-ant-oat01-abcdefgh"), "a key is not a code")
