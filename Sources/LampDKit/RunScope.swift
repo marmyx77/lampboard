@@ -99,6 +99,8 @@ public struct RunScope: Sendable, Equatable {
     /// Not `resolve`: the person's yes or no is never a run's. `close` only once the person said
     /// yes or no (`FirstTaskGate.mayClose`, Paperclip's onboardingFirstTaskCompletionAllowed).
     public static let interviewVerbs: [String] = ["ask", "plan", "propose", "close", "show", "state", "skill"]
+    /// An ask-first action is asked by the run's own token, and read back by it (A-I30); approving it is the person's.
+    static let actionVerbs: Set<String> = ["action ask", "action show"]
     static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver", "resubmit", "require", "monitor"]
     /// The person's cards an agent puts away under their policy, or proposes to (D420).
     static let tidy: Set<String> = ["tidy"]
@@ -129,6 +131,8 @@ public struct RunScope: Sendable, Equatable {
         // The role's own first task (T-O04): its questions, plan, proposals and the person's word
         // brought; `lampd interview` takes them only from the run of that very task.
         if verb.path.first == "interview", verb.path.count == 2, Self.interviewVerbs.contains(verb.path[1]) { return nil }
+        // An ask-first action is asked by the run's own token, and read back by it (A-I30).
+        if Self.actionVerbs.contains(name) { return nil }
         if project.isEmpty { return "this run is not known here: nothing of the Registro is its own" }
         guard verb.path.first == "item", !AgentCommands.notTheirs.contains(name) else {
             return "\(name) is not a run's: it is the person's, or the machine's"

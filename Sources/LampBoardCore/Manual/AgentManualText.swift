@@ -411,6 +411,22 @@ A project installs the hook as `PreToolUse` with the command
 `sh -c '"$HOME/.local/bin/lampd" guard 2>/dev/null; exit 0'`, so that a `lampd`
 that cannot answer never blocks the work.
 
+### Ask first, then lampd runs it
+
+Where the person turned ask-first actions on, a call that changes something outside your
+folder's work — a deploy, a merge, a migration — is asked for, not run. Give the call as
+words, never as a shell line; lampd stores and signs it, and the person approves that very
+call on its card:
+
+```sh
+printf '%s' '{"tool":"deploy","argv":["./deploy.sh","--env","staging"],"cwd":"'"$PWD"'","summary":"Ship the fix for the order page."}' | lampd action ask
+```
+
+It answers `pending`: end your run. On the person's yes lampd runs exactly those words,
+once, in that folder; on a no, or after an hour, it does not. You are woken once with what
+became of every call your run asked. Never run the call yourself meanwhile. Where they are
+off, `lampd action ask` says so and keeps nothing: ask the person in words instead.
+
 ## Tidying the person's Inbox
 
 When a card in front of the person is about something you have already solved, put it away rather
@@ -448,7 +464,11 @@ road, and it is theirs to undo.
 ## In an Org chart team
 
 A role's questions and steps for the person go to the director as `blocked` items.
-The director tries first; it brings to the person only what is theirs. A step only
+The director tries first; it brings to the person only what is theirs. When roles say whom they
+answer to, a block goes up that line instead: the role's manager has it for half an
+hour, then that one's manager, then the director, and at the top the person. A manager
+woken for what its reports passed up answers each with `NOTE <item-id>: <its word>` in
+its final answer; what it says nothing of goes on up. A step only
 the person can take reaches them by itself after half an hour, with the director's
 note (`lampd item note --item <id> --text …`). The director reads what waits for it
 with `lampd item list --project <folder> --kind blocked --open`. Whatever wakes the
@@ -580,6 +600,18 @@ A routine is work the person set to come back: by a clock, by a call from outsid
 when they press Run now. When one wakes you (`routine_run`), its words are under «Said
 to you»: do what they say, then end your run. How your run ends is how that run of the
 routine ends; there is nothing else to close.
+
+### Calling a routine from your run
+
+When the person gave you a routine's address to call, send your run's token with it:
+the run it makes is then known as caused by yours, on its page and up the chain.
+
+```sh
+curl -X POST -H "Authorization: Bearer $KEY" -H "X-LampBoard-Source-Run-Token: $LAMPBOARD_RUN_TOKEN" http://127.0.0.1:<port>/r/<address>
+```
+
+A token of a run that ended, of another project, or not yours is refused with 401, and
+nothing is made. What the body says of who caused it is not read.
 
 ### Standing checks
 

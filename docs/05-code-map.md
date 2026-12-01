@@ -1,12 +1,12 @@
 # Code map
 
-~323,700 lines of Swift across fourteen targets. For each file: what it contains, why
+~325,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  91,234 lines · 630 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    55,716 lines · 283 files   shell: AppKit, network, windows
+  LampBoardCore/  91,617 lines · 633 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,718 lines · 283 files   shell: AppKit, network, windows
   LampBoardTests/  52,358 lines · 278 files   3511 cases, instantaneous
   LampBoardE2E/    9,981 lines · 39 files   333 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         52,463 lines · 409 files   lampd: the Linux machine's service
-  LampD/              1,058 lines · 6 files   lampd's command line
-  LampDTests/         52,389 lines · 205 files   lampd's suite, on Linux
+  LampDKit/         53,085 lines · 415 files   lampd: the Linux machine's service
+  LampD/              1,063 lines · 6 files   lampd's command line
+  LampDTests/         52,976 lines · 208 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2904,6 +2904,12 @@ What a firing comes to when the one before still runs, and what makes two the sa
 anything happened since the last one, from the Registro and from commits; the line and the word a
 list shows for a run (R05, R06, R14).
 
+### `RoutineAncestry.swift`
+
+Who caused a routine's run (T-R24): the run whose token came with the call, the routine that made
+the work that run was on, up to the person, a clock or a caller from outside; unknown when a link
+is missing, met twice or past 16 steps and 32 reads. Ported from Paperclip (MIT; `Ported/PAPERCLIP.md`).
+
 ### `RoutineRevision.swift`, `RoutinePayload.swift`
 
 A routine as it was at one time, with no secret in it, and the lines that changed; the recurring
@@ -3182,6 +3188,11 @@ who answers for it; every change checked whole and a revision more.
 Who a role answers to: its managers, the team as a tree, the chain as it
 stands with what breaks it and how to mend it, the roles an end leaves alone.
 
+### `EscalationLine.swift`
+
+The escalation path (T-C15): a role's managers up its reporting line that can work, then the
+director, then the person; each has 30 minutes, and the page says who has it now.
+
 ### `RoleEligibility.swift`
 Whether a role may be given work and may be started: its own life, then the managers
 above it (`RoleChain.health`), and why not in words (D272).
@@ -3379,6 +3390,13 @@ The rules of work and wakes: pure, ported from Paperclip (MIT; `Ported/PAPERCLIP
 | `RetryGate.swift` | whether a retry whose time came still may go: the first rule that stops it |
 | `RetryAsk.swift` | somebody asks for a run to be tried again: the answer, or why not (D322) |
 | `Concurrency.swift` | how many runs go at once; never said is not «no limit» (D321) |
+
+## `Actions/`
+
+### `AskFirst.swift`
+
+An ask-first action (A-I30): a run's call, its canonical words and digest, the words the person
+reads with secrets redacted and long words withheld, its states and an hour's life.
 
 ## `Attention/`
 
@@ -4744,6 +4762,10 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `AttentionDesk.swift` | the cards a run's life leaves, at each look: a failure's goes with a newer run, a role in error has one (D360–D362) |
 | `LimitDesk.swift` · `+Cards` · `+Keys` · `Store/StoreMigrations+Retry.swift` · `Store/StoreMigrations+Attention.swift` | what an account's limit holds, its one card, what ends it early (D315–D317); the steps of lane A |
 | `EngineClock.swift` | when the engine next has something to do, between two rounds |
+| `Routines/RoutineDesk+Ancestry.swift` · `Routines/RoutineCalls.swift` | who caused a routine's run (T-R24): a call's run token (`X-LampBoard-Source-Run-Token`) checked before any work is made, the chain above a run read from the store; ported from Paperclip (MIT; `Ported/PAPERCLIP.md`) |
+| `Escalations.swift` | where a role's blocked item stands on its reporting line (T-C15), for the digests, the manager's NOTE, the director's alarm and the Inbox |
+| `AskFirst/AskFirstDesk.swift` · `+Store` · `AskFirstCommand.swift` · `Store/StoreMigrations+Last.swift` (steps 88–89) | ask-first actions (A-I30), off until `askFirst` is on: a run's call stored and signed, its sealed card, the person's yes run once, the outcome given back in one wake per run, the hour and the cut run settled; `lampd action` |
+| `RoutineCauseSuite` · `EscalationSuite` · `AskFirstSuite` | lane last's cases: T-R24, T-C15 and A-I30 with Paperclip's own, and an agent's approval refused |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |
 | `TeamWaker.swift` | the teams on the Registro's round, with `executor` on: the deferred tasks whose answers are all in resumed (the person's own, and those of the teams in `teams`), and for the projects in `teams` only: each Org chart director offered a wake on a new digest, or once on the digest a run just ended on, which the brake skips; a wake it lets go started as an automatic task with the digest as its instructions, on the director's last session — rotated from the handoff note when `SessionRotation` says so — and `team done` when the start fails; a director whose last start or run was cut short not woken again; the assigned-work invariant over the executor's live runs and the queued wakes, a project's absences one problem that a passing probe closes (D207) |

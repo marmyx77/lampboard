@@ -54,6 +54,9 @@ public struct LampDConfig: Equatable, Sendable {
     public var pullRequestHosts: [String] = []
     /// What an agent asks the person is written in plain, short English (A-M18); off as it comes.
     public var plainWords = false
+    /// Ask-first actions (A-I30): a run may ask the person to approve one call, which lampd then
+    /// runs once; off as it comes, and only the person turns it on.
+    public var askFirst = false
     /// Where calls from outside reach the routines (R08, `RoutineDoor`): an IPv4
     /// address and a port, `"192.0.2.7:31010"`. nil, the default: only this
     /// machine can call a routine, on lampd's loopback port.
@@ -140,6 +143,9 @@ public struct LampDConfig: Equatable, Sendable {
         }
         if let plain = object["plainWords"] {
             if let on = plain as? Bool { config.plainWords = on } else { problems.append("plainWords") }
+        }
+        if let ask = object["askFirst"] {
+            if let on = ask as? Bool { config.askFirst = on } else { problems.append("askFirst") }
         }
         if let mode = object["itemFormat"] {
             if let known = (mode as? String).flatMap(ItemFormat.Mode.init(rawValue:)) { config.itemFormat = known } else { problems.append("itemFormat") }

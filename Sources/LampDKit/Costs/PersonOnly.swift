@@ -23,6 +23,7 @@ public enum PersonOnly {
         case ("team", "roles") where arguments.contains("on") || arguments.contains("off"): what = "say whether a team's roles start by themselves"
         case ("item", "step"): what = "run a card's step"
         case ("item", "drop"): what = "drop a card's task"
+        case ("action", let verb?) where ["approve", "decline", "forget"].contains(verb): what = "approve or decline an agent's action"
         case ("away", _): what = "say where they are"
         case ("retries", let verb?) where verb == "on" || verb == "off": what = "let lampd try work again by itself"
         case ("item", "watchdog"): what = "set who watches a piece of work"

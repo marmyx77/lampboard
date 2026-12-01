@@ -135,8 +135,12 @@ extension TaskExecutor {
         // A try of a skill (T-S14) writes nothing in the Registro: what it said is the try's own.
         let hidden = SkillTrials.trial(paths, task: record.id) != nil
         var events = hidden ? [] : Self.items(result, record: record, run: run.n, teams: teams).map { RegistroEvent(at: now, .created($0)) }
-        if let team = record.team, teams.projects[team.project]?.director == team.role {
-            events += Self.directorNotes(result.text, project: team.project, state: state).map { RegistroEvent(at: now, $0) }
+        if let team = record.team, let config = teams.projects[team.project] {
+            // The director's word, as before; a manager's on what was passed up to it (T-C15).
+            let line = Escalations(paths: paths, teams: teams)
+            let notes = Self.directorNotes(result.text, project: team.project, state: state)
+                .filter { change in config.director == team.role || (Self.noted(change).flatMap { state[$0] }.map { line.isFor(team.role, $0, now: now) } ?? false) }
+            events += notes.map { RegistroEvent(at: now, $0) }
         }
         if let old = record.rotatedFrom ?? result.run?.replacedSession, let new = result.session, new != old {
             events.append(RegistroEvent(at: now, .relinked(from: old, to: new)))

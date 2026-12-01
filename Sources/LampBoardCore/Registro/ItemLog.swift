@@ -103,7 +103,8 @@ public enum ItemLog {
         case .did(_, let by):
             return was?.isOpen == true ? ("You said you did it, from \(ItemWords.device(by))", nil) : nil
         case .ran(_, _, let ok, let detail):
-            return ok ? ("You ran the act", nil) : ("You ran the act: \(detail ?? "it failed")", "bad")
+            // An ask-first action's says what came of it (A-I30); «Run it now» says nothing more.
+            return ok ? (detail ?? "You ran the act", detail == nil ? nil : "good") : ("You ran the act: \(detail ?? "it failed")", "bad")
         case .split:
             return was?.item.act != now.item.act ? ("Split: the reversible parts keep the deadline, the rest is yours", nil) : nil
         case .archived(_, let by):

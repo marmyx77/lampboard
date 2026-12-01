@@ -122,6 +122,7 @@ public struct ItemReach: Sendable {
         context.taskClosed = { [closed = reach.tasksClosed] in closed.contains($0.item.id) }
         context.task = { [waited = reach.waitedBy] in waited[$0.item.id] }
         context.review = { reviews[$0.item.id] }
+        context.escalation = { [line = Escalations(paths: paths)] in line.place($0, now: now) }
         return context
     }
 

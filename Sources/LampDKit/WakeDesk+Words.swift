@@ -21,6 +21,12 @@ extension WakeDesk {
     }
 
     /// - Parameter item: the piece of work the run is about.
+    /// How a manager answers what was passed up to it (T-C15).
+    static let passedUpWords = """
+        Your reports passed blocked items up to you. In your final answer, for each you settle or have an opinion on, one line: NOTE <item-id>: <your decision or opinion>
+        What you say nothing of goes up to your own manager in 30 minutes, and at the top to the person.
+        """
+
     static func words(_ tx: StoreTransaction, _ scope: Scope, run: Engine.Run, item: RegistroState.Entry?, wakes: [Engine.Wake], lines: [String],
                       footing: Footing, preamble: String?, registro: RegistroState? = nil) throws -> String {
         let read = "lampd item list --project \(scope.project) --open"
@@ -57,6 +63,8 @@ extension WakeDesk {
         let words = wakes.compactMap { wake in Self.words(wake).map { WakeWords.Message(id: wake.id, by: wake.actor, at: wake.requestedAt, text: $0) } }
         if !words.isEmpty { parts.append("Said to you:\n" + WakeWords.render(words, more: read).joined(separator: "\n")) }
         if !lines.isEmpty { parts.append(Untrusted.quoted(WakeWords.cut(lines.joined(separator: "\n"), WakeWords.descriptionChars, more: read))) }
+        // A manager with what its reports passed up to it (T-C15): its word on each, as the director gives it.
+        if wakes.contains(where: { Self.reason($0) == .itemBlocked }) { parts.append(Self.passedUpWords) }
         if let checks = try standing(tx, scope, wakes, whySaid: true) { parts.append(checks) }
         if let entry = item {
             let id = entry.item.id

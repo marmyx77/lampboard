@@ -510,6 +510,11 @@ case "interview":
     if output.code == 2 { fail(output.text) }
     print(output.text)
     exit(output.code)
+case "action":
+    let output = AskFirstCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, environment: environment)
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
 case "routine":
     let output = RoutineCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths))
     if output.code == 2 { fail(output.text) }
