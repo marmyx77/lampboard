@@ -143,7 +143,12 @@ struct HubProjectPage: View {
                     }
                     .css(12.5).foregroundStyle(HubPalette.muted)
                     .padding(.top, 4).padding(.bottom, 10)
-                    goal(page.goal).padding(.bottom, 14)
+                    if let host = ref.host {
+                        // One goal: lampd's on a machine (T-G05); this Mac keeps none, so its CLAUDE.md line.
+                        HubGoalCard(ref: ref, host: host, line: page.goal, hasTeam: page.hasTeam) { model.revealFile?("CLAUDE.md") }.padding(.bottom, 14)
+                    } else {
+                        goal(page.goal).padding(.bottom, 14)
+                    }
                     teamSection(page).id("team")
                     if let spend = teams.spend, let host = teams.team(ref)?.host { HubProjectCaps(spend: spend, project: ref.name, host: host) { model.openUsage() } }
                     needsSection(page).id("needs")

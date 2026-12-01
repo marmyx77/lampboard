@@ -290,11 +290,11 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/RunLog/RunLogWriter.swift` | server/src/services/run-log-store.ts and server/src/services/heartbeat/run-output.ts | a file of its own per attempt, held while it is written; whole lines, cleaned before anything is kept; the wait for a store that does not write is bounded, and what was lost in it is in the log | E-E19 |
 | `Sources/LampDKit/RunProcessTable.swift` | packages/adapters/codex-local/src/server/process-activity-monitor.ts | the run's mark beside its group, one sample a caller asks for | E-C6 |
 | `Sources/LampDKit/RunScratch.swift` | server/src/services/run-scratch.ts | whose it is said by the store, the task and the run; the sweep's place is its caller's | E-E32 |
-| `Sources/LampDKit/TeamInstallCommand.swift` | cli/src/commands/client/teams.ts and server/src/services/teams-catalog.ts, `previewCatalogTeamImport` and `installCatalogTeam` | a folder in place of a company; applied only when the person says so | T-F31 |
+| `Sources/LampDKit/TeamInstallCommand.swift` | cli/src/commands/client/teams.ts and server/src/services/teams-catalog.ts, `previewCatalogTeamImport` and `installCatalogTeam` | a folder in place of a company; applied only when the person says so | T-F19, T-F21, T-F31 |
 | `Sources/LampDKit/WakeDesk+Messages.swift` | : the rules of server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of server/src/modules/wake-queue/domain/policy.ts (292-372) | a message is a wake of its own, so there is no batch to rewrite; the person is the one author; what is steered into a running turn is not (no such road here) | E-W23 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 97, later 227, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 316. Of their cases: adapted 1440, later 2795, not-ported 2956, same 1648, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 104, later 220, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 323. Of their cases: adapted 1447, later 2788, not-ported 2956, same 1648, unknown 52.
 
 <!-- end of what is generated -->
 

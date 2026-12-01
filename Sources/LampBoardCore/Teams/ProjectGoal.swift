@@ -140,3 +140,38 @@ public struct ProjectGoal: Codable, Equatable, Sendable {
         return out
     }
 }
+
+// theirs: server/src/services/issue-goal-fallback.ts#resolveIssueGoalId at dadbc495
+/// A task's own goal (T-G02, T-G03): its words, kept by the node; a task without one
+/// carries its project's. There is no company above a project here, so nothing further.
+public struct TaskGoal: Codable, Equatable, Sendable {
+    public var text: String
+    /// The project of its item: a goal is of its own project's task, never another's.
+    public var project: String
+    public var updatedAt: Date
+
+    public init(text: String, project: String, updatedAt: Date) {
+        (self.text, self.project, self.updatedAt) = (text, project, updatedAt)
+    }
+
+    /// What is wrong with these words for a task's goal: one line, not too long. Empty clears.
+    public static func problems(_ text: String) -> [String] {
+        var out: [String] = []
+        if text.contains(where: \.isNewline) || text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) { out.append("the goal is one line") }
+        if text.count > ProjectGoal.maxWords { out.append("a goal is \(ProjectGoal.maxWords) characters at most") }
+        return out
+    }
+
+    /// Which a task carries, and whose: its own first, else its project's; nil with neither.
+    public static func carried(own: TaskGoal?, project: String?) -> (line: String, own: Bool)? {
+        if let own, !own.text.isEmpty { return (own.text, true) }
+        return project.map { ($0, false) }
+    }
+
+    /// As a run is told it: its own, with its project's beside it.
+    public static func told(own: TaskGoal?, project: String?) -> String? {
+        guard let carried = carried(own: own, project: project) else { return nil }
+        guard carried.own else { return carried.line }
+        return carried.line + " (this task's own goal" + (project.map { "; the project's: \($0)" } ?? "") + ")"
+    }
+}

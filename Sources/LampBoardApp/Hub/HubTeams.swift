@@ -274,11 +274,14 @@ final class HubTeams: ObservableObject {
         }
         busy = false
         if let made { result = made; return false }
+        var unkept: String?
         if let files = p.teamFiles {
             guard await apply(ref, files: files) else { return false }
+            // One goal: on a machine its lampd keeps it, beside the CLAUDE.md line agents read (T-G05).
+            if let host = p.host { unkept = await HubGoal.keep(p.goal, project: p.folderName, host: host) }
         }
         projects.add(path: p.folder, host: p.host)
-        result = "Created \(p.folder)\(p.host.map { " on \($0)" } ?? "")."
+        result = "Created \(p.folder)\(p.host.map { " on \($0)" } ?? "")." + (unkept.map { " Its goal is in CLAUDE.md only: \($0)" } ?? "")
         returnTo = nil
         page = nil
         return true

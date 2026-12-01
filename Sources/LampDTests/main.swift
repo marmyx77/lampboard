@@ -75,6 +75,8 @@ let suites: [TestSuite] = [
     TeamRegistrationSuite.suite,
     RoleSetupSuite.suite,
     GoalSuite.suite,
+    NewProjectFolderSuite.suite,
+    FirstTaskRunSuite.suite,
     TeamSuite.suite,
     TeamKeysSuite.suite,
     SeamSuite.suite,

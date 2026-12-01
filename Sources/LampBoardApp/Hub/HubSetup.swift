@@ -56,7 +56,7 @@ enum HubSetup {
                 return { [weak panel] in panel?.moveHere(row) }
             },
             projects: ProjectStore(),
-            hosts: { store.remoteHosts },
+            hosts: { store.remoteHosts + (HubTestNode.host.map { [$0] } ?? []) },
             liveOn: { host in Set((store.remoteSessions[host] ?? []).map(\.sessionId)) },
             holders: { id in
                 guard let host = store.state.sessions[id]?.workspace.host else { return [] }

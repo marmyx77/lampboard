@@ -149,6 +149,9 @@ enum TeamInstallCommand {
             let made = try routines(plan, (folder as NSString).lastPathComponent, paths: paths, now: now)
             lines += made.lines
             warnings += made.warnings
+            let arrived = arrive(plan, folder: folder, paths: paths, paused: g.options["paused"] != nil, now: now)
+            lines += arrived.lines
+            warnings += arrived.warnings
         } else {
             warnings.append("not applied: lampd team apply --folder \(folder)")
             if !plan.routines.isEmpty { warnings.append("\(plan.routines.count) recurring: made when it is applied, lampd team routines --folder \(folder)") }
@@ -172,6 +175,60 @@ enum TeamInstallCommand {
                 let made = try desk.bring(r, project: project, by: "team install")
                 lines.append("· routine \(made.title): \(made.id), \(made.state.rawValue)")
             } catch { warnings.append("routine \(r.title) was not made: \(error)") }
+        }
+        return (lines, warnings)
+    }
+
+    // MARK: what the team brings besides its files
+
+    /// After it is applied: its roles paused when asked (T-F27); its first PROJECT.md the
+    /// project's goal when it has none (T-F19); each one-off TASK.md a work item given to
+    /// its assignee (T-F21). What cannot be done is said, and the rest goes on.
+    static func arrive(_ plan: TeamInstallPlan, folder: String, paths: LampDPaths, paused: Bool, now: Date) -> (lines: [String], warnings: [String]) {
+        let project = (folder as NSString).lastPathComponent
+        var lines: [String] = [], warnings: [String] = []
+        if paused {
+            let keeper = RoleKeeper(paths: paths, runs: SystemdRoleRuns(paths: paths, environment: ProcessInfo.processInfo.environment) ?? NoRoleRuns(), now: { now })
+            for step in plan.roles where [.create, .rename, .replace].contains(step.action) {
+                let out = RoleCommand.ask(.pause, project: project, role: step.becomes, caller: .person, keeper: keeper)
+                if out.code == 0 || out.code == 3 { lines.append("· role \(step.becomes): paused, as asked (lampd role resume --project \(project) --all)") }
+                else { warnings.append("\(step.becomes) was not paused: \(out.text)") }
+            }
+        }
+        let team = TeamsConfig.load(paths.teamsFile).projects[project]
+        let roles = Set((team?.roles ?? []) + [team?.director].compactMap { $0 })
+        if let first = plan.projects.first(where: { $0.action != .reuse }),
+           let text = try? String(contentsOfFile: folder + "/projects/\(first.becomes)/PROJECT.md", encoding: .utf8) {
+            let fields = Frontmatter.parse(text).fields
+            let words = (fields["description"]?.text ?? fields["name"]?.text ?? first.name).trimmingCharacters(in: .whitespacesAndNewlines)
+            let owner = fields["owner"]?.text ?? fields["leadAgent"]?.text
+            if GoalStore(paths: paths).goal(project) == nil, !words.isEmpty {
+                let said = GoalCommand.set(paths: paths, project: project, edit: ProjectGoal.Edit(text: words, owner: owner.flatMap { roles.contains($0) ? $0 : nil }), caller: .person, now: now)
+                if said.code == 0 { lines.append("· goal of \(project), from \(first.name): \(said.text)") } else { warnings.append("its goal was not set: \(said.text)") }
+            } else if !words.isEmpty {
+                lines.append("· \(first.name) is a part of \(project): its goal stays as you set it")
+            }
+        }
+        for step in plan.tasks {
+            guard let text = try? String(contentsOfFile: folder + "/" + step.becomes, encoding: .utf8) else { continue }
+            let doc = Frontmatter.parse(text)
+            guard !TeamRoutine.isRecurring(doc.fields) else { continue }
+            guard let role = doc.fields["assignee"]?.text, roles.contains(role) else {
+                warnings.append("task \(step.name) has nobody to do it: it stays a file (\(step.becomes))")
+                continue
+            }
+            let id = "task-\(TaskExecutor.slug(project))-\(TaskExecutor.slug(step.slug))"
+            let store = RegistroStore(paths: paths)
+            if store.state()[id] == nil {
+                let item = RegistroItem(id: id, kind: .question, title: step.name, detail: doc.body.trimmingCharacters(in: .whitespacesAndNewlines),
+                                        owner: ItemOwner(project: project, role: role), account: team?.account ?? "default", author: "you",
+                                        source: ItemSource(text: "A task the team brought: \(step.becomes)", via: "lampd team install"), createdAt: now)
+                do { try store.append(RegistroEvent(at: now, .created(item))) } catch { warnings.append("task \(step.name) was not made: \(error)"); continue }
+            }
+            do {
+                let given = try WorkCommand.assign(paths, id, to: role, backlog: false, priority: nil, .person, executor: { nil }, now: now)
+                if given.code == 0 { lines.append("· task \(step.name): \(given.text)") } else { warnings.append("task \(step.name) was not given: \(given.text)") }
+            } catch { warnings.append("task \(step.name) was not given: \(error)") }
         }
         return (lines, warnings)
     }

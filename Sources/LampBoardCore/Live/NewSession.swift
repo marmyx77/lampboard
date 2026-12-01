@@ -367,3 +367,23 @@ public enum NewSession {
         return (made + agentTags(start) + end).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
+
+extension NewSession {
+    /// A test's own home on a machine (the Hub's test seam): absolute, standardized with
+    /// no `.` or `..` component, under /tmp/ and not /tmp itself, nothing a quote or a
+    /// control character could break. Nil for anything else: never a person's home.
+    public static func testHome(_ path: String) -> String? {
+        guard path.hasPrefix("/"), path.count <= 512, !path.contains("'"),
+              !path.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else { return nil }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard !parts.contains("."), !parts.contains(".."), parts.count >= 2, parts[0] == "tmp" else { return nil }
+        return "/" + parts.joined(separator: "/")
+    }
+
+    /// A script run on a machine in that home, whole: the login shell there expands
+    /// nothing of it, and `sh` reads it with HOME and LAMPBOARD_HOME already the test's.
+    public static func inHome(_ home: String, _ script: String) -> String {
+        let q = shellQuoted(home)
+        return "env HOME=\(q) LAMPBOARD_HOME=\(q) sh -c " + shellQuoted(script)
+    }
+}

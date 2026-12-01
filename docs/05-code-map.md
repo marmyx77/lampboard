@@ -3376,6 +3376,7 @@ Where tasks work: pure (docs/11, part D; D339–D344). Ported from Paperclip (MI
 | `FolderGuard.swift` | what was written down of a folder against what it is now; the reasons a run has no folder |
 | `FolderTurn.swift` | whose turn it is in a folder; a folder's name is its bytes |
 | `FolderHints.swift` | what a run is told of where it works: its variables, its branch, the folder it had before |
+| `FolderBrowse.swift` | one folder's folders, read only, and where a machine's projects go: the New project sheet's «Choose…», here and through `lampd folders` |
 
 ## `Costs/`
 
@@ -3830,7 +3831,13 @@ What joins, before anything is written, as a machine's lampd plans it; and added
 A project's first conversation (D298): what its machine says of it, read again while it is open, and the page: questions, proposal, yes, change, no, later.
 
 ### `HubStartPage.swift`
-New project with its four ways to start (D297), and everything the old sheet had under «More».
+New project with its four ways to start (D297), and everything the old sheet had under «More». Its folder starts where the machine's projects are, with the field and its problem under the folder.
+
+### `HubFolderBrowser.swift`
+«Choose…» of New project: a machine's folders through its `lampd folders`, this Mac's from its disk, the same flow; read only. The tests' hands on the sheet.
+
+### `HubGoalCard.swift`
+A machine's project's one goal as its lampd keeps it, shown and set over `lampd ask` (T-G05); a new project's goal kept there too.
 
 ### `HubTeamHow.swift`
 «How it works» (the mock's `teamView`): who reports to whom, the director as the
@@ -4582,6 +4589,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `SessionMoveCommand.swift` | `move [--session <id>] -- <folder>`, `--back`: a session moved to another project by the person (D184), found among the command's ancestors when no id is given; a relative folder taken from where it runs, one that is not a folder here refused; the service asked to look at once |
 | `AgentRules.swift` · `AgentRulesCommand.swift` | `places` and `answers`: where an agent's files may come from besides its project's folder, and the cap of a project's requests, in one file of the person's, under a lock; read by anybody, changed by the person alone (D400, D401) |
 | `ProjectsStore.swift` | `projects list`, `attach`, `detach`: the folders kept in the list, in the Hub's own file shape (`ProjectList`), under a lock; a path that is not a folder here refused |
+| `FoldersCommand.swift` | `lampd folders [--in]`: one folder's folders and where projects go here, read only, the person's (the New project sheet on a machine) |
 | `LampDCompare.swift` | `compare`: the service's lamps against the phone's own look at the same files, on the machine itself |
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |
 | `Store/SQLiteConnection.swift` | one connection to one file: statements, values, SQLite's own words for a failure, its backup |
@@ -4649,7 +4657,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RoleProbe.swift` · `RoleCommand.swift` · `RunSurroundings.swift` | `lampd role test --project p [--role r] [--no-hello] [--json]` (D231): the role's folder, its agent's program as a run finds it, its version where the model wants one, how it signs in by the names of the variables the agent is given, all in the environment a run gets (systemd's for the user, and what the service's executor sets over it), then the agent asked to say hello — the one step that spends, held by STOP and left out by `--no-hello`; nothing the agent printed is shown or logged, no credential file is opened; exit 0 pass, 3 to look at, 1 failed |
 | `RoleKeeper.swift` · `RoleRuns.swift` · `EngineRoleStore.swift` · `Store/StoreMigrations+Roles.swift` | a role's life (D230, D233): what the person asks of it (`lampd role list`, `pause`, `resume`, `terminate`, `retry`), the passes that carry it out (the round's takes every phase but the test), its runs stopped and proven gone by their units, its standing in `roles` with `roleWork` and `roleStops` beside it, a state moved by compare-and-set |
 | `RoleFiles.swift` · `RoleCommand+Files.swift` | a role's files on the disk (`lampd role files`, `read`, `write`, `remove`), a link anywhere on the way refused; what a fresh session of it begins with, and the fingerprint a change of them makes another; the team as a tree (`lampd role chart`) |
-| `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure |
+| `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure; a task's own goal (`--item`, `task-goals.json`), carried before its project's |
 | `RoleHireDesk.swift` · `RoleProof.swift` | a yes to a role proposal carried out (D234): taken once with the proposal as it was, written, tested, ready or the item the person's again with why; who may propose (`lampd role may`); what a passed test is worth again |
 | `CrewRead.swift` · `CrewDesk.swift` · `SpendDesk.swift` | the Hub's team pages and Usage asked over the Mac link: the store read, and the engine's own verbs, the person's alone (D290, D293) |
 | `Roles/TeamKept.swift` | the bytes of a team's files that are no text, and what a save took away, whole, in `team-kept` of the state folder. **Touching** the order of keeping and taking away loses a file |
