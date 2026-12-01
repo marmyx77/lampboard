@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         49,142 lines · 385 files   lampd: the Linux machine's service
+  LampDKit/         49,145 lines · 385 files   lampd: the Linux machine's service
   LampD/              1,044 lines · 6 files   lampd's command line
-  LampDTests/         49,441 lines · 194 files   lampd's suite, on Linux
+  LampDTests/         49,447 lines · 194 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4852,6 +4852,7 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/test-claude-account.sh` | `claude-account.sh` in a home of its own: 22 checks, red on a link Claude Code replaced with a file and on a history of the account's own |
 | `Scripts/run-remote.sh` | the same gate on the test Mac: pushes the branch to a bare repository there, runs `test.sh` in a worktree of its own under a lock and a time limit; where that Mac is lives in the git-ignored `.env.machines` |
 | `Scripts/check-contract.sh` | the assumptions about Claude Code, static or `--live`; `--record` re-records the golden baseline; `--node` on a Linux machine, from lampd's copy, without running Claude Code for its version |
+| `Scripts/probe-recover-live.sh` | P4's live probe on a machine with a real `systemd --user`: the person's word on retries, a run the machine's shutdown cuts (E-R12), a quiet run folded (E-M3), a monitor swept (E-M4); a home of its own under /tmp, PASS/FAIL a line |
 | `Scripts/lampd-build.sh` | `lampd` as one static Linux binary, with the Static Linux SDK in the `swift` image pinned by digest (D178). Exits 3 without docker |
 | `Scripts/lampd-install.sh` | installs `lampd` for this account from this checkout: the binary and its link, the contract's runner, the units and `deploy/tmux/lampboard.conf` (as `~/.config/lampd/tmux.conf`, read by a line of the person's own `~/.tmux.conf`, never written) marked with their commit; refuses a unit it did not write; the ACP bridge, or says how to run Claude on the command line; `--uninstall` |
 | `Scripts/acp-bridge-install.sh` · `deploy/acp/package.json` · `package-lock.json` | the ACP bridge (D405) into a folder of lampd's own: its npm hash the pinned one or nothing is fetched, every package of the lock checked by `npm ci`, no install script, no platform binary |

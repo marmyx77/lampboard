@@ -601,16 +601,22 @@ enum RecoverLaneSuite {
 
     static let finish = TestSuite("lampd: recover by itself — the wake rendered whole, stranded work by its class, the watch from the Mac (A-M05, E-R20, A-M15)", [
 
-        TestCase("A-M05: a role's run reads why it is woken, the person's words in order and whose, its parts as they stand, and what it waits for") { t in
+        TestCase("A-M05: a role's run reads why it is woken, the comment that woke it and whose — an agent's word that woke nobody is not carried —, its parts, and what it waits for") { t in
             WorkWakesSuite.with(t) { s in
                 _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                s.settle(1)
                 sql(s.p, "INSERT INTO workLinks (item, kind, other, by, at) VALUES ('b', 'child_of', 'a', 'check', '2027-01-01T00:00:00.000Z')")
                 sql(s.p, "INSERT INTO workWaits (item, waitsFor) VALUES ('a', 'c')")
-                try RegistroStore(paths: s.p).append([RegistroEvent(at: s.now, .said(item: "a", message: ItemMessage(id: "m-you-1", by: "you", text: "Use the blue button.", at: s.now), back: nil))])
-                s.look(1)
+                s.now += 10
+                try RegistroStore(paths: s.p).append([
+                    RegistroEvent(at: s.now, .said(item: "a", message: ItemMessage(id: "m-cto-1", by: "agent", name: "cto", text: "I would not.", at: s.now), back: nil)),
+                    RegistroEvent(at: s.now + 1, .said(item: "a", message: ItemMessage(id: "m-you-1", by: "you", text: "Use the blue button.", at: s.now + 1), back: nil)),
+                ])
+                s.look(5)
                 let read = s.m.run(s.now + 5) ?? ""
-                t.expect(read.contains("## Why you are woken") && read.contains("- reason: issue_assigned"), String(read.prefix(1500)))
-                t.expect(read.contains("Use the blue button.") && read.contains("from the person"), String(read.prefix(2500)))
+                t.expect(read.contains("- reason: issue_commented"), String(read.prefix(1500)))
+                t.expect(read.contains("New words, in order:") && read.contains("by person") && read.contains("Use the blue button."), String(read.prefix(2500)))
+                t.expect(!read.contains("I would not."), "another agent's word that woke nobody: \(read.prefix(2500))")
                 t.expect(read.contains("Its parts:\n- b:"), String(read.suffix(1500)))
                 t.expect(read.contains("It waits for: c. c is still open"), String(read.suffix(1500)))
             }
