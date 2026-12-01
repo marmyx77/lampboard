@@ -14,8 +14,9 @@ struct HubTeamSetup: View {
     @State private var pending = false
 
     var body: some View {
-        Group {
-            if let setup, setup.declared || setup.state != "off" || !setup.ops.isEmpty { box(setup) }
+        // Never empty: a view with nothing in it never appears, and its read would never be asked.
+        VStack(spacing: 0) {
+            if let setup, setup.declared || setup.state != "off" || !setup.ops.isEmpty { box(setup) } else { Color.clear.frame(height: 0) }
         }
         .task(id: "\(host)/\(project)/\(stamp?.timeIntervalSince1970 ?? 0)") { await load() }
     }
