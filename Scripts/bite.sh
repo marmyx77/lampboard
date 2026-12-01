@@ -189,6 +189,11 @@ fingerprint() {
     done | shasum | cut -d' ' -f1
 }
 
+# Whether a red run said the words: never on a passing line, a case's tick (✓), where a case's
+# name is printed too. A gate red for another reason, with the expected case passing, is no bite
+# (bite.sh --swift on aabfbd18 counted 119 such by their names while one case failed elsewhere).
+said() { LC_ALL=C tr -d '\033' < "$1" | LC_ALL=C grep -Ev '^[[:space:]]*(\[[0-9;]*m)?✓' | grep -Fq -- "$2"; }
+
 # Applies the mutation on stdin, runs the gate, and demands it turns red for the
 # stated reason.
 #   attack <description> <expected fragment of the gate's output>
@@ -217,7 +222,7 @@ attack() {
 
     if [ "$status" -eq 0 ]; then
         blunt "$description" "check-docs.sh stayed green with the violation in place"
-    elif ! grep -Fq -- "$expected" "$log"; then
+    elif ! said "$log" "$expected"; then
         blunt "$description" "it went red, but never said “${expected}” — it tripped over something else"
     else
         bit "$description"
@@ -248,7 +253,7 @@ attack_mod() {
     restore
     if [ "$status" -eq 0 ]; then
         blunt "$description" "check-mod.sh stayed green with the module broken"
-    elif ! grep -Fq -- "$expected" "$log"; then
+    elif ! said "$log" "$expected"; then
         blunt "$description" "it went red, but never said “${expected}”"
     else
         bit "$description"
@@ -289,7 +294,7 @@ attack_swift() {
 
     if [ "$status" -ne "$wanted" ]; then
         blunt "$description" "the suite exited $status, expected $wanted"
-    elif ! grep -Fq -- "$expected" "$log"; then
+    elif ! said "$log" "$expected"; then
         blunt "$description" "it exited $status, but never said “${expected}”"
     else
         bit "$description"
@@ -327,7 +332,7 @@ attack_platform() {
         skipped "$gate cannot look on this machine: \"$description\" is not attacked here"
     elif [ "$status" -eq 0 ]; then
         blunt "$description" "$gate stayed green with the violation in place"
-    elif ! grep -Fq -- "$expected" "$log"; then
+    elif ! said "$log" "$expected"; then
         blunt "$description" "it went red, but never said “${expected}”"
     else
         bit "$description"
@@ -2024,8 +2029,10 @@ open(p, "w").write(s.replace("<= Double(window) * 1000", "<= Double(window) * 20
 PY
 
 # A team from outside with a program in it.
+# A hidden folder where a shape takes any name (agents/.x/AGENTS.md): the shapes let it, only this
+# says no; every other hidden path is none of a team's shapes either.
 protect Sources/LampBoardCore/Catalog/TeamPackageFiles.swift
-attack_swift "a hidden folder brought by a team from outside" "brings words: nothing hidden" 1 <<'PY'
+attack_swift "a hidden folder brought by a team from outside" "agents/.x/AGENTS.md: []" 1 <<'PY'
 p = "Sources/LampBoardCore/Catalog/TeamPackageFiles.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if parts.contains(where: { $0.hasPrefix(\".\") }) { return \"is hidden, and a team from outside brings nothing hidden\" }", "", 1))

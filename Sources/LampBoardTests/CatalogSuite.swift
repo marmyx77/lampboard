@@ -514,7 +514,7 @@ enum CatalogSuite {
         TestCase("a team from outside brings words: nothing hidden, nothing run, nothing an agent reads by its name") { t in
             func take(_ path: String, _ text: String = "x") -> TeamPackageFiles { TeamPackageFiles.take(["TEAM.md": Data("x".utf8), path: Data(text.utf8)]) }
             for path in ["agents/lead/.claude/settings.json", "agents/lead/.mcp.json", "skills/m/run.sh", "skills/m/Scripts/a.sh", "skills/m/scripts/a", "skills/m/references/a.js", "agents/lead/CLAUDE.md",
-                         "agents/lead/notes.txt", "projects/p/Makefile", "agents/..\u{2F}\u{301}x.md", "skills/x.md", "agents", "skills/m/sub/SKILL.md", "agents/lead/SKILL.md", "projects/p/.hidden.md", "agents/a\nb/AGENTS.md", "agents/lead/NOTES.md", "agents/lead/CLAUDE.local.md", "agents/lead/AGENTS.override.md"] {
+                         "agents/lead/notes.txt", "projects/p/Makefile", "agents/..\u{2F}\u{301}x.md", "skills/x.md", "agents", "skills/m/sub/SKILL.md", "agents/lead/SKILL.md", "projects/p/.hidden.md", "agents/.x/AGENTS.md", "projects/.p/PROJECT.md", "projects/p/tasks/.t/TASK.md", "agents/a\nb/AGENTS.md", "agents/lead/NOTES.md", "agents/lead/CLAUDE.local.md", "agents/lead/AGENTS.override.md"] {
                 t.expectEqual(take(path).problems.count, 1, "\(path): \(take(path).problems)")
             }
             for path in ["agents/lead/AGENTS.md", "projects/p/PROJECT.md", "projects/p/tasks/t/TASK.md", "skills/m/SKILL.md", "skills/m/references/a.md"] {
