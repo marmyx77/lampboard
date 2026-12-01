@@ -197,6 +197,7 @@ let suites: [TestSuite] = [
     MergeConfirmationSuite.suite,
     ProductEvidenceSuite.suite,
     ReviewRoadsSuite.suite,
+    MadeStarsSuite.suite,
     AnswerCapSuite.suite,
     AgentPlacesSuite.suite,
     RuntimeQuestionTeeSuite.suite,

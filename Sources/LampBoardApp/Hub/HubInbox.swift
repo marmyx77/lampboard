@@ -59,6 +59,13 @@ final class HubInboxFeed: ObservableObject {
     /// Counts the six seconds, and nothing else: a page's other words do not redraw for it.
     let clock = HubInboxClock()
     let files: HubInboxFiles
+    /// The products' thumbnails and tables, through their machines (A-W13).
+    let previews: HubProductPreviews
+    /// The products' card of the item shown, open; it opens by itself when something new is made on it.
+    @Published var productsOpen = false
+    var arrival = ProductArrival()
+    /// What «Made» shows (A-W11).
+    @Published var made = HubMadeLook()
     let done: HubInboxDone
     let store: HubInboxStore
     /// The requests' cards: what is marked, refused, asked for whole.
@@ -82,6 +89,7 @@ final class HubInboxFeed: ObservableObject {
         self.store = store
         drafts = store.load()
         files = HubInboxFiles(link: link, store: store)
+        previews = HubProductPreviews(link: link)
         done = HubInboxDone(link: link)
         cards = HubCardDesk(link: link)
         store.prune(drafts.kept)
@@ -100,6 +108,7 @@ final class HubInboxFeed: ObservableObject {
         store = HubInboxStore(folder: URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("lampboard-no-inbox"))
         drafts = InboxDrafts()
         files = HubInboxFiles(link: link, store: store)
+        previews = HubProductPreviews(link: link)
         done = HubInboxDone(link: link)
         cards = HubCardDesk(link: link)
         inbox = fixed
@@ -170,6 +179,8 @@ final class HubInboxFeed: ObservableObject {
         list.summary = { [words] in words[$0.id] }
         self.list = list
         pin = list.pin
+        // A product new on the item shown opens its card (A-W13); a revision, a removal or the same list again do not.
+        if arrival.look(item: looking.chosen, products: row?.facts?.review?.products), !productsOpen { productsOpen = true }
         // The one number, on the Dock too (§4.1): all of To do.
         let badge = DockTile.badge(needsYou: list.todoCount)
         if let tile = NSApp?.dockTile, tile.badgeLabel != badge { tile.badgeLabel = badge }

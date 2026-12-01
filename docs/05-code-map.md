@@ -1,13 +1,13 @@
 # Code map
 
-~307,600 lines of Swift across fourteen targets. For each file: what it contains, why
+~308,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  87,962 lines · 604 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    54,240 lines · 273 files   shell: AppKit, network, windows
-  LampBoardTests/  51,250 lines · 270 files   3422 cases, instantaneous
+  LampBoardCore/  88,070 lines · 605 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    54,511 lines · 275 files   shell: AppKit, network, windows
+  LampBoardTests/  51,339 lines · 271 files   3427 cases, instantaneous
   LampBoardE2E/    9,935 lines · 39 files   331 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         47,158 lines · 367 files   lampd: the Linux machine's service
+  LampDKit/         47,272 lines · 369 files   lampd: the Linux machine's service
   LampD/              1,031 lines · 6 files   lampd's command line
-  LampDTests/         47,434 lines · 183 files   lampd's suite, on Linux
+  LampDTests/         47,533 lines · 184 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2354,7 +2354,10 @@ The person's review a task needs (A-I41): its deliverables, what is required as 
 A confirmation that asks only to merge pull requests (A-I29): the pull requests it names, by address or `owner/repo#n`, when every word it is trusted with is a merge's, and none otherwise. Ported from Paperclip.
 
 ### `ProductGalleryPage.swift`
-«Made» a page at a time (A-W11): the query as Paperclip's validator reads it (thirty by default, one to a hundred, a cursor of this list), the cursor, the starred view by when the viewer starred, and whether something new was made on the item looked at, its card to open by itself (A-W13). Engine only until the apps call it. Ported from Paperclip.
+«Made» a page at a time (A-W11): the query as Paperclip's validator reads it (thirty by default, one to a hundred, a cursor of this list), the cursor, the starred view by when the viewer starred, and whether something new was made on the item looked at, its card to open by itself (A-W13). The Mac's «Made» and item page call it. Ported from Paperclip.
+
+### `ProductPreview.swift`
+What a product's card asks its machine for (A-W13): a delivered table's or picture's bytes, by the product's id and never by a path or an address, taken a piece at a time and stopped past their bound; a table's first rows as a card shows them. Ported from Paperclip.
 
 ### `WorkReviewRule.swift`
 Who may give the verdict on a piece of work in review (A-I27): `anyone`, `not_creator` (not the role that handed it over) or `human_only`, which request is a verdict, what it adds to a request's own rule, and who may loosen it. Kept and read again at every verdict by `WorkReviewDesk`. Ported from Paperclip.
@@ -3864,13 +3867,13 @@ A role's page: its header, menu, keys and the question before a pause; what hold
 its test, its run, what is in line; its log followed; its settings and instructions,
 saved from what was read; its changes; a role proposed and one being set up.
 
+### `HubProducts.swift` · `HubProductPreviews.swift` · `HubMadePage.swift`
+What an item made, a card each under its page's boxes, folded and opened by itself when something new is made, with who made it, a picture's thumbnail and a table's first rows asked of the item's machine; and «Made» from the column's foot: by item, a page at a time with «More», one project, one agent or what is starred, and the star kept by the item's machine.
+
 ### `HubRoleClock.swift` · `HubRolesRun.swift`
 What wakes a role, as its machine says it: whether it starts by itself, its clock's next and
 last ring, its caps of the day, its last wake; the clock's editor in Settings; the team page's
 «Roles start by themselves», the person's word for the team (D404).
-
-### `HubProducts.swift`
-What an item made, a card each under its page's boxes, and «Made» from the column's foot: by item, one project or all.
 
 ### `HubUsagePage.swift` · `HubCapCard.swift`
 Usage: overview, caps, accounts, not counted; a cap's card, its raise and its change,
@@ -4237,7 +4240,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3422 cases
+## `LampBoardTests/` — 3427 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4609,7 +4612,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `ItemDesk+Step.swift` · `CardProof.swift` · `PatternChild.swift` · `WorkReviewDesk.swift` · `MergedConfirmations.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a card's step, sealed by lampd, run as the person for its own project, `item step`, and its task dropped, `item drop` (D346); a form's patterns in a child of `lampd` that is killed at its second (D237); who may give the verdict on work in review, read in the write of each verdict, `work review-policy`, and review cards each reviewer answers on their own (A-I27); a confirmation that only asks to merge, said yes to by the round as `system:pr-merged` once every pull request it names is merged, a state kept five minutes (A-I29) |
 | `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
-| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` · `ReviewVerdict.swift` · `ItemDesk+Review.swift` · `ReviewPath.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`); the person's verdict on work in review, `work verdict` and the apps' `approve`, `request_changes`, `send_back`, and what each row's `review` says, with what looks after work in review: a review nothing looks after is stalled and takes the verdict on its row, one a request, a run, a wake, a monitor or a recovery looks after is answered there (A-A18) |
+| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` · `ReviewVerdict.swift` · `ItemDesk+Review.swift` · `ReviewPath.swift` · `MadeStars.swift` · `ProductBytes.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`); the person's verdict on work in review, `work verdict` and the apps' `approve`, `request_changes`, `send_back`, and what each row's `review` says, with what looks after work in review: a review nothing looks after is stalled and takes the verdict on its row, one a request, a run, a wake, a monitor or a recovery looks after is answered there (A-A18); the person's star on «Made» (`item product star`, `madeStars`) and the bytes of a card's preview given by the product's id (A-W11, A-W13) |
 | `WorkFolder.swift` | which folders an agent's files may come from: its task's, else its project's, never the one it names (D288) |
 | `Caller.swift` | who runs a command, the person or an agent (D232) |
 | `PersonVerbs.swift` | the verbs that answer or act for the person, refused when an agent runs them, `mac-link` included (D285) |

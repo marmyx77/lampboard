@@ -1,7 +1,8 @@
 import Foundation
 import LampBoardCore
 
-/// `lampd item product add|update|move|remove|list`: the agent's verb for what it made.
+/// `lampd item product add|update|move|remove|list|preview`: the agent's verb for what it made;
+/// `star` is the person's.
 public enum ProductCommand {
 
     /// - Parameter run: the run that says it, `<task>#<n>`: what it adds is written as its own (A-W15).
@@ -30,8 +31,15 @@ public enum ProductCommand {
             case "preview":
                 guard let id = o.value("product") else { return .failure(.invalid("item product preview needs --product")) }
                 return try preview(id, desk: desk)
+            case "star":
+                guard let item = o.value("item") else { return .failure(.invalid("item product star needs --item")) }
+                let off = o.flag("off")
+                if let refused = try ItemDesk(paths: desk.paths).take(RegistroAction(item: item, verb: .star, on: !off), device: "lampd item", now: now) {
+                    return .failure(.invalid(refused.why))
+                }
+                return .success(off ? "\(item) unstarred" : "\(item) starred")
             default:
-                return .failure(.invalid("item product add | update | move | remove | list | preview"))
+                return .failure(.invalid("item product add | update | move | remove | list | preview | star"))
             }
         } catch {
             return .failure(.io("\(error)"))

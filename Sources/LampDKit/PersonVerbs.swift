@@ -27,6 +27,8 @@ public enum PersonVerbs {
         guard first == "item" || first == "voce", let verb = arguments.dropFirst().first else { return nil }
         // Words with a device are the person's words.
         if ["say", "spoke", "withdraw", "decide-by"].contains(verb), arguments.contains("--device") { return "item \(verb) --device" }
+        // What the person starred on «Made» (A-W11).
+        if verb == "product", arguments.dropFirst(2).first == "star" { return "item product star" }
         return item.contains(verb) ? "item \(verb)" : nil
     }
 }

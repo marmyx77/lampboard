@@ -37,6 +37,7 @@ final class HubInboxTestMachine {
     /// A piece of a picture is not taken, with this reason.
     var refusesPictures: String?
     private(set) var actions: [RegistroAction] = []
+    private(set) var lines: [String] = []
     private(set) var asked: [DoneQuery] = []
     private(set) var uploads: [String: Int] = [:]
     private var pictures: [String: Data] = [:]
@@ -51,7 +52,11 @@ final class HubInboxTestMachine {
 
     func take(_ line: MacToNode) -> Bool {
         guard isOnline else { return false }
-        if let action = line.item, action.verb != .seen { actions.append(action) }
+        if let action = line.item, action.verb != .seen {
+            actions.append(action)
+            // The line as the link would carry it, for a real `lampd mac-link` to take.
+            if let text = MacNodeLink.encode(line) { lines.append(text) }
+        }
         if let query = line.done {
             asked.append(query)
             let rows = (InboxList.rows(payload.value) + kept).filter {
@@ -62,7 +67,9 @@ final class HubInboxTestMachine {
             later { $0.pages.send((Self.host, DonePage(rows: rows, next: nil, total: rows.count))) }
         }
         if let upload = line.upload { later { $0.piece(upload) } }
-        if let fetch = line.fetch {
+        if let fetch = line.fetch, fetch.product != nil {
+            later { $0.pieces.send((Self.host, $0.product(fetch))) }
+        } else if let fetch = line.fetch {
             later { machine in
                 let data = machine.pictures[fetch.file]
                 machine.pieces.send((Self.host, ItemPiece(item: fetch.item, file: ItemFile(id: fetch.file, name: "", type: "image/png", bytes: data?.count ?? 0),
@@ -81,6 +88,18 @@ final class HubInboxTestMachine {
         pictures[id] = data
         uploads[id] = data.count
         pieces.send((Self.host, ItemPiece(id: upload.id, item: upload.item, file: ItemFile(id: id, name: upload.name, type: "image/png", bytes: data.count), last: true)))
+    }
+
+    /// A product's bytes as the machine «test» keeps them: `.lampboard/test-products/<id>` of the
+    /// fake home, a piece at a time, as `lampd`'s `ProductBytes` gives them.
+    private func product(_ fetch: ItemFetch) -> ItemPiece {
+        let id = fetch.product ?? ""
+        let file = AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-products/" + id)
+        guard fetch.problem == nil, let data = try? Data(contentsOf: file), fetch.offset <= data.count else {
+            return ItemPiece(item: fetch.item, why: "its bytes are not kept here", product: id)
+        }
+        let piece = data.dropFirst(fetch.offset).prefix(ItemUpload.maxPiece)
+        return ItemPiece(item: fetch.item, offset: fetch.offset, data: piece.base64EncodedString(), last: fetch.offset + piece.count >= data.count, product: id)
     }
 
     private func later(_ run: @escaping @MainActor (HubInboxTestMachine) -> Void) {

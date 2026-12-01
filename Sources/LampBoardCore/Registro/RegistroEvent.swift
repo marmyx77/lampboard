@@ -156,6 +156,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case approve
         case requestChanges = "request_changes"
         case sendBack = "send_back"
+        /// What an item made, starred on «Made» by the person; with `on` false, unstarred (A-W11).
+        case star
     }
 
     public var item: String
@@ -271,6 +273,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case .step, .drop: return nil
         // The work, what it made and the note, in one write of the store (`ReviewVerdict`).
         case .approve, .requestChanges, .sendBack: return nil
+        // A row of the store's own (`MadeStars`).
+        case .star: return nil
         case .archive: return RegistroEvent(at: now, .archived(item: item, by: device))
         case .restore: return RegistroEvent(at: now, .restored(item: item, by: device))
         case .keep: return RegistroEvent(at: now, .kept(item: item, by: device))
