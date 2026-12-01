@@ -22,7 +22,7 @@ public enum RoleModels {
 
     /// A spec with its role's model, where the person said one: it wins over the team's.
     static func placed(_ spec: TaskSpec, paths: LampDPaths, team: (project: String, role: String)?) -> TaskSpec {
-        guard [TaskAdapter.claude, .codex, .gemini].contains(spec.adapter), let team, let model = said(paths: paths, project: team.project, role: team.role) else { return spec }
+        guard [TaskAdapter.claude, .codex, .gemini, .nous].contains(spec.adapter), let team, let model = said(paths: paths, project: team.project, role: team.role) else { return spec }
         var out = spec
         out.model = model
         return out

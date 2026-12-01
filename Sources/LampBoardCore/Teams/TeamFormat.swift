@@ -69,7 +69,33 @@ public struct TeamRole: Sendable, Equatable {
 public struct RoleSettings: Sendable, Equatable {
     /// The program a role runs (§9, §21): `AgentChoice` says which a sheet offers.
     /// `command` is one of the person's own commands; `consult` runs no tools.
-    public enum Agent: String, Sendable, CaseIterable, Codable { case claude, codex, gemini, consult, antigravity, opencode, command }
+    /// `nous` is Nous Research's agent: its word in a file is its own files' (`NousNames`).
+    public enum Agent: Sendable, CaseIterable, Hashable, RawRepresentable, Codable {
+        case claude, codex, gemini, consult, antigravity, opencode, command, nous
+
+        public init?(rawValue: String) {
+            guard let found = Self.allCases.first(where: { $0.rawValue == rawValue }) else { return nil }
+            self = found
+        }
+        /// The case's own name, but for the one whose word is said elsewhere.
+        public var rawValue: String {
+            // A pattern, not ==: its equality is its raw value's.
+            if case .nous = self { return NousNames.word }
+            return "\(self)"
+        }
+
+        public init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            guard let found = Self(rawValue: raw) else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "no agent called \(raw)"))
+            }
+            self = found
+        }
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.singleValueContainer()
+            try c.encode(rawValue)
+        }
+    }
     /// When it wakes: for a task, or on a timer.
     public enum Wake: String, Sendable, CaseIterable { case task, timer }
     /// How it lives: one task then closed, kept in tmux, or ended with its terminal.

@@ -89,7 +89,7 @@ extension WakeDesk {
         record.spec.session = footing.session
         record.rotatedFrom = footing.leaving
         record.instructionsAtStart = footing.instructionsAtStart ?? record.instructionsAtStart
-        let preamble = record.spec.adapter == .claude ? nil : footing.preamble
+        let preamble = TaskExecutor.preambleIsSystem(record.spec.adapter) ? nil : footing.preamble
         if isDirector, record.item == nil {
             record.spec.instructions = TeamWaker.instructions(project: team.project, director: team.role, wakes: claimed,
                                                               digest: RegistroDigest.lines(entries), handoff: footing.note, preamble: preamble, goal: footing.goal,

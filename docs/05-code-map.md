@@ -2771,6 +2771,11 @@ its events read line by line, why it failed, its run in the contract, and `Codex
 Gemini CLI as an agent (T-L10), in `Agents/Gemini/`: its stream-json read line by line (its words, session, usage and price), what its failures are
 (a sign-in, its quota, a session it cannot go on from, its turns spent, the network), its words for a run and its run in the contract. Ported from Paperclip.
 
+### `NousNames.swift`, `NousInvocation.swift`, `NousOutput.swift`, `NousProvider.swift`, `NousFailure.swift`, `NousTaskRun.swift`, `NousGateway.swift`, `NousEnvironmentTest.swift`
+Nous Research's agent (E-H1…E-H8), in `Agents/Nous/`. Its public name is said in that folder, in its tests' and in its guide
+(`docs/guides/nous-agent.md`) alone: every other file says `.nous` and reads the words from `NousNames`. Its command line and the words it
+applies at each call, what it prints read, its provider, its failures, its API server's run read, its environment test. Ported from Paperclip.
+
 ### `ClaudeModels.swift`
 Claude's models in the order they are shown. Ported from Paperclip.
 
@@ -4307,6 +4312,7 @@ script, before it was split. The most important ones:
 | Suite | Covers |
 |---|---|
 | `StateReducerSuite` · `ReducerFixesSuite` | the state machine, including the four semantic corrections |
+| `Nous/NousRunSuite` · `Nous/NousGatewaySuite` | Nous Research's agent, its pure part (E-H1…E-H8): Paperclip's cases of its command line, its words, its provider, its failures and its API server's last word; the process's part, with a stand-in program and a scripted `curl`, is `LampDTests/Nous/NousAgentSuite` |
 | `StartModeSuite` | the permission mode of a start (D202): what is read from Settings, the line each kind of start runs, run for real in the shells the machine has with a `claude` that offers the mode, one that does not and one that does not say; no mode for another agent; a paused Auto that waits |
 | `SessionAgentSuite` | choosing the agent (D192): the roster and `lampd agents`' line taken on no trust, each agent's start line and tags, a command's own quotes run through a shell, another agent's tmux session as a row, opencode's state from `Tests/opencode/`, the probe for real under `python3` on a fake tmux and an `opencode.db`, and a real tmux tagging a start |
 | `RemoteActivitySuite` | the probe run for real under `python3`: a remote session is dated by its own tail's last timestamp, never by a neighbour's file or bookkeeping |
@@ -4751,6 +4757,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Agents/AgentGrants.swift` · `TeamWaker+Grants.swift` | what the person lets run (D262, step 81): a role by this agent, a folder's agent as its files are; `lampd agents allow`; the item that asks them |
 | `Agents/AgentProbe.swift` | the environment test of a program, an address, a folder's agent; `lampd agents test --spec f` (E-N1) |
 | `Agents/CodexQuotaProbe.swift` | Codex's windows asked of `codex app-server`, no turn started (E-C8): what the executor's caps read of it |
+| `Agents/Nous/NousAgent.swift` · `Agents/Nous/NousGatewayRun.swift` · `Agents/Nous/NousProbe.swift` · `Agents/Nous/NousConfinement.swift` | Nous Research's agent (E-H1…E-H8): its program run once, never begun again on a lost session, its approvals the role's grant (`--yolo` with skip alone) and what a confined run of it reads and keeps; its API server asked with the system's `curl` (its run made, its events followed, its status asked, stopped); its environment test |
 | `TeamSpec.swift` | which agent runs a team's director, and the spec it is given |
 | `TaskProcess.swift` · `TaskRunner+Command.swift` | the process a run starts, injected; the `command` adapter's run |
 | `LiveTaskProcess.swift` · `RunSupervision.swift` · `RunSpawn.swift` · `RunProcessTable.swift` · `RunSignals.swift` · `RunLock.swift` · `RunLimits.swift` · `RunEnvironment.swift` | the real process (D216): `posix_spawn` at the head of a group, its streams read as they come and not held, the reason first and then SIGTERM, the grace, SIGKILL to the group and to what carries the run's mark; the cleanup after the last record, the inactivity monitor from `/proc`; what of the environment a run gets; a stop kept from the start of `exec`; the lock by which a run whose process died is known dead |

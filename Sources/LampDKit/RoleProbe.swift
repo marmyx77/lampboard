@@ -62,6 +62,8 @@ public struct RoleProbe {
         var checks = [EnvironmentCheck("\(name)_environment_target", .info, "Probing on this machine.")]
         let folder = folderCheck(config, name)
         checks.append(folder)
+        // Its program may be the role's own (E-H8): it is looked for by its own test.
+        if config.agent == .nous { return folder.level == .error ? finish(config, checks, ran: false) : nous(config, checks, hello: hello) }
         guard let program = config.agent.program else { return commandTest(config, checks: checks, hello: hello) }
         if config.agent == .opencode, folder.level == .error {
             checks.append(EnvironmentCheck("opencode_command_skipped", .warn, "Skipped command check because working directory validation failed.", detail: program))
@@ -81,6 +83,7 @@ public struct RoleProbe {
         case .gemini: return gemini(config, tool, checks, hello: hello)
         case .antigravity: return antigravity(config, tool, checks, hello: hello)
         case .command: return commandTest(config, checks: checks, hello: hello)
+        case .nous: return nous(config, checks, hello: hello)
         }
     }
 

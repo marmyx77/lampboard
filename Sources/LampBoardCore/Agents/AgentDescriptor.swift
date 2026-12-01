@@ -41,8 +41,9 @@ public struct AgentDescriptor: Codable, Equatable, Sendable {
         case resume, model, effort, maxTurns, tokenBudget, systemPrompt, configDir
     }
 
-    /// The shape of a session of its that may be resumed.
-    public enum Session: String, Codable, Sendable { case none, uuid, word }
+    /// The shape of a session of its that may be resumed: `dated` is a canonical id
+    /// (`NextSession.Form.dated`), and a failed run never replaces a good one (E-H4).
+    public enum Session: String, Codable, Sendable { case none, uuid, word, dated }
 
     /// How the manual of the agents' commands reaches it.
     public enum Manual: String, Codable, Sendable { case flag, prompt, folder }
@@ -115,6 +116,7 @@ public struct AgentDescriptor: Codable, Equatable, Sendable {
         case .none: return nil
         case .uuid: return SessionId.isUUID(id) ? id : nil
         case .word: return SessionId.isWord(id) ? id : nil
+        case .dated: return NextSession.Form.dated.accepts(id) ? id : nil
         }
     }
 
