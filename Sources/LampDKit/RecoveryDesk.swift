@@ -18,6 +18,14 @@ struct RecoveryDesk {
     static let noBrake: Brake = { tx, _, _ in tx.at.addingTimeInterval(3600) }
     nonisolated(unsafe) static var allowance: Brake = noBrake
 
+    /// Whose a piece of work is now: its assignee as the store keeps it (`lampd work assign`, a
+    /// checkout), else the Registro's next; never who made it. Paperclip asks the same of
+    /// issue.assigneeAgentId (run-liveness-continuations.ts, stale-comment-continuation.ts).
+    static func assignee(_ tx: StoreTransaction, _ item: String, _ entry: RegistroState.Entry?) throws -> String? {
+        if let work = try tx.get(Engine.Work.self, item) { return work.role ?? entry.flatMap(AssignedWork.next) }
+        return entry.flatMap(AssignedWork.next)
+    }
+
     /// Whether lampd runs this role by itself (D333): a director, or every role behind the word.
     static func runs(_ tx: StoreTransaction, _ paths: LampDPaths, _ scope: WakeDesk.Scope) throws -> Bool {
         try scope.task != nil || WakeDesk.isDirector(paths, scope) || tx.runsRoles(scope.project)

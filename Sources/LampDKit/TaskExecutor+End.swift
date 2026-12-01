@@ -86,11 +86,13 @@ extension TaskExecutor {
     /// its role wrote in the Registro while it ran (E-W20).
     func noteProgress(_ run: Engine.Run, _ effects: Effects, now: Date) {
         let left = effects.events.filter { if case .relinked = $0.change { return false }; return true }.count
+        // What its wakes were about is its work too, whoever owns the item (work given to it).
+        let about = Set(wakesClaimed(by: run.id).items)
         let wrote = run.role.map { role in
             effects.state.all.contains { entry in
                 guard entry.item.owner.project == run.project, let from = run.startedAt else { return false }
                 return (entry.item.author == role && entry.openedAt >= from) || (entry.settledBy == role && (entry.settledAt ?? .distantPast) >= from)
-                    || (entry.item.owner.role == role && (entry.wroteBackAt ?? .distantPast) >= from)
+                    || ((entry.item.owner.role == role || about.contains(entry.item.id)) && (entry.wroteBackAt ?? .distantPast) >= from)
             }
         } ?? false
         guard left > 0 || wrote else { return }

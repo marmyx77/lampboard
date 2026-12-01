@@ -137,6 +137,10 @@ public struct RunScope: Sendable, Equatable {
             return item.flatMap { refusal(item: $0, state()) }
         }
         if Self.byRequest.contains(what) { return nil }
+        // A product bug a watchdog found: whether this run may file it is the watchdog's own rule
+        // (WatchdogCommand.bug: its run's wake is the watch of that work), as Paperclip's
+        // resolveTaskWatchdogProductBugFollowUp asks the run's watchdog scope.
+        if what == "bug" { return nil }
         // The requests of every project it may answer: only those are listed.
         if what == "list", o.flag("answerable") { return nil }
         if Self.byProject.contains(what) { return refusal(project: o.value("project"), name, o, state) }
@@ -167,13 +171,14 @@ public struct RunScope: Sendable, Equatable {
 
     /// Passed to this role when its owner was gone: `item gone` writes the director's name alone.
     static func isDirector(_ entry: RegistroState.Entry, project: String, role: String) -> Bool {
-        entry.ownerGoneTo == "\(project)/\(role)" || (entry.ownerGoneTo == role && entry.item.owner.project == project)
+        entry.ownerGoneTo == "\(project)/\(role)" || (entry.item.owner.project == project && AssignedWork.same(entry.ownerGoneTo, role, in: project))
     }
 
     /// Given to its role, or passed to it when its owner was gone.
     private func addressed(_ entry: RegistroState.Entry) -> Bool {
         guard let role else { return false }
-        return entry.givenTo == "\(project)/\(role)" || Self.isDirector(entry, project: project, role: role)
+        return (entry.item.owner.project == project && AssignedWork.same(entry.givenTo, role, in: project)) || entry.givenTo == "\(project)/\(role)"
+            || Self.isDirector(entry, project: project, role: role)
     }
 }
 

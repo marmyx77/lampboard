@@ -221,7 +221,7 @@ public struct ItemReach: Sendable {
 
     /// Whether an item's words go to this role of its project.
     func answers(_ role: String, for entry: RegistroState.Entry) -> Bool {
-        if let to = entry.ownerGoneTo { return to == role }
+        if let to = entry.ownerGoneTo { return AssignedWork.same(to, role, in: entry.item.owner.project) }
         return entry.item.owner.role.map { $0 == role } ?? (entry.item.owner.chain.isEmpty && teams.projects[entry.item.owner.project]?.director == role)
     }
 

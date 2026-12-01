@@ -414,10 +414,12 @@ extension RecoverySuite {
                 let m = on(p)
                 woken(m)
                 _ = m.run(t0 + 5, failure: odd)
+                // The run's end has settled the role already (T-L20): it is paused over that.
                 try Store.open(p).write { tx in
-                    var role = Engine.Role(project: "shop", role: "ceo", state: .paused, at: t0)
+                    var role = try tx.get(Engine.Role.self, "shop/ceo") ?? Engine.Role(project: "shop", role: "ceo", state: .paused, at: t0)
+                    role.state = .paused
                     role.holds = [.manual]
-                    try tx.insert(role)
+                    try tx.save(role)
                 }
                 for s in [10.0, 200, 4000] { m.look(t0 + s) }
                 t.expectEqual(m.launcher.units.count, 1)

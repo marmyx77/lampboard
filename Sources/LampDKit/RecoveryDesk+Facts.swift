@@ -64,7 +64,7 @@ extension RecoveryDesk {
         var out = AssignedWork.Facts(now: now, stopped: stopped, director: director)
         out.directed = try Self.directed(tx, project: project, director: director)
         // Whose each open item is: another role's run, or wake, about it is no path of its own.
-        let whose = Dictionary(state.all.filter { $0.isOpen && $0.item.owner.project == project }.map { ($0.item.id, AssignedWork.next($0)) }, uniquingKeysWith: { first, _ in first })
+        let whose = Dictionary(try state.all.filter { $0.isOpen && $0.item.owner.project == project }.map { ($0.item.id, try Self.assignee(tx, $0.item.id, $0)) }, uniquingKeysWith: { first, _ in first })
         let wanted = Set(whose.keys)
         for role in limits.keys {
             var f = AssignedWork.ItemFacts()

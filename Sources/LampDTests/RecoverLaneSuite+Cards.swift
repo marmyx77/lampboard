@@ -149,5 +149,136 @@ extension RecoverLaneSuite {
             }
         },
     ])
+
+    // MARK: E-R15 with real processes
+
+    static let promise = TestSuite("lampd: recover by itself — real runs: one that only promises (E-R15), a watchdog filing a bug (A-M14)", [
+
+        TestCase("E-R15: work ceo made and gave to qa, whose runs only promise: continued twice, then said exhausted at once, though the brake would hold a start") { t in
+            EngineCircuitSuite.with(t) { c in
+                let project = EngineCircuitSuite.project
+                let plan = "Next, I will update the order page and then run the tests."
+                EngineCircuitSuite.agent(c, [CostCircuit.say(["type": "system", "subtype": "init", "session_id": "11111111-1111-4111-8111-111111111111"]),
+                                             CostCircuit.say(["type": "assistant", "session_id": "11111111-1111-4111-8111-111111111111", "message": ["id": "m1", "model": "m", "content": [["type": "text", "text": plan]]] as [String: Any]]),
+                                             CostCircuit.say(["type": "result", "subtype": "success", "is_error": false, "result": plan, "session_id": "11111111-1111-4111-8111-111111111111", "total_cost_usd": 0.01,
+                                                              "modelUsage": ["claude-sonnet-5": ["inputTokens": 1, "costUSD": 0.01]]] as [String: Any])])
+                _ = try Store.open(c.paths).write { tx in
+                    try tx.set(RoleSwitch.name(project: project), to: RoleSwitch.on, by: "check")
+                    try tx.set(RetrySwitch.name, to: "on", by: "check")
+                }
+                var item = RegistroItem(id: "pl", kind: .decided, title: "The order page", detail: nil, owner: ItemOwner(project: project, role: "ceo"), account: "", author: "ceo",
+                                        source: ItemSource(text: "ceo's", via: "cli"), createdAt: Date())
+                item.edition = 1
+                try RegistroStore(paths: c.paths).append([RegistroEvent(at: Date(), .created(item))])
+                let given = c.lampd(["work", "assign", "--item", "pl", "--to", "qa"])
+                t.expectEqual(given.code, 0, given.out + given.err)
+                let verdicts = { (try? Store.open(c.paths).read { try $0.query("SELECT verdict FROM recoveryRuns l JOIN runs r ON r.id = l.run WHERE r.role = 'qa' ORDER BY r.createdAt").compactMap { $0["verdict"]?.text } }) ?? [] }
+                let qa = { EngineCircuitSuite.runs(c).filter { $0.role == "qa" } }
+                for n in 1...3 {
+                    EngineCircuitSuite.round(c)
+                    guard c.until(120, { if qa().count < n { EngineCircuitSuite.round(c) }; return qa().count >= n && qa()[n - 1].state.isEnded }) else { return t.fail("qa's run \(n) never ended: \(qa().map { "\($0.id) \($0.state.rawValue)" }) \(((try? Store.open(c.paths).read { try $0.all(Engine.Wake.self) }) ?? []).map { "\($0.role) \($0.reason) \($0.state.rawValue) \($0.holdReason ?? "-") \($0.error ?? "-")" }) \(verdicts())") }
+                    t.expectEqual(qa()[n - 1].liveness, "plan_only", "run \(n)")
+                    // The hour's runs, put an hour back, but not the last: its brake would hold a start.
+                    if n < 3 { RecoverySuite.sql(c, "UPDATE runs SET createdAt = ?1, launchedAt = ?1, startedAt = ?1, endedAt = ?1", [RecoverySuite.ago(3700)]) }
+                    EngineCircuitSuite.round(c)
+                }
+                t.expectEqual(verdicts(), ["liveness 1", "liveness 2", "liveness exhausted"], "\(EngineCircuitSuite.wakes(c))")
+                let cards = RegistroStore(paths: c.paths).state().all.filter { $0.isOpen && $0.item.source.via == ItemSource.executor && $0.item.kind == .problem }
+                t.expectEqual(cards.count, 1, "\(cards.map(\.item.title))")
+                t.expectEqual(EngineCircuitSuite.wakes(c).filter { $0.hasPrefix("missing_issue_comment") }, [], "no word asked of it")
+            }
+        },
+
+        TestCase("A-M14: from inside a real watchdog run, `lampd item bug` as its prompt teaches it files the card apart, with both links") { t in
+            EngineCircuitSuite.with(t) { c in
+                let project = EngineCircuitSuite.project
+                let old = Date().addingTimeInterval(-120)
+                let made = [("a", "The shop's release"), ("b", "Its order page")].map { id, title -> RegistroEvent in
+                    var item = RegistroItem(id: id, kind: .decided, title: title, detail: nil, owner: ItemOwner(project: project, role: "ceo"), account: "", author: "you",
+                                            source: ItemSource(text: title, via: "cli"), createdAt: old)
+                    item.edition = 1
+                    return RegistroEvent(at: old, .created(item))
+                }
+                try RegistroStore(paths: c.paths).append(made)
+                _ = try Store.open(c.paths, now: { old }).write { tx in
+                    try tx.insert(Engine.Work(item: "a", project: project, role: "cto", state: .inProgress, at: old))
+                    try tx.insert(Engine.Work(item: "b", project: project, role: "qa", state: .todo, at: old))
+                    try tx.link("b", "child_of", "a", by: "check")
+                    try tx.set(RoleSwitch.name(project: project), to: RoleSwitch.on, by: "check")
+                    try tx.set(RetrySwitch.name, to: "on", by: "check")
+                }
+                let set = WatchdogCommand.run(paths: c.paths, item: "a", role: "ceo", instructions: nil, clear: false, now: old)
+                t.expectEqual(set.code, 0, set.text)
+                EngineCircuitSuite.agent(c, ["\"\(c.binary)\" item bug --from b --title 'The order page drops orders after noon' --evidence https://example.com/log/1 --evidence https://example.com/log/2 >> \"\(c.home)/bug.out\" 2>&1",
+                                             CostCircuit.ended(1)])
+                let reviewed = { (try? Store.open(c.paths).read { try $0.all(Engine.Wake.self, where: "reason = ? AND state = 'delivered'", [.text(WakeReason.watchdogReview.rawValue)]) }.count) ?? 0 }
+                guard c.until(90, { EngineCircuitSuite.round(c); return reviewed() > 0 && !EngineCircuitSuite.runs(c).contains { !$0.state.isEnded } }) else {
+                    return t.fail("no watchdog run: \(EngineCircuitSuite.wakes(c))")
+                }
+                let said = (try? String(contentsOfFile: c.home + "/bug.out", encoding: .utf8)) ?? ""
+                t.expect(said.contains("filed apart from a"), said)
+                let bug = RegistroStore(paths: c.paths).state().all.first { $0.item.title == "The order page drops orders after noon" }
+                t.expect(bug?.item.source.via == "watchdog" && bug?.item.detail?.contains("- https://example.com/log/1\n- https://example.com/log/2") == true, "\(String(describing: bug?.item))")
+            }
+        },
+    ])
+
+    // MARK: work given to a role: its corrective asks reach it
+
+    /// Work pl, made by ceo, given to qa as the Registro says it («core-exec-team/qa», team-qualified),
+    /// with retries on and the team's roles running.
+    static func given(_ c: CostCircuit, _ body: [String]) throws {
+        let project = EngineCircuitSuite.project
+        EngineCircuitSuite.agent(c, body)
+        _ = try Store.open(c.paths).write { tx in
+            try tx.set(RoleSwitch.name(project: project), to: RoleSwitch.on, by: "check")
+            try tx.set(RetrySwitch.name, to: "on", by: "check")
+        }
+        var item = RegistroItem(id: "pl", kind: .decided, title: "The order page", detail: nil, owner: ItemOwner(project: project, role: "ceo"), account: "", author: "ceo",
+                                source: ItemSource(text: "ceo's", via: "cli"), createdAt: Date())
+        item.edition = 1
+        try RegistroStore(paths: c.paths).append([RegistroEvent(at: Date(), .created(item)), RegistroEvent(at: Date(), .given(item: "pl", to: "\(project)/qa"))])
+    }
+
+    /// One round, as if a while had passed: what ended an hour back, a role's rest over. Only
+    /// once qa's last run has ended by itself: a round while it exits would settle it first.
+    static func later(_ c: CostCircuit) {
+        RecoverySuite.sql(c, "UPDATE runs SET createdAt = ?1, launchedAt = ?1, startedAt = ?1, endedAt = ?1 WHERE endedAt IS NOT NULL", [RecoverySuite.ago(3700)])
+        RecoverySuite.sql(c, "UPDATE wakes SET holdUntil = ?, requestedAt = ? WHERE state = 'held' AND holdReason IN ('min_interval', 'gathering', 'cooldown')", [RecoverySuite.ago(1), RecoverySuite.ago(600)])
+        EngineCircuitSuite.round(c)
+    }
+
+    static func qaWakes(_ c: CostCircuit) -> [String] {
+        ((try? Store.open(c.paths).read { try $0.all(Engine.Wake.self, where: "role = 'qa'", order: "requestedAt, rowid") }) ?? []).map { "\($0.reason) \($0.state.rawValue)\($0.holdReason.map { "(\($0))" } ?? "")\($0.error.map { " (\($0))" } ?? "")" }
+    }
+
+    static let givenWork = TestSuite("lampd: recover by itself — work given to a role, with real processes: what it is asked reaches it (E-R17, A-M08)", [
+
+        TestCase("E-R17: given to qa, whose run ends without a word: «word asked» wakes qa and its run is asked, never cancelled as somebody else's") { t in
+            EngineCircuitSuite.with(t) { c in
+                try given(c, [CostCircuit.ended(1)])
+                let qa = { EngineCircuitSuite.runs(c).filter { $0.role == "qa" } }
+                guard c.until(120, { if qa().last?.state.isEnded ?? true { later(c) }; return qa().count >= 2 && qa()[1].state.isEnded }) else { return t.fail("never asked again: \(qaWakes(c))") }
+                t.expectEqual(qaWakes(c).prefix(2).map { $0 }, ["issue_assigned delivered", "missing_issue_comment delivered"])
+            }
+        },
+
+        TestCase("A-M08: given to qa, whose run says its word and leaves the work in progress: the handoff wakes qa and its run is asked, never cancelled as somebody else's") { t in
+            EngineCircuitSuite.with(t) { c in
+                try given(c, ["\"\(c.binary)\" item say --item pl --text 'Half of the order page is done.' >> \"\(c.home)/say.out\" 2>&1", CostCircuit.ended(1)])
+                let qa = { EngineCircuitSuite.runs(c).filter { $0.role == "qa" } }
+                guard c.until(120, { if qa().last?.state.isEnded ?? true { later(c) }; return qa().count >= 2 && qa()[1].state.isEnded }) else {
+                    let seen = (try? Store.open(c.paths).read { tx in
+                        (try tx.query("SELECT verdict FROM recoveryRuns").compactMap { $0["verdict"]?.text }, try tx.query("SELECT run, kind FROM runEvents WHERE kind = 'work.progress'").count)
+                    }).map { "\($0.0) progress \($0.1)" } ?? "-"
+                    let note = RegistroStore(paths: c.paths).state()["pl"].map { "\($0.wroteBackAt.map { "\($0)" } ?? "no word back")" } ?? "no pl"
+                    return t.fail("never asked again: \(qaWakes(c)) \(seen) \(note) \((try? String(contentsOfFile: c.home + "/say.out", encoding: .utf8)) ?? "")")
+                }
+                let pl = RegistroStore(paths: c.paths).state()["pl"]
+                t.expectEqual(qaWakes(c).prefix(2).map { $0 }, ["issue_assigned delivered", "finish_successful_run_handoff delivered"],
+                              "\((try? String(contentsOfFile: c.home + "/say.out", encoding: .utf8)) ?? "") back \(String(describing: pl?.wroteBackAt)) thread \(pl?.thread.map { "\($0.message.by)/\($0.message.name ?? "-")" } ?? []) runs \(qa().map { "\($0.startedAt.map { "\($0)" } ?? "-")" }) \((try? Store.open(c.paths).read { try $0.query("SELECT run, kind FROM runEvents WHERE kind = 'work.progress'").count }) ?? -1)")
+            }
+        },
+    ])
 }
 

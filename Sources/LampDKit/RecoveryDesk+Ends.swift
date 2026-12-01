@@ -46,6 +46,9 @@ extension RecoveryDesk {
         }
     }
 
+    /// The brake holds what this look would start: the look is undone, and made again later.
+    private struct HeldBack: Error {}
+
     private enum Judged { case later, nothing(String), wake(Engine.Wake, String, after: Date? = nil), card(RecoveryAction.Cause, why: String?, attempts: Int, verdict: String) }
 
     /// - Returns: whether a wake was asked for.
@@ -54,14 +57,16 @@ extension RecoveryDesk {
         let stopped = RegistroSwitches(paths: paths).stopped(project: TaskExecutor.project(one.record))
         let gone = gone(one.run.id, executor)
         let item = one.wakes.compactMap(\.item).first ?? one.record.id
-        if on, ((try? Store.open(paths, now: { now }).read { try Self.allowance($0, TaskExecutor.project(one.record), item) }) ?? nil) != nil { return false }
         let note = on && one.run.state != .succeeded && !one.successor ? cutNote(run: one.run.id, state: state) : nil
         return (try? TaskLedger(paths: paths).transact(now: now) { tx -> Bool in
             guard try tx.query("SELECT 1 FROM recoveryRuns WHERE run = ?", [.text(one.run.id)]).isEmpty else { return false }
-            // Over every road, the same brake: what it holds back is looked at again.
-            if on, try Self.allowance(tx, TaskExecutor.project(one.record), one.wakes.compactMap(\.item).first ?? one.record.id) != nil { return false }
             if one.run.errorCode == "process_lost" { try noteLoss(tx, one, executor: executor) }
             let judged = try decide(tx, one, state: state, budget: budget, stopped: stopped, note: note, gone: gone)
+            // Over every road that starts something, the same brake: what it holds back is looked at
+            // again, and nothing of this look is kept. A verdict that starts nothing (a card, nothing
+            // to do) is not held: an exhausted liveness continuation is said at once (E-R15), as
+            // Paperclip says it when the run ends.
+            if on, case .wake = judged, try Self.allowance(tx, TaskExecutor.project(one.record), item) != nil { throw HeldBack() }
             var verdict = "", wakeId: String?, asked = false
             switch judged {
             // Kept still: looked at again when it stands.
@@ -97,7 +102,10 @@ extension RecoveryDesk {
             let entry = state[item]
             live.status = entry.map { $0.isOpen ? .inProgress : .done } ?? .inProgress
             // A director is woken about what is another's.
-            live.sameRole = role != nil && WakeDesk.isDirector(paths, scope) || entry.map { AssignedWork.next($0) == role || role == nil || AssignedWork.assignee($0) == nil } ?? true
+            // Still the run's role's: whose the work is now, never who made it (Paperclip:
+            // issue.assigneeAgentId === run.agentId).
+            let assignee = try Self.assignee(tx, item, entry)
+            live.sameRole = role != nil && WakeDesk.isDirector(paths, scope) || role == nil || assignee == role || (entry != nil && assignee == nil) || entry == nil
             live.budgetStop = budget
             live.notInvokable = try tx.notInvokable(scope) ?? tx.pause(of: scope) ?? (stopped ? "STOP is on" : nil)
             live.wakeExists = try !tx.query("SELECT 1 FROM wakes WHERE idempotencyKey = ?", [.text(LivenessContinuation.key(item: item, run: run.id, state: run.liveness ?? "", attempt: live.attempt + 1))]).isEmpty
