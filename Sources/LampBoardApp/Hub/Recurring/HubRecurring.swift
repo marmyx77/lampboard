@@ -426,6 +426,11 @@ final class HubRecurring: ObservableObject {
             "toast": toast?.text ?? NSNull(), "refused": refused.map { "\($0.note.title) | \($0.note.text)" } ?? NSNull(), "tab": tab.rawValue,
             "problems": form?.problems(now: now) ?? [], "cron": form?.cron ?? NSNull(), "allPaused": allPaused,
             "stopping": stopping.map(\.id), "live": machines.flatMap { $0.wire?.routines.filter { $0.live != nil }.map(\.id) ?? [] },
+            // Each call from outside as its Edit tab says it: the address, who can reach it, and the warning over one that needs nothing (R08).
+            "hooks": machines.flatMap { m in (m.wire?.routines ?? []).compactMap { r in r.hook.map { h in
+                [RecurringWords.callAddress(h.address, road: m.wire?.calls), RecurringWords.callReach(road: m.wire?.calls, machine: m.host)]
+                    .joined(separator: " | ") + (h.trust == .nothing ? " | " + RecurringWords.anyoneCalls(road: m.wire?.calls) : "")
+            } } },
         ]
     }
 }

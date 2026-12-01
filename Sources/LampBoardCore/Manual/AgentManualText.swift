@@ -187,6 +187,7 @@ Verify writes — never infer them.
   role: say `--project`, and take a refusal as one. What a run may call is this and no more:
   `lampd skill`, and `lampd item` `deliver`, `list`, `monitor`, `new`, `note`, `prior`, `probe`, `product`,
   `reply`, `require`, `resolve`, `resubmit`, `revision`, `say`, `show`, `stats`, `withdraw`.
+  Besides, `lampd work`, and of a routine your own `lampd routine report`, `offer` and `standing`.
 - A key is never in an item, a file, a commit or a message: ask for the step that saves it,
   `--do '{"text":"Save it","command":"gh secret set NAME"}'`.
 
@@ -510,6 +511,46 @@ cap or queued, 1 refused or failed). The id is letters, digits, `.`, `_` and `-`
   perhaps stuck. `lampd task quiet --id <task> --wait 30` (or `--fine`) is the person's word on
   it, for that run only, and is refused from inside a run or a Claude Code session.
   Nothing is stopped and nothing starts because a run is quiet.
+## Routines
+
+A routine is work the person set to come back: by a clock, by a call from outside, or
+when they press Run now. When one wakes you (`routine_run`), its words are under «Said
+to you»: do what they say, then end your run. How your run ends is how that run of the
+routine ends; there is nothing else to close.
+
+### Standing checks
+
+When your clock wakes you and you have standing checks, they are in your prompt. Do
+each one, then say what you found, once per check per wake:
+
+```sh
+lampd routine report --routine <id> --outcome nothing_needed
+lampd routine report --routine <id> --outcome acted --note "Restarted the stuck import."
+```
+
+A check never makes a task by itself: make one only when what you found needs work.
+A refusal means the check was paused or put away: skip it.
+
+### Offer to repeat it
+
+When you finished a task the person will plausibly want again on a cadence (a weekly
+digest, a morning look at the numbers), offer once to make it a routine:
+
+```sh
+lampd routine offer --task "$LAMPBOARD_TASK_ID" --title "Weekly orders digest" \
+  --instructions "Count last week's orders by country and write the totals in one item." \
+  --every weekly --day monday --time 09:00 --message "This looks like a weekly job."
+```
+
+- Your own task only, and once: never work a routine made, a cancelled task, or a
+  team's first task.
+- The instructions stand alone: whoever does it next has only them. Write them out in
+  full, with no `{{placeholders}}`.
+- `--every` is `daily`, `weekdays`, `weekly` (with `--day monday` … `sunday`) or
+  `monthly` (with `--day 1` … `28`); `--time` is `HH:MM` in the person's day.
+- The person accepts or declines it on their Mac; you are not woken by either answer,
+  and you do not offer it again.
+
 ## Teams
 
 A team is a folder: `TEAM.md` names it and its manager, each role is

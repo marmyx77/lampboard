@@ -35,6 +35,7 @@ public enum CrewCauses {
         case .transientRetry, .maxTurnsRetry, .providerLimitRetry, .workspaceBusyRetry, .processLostRetry: return "another try"
         case .missingComment: return "a run that said nothing"
         case .monitorDue: return "a check"
+        case .routine: return "a routine"
         }
     }
 

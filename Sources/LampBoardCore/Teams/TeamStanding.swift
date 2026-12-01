@@ -43,7 +43,7 @@ public enum TeamStanding {
             case (.budget, .lampd): return "nothing compares it with what was spent. A task waits while its account's window is at 80%, whatever the budget."
             case (.agent, .lampd): return "lampd runs the manager alone, with Claude Code or the command in its teams.json."
             case (.runs, .lampd): return "lampd runs the manager as a task that ends."
-            case (.permissions, .lampd): return "lampd runs the manager with edits accepted and the tools Read, Write, Edit, Glob, Grep and Skill; of commands, lampd skill, lampd work and its own project's lampd item."
+            case (.permissions, .lampd): return "lampd runs the manager with edits accepted and the tools Read, Write, Edit, Glob, Grep and Skill; of commands, lampd skill, lampd work, its own project's lampd item, and its own lampd routine report and offer."
             case (.digest, .lampd): return "there is no timer. lampd looks at the digest at each of its rounds and wakes the manager when its class changed."
             case (.fresh, .lampd): return "a wake takes up the manager's last session, with what changed since."
             }

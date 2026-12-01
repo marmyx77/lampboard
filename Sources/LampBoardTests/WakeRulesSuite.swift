@@ -373,6 +373,13 @@ enum WakeRulesSuite {
             t.expectEqual(WakeBrake.decide(one, .init(now: at(119), lastStart: at(0))), .hold(.minInterval, until: at(120)))
             t.expectEqual(WakeBrake.decide(one, .init(now: at(120), lastStart: at(0))), .run(.itemBlocked, wakes: ["a"]))
         },
+        TestCase("a routine's moment goes at its minute: not gathered, not spaced; it takes what waits with it; STOP still holds it (R03)") { t in
+            let both = [pending("a", .itemBlocked, 0), pending("r", .routine, 1, comment: true)]
+            t.expectEqual(WakeBrake.decide(both, .init(now: at(2), lastStart: at(1))), .run(.itemBlocked, wakes: ["a", "r"]))
+            t.expectEqual(WakeBrake.decide([pending("r", .routine, 1, comment: true)], .init(now: at(1))), .run(.routine, wakes: ["r"]))
+            t.expectEqual(WakeBrake.decide([pending("r", .routine, 1)], .init(now: at(2), stopped: true)), .hold(.stopped, until: nil))
+            t.expect(WakeReason.routine.carriesNewInput && !WakeReason.routine.isThrottled && !WakeReason.routine.isPerson && !WakeReason.routine.isDerived, "its own cause, never slowed, not the person's")
+        },
         TestCase("runs that moved nothing slow the wakes that say how things stand, and nothing else") { t in
             let runs = [Throttle.Sample(id: "2", succeeded: true, finishedAt: at(300), progress: false), .init(id: "1", succeeded: true, finishedAt: at(100), progress: false)]
             let s = WakeBrake.Situation(now: at(400), lastStart: at(200), runs: runs)

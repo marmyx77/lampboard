@@ -3,8 +3,8 @@ import LampBoardCore
 
 /// What lampd's round does about the routines, when the person turned them on:
 /// the clocks that are due are received, carried out by whoever carries out, and
-/// the runs whose item is over are over. With the switch off it does nothing at
-/// all: it does not look.
+/// the runs whose item is over are over. With the switch off no clock is looked
+/// at: only the person's own Run now is carried out.
 public struct RoutineRound {
 
     public struct Out: Equatable, Sendable {
@@ -35,15 +35,31 @@ public struct RoutineRound {
     public func run(now: @escaping () -> Date = Date.init) throws -> Out {
         guard Store.exists(paths) else { return Out() }
         let desk = try RoutineDesk(paths: paths, now: now)
-        guard try desk.switchState().isOn else { return Out() }
+        guard try desk.switchState().isOn else {
+            // The person's own Run now starts nothing by itself (D300): it is carried
+            // out with the clock off, and followed to its end like any other.
+            var out = Out()
+            guard let dispatch else { return out }
+            out.dispatched = try desk.dispatchAll(dispatch, sources: [.manual])
+            out.settled = try settle(desk)
+            return out
+        }
         var out = Out(isOn: true)
         out.ticked = try desk.tick(activity: RoutineSources(paths: paths).entries)
         if let dispatch { out.dispatched = try desk.dispatchAll(dispatch) }
         if let wake { out.woken = try timers(desk, wake) }
-        var after: String?
+        out.settled = try settle(desk)
+        return out
+    }
+
+    /// The runs whose item is over, a page at a time (R30); and an offer to repeat a
+    /// task that was cancelled is withdrawn (R19).
+    private func settle(_ desk: RoutineDesk) throws -> [Engine.RoutineRun] {
+        for id in try desk.openOffers() where desk.task(id)?.end == .cancelled { try desk.withdraw(id) }
+        var out: [Engine.RoutineRun] = [], after: String?
         repeat {
             let page = try desk.reconcile(after: after)
-            out.settled += page.changed
+            out += page.changed
             after = page.next
         } while after != nil
         return out

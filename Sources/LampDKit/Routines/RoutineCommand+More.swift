@@ -67,7 +67,7 @@ extension RoutineCommand {
             try desk.turn(word == "on", by: asker)
         }
         let s = try desk.switchState()
-        return Output(text: (s.isOn ? "on: what is due is received" : "off: nothing starts by itself") + (s.at.map { ", since \(stamp($0)) by \(s.by ?? "")" } ?? "") + (s.isOn ? "\n\(waits)" : ""), code: 0)
+        return Output(text: (s.isOn ? "on: what is due is received" : "off: nothing starts by itself") + (s.at.map { ", since \(stamp($0)) by \(s.by ?? "")" } ?? "") + (s.isOn ? "\n\(waits(desk))" : ""), code: 0)
     }
 
     private static func update(_ desk: RoutineDesk, _ g: SkillCommand.Given, _ input: () -> Data, _ asker: RoutineAsker) throws -> Output {
@@ -145,7 +145,11 @@ extension RoutineCommand {
         guard let set = g.one("set") else { return try encoded(try desk.timers().first { $0.project == project && $0.role == name }?.policy ?? RoleTimer()) }
         guard set == "-", let json = try? JSONDecoder().decode(Engine.JSON.self, from: input()), let policy = RoleTimer.read(json) else { throw RoutineDesk.Problem("standard input is no timer of a role") }
         try desk.setTimer(project, name, policy, asker: asker)
-        return Output(text: "kept; \(try desk.switchState().isOn ? "nothing wakes roles for it yet" : "the clock is off: lampd routine clock on")", code: 0)
+        let carried = LampDConfig.load(desk.paths.configFile).config
+        let said = !(try desk.switchState().isOn) ? "the clock is off: lampd routine clock on"
+            : carried.registro && carried.executor && carried.teams.contains(project) ? "the round wakes it when it is due, with its standing checks"
+            : "nothing wakes \(project)'s roles on this machine: lampd config registro, executor and teams"
+        return Output(text: "kept; " + said, code: 0)
     }
 
     private static func offer(_ verb: String, _ desk: RoutineDesk, _ g: SkillCommand.Given, _ asker: RoutineAsker) throws -> Output {

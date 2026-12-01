@@ -22,6 +22,9 @@ public struct RoutinesWire: Codable, Equatable, Sendable {
     public var offers: [RoutineOffer]
     /// The store could not be read, and why.
     public var broken: String?
+    /// Where calls from outside are heard, `host:port`, when the person opened the
+    /// road (R08); nil, only this machine can call a routine.
+    public var calls: String?
 
     public init(at: Date, can: [String] = [], timer: Bool = false, carries: Bool = false, routines: [RoutineWire] = [], left: Int = 0,
                 stopped: [String] = [], offers: [RoutineOffer] = [], broken: String? = nil) {
@@ -40,6 +43,7 @@ public struct RoutinesWire: Codable, Equatable, Sendable {
         stopped = try c.decodeIfPresent([String].self, forKey: .stopped) ?? []
         offers = try c.decodeIfPresent([RoutineOffer].self, forKey: .offers) ?? []
         broken = try c.decodeIfPresent(String.self, forKey: .broken)
+        calls = try c.decodeIfPresent(String.self, forKey: .calls)
     }
 
     public func does(_ verb: RoutineAction.Verb) -> Bool { can.contains(verb.rawValue) }
