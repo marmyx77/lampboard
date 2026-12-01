@@ -61,7 +61,9 @@ extension TeamWaker {
         let seen = (try? Store.open(paths).read { try WakeDesk.lastRead($0, scope) }) ?? nil
         let entries = desk.entries(state, scope, since: seen, now: now)
         // What woke it, for an agent that reads it as data and not in its prompt (E-P6).
-        let wake = WakePayload.of(state, project: scope.project, role: scope.role, since: last, digest: RegistroDigest.lines(entries))
+        let line = Escalations(paths: paths)
+        let wake = WakePayload.of(state, project: scope.project, role: scope.role, since: last, digest: RegistroDigest.lines(entries),
+                                  addressed: { line.isFor(scope.role, $0, now: now) })
         return WakeDesk.Role(scope: scope, entries: entries, facts: facts,
                              newInput: WakeBrake.newInput(state, project: scope.project, since: last, wakee: scope.role),
                              record: { tx in

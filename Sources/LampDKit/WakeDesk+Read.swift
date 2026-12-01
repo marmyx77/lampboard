@@ -151,7 +151,15 @@ extension WakeDesk {
     /// being given, is not said to it a second time.
     func entries(_ state: RegistroState, _ scope: Scope, since: Date?, now: Date) -> [RegistroDigest.Entry] {
         var all = RegistroDigest.entries(state, project: scope.project, since: since, now: now, director: scope.role)
-        if Self.isDirector(paths, scope), TeamWaker.runsRoles(paths, project: scope.project) {
+        // A role's block goes up its reporting line (T-C15): each blocked item is read by the manager it is with
+        // now, under a key of that manager's, and by nobody once it is the person's.
+        let line = Escalations(paths: paths)
+        let director = Self.isDirector(paths, scope)
+        let passedUp = all.filter { $0.reason == .itemBlocked && state[$0.item].map { line.isFor(scope.role, $0, now: now) } == true }
+            .map { one -> RegistroDigest.Entry in var one = one; if !director { one.key += "@" + scope.role }; return one }
+        all = all.filter { $0.reason != .itemBlocked }
+        if director { all = passedUp + all }
+        if director, TeamWaker.runsRoles(paths, project: scope.project) {
             // The answer to a role's own question is that role's to hear when lampd runs it: the
             // director reading it would take its wake's key, and the role would never hear it (G8).
             let reach = ItemReach(paths: paths, state: state)
@@ -163,7 +171,7 @@ extension WakeDesk {
         } else if !Self.isDirector(paths, scope) {
             // What is of class in the project is its director's to read; a role has what is its own.
             let reach = ItemReach(paths: paths, state: state)
-            all = all.filter { one in
+            all = passedUp + all.filter { one in
                 one.reason == .personAnswered && state[one.item].map { reach.answers(scope.role, for: $0) } == true
             }
         }

@@ -103,12 +103,15 @@ public enum RoutinePayload {
         /// It failed, and its task went on and passed then.
         public var passedAt: Date?
         public var payload: Engine.JSON?
+        /// Who caused it, up the chain (T-R24): when a run asked for it, or an agent with no token.
+        public var chain: RoutineAncestry.Chain?
 
         public init(id: String, word: RoutineHistory.Word, detail: String, at: Date, due: Date?, ended: Date?, source: String, label: String?, by: String, role: String?, item: String?, into: String?,
-                    causedBy: String?, passedAt: Date? = nil, payload: Engine.JSON?) {
+                    causedBy: String?, passedAt: Date? = nil, payload: Engine.JSON?, chain: RoutineAncestry.Chain? = nil) {
             (self.id, self.word, self.detail, self.at, self.due, self.ended, self.source, self.label) = (id, word, detail, at, due, ended, source, label)
             (self.by, self.role, self.item, self.into, self.causedBy, self.payload) = (by, role, item, into, causedBy, payload)
             self.passedAt = passedAt
+            self.chain = chain
         }
     }
 

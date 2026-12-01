@@ -80,7 +80,8 @@ extension RoutineDesk {
         }
         return RoutinePayload.Run(id: r.id, word: RoutineHistory.word(r.state, item: r.item, live: live), detail: line, at: r.createdAt, due: r.dueAt, ended: r.endedAt,
                                   source: (detail?.source ?? .manual).rawValue, label: RoutineHistory.label(trigger?.label, kind: trigger?.kind.rawValue), by: detail?.by ?? "", role: detail?.role,
-                                  item: r.item, into: r.into, causedBy: detail?.causedBy, passedAt: detail?.passedAt, payload: order?.payload)
+                                  item: r.item, into: r.into, causedBy: detail?.causedBy, passedAt: detail?.passedAt, payload: order?.payload,
+                                  chain: detail?.causedBy != nil || detail?.source == .api ? ancestry(r.id) : nil)
     }
 
     // MARK: many at once (R25)

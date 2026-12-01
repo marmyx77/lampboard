@@ -35,6 +35,12 @@ extension ItemDesk {
             }
             let done = runner.resume(id: task, now: now, byPerson: true)
             return done.exitCode == 0 ? nil : no(.invalid, done.line)
+        case .approve(let id):
+            // The person's yes to that call alone, of this card's project and role (A-I30).
+            guard let row = try? AskFirstDesk(paths: paths).row(id), row.item == entry.item.id, row.project == owner.project, row.role == owner.role else {
+                return no(.invalid, "\(action.item) is not the card of that action")
+            }
+            do { _ = try AskFirstDesk(paths: paths).approve(row.id, by: "you"); return nil } catch { return no(.invalid, "\(error)") }
         case .roleTest(let project, let role):
             guard project == owner.project, role == owner.role else {
                 return no(.invalid, "\(project)/\(role) is not this card's role: \(owner.role ?? "none") of \(owner.project)")
@@ -56,6 +62,10 @@ extension ItemDesk {
         guard entry.isOpen else { return no(.closed, "\(action.item) is closed already") }
         guard let step = CardStep.of(entry.item) else { return no(.invalid, "\(action.item) has no step lampd runs") }
         guard CardProof(paths: paths).holds(entry.item) else { return no(.invalid, "\(action.item)'s step carries no proof that lampd wrote it") }
+        if case .approve(let id) = step {
+            guard let row = try? AskFirstDesk(paths: paths).row(id), row.item == entry.item.id else { return no(.invalid, "\(action.item) is not the card of that action") }
+            do { _ = try AskFirstDesk(paths: paths).decline(row.id, by: "you" + (device.isEmpty ? "" : ", from \(device)")); return nil } catch { return no(.invalid, "\(error)") }
+        }
         guard let task = step.task else { return no(.invalid, "\(action.item) has no task to drop") }
         let owner = entry.item.owner, by = "Dropped by the person" + (device.isEmpty ? "" : ", from \(device)")
         do {

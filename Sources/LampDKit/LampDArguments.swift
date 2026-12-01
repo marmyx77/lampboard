@@ -320,7 +320,7 @@ public enum LampDArguments {
              usage: "agents test --spec <file.json> [--no-hello] [--json]   (starts the agent once and spends; --no-hello does not)"),
         Verb(path: ["version"], usage: "version"),
         Verb(path: ["--version"], usage: "--version"),
-    ] + CatalogCommand.verbs + SkillCommand.verbs + TeamFolderCommand.verbs + RoutineCommand.verbs + InterviewCommand.verbs
+    ] + CatalogCommand.verbs + SkillCommand.verbs + TeamFolderCommand.verbs + RoutineCommand.verbs + InterviewCommand.verbs + AskFirstCommand.verbs
 
     /// The verb's row and its own arguments; `item --kind …` is `item new`, `voce` is `item`.
     static func find(_ arguments: [String]) -> (verb: Verb, rest: [String])? {

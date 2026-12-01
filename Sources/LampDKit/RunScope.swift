@@ -118,6 +118,8 @@ public struct RunScope: Sendable, Equatable {
         // Whose work it is, `lampd work` reads from the processes above whoever asks (D332).
         if verb.path.first == "work" { return nil }
         if verb.path.first == "routine", verb.path.count == 2, Self.routineVerbs.contains(verb.path[1]) { return nil }
+        // An ask-first action is asked by the run's own token, and read back by it (A-I30).
+        if verb.path == ["action", "ask"] || verb.path == ["action", "show"] { return nil }
         if project.isEmpty { return "this run is not known here: nothing of the Registro is its own" }
         guard verb.path.first == "item", !AgentCommands.notTheirs.contains(name) else {
             return "\(name) is not a run's: it is the person's, or the machine's"

@@ -79,6 +79,9 @@ public struct RegistroInbox: Sendable {
         public var task: @Sendable (RegistroState.Entry) -> String? = { _ in nil }
         /// Its work and what it made, as this machine's store has them (A-A18, A-W02).
         public var review: @Sendable (RegistroState.Entry) -> ItemReview? = { _ in nil }
+        /// Where a role's blocked item stands on its reporting line (T-C15); nil where nobody knows
+        /// the line, and the director alone is its filter (Q8).
+        public var escalation: @Sendable (RegistroState.Entry) -> EscalationLine.Place? = { _ in nil }
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
@@ -222,6 +225,7 @@ public struct RegistroInbox: Sendable {
         if case .role(let key) = audience.who { row.facts?.audience = key }
         row.facts?.excerpt = AttentionExcerpt.of(entry.item.detail)
         row.facts?.task = context.task(entry)
+        if let place = context.escalation(entry) { row.facts?.passedUp = EscalationLine.words(place, from: entry.item.owner.role) }
         let pictures = (entry.item.slots ?? []).filter(Self.isPicture) + entry.thread.flatMap { ($0.message.files ?? []).map(\.name) }.filter(Self.isPicture)
         row.facts?.images = pictures.isEmpty ? nil : Array(pictures.prefix(AttentionExcerpt.images))
         // Work handed over for a look waits on the one person who looks: To do, at once (A-A18).
@@ -324,7 +328,13 @@ public struct RegistroInbox: Sendable {
             // To the director, never the Inbox; only a step only the person can
             // take reaches them, after the director's window, or at once with
             // a deadline when the director is down.
-            guard item.gesture else { return nil }
+            guard item.gesture else {
+                // Up the role's reporting line, a manager after the other; at the top, the person (T-C15).
+                guard context.escalation(entry)?.withPerson == true else { return nil }
+                row.section = .needsYou
+                row.mark = .amber
+                return row
+            }
             let down = context.directorsDown.contains(item.owner.project)
             if down {
                 guard item.deadline != nil else { return nil }

@@ -142,10 +142,13 @@ public struct RoutineRunWire: Codable, Equatable, Sendable {
     public var item: String?
     /// It failed, and its task went on and passed then (T-R30).
     public var passed: Date?
+    /// Who caused it, up the chain, in words (T-R24): a Mac that predates it reads none.
+    public var cause: String?
 
     public init(id: String, state: State, at: Date, ended: Date? = nil, why: String? = nil, by: String? = nil,
-                values: [String: String] = [:], item: String? = nil, passed: Date? = nil) {
+                values: [String: String] = [:], item: String? = nil, passed: Date? = nil, cause: String? = nil) {
         self.id = id; self.state = state; self.at = at; self.ended = ended; self.why = why; self.by = by; self.values = values; self.item = item; self.passed = passed
+        self.cause = cause
     }
 
     public init(from decoder: Decoder) throws {
@@ -153,7 +156,8 @@ public struct RoutineRunWire: Codable, Equatable, Sendable {
         self.init(id: try c.decode(String.self, forKey: .id), state: try c.decode(State.self, forKey: .state), at: try c.decode(Date.self, forKey: .at),
                   ended: try c.decodeIfPresent(Date.self, forKey: .ended), why: try c.decodeIfPresent(String.self, forKey: .why),
                   by: try c.decodeIfPresent(String.self, forKey: .by), values: try c.decodeIfPresent([String: String].self, forKey: .values) ?? [:],
-                  item: try c.decodeIfPresent(String.self, forKey: .item), passed: try c.decodeIfPresent(Date.self, forKey: .passed))
+                  item: try c.decodeIfPresent(String.self, forKey: .item), passed: try c.decodeIfPresent(Date.self, forKey: .passed),
+                  cause: try c.decodeIfPresent(String.self, forKey: .cause))
     }
 }
 

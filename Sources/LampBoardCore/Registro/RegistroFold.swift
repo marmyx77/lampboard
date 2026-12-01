@@ -479,6 +479,8 @@ public struct RegistroState: Sendable {
             update(item) { entry in
                 guard entry.isOpen else { return }
                 if ok { entry.closed = (.done, at); entry.closedBy = by; entry.ran = true } else { entry.checkNote = detail }
+                // What came of it, on its card when it is settled: an ask-first action's says it (A-I30).
+                if let detail { entry.result = detail }
             }
         case .reopened(let item, _):
             update(item) { entry in

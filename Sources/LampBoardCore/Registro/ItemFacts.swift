@@ -83,6 +83,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     }
 
     public var openedAt: Date
+    /// Who a role's blocked item went up to, and who has it now (T-C15); absent from an older `lampd`.
+    public var passedUp: String?
     /// The stable name of who answers for it, and its short one.
     public var owner: String
     public var ownerName: String
@@ -475,7 +477,13 @@ extension ItemFacts {
         if entry.isOpen, let step = CardStep.of(item), context.proven(item) {
             if step.runs { out.append(.step) }
             // «Drop it» beside the step of a run's card (mock 2).
-            if step.task != nil { out.append(.drop) }
+            if step.drops { out.append(.drop) }
+        }
+        // An ask-first action is approved or declined, never done, given or answered in words (A-I30).
+        if case .approve? = CardStep.of(item) {
+            let undecided: Set<RegistroAction.Verb> = [.give, .done, .did, .answer, .snooze]
+            out.removeAll { undecided.contains($0) }
+            return out
         }
         let undoable = item.kind == .decided && session != nil
         switch row.section {

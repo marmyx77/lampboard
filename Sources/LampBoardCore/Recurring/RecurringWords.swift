@@ -197,8 +197,13 @@ public enum RecurringWords {
         }
     }
 
-    /// One line of the history.
+    /// One line of the history, and who caused it when a run did (T-R24).
     public static func line(_ run: RoutineRunWire) -> String {
+        let said = what(run)
+        return run.cause.map { "\(said) · \($0)" } ?? said
+    }
+
+    static func what(_ run: RoutineRunWire) -> String {
         let values = run.values.sorted { $0.key < $1.key }.map { "\($0.key) = \($0.value)" }.joined(separator: ", ")
         let by = run.by == nil ? "" : "Run by \(run.by ?? "")" + (values.isEmpty ? "" : ", with \(values)")
         let of = by.isEmpty ? values : by
