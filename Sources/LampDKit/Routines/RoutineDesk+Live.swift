@@ -55,18 +55,10 @@ extension RoutineDesk.Dispatch {
 
 extension RoutineRound {
 
-    /// The round as lampd's own: runs carried out with the executor on; a role's
-    /// timer wakes it, and its standing checks are read in its prompt (R18).
+    /// The round as lampd's own: runs carried out with the executor on. A role's clock is
+    /// one, rung by the teams' round (`WakeRound.timers`), which carries its standing checks
+    /// (T-R18): nothing here wakes a role for a clock.
     public static func live(paths: LampDPaths, config: LampDConfig, now: @escaping () -> Date = Date.init) -> RoutineRound {
-        let dispatch = RoutineDesk.Dispatch.live(paths: paths, config: config, now: now)
-        let teams = config.teams
-        let wake: ((String, String, String?) throws -> Void)? = config.executor ? { project, role, _ in
-            guard teams.contains(project) else { return }
-            let at = now()
-            let wake = WakeDesk.make(.init(project: project, role: role), .timer, source: .timer, by: .lampd, "routine-timer",
-                                     key: "routine-timer:\(project)/\(role):\(EngineRowCodec.stamp(at))", at: at)
-            _ = try TaskLedger(paths: paths).transact(now: at) { try WakeDesk.request($0, wake) }
-        } : nil
-        return RoutineRound(paths: paths, dispatch: dispatch, wake: wake)
+        RoutineRound(paths: paths, dispatch: RoutineDesk.Dispatch.live(paths: paths, config: config, now: now), wake: nil)
     }
 }

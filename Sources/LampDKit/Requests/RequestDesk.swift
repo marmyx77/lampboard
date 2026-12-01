@@ -51,7 +51,7 @@ public struct RequestDesk {
         let registro = RegistroStore(paths: paths).state()
         let store = try Store.open(paths)
         var rows: [Engine.Request] = []
-        var filings = filings
+        var filings = filings.map(Self.unrouted)
         for at in filings.indices where !filings[at].request.reviews.isEmpty {
             switch try RequiredReviewDesk(paths: paths, reader: reader).bind(filings[at].request, project: filings[at].item.owner.project) {
             case .success(let bound): filings[at].request = bound
@@ -70,6 +70,19 @@ public struct RequestDesk {
         } catch let refused as NotProposed { return [.refused(refused.why)] }
         _ = try? store.flush([.registro])
         return filed
+    }
+
+    /// A request addressed to one agent goes to that agent, not through the director as a
+    /// role's question to the person does (A-I21): its item is the question it was asked as.
+    static func unrouted(_ filing: Filing) -> Filing {
+        guard filing.request.addressee != nil, filing.item.kind == .blocked, filing.item.waiting == .question,
+              case .created? = filing.events.first?.change else { return filing }
+        var out = filing
+        out.item.kind = .question
+        out.item.waiting = nil
+        out.item.gesture = false
+        out.events[0] = RegistroEvent(at: filing.events[0].at, .created(out.item))
+        return out
     }
 
     enum Prepared {
@@ -310,6 +323,8 @@ public struct RequestDesk {
         let entry = RegistroStore(paths: paths).state()[row.item]
         let won = try store.write { tx -> Bool in
             if try RequiredReviewDesk.isTaskClosed(row.item, tx) { throw NotProposed(why: "\(row.item) reviews for a task that has ended") }
+            // The rule of the work it is a verdict on, read in this write (A-I27).
+            if let why = try WorkReviewDesk.answerRefusal(row, device: device, tx, entry: entry) { throw NotProposed(why: why) }
             guard let event = outcome.event else {
                 // Some of it: the request waits for the rest, and its agent has these now.
                 guard try tx.claim(Engine.Request.self, row.item, column: "version", seen: .int(Int64(row.version)),

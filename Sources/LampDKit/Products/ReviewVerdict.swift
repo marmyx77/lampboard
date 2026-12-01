@@ -34,6 +34,8 @@ public struct ReviewVerdict {
             let looked = products.filter { [.readyForReview, .changesRequested, .approved].contains($0.state) && ProductState.moves[event]?[$0.state] != nil }
             if let work {
                 guard work.state == .inReview else { throw Refused(description: "\(item) is \(work.state.rawValue), not in review: nothing was done") }
+                // Its own rule, read in this write (A-I27).
+                if let why = WorkReviewRule.refusal(.person, try WorkReviewDesk.standing(tx, item)) { throw Refused(description: "\(why) (\(WorkReviewRule.code))") }
             } else if looked.isEmpty {
                 throw Refused(description: "\(item) has no work in review and nothing it made waits for a look")
             }

@@ -62,6 +62,8 @@ public struct RegistroRound {
         _ = try? RequestDesk(paths: paths).reconcile(store.state(), now: now)
         _ = try? RequestDesk(paths: paths).closeWithTask(store.state(), now: now)
         _ = try? RequestDesk(paths: paths).cancelForGone(now: now)
+        // A confirmation that only asks to merge, said yes to once its pull requests are (A-I29).
+        _ = try? MergedConfirmations.live(paths: paths).sweep(now: now)
         _ = try? RequestDesk(paths: paths).supersede(store.state(), now: now)
         _ = try? RequestDesk(paths: paths).markMoved(store.state())
         _ = try? DecisionDesk(paths: paths).freeWaiting(store.state(), now: now)

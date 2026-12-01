@@ -108,8 +108,17 @@ enum RoutineCircuitSuite {
                 try d.turn(true, by: .person)
                 let r = try d.create(project: project, title: "Look at the alarms", text: "Open the alarms page; act on a red one.", role: "ceo", catchUp: .skip, inputs: RoutineInputs(), by: "you")
                 _ = try d.stand(r.id, label: nil, by: "you")
-                try d.setTimer(project, "ceo", RoleTimer(enabled: true, every: 60), asker: .person)
-                func due() { _ = try? Store.open(c.paths).write { try $0.query("UPDATE routineTimers SET lastAt = ?", [.text(EngineRowCodec.stamp(Date().addingTimeInterval(-120)))]) } }
+                // The role's one clock, the person's word (lampd work timer): its wakes carry the checks.
+                let set = WorkCommand.run(["timer", "--project", project, "--role", "ceo", "--every", "1"], paths: c.paths, caller: .person, now: Date())
+                t.expectEqual(set.code, 0, set.text)
+                // Ten minutes pass for its clock: since it was set, since it rang, since its last run ended.
+                func due() {
+                    let ago = SQLValue.text(EngineRowCodec.stamp(Date().addingTimeInterval(-600)))
+                    _ = try? Store.open(c.paths).write { tx in
+                        _ = try tx.query("UPDATE roleTimers SET lastAt = ?, createdAt = ?", [ago, ago])
+                        _ = try tx.query("UPDATE runs SET launchedAt = ?, startedAt = ?, endedAt = ? WHERE endedAt IS NOT NULL", [ago, ago, ago])
+                    }
+                }
                 due()
                 E.round(c)
                 aged(c)
@@ -191,6 +200,35 @@ enum RoutineCircuitSuite {
                 let agent = RoutineLink(paths: c.paths, asker: .agent).act(RoutineAction(verb: .run, routine: id))
                 t.expectEqual(agent.why, "only the person does this from the Mac")
                 t.expectEqual(try desk(c).runs(id).count, 1)
+            }
+        },
+
+        TestCase("routines of a role that is not the director, at the rehearsal's grain: every two minutes, every hour, every morning, in the person's zone; each moment a run of that role, and the next armed (P1 + P5)") { t in
+            E.with(t) { c in
+                E.agent(c, [CostCircuit.ended(10)])
+                // The person's word that the team's roles start by themselves (P1).
+                t.expectEqual(TeamCommand.roles(paths: c.paths, project: project, word: RoleSwitch.on, by: "person", now: Date()).code, 0)
+                let d = try desk(c)
+                try d.turn(true, by: .person)
+                let zone = "Europe/Rome"
+                var made: [(id: String, trigger: String, cron: String)] = []
+                for (title, cron) in [("Match reports", "*/2 * * * *"), ("Hourly mirror", "0 * * * *"), ("Morning note", "0 8 * * *")] {
+                    let r = try d.create(project: project, title: title, text: "\(title): do it now.", role: "qa", catchUp: .skip, inputs: RoutineInputs(), by: "you")
+                    made.append((r.id, try d.schedule(r.id, cron: cron, zone: zone, label: nil).id, cron))
+                }
+                // Each one's moment has come: what an hour and a night would bring, brought now.
+                let past = SQLValue.text(EngineRowCodec.stamp(Date().addingTimeInterval(-1)))
+                _ = try Store.open(c.paths).write { tx in for m in made { _ = try tx.query("UPDATE routineTriggers SET nextAt = ? WHERE id = ?", [past, .text(m.trigger)]) } }
+                t.expect(c.until(120) { E.round(c); return made.allSatisfy { states(c, $0.id) == ["completed"] } },
+                         "each carried out by qa: \(made.map { states(c, $0.id) }) \(E.wakes(c)) \(E.runs(c).map { "\($0.role ?? "-") \($0.state.rawValue)" })")
+                t.expect(E.runs(c).count == 3 && E.runs(c).allSatisfy { $0.role == "qa" }, "three runs, all qa's: \(E.runs(c).map(\.role))")
+                t.expect(E.told(c).contains("You are qa") && E.told(c).contains("Morning note: do it now."), "\(E.told(c).suffix(300))")
+                // And each is armed for its next moment, as its clock in Rome says.
+                for m in made {
+                    let next = try d.trigger(m.trigger)?.nextAt
+                    let expected = try CronClock(Cron(m.cron), zone: zone).next(after: Date())
+                    t.expectEqual(next, expected, "\(m.cron)")
+                }
             }
         },
 

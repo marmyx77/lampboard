@@ -9,7 +9,27 @@ struct GrantedProcess: TaskProcess {
     let home: String
     /// Where a run's private files are: one of `lampd`'s own, never the project's.
     let privateFolder: String
+    /// What a confined run needs of lampd to speak to it (E-E31, the rehearsal's R2): its binary
+    /// and the link to it, read only; its state, where the Registro and the store are; its
+    /// configuration, read only; and what of it is never seen, covered as `RunMask` covers it.
+    var lampd: Lampd? = nil
     var bwrap: () -> String? = GrantedProcess.locate
+
+    struct Lampd {
+        var paths: [RunConfinement.Path]
+        var hidden: RunMask.Hidden
+
+        static func of(_ paths: LampDPaths, selfPath: String, home: String, environment: [String: String]) -> Lampd {
+            var out: [RunConfinement.Path] = [.init(home + "/.local/bin", writable: false)]
+            if selfPath.hasPrefix("/") {
+                out.append(.init((selfPath as NSString).deletingLastPathComponent, writable: false))
+                let real = URL(fileURLWithPath: selfPath).resolvingSymlinksInPath().path
+                out.append(.init((real as NSString).deletingLastPathComponent, writable: false))
+            }
+            out += [.init(paths.stateDirectory, writable: true), .init(paths.configDirectory, writable: false)]
+            return Lampd(paths: out, hidden: RunMask.hidden(paths, environment: environment))
+        }
+    }
 
     static func locate() -> String? {
         ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].first { FileManager.default.isExecutableFile(atPath: $0) }
@@ -53,6 +73,7 @@ struct GrantedProcess: TaskProcess {
             paths += [.init(home + "/.local/share/claude", writable: false), .init(home + "/.local/bin", writable: false), .init(home + "/.gitconfig", writable: false)]
         }
         if let mcpFile { paths.append(.init(mcpFile, writable: false)) }
+        if let lampd { paths += lampd.paths }
         if let scratch = invocation.environment[RunVariables.scratch] ?? nil { paths.append(.init(scratch, writable: true)) }
         let fm = FileManager.default
         var out = invocation
@@ -66,6 +87,16 @@ struct GrantedProcess: TaskProcess {
         let folder = invocation.directory.count > 1 && invocation.directory.hasSuffix("/") ? String(invocation.directory.dropLast()) : invocation.directory
         if let at = (0..<max(0, out.arguments.count - 2)).first(where: { out.arguments[$0] == "--bind" && out.arguments[$0 + 1] == folder && out.arguments[$0 + 2] == folder }) {
             out.arguments[at + 1] = "/proc/self/fd/\(RunSpawn.folderDescriptor)"
+        }
+        // lampd's secrets stay out of sight inside its state, as outside a confinement.
+        if let hidden = lampd?.hidden, let at = out.arguments.firstIndex(of: "--chdir") {
+            func isFolder(_ path: String) -> Bool { var directory: ObjCBool = false; return fm.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue }
+            let mounted = Set(paths.map(\.path))
+            let inside = { (path: String) in mounted.contains { path == $0 || path.hasPrefix($0 + "/") } }
+            var cover: [String] = []
+            for folder in hidden.folders where isFolder(folder) && inside(folder) { cover += ["--tmpfs", folder] }
+            for file in hidden.files where fm.fileExists(atPath: file) && !isFolder(file) && inside(file) { cover += ["--ro-bind", "/dev/null", file] }
+            out.arguments.insert(contentsOf: cover, at: at)
         }
         return out
         #else

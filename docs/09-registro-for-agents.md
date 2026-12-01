@@ -205,6 +205,20 @@ request that names it, and hand the work over with `lampd work review --item <id
 `lampd work verdict`: approved, the work is done; changes asked, or sent back, it comes back to
 you as to do, and you are woken to read their note on the item.
 
+Who may give that verdict is the work's review rule: `anyone` (the default), `not_creator` (not
+the role that handed it over), or `human_only`. `lampd work review-policy --item <id> --policy …`
+sets it: the person sets any, a run only makes it stricter. To have named reviewers look at it,
+hand it over, then ask each with a `request_confirmation` whose `target` is
+`{"type":"custom","key":"completion_review"}`, addressed to a role or to nobody (the person).
+Each answers their own card: the work is done when the last says yes and none waits, and comes
+back to you as to do on any no. A refusal by the rule ends with `review_policy_denied`.
+
+A `request_confirmation` whose words ask only to merge pull requests («Merge
+https://github.com/acme/shop/pull/12», «Ready to merge acme/shop#12») is said yes to by lampd
+once every pull request it names is merged on GitHub, within some minutes, as `system:pr-merged`;
+you are woken as its continuation says. Any other word in it (deploy, release, delete) and it
+waits for the person, as does one whose pull request cannot be read.
+
 A file you made goes with `lampd item deliver --item <id> --file report.md`, from the folder it
 is in: summed, kept up to 2 MB, and once for its bytes, so that the same command again is the
 same product. Exit 0 and a receipt: it is there. The folder is your task's, your project's, or a
@@ -536,7 +550,7 @@ When you finished a task the person will plausibly want again on a cadence (a we
 digest, a morning look at the numbers), offer once to make it a routine:
 
 ```sh
-lampd routine offer --task "$LAMPBOARD_TASK_ID" --title "Weekly orders digest" --instructions "Count last week's orders by country and write the totals in one item." --every weekly --day monday --time 09:00 --message "This looks like a weekly job."
+lampd routine offer --task "$LAMPBOARD_TASK_ID" --title "Weekly orders digest" --instructions "Count the orders of last week by country and write the totals in one item." --every weekly --day monday --time 09:00 --message "This looks like a weekly job."
 ```
 
 - Your own task only, and once: never work a routine made, a cancelled task, or a
@@ -582,12 +596,15 @@ roles:
     tokens: 500000
 ```
 
-**Not active yet** (D220): `agent`, `wake`, `every`, `runs`, `permissions`, `tokens`,
-`host`, `account` and `budget` are checked and kept, and nothing acts on them. No
-timer starts a role, no cap is compared with what was spent, and no run changes
-account. What acts is `mode` and `director`: a role's questions go to the director,
-and lampd wakes the director alone, where `executor` is on and `teams` names the
-project, with the adapter, `configDir` and `tokens` of `teams.json`.
+**What acts, and what is kept** (D220, D404): `mode` and `director` send a role's questions
+to the director. lampd runs a team that `teams` names, with `executor` on: its director by
+itself, and every role once the person says so (`lampd team roles --project <p> on`, or the
+team page's «Roles start by themselves», which turns that engine on too). Each role is then
+woken by what is its own: work given to it, a comment on it, an answer, what it waited for,
+its clock. `wake` and `every` here are what the team suggests: the clock that rings is the
+person's, kept by lampd and never in this file (`lampd work timer`, the role's Settings
+«Wakes»), with its caps of a UTC day. A change of `tokens` sets the role's cap a week. The
+others are checked and kept; what of them acts is said in their own decisions.
 
 `lampd team check <folder>` says what is wrong, one sentence per problem, and exits 1.
 It reads only the team's files: `TEAM.md`, the sidecar, and what sits under

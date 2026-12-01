@@ -216,6 +216,22 @@ public enum RequiredReviewCommand {
     /// Why an agent may not say a task is done, or nil: the person's review of it is wanting.
     public static func settleRefusal(_ item: String?, paths: LampDPaths, asker: RequestAsker) -> String? {
         guard !asker.isPerson, let item else { return nil }
-        do { return try RequiredReviewDesk(paths: paths).refusal(item).map { "\(item) is not done: \($0)" } } catch { return "\(item): its review cannot be read: \(error)" }
+        do {
+            if let why = try RequiredReviewDesk(paths: paths).refusal(item) { return "\(item) is not done: \(why)" }
+            return try reviewRuleRefusal(item, paths: paths, asker: asker)
+        } catch { return "\(item): its review cannot be read: \(error)" }
+    }
+
+    /// An agent that says work in review is done gives its verdict: the work's rule says whether it
+    /// may (A-I27). An agent that is no role's run cannot be told from who handed it over.
+    static func reviewRuleRefusal(_ item: String, paths: LampDPaths, asker: RequestAsker) throws -> String? {
+        guard Store.exists(paths) else { return nil }
+        return try Store.open(paths).read { tx -> String? in
+            guard try tx.get(Engine.Work.self, item)?.state == .inReview else { return nil }
+            var standing = try WorkReviewDesk.standing(tx, item)
+            let me = asker.scope.flatMap(RequestDesk.agent)
+            if me == nil, standing.policy == .notCreator { standing.requester = nil }
+            return WorkReviewRule.refusal(.agent(me ?? "an agent"), standing).map { "\(item) is in review: \($0) (\(WorkReviewRule.code))" }
+        }
     }
 }

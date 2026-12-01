@@ -265,6 +265,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         case .roleRun(let ref, let role)?: out["page"] = "roleRun:" + ref.root + "#" + role
         case .role(let ref, let id)?: out["page"] = "role:" + ref.root + "#" + id
         case .usage?: out["page"] = "usage"
+        case .made?: out["page"] = "made"
         case .project(let ref)?:
             out["page"] = "project:" + ref.root
             out["project"] = HubProjectPage.report(teams: teams, store: model.deps.store, inbox: model.deps.inbox, ref: ref)
@@ -613,6 +614,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         if wish["cancelChoosing"] as? Bool == true { choosing?.cancel(nil) }
         if wish["backToInbox"] as? Bool == true { model.backToInbox() }
+        if wish["made"] as? Bool == true { model.openMade() }
         // The Inbox's page, as a click on its rows and buttons.
         if let press = wish["inbox"] as? [String: Any], model.deps.inbox?.applyTest(press) != true { return false }
         if let press = wish["recurring"] as? [String: Any], model.deps.recurring?.applyTest(press, open: { [model] in model.openRecurring($0) }) != true { return false }

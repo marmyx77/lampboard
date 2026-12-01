@@ -210,7 +210,7 @@ case "item", "voce":
         exit(0)
     }
     if arguments.dropFirst().first == "product" {
-        switch ProductCommand.run(Array(arguments.dropFirst(2)), desk: ProductDesk(paths: paths), now: Date()) {
+        switch ProductCommand.run(Array(arguments.dropFirst(2)), desk: ProductDesk(paths: paths), run: bound?.scope?.run, now: Date()) {
         case .success(let text): print(text)
         case .failure(let error): fail("\(error)", code: 1)
         }
@@ -331,7 +331,7 @@ case "item", "voce":
     }
     switch made(words) {
     case .failed(let message): fail(message)
-    case .wrote(let events, let echo):
+    case .wrote(let events, var echo):
         // Another question under a key already used is refused, never dropped in silence.
         if let why = RegistroCommand.dropped(events, in: store.state()) { fail(why, code: 1) }
         // An action on an item that is not there is an error, not a quiet «done».
@@ -348,6 +348,8 @@ case "item", "voce":
                 exit(0)
             case .success(.written(let replaced)):
                 for id in replaced { FileHandle.standardError.write(Data("lampd: it takes the place of \(id)\n".utf8)) }
+                // Addressed to an agent, it went to that agent and not to the director (A-I21).
+                if let to = asked.addressee { echo = echo.replacingOccurrences(of: " (to the director)", with: " (to \(to))") }
             }
         } else {
             do { try store.append(events) } catch { fail("\(error)", code: 1) }

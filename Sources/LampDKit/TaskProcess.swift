@@ -13,6 +13,8 @@ public struct TaskInvocation: Equatable, Sendable {
     /// The input stays open, and what is put there is written to it while it goes.
     public var mailbox: RunMailbox?
     public var limits: RunLimits
+    /// What its stream does not say of its budget, looked at while it runs (R3).
+    var budgetProbe: RunBudgetProbe?
 
     public init(tool: String, arguments: [String], directory: String, environment: [String: String?], input: Data,
                 limits: RunLimits = RunLimits()) {

@@ -10,7 +10,7 @@ extension InboxItem {
     public var boxes: [InboxTripBox] {
         if let local = here.local, local.travels, local.stage != .sent || !machineMoved(local) { return [localBox(local)] }
         if view == .done || view == .expired { return [ending.map(endedBox) ?? doneBox] }
-        var out: [InboxTripBox] = []
+        var out: [InboxTripBox] = [reviewBox].compactMap { $0 }
         if row.group == .later {
             let back = row.backAt.map { "Back \(words.later($0))" } ?? "Put off"
             out.append(InboxTripBox(icon: .moon, title: back, buttons: new(.wake) ? [ItemButton(.wake, "Bring it back now")] : []))

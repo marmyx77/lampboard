@@ -135,11 +135,15 @@ enum TeamWorkSuite {
             t.expectEqual(verdict(.question, [RegistroEvent(at: at(2), .directorNote(item: "b", text: "Use staging."))]), .violation(.unknownBlock), "answered: the role's move")
         },
 
-        TestCase("G6: a problem of the director's own, with no check of its time, is in its digest while lampd wakes it: no «Open work nobody will pick up»") { t in
-            func verdict(role: String, directed: Bool) -> AssignedWork.Verdict? {
-                AssignedWork.check(RegistroState(events: created(item("p", .problem, role: role))), project: "shop", facts: .init(now: at(10), director: "ceo", directed: directed)).first?.verdict
+        TestCase("G6: a broken problem of the director's own, with no check of its time, is in its digest while lampd wakes it: no «Open work nobody will pick up»; one that never showed is in no digest, and is an absence (D333)") { t in
+            func verdict(role: String, directed: Bool, broken: Bool = true) -> AssignedWork.Verdict? {
+                var p = item("p", .problem, role: role)
+                p.identityKey = "p"
+                let events = created(p) + (broken ? [RegistroEvent(at: at(1), .probe(identityKey: "p", ok: false, confirmed: true))] : [])
+                return AssignedWork.check(RegistroState(events: events), project: "shop", facts: .init(now: at(10), director: "ceo", directed: directed)).first?.verdict
             }
             t.expectEqual(verdict(role: "ceo", directed: true), .waiting(.review))
+            t.expect(verdict(role: "ceo", directed: true, broken: false)?.isViolation == true, "never showed: no digest wakes the director for it")
             t.expect(verdict(role: "ceo", directed: false)?.isViolation == true, "a director that does not run: nobody picks it up")
             t.expect(verdict(role: "coder", directed: true)?.isViolation == true, "another role's: its own")
         },

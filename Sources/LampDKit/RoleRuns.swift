@@ -87,6 +87,8 @@ struct RoleDriverLive: RoleDriver {
 
     /// Who a run was stopped by, for its role's pause or its end.
     static let stopBy = "role"
+    /// How long a stopped run's unit is waited for before the role is said to wait for it.
+    static let stopWait: TimeInterval = 5
 
     func host(_ role: RoleStanding) throws -> RoleStep {
         switch role.state {
@@ -124,7 +126,7 @@ struct RoleDriverLive: RoleDriver {
     /// proven gone: its unit has no process. What cannot be told is not gone.
     func stopped(_ role: RoleStanding, others: [String]) throws -> RoleStep {
         let mine = runs.live(project: role.project).filter { $0.role == role.role || others.contains($0.role) }
-        var waiting: String?
+        var waiting: String?, stopping: [RoleRun] = []
         for run in mine {
             guard runs.alive(run) != false else { continue }
             try store.write { tx in
@@ -140,8 +142,13 @@ struct RoleDriverLive: RoleDriver {
                 }
             }
             try runs.stop(run)
-            if runs.alive(run) != false { waiting = "a run is still stopping" }
+            stopping.append(run)
         }
+        // Its unit is gone a second or two after the stop (the rehearsal's R4): looked at again for a
+        // few seconds before the role is said to wait for it, and its next look put off.
+        let until = Date().addingTimeInterval(runs is SystemdRoleRuns ? Self.stopWait : 0)
+        while stopping.contains(where: { runs.alive($0) != false }), Date() < until { usleep(250_000) }
+        if stopping.contains(where: { runs.alive($0) != false }) { waiting = "a run is still stopping" }
         return waiting.map(RoleStep.pending) ?? .complete
     }
 }

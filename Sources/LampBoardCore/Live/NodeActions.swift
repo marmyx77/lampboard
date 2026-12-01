@@ -242,6 +242,10 @@ public enum NodeAction: Equatable, Sendable {
             if let holder = action.holder { words += ["--holder", q(holder)] }
         case .step: words = ["step", "--item", q(action.item), "--device", device]
         case .drop: words = ["drop", "--item", q(action.item), "--device", device]
+        // The person's verdict on work in review (A-A18): `lampd item approve|request-changes|send-back`.
+        case .approve, .requestChanges, .sendBack:
+            words = [ItemReview.commandWords[action.verb] ?? action.verb.rawValue, "--item", q(action.item), "--device", device]
+                + (action.text.map { ["--text", q($0)] } ?? [])
         case .did, .undo, .run, .split: words = [action.verb.rawValue, "--item", q(action.item), "--device", "phone"]
         case .done: words = ["close", "--item", q(action.item), "--reason", "done", "--by", "phone"]
         case .clear: words = ["close", "--item", q(action.item), "--reason", "archived", "--by", "phone"]

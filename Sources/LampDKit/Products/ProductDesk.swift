@@ -21,8 +21,16 @@ public struct ProductDesk {
         guard let entry = RegistroStore(paths: paths).state()[item] else { return .refused("no such item: \(item)") }
         let store = try Store.open(paths)
         return try store.write { tx in
-            try Self.add(draft, item: item, project: entry.item.owner.project, run: run, id: id, tx, now: now)
+            // A run the store does not know is written as nobody's.
+            let run = try run.flatMap { try tx.get(Engine.Run.self, $0) == nil ? nil : $0 }
+            return try Self.add(draft, item: item, project: entry.item.owner.project, run: run, id: id, tx, now: now)
         }
+    }
+
+    // theirs: server/src/services/run-liveness.ts#RunLivenessEvidenceInput.workProductsCreated at dadbc495
+    /// When each product a run made was last written, oldest first: what it left to be looked at.
+    static func made(by run: String, _ tx: StoreTransaction) throws -> [Date] {
+        try tx.query("SELECT updatedAt FROM products WHERE run = ? ORDER BY updatedAt", [.text(run)]).compactMap { $0["updatedAt"]?.text.flatMap(EngineRowCodec.date) }
     }
 
     private static func add(_ draft: ProductDraft, item: String, project: String, run: String?, id: String?, _ tx: StoreTransaction, now: Date) throws -> Wrote {

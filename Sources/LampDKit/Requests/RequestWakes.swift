@@ -81,6 +81,8 @@ enum RequestWakes {
     /// - Returns: the work as it is now, when there is one.
     static func returned(_ tx: StoreTransaction, _ row: Engine.Request, entry: RegistroState.Entry) throws -> Engine.Work? {
         guard let work = try work(of: row, tx) else { return nil }
+        // A review card: its reviewers answer each their own (A-I27).
+        if let reviewed = try WorkReviewDesk.answered(tx, row, entry: entry, by: row.resolvedBy ?? "lampd") { return reviewed }
         guard [.requestConfirmation, .requestCheckboxConfirmation].contains(row.kind), row.state == .accepted, actor(row.resolvedBy ?? "") == .person,
               work.state == .inReview, work.role == entry.item.owner.role else { return work }
         return try tx.move(Engine.Work.self, work.item, seen: .inReview, version: work.version, event: .release, by: "request accepted").won ?? work
@@ -96,7 +98,7 @@ enum RequestWakes {
     /// The person's devices and words are the person's; an agent's answer and lampd's rules are
     /// lampd's, so that an answer from another team is still this team's own cause (D332).
     static func actor(_ by: String) -> RewakeThrottle.Actor {
-        if by.hasPrefix(ItemActor.agentPrefix) || by.contains("/") { return .lampd }
+        if by.hasPrefix(ItemActor.agentPrefix) || by.hasPrefix(WorkReviewDesk.systemPrefix) || by.contains("/") { return .lampd }
         switch ItemActor(by) {
         case .person, .commandLine: return .person
         case .agent, .rule: return .lampd

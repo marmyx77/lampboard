@@ -32,6 +32,11 @@ struct HubColumnFoot: View {
                     .accessibilityIdentifier("hub.column.recurring")
                 Spacer(minLength: 4)
             }
+            if model.deps.inbox != nil {
+                Button("Made") { model.openMade() }.buttonStyle(MockLinkStyle(size: 12, weight: .regular))
+                    .accessibilityIdentifier("hub.column.made")
+                Spacer(minLength: 4)
+            }
             // Choice 2: a small link, red only when a cap has stopped something.
             if let spend = model.deps.teams?.spend { HubUsageLink(spend: spend) { model.openUsage() } }
             Button(state?.isAway == true ? "I'm back" : "I'm away") { perform(.away) }

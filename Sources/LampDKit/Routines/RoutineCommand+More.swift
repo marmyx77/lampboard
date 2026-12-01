@@ -134,22 +134,11 @@ extension RoutineCommand {
         return Output(text: "\(run.id) \(outcome.rawValue)", code: 0)
     }
 
+    /// A role's clock is one, and it is `lampd work timer`'s: its wake carries the standing checks.
     private static func timer(_ verb: String, _ desk: RoutineDesk, _ g: SkillCommand.Given, _ input: () -> Data, _ asker: RoutineAsker) throws -> Output {
-        if verb == "timers" {
-            let rows = try desk.timers().map { t in
-                "\(t.project)/\(t.role)  " + (t.policy.map { $0.enabled && $0.every > 0 ? "every \($0.every) s" : "off" } ?? "cannot be read: it never wakes")
-            }
-            return Output(text: rows.isEmpty ? "no role wakes by itself" : rows.joined(separator: "\n"), code: 0)
-        }
-        let (project, name) = try role(g)
-        guard let set = g.one("set") else { return try encoded(try desk.timers().first { $0.project == project && $0.role == name }?.policy ?? RoleTimer()) }
-        guard set == "-", let json = try? JSONDecoder().decode(Engine.JSON.self, from: input()), let policy = RoleTimer.read(json) else { throw RoutineDesk.Problem("standard input is no timer of a role") }
-        try desk.setTimer(project, name, policy, asker: asker)
-        let carried = LampDConfig.load(desk.paths.configFile).config
-        let said = !(try desk.switchState().isOn) ? "the clock is off: lampd routine clock on"
-            : carried.registro && carried.executor && carried.teams.contains(project) ? "the round wakes it when it is due, with its standing checks"
-            : "nothing wakes \(project)'s roles on this machine: lampd config registro, executor and teams"
-        return Output(text: "kept; " + said, code: 0)
+        if verb == "timer" { _ = try role(g) }
+        return Output(text: "a role's clock is one: lampd work timer --project p --role r --every <minutes>; at each of its wakes the role does its standing checks (lampd routine standing --role p/r)",
+                      code: verb == "timer" && g.one("set") != nil ? 2 : 0)
     }
 
     private static func offer(_ verb: String, _ desk: RoutineDesk, _ g: SkillCommand.Given, _ asker: RoutineAsker) throws -> Output {

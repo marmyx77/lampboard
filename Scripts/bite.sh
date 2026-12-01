@@ -3898,6 +3898,59 @@ s = open(p).read()
 open(p, "w").write(s.replace("return .no(again(item,", "if row.state == .answered, request.kind == .requestItemVerdicts { return .no(.already) }\n            return .no(again(item,", 1))
 PY
 
+# Work in review on its page (A-A18, A-W02, A-W13): the verdict's verbs, the box, the note, the links.
+protect Sources/LampBoardCore/Registro/ItemFacts.swift
+attack_platform Scripts/test-linux.sh "work in review offers no verdict" "takes the three verdicts" <<'PY'
+p = "Sources/LampBoardCore/Registro/ItemFacts.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if facts.review?.awaitsVerdict == true { facts.verbs += ItemReview.verbs.map(\\.rawValue) }", "", 1))
+PY
+
+protect Sources/LampBoardCore/Products/InboxReview.swift
+attack_platform Scripts/test-linux.sh "a verdict button its machine does not take" "nothing without the verbs" <<'PY'
+p = "Sources/LampBoardCore/Products/InboxReview.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("facts?.review?.awaitsVerdict == true && ItemReview.verbs.allSatisfy(has)", "facts?.review?.awaitsVerdict == true", 1))
+PY
+
+protect Sources/LampBoardCore/Registro/RegistroEvent.swift
+attack_platform Scripts/test-linux.sh "changes asked with no note" "is refused before it leaves" <<'PY'
+p = "Sources/LampBoardCore/Registro/RegistroEvent.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if (text ?? "").trimmed.isEmpty { return "say what to change: a request for changes has a note" }', "", 1))
+PY
+
+protect Sources/LampBoardCore/Products/InboxReview.swift
+attack_platform Scripts/test-linux.sh "a product's card opens any address" "a link only to a web address" <<'PY'
+p = "Sources/LampBoardCore/Products/InboxReview.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("link: product.url.flatMap { ItemLink($0)?.address }", "link: product.url.flatMap { URL(string: $0) }", 1))
+PY
+
+protect Sources/LampDKit/ItemReach.swift
+suites "lampd: the verdict's roads"
+attack_platform Scripts/test-lampd.sh "the Inbox row says nothing of the work" "carries its work, its role" <<'PY'
+p = "Sources/LampDKit/ItemReach.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("context.review = { reviews[$0.item.id] }", 'context.review = { _ in reviews["no such item"] }', 1))
+PY
+
+protect Sources/LampDKit/ItemDesk.swift
+suites "lampd: the verdict's roads"
+attack_platform Scripts/test-lampd.sh "the Mac's verdict taken and not run" "over its link" <<'PY'
+p = "Sources/LampDKit/ItemDesk.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if Self.reviewVerbs[action.verb] != nil { return try review(action, device: device, now: now) }", "", 1))
+PY
+
+protect Sources/LampDKit/Products/ItemDesk+Review.swift
+suites "lampd: the verdict's roads"
+attack_platform Scripts/test-lampd.sh "an agent's verdict over the link" "an agent gives no verdict" <<'PY'
+p = "Sources/LampDKit/Products/ItemDesk+Review.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if let why = PersonOnly.refusal(caller(), to: "give a verdict on work in review") { return no(.invalid, why) }', "", 1))
+PY
+
 # A run whose own hook is refused: the guard would fail open.
 protect Sources/LampDKit/RunScope.swift
 suites "lampd: the agents' skill"

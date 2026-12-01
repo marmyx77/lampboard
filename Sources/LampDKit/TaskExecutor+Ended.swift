@@ -16,7 +16,10 @@ extension TaskExecutor {
             process = MaskedProcess(inner: process, bwrap: bwrap, hiding: RunMask.hidden(paths, environment: environment))
         }
         if let folder = bundle.folder { process = BundledProcess(inner: process, folder: folder) }
-        if let grant = grant(record) { process = GrantedProcess(inner: process, grant: grant, home: home, privateFolder: paths.stateDirectory + "/run-private") }
+        if let grant = grant(record) {
+            process = GrantedProcess(inner: process, grant: grant, home: home, privateFolder: paths.stateDirectory + "/run-private",
+                                     lampd: .of(paths, selfPath: selfPath, home: home, environment: environment))
+        }
         let woke = wakesClaimed(by: id)
         var variables = RunVariables(run: id, task: record.id, project: Self.project(record), role: record.team?.role, origin: record.origin.rawValue,
                                      reason: woke.reason, items: ([record.item].compactMap { $0 } + woke.items).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }).values
@@ -89,7 +92,8 @@ extension TaskExecutor {
 
     /// The evidence of a run that ended: why, in one word, and what it moved.
     /// - Parameter stopBy: who a Stop written on its row was asked by, when one was.
-    func ended(_ result: TaskResult, record: TaskRecord, waits: Bool, items: Int, stopBy asked: String? = nil) -> RunEvidence {
+    /// - Parameter made: the products it put on its items (A-W15).
+    func ended(_ result: TaskResult, record: TaskRecord, waits: Bool, items: Int, made: Int = 0, stopBy asked: String? = nil) -> RunEvidence {
         var evidence = result.run ?? RunEvidence()
         let code = result.failure?.code
         evidence.timeout = RunTimeoutPolicy.of(record.spec, else: deadline, fired: code == .timeout)
@@ -99,7 +103,7 @@ extension TaskExecutor {
         evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: code, stopBy: asked ?? evidence.stoppedBy, asked: evidence.askedBy != nil, background: left && !stopped)
         let how: RunLiveness.Ended = result.outcome == .pass ? .succeeded : evidence.askedBy != nil ? .interrupted(code?.rawValue) : .failed(code?.rawValue)
         evidence.liveness = RunLiveness.classify(ended: how, work: waits ? .blocked : .open, text: result.text, background: left && !stopped,
-                                                 evidence: .init(items: items, files: result.products.count, tools: evidence.actions ?? 0, latestAt: result.endedAt))
+                                                 evidence: .init(items: items, files: result.products.count, tools: evidence.actions ?? 0, products: made, latestAt: result.endedAt))
         return evidence
     }
 }

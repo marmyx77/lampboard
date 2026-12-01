@@ -9,6 +9,8 @@ public struct ItemButton: Sendable, Equatable, Identifiable {
         case option(String), prior, pictures, give(String), already, notMine
         // Done at once.
         case did, step, drop, tick(Int, Bool), snooze(Date), wake, restore, keep, reopen, undo, change, retry(String?), close, clear, putAway, accept, split, run, join(String)
+        // The person's verdict on work in review (A-A18); changes carry the words written below.
+        case approve, askChanges, sendBack
         // Here, and nowhere else.
         case cancel, sendNow, next, resend, discard, again(String), copy(Int), popGive, popSnooze, popMore, popJoin
         // Out of the Inbox.
@@ -63,6 +65,9 @@ public struct ItemButton: Sendable, Equatable, Identifiable {
         case .split: return "split"
         case .run: return "run"
         case .join(let to): return "join." + to
+        case .approve: return "approve"
+        case .askChanges: return "requestChanges"
+        case .sendBack: return "sendBack"
         case .cancel: return "cancel"
         case .sendNow: return "sendNow"
         case .next: return "next"

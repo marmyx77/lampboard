@@ -55,6 +55,13 @@ struct ClaudeRunner {
             return reader.running.total > budget
         }
 
+        /// The stream's tokens so far and its session, for the budget's probe.
+        var said: (tokens: Int, session: String?) {
+            lock.lock()
+            defer { lock.unlock() }
+            return (reader.running.total, reader.session)
+        }
+
         var stream: ClaudeStreamReader {
             lock.lock()
             defer { lock.unlock() }
@@ -109,6 +116,12 @@ struct ClaudeRunner {
         let output: TaskProcessOutput
         var invocation = TaskRunner.invocation(spec, claude: claude, limits: limits, environment: inherited)
         if spec.steer == true { invocation.mailbox = mailbox }
+        // Its sub-agents' calls are not on its stream: held against its budget beside it (R3).
+        if let budget = spec.tokenBudget {
+            invocation.budgetProbe = RunBudgetProbe(budget: budget, projects: RunBudgetProbe.projects(configDir: spec.configDir, environment: inherited),
+                                                    stream: { [reading] in reading.said })
+        }
+        // On ACP the same: what it was given, its probe among it, goes behind lampd's own words.
         if let acp { invocation = acp.wrap(invocation, claude: claude) }
         do {
             output = try process.run(invocation, deadline: deadline) { line in
@@ -136,6 +149,11 @@ struct ClaudeRunner {
         }
         if case .asked(let signal)? = interruption { evidence.askedBy = RunFailureCause.signalName(signal) }
         if case .overBudget? = interruption { evidence.stoppedBy = RunEvidence.budget }
+        // What its sub-agents spent is said with what stopped it (R3).
+        if case .overBudget? = interruption, let budget = spec.tokenBudget, let probe = invocation.budgetProbe, let session = stream.session {
+            let side = probe.side(session)
+            if side > 0 { result.failure?.detail = "token budget of \(budget) exceeded: \(stream.running.total + side) spent, \(side) of them by its sub-agents" }
+        }
         let started = output.started ?? invocation
         evidence.invocation = RunInvocation(tool: started.tool, arguments: RunInvocation.kept(started.arguments), directory: spec.folder,
                                             variables: RunEnvironment.child(of: inherited, over: started.environment, mark: "").keys.sorted(),

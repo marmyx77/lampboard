@@ -65,6 +65,7 @@ extension HubInboxFeed {
         out["steps"] = item.steps.map { ($0.done ?? "-") + " " + $0.text + ($0.command.map { " $ " + $0 } ?? "") }
         out["slots"] = item.slots.map { ($0.file == nil ? "-" : "+") + " " + $0.text }
         out["actions"] = item.actions.map(shown)
+        out["products"] = item.products.map { "\($0.label) \($0.title) | \($0.status)" + ($0.link.map { " | " + $0.absoluteString } ?? "") }
         out["more"] = item.more.map(\.title)
         out["give"] = item.give.map(\.name)
         out["snoozes"] = item.snoozes().map { $0.title + ($0.small.map { " · " + $0 } ?? "") }
