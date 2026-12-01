@@ -242,7 +242,11 @@ public struct InboxList: Sendable {
 
     /// The badge: all of To do, whatever is being looked at.
     public var todoCount: Int { rows.filter(asks).count }
-    public var stuckCount: Int { rows.filter { view($0) == .waiting && group($0) == .stuck }.count }
+    public var stuckCount: Int { rows.filter { view($0) == .waiting && group($0) == .stuck && !Self.kept($0) }.count }
+
+    /// An answer with nobody to send it to: kept on its machine for whoever asked, as Paperclip keeps
+    /// an answer, and never «did not arrive» (Mac round, 01/12/2026).
+    public static func kept(_ row: Row) -> Bool { row.group == .stuck && row.facts?.route?.kind == ItemRoute.State.none }
     public var waitingCount: Int { rows.filter { view($0) == .waiting }.count + uncarried }
 
     public var tabs: [Tab] {
@@ -370,7 +374,8 @@ public struct InboxList: Sendable {
         }
         let check = waiting(.check), later = waiting(.later).sorted { ($0.backAt ?? .distantFuture) < ($1.backAt ?? .distantFuture) }
         let quiet = rows.filter { view($0) == .waiting && folded($0) && inProject($0) }
-        add("stuck", "Did not arrive", "", tone: .bad, waiting(.stuck))
+        add("stuck", "Did not arrive", "", tone: .bad, waiting(.stuck).filter { !Self.kept($0) })
+        add("kept", "Kept, nobody to send it to", "", waiting(.stuck).filter(Self.kept))
         let agent = waiting(.agent).filter { !folded($0) }
         add("agent", "With an agent", "\(agent.count)", agent)
         add("goeson", "Goes on by itself", "not counted", goingOn)
@@ -580,7 +585,7 @@ extension InboxList {
                 let who = name.map { $0 == row.project ? "" : " · \($0)" } ?? ""
                 return Line(icon: .wait, said: nil, under: row.project + account + who, right: "unverified", tone: .plain, gone: false)
             }
-            let stuck = group(row) == .stuck
+            let stuck = group(row) == .stuck && !Self.kept(row)
             return Line(icon: stuck ? .know : .wait, said: local[row.id]?.say.text ?? row.lastWords, under: (name ?? row.project) + account,
                         right: travel(row), tone: stuck ? .bad : .plain, gone: false)
         case .runs:
@@ -621,6 +626,7 @@ extension InboxList {
     private func travel(_ row: Row) -> String {
         if let held = local[row.id], held.travels { return held.stage == .sent ? "sent" : "sending" }
         if folded(row) { return "no word back" }
+        if Self.kept(row) { return "kept" }
         switch row.facts?.trip?.kind {
         case .sent?: return "sent"
         case .delivered?: return "delivered"

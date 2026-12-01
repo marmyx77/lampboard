@@ -122,8 +122,11 @@ extension InboxItem {
         }
         if conversation?.act == .conversation { buttons.append(ItemButton(.conversation, "Say it there")) }
         if has(.clear) { buttons.append(ItemButton(.putAway, "Put it away", style: .ghost)) }
-        return InboxTripBox(.bad, title: "Your \(what) did not arrive", buttons: buttons, text: why,
-                            rail: [.init((message ? "Said " : "Answered ") + words.when(since), .on), .init("Not delivered", .no), .init("Picked up"), .init("Done")])
+        // Nobody to send it to: kept on its machine for whoever asked, not lost.
+        let kept = facts?.route?.kind == ItemRoute.State.none
+        return InboxTripBox(kept ? .plain : .bad, title: kept ? "Your \(what) is kept: nobody to send it to yet" : "Your \(what) did not arrive", buttons: buttons, text: why,
+                            rail: [.init((message ? "Said " : "Answered ") + words.when(since), .on), kept ? .init("Kept here", .on) : .init("Not delivered", .no),
+                                   .init("Picked up"), .init("Done")])
     }
 
     private var noWordBox: InboxTripBox {

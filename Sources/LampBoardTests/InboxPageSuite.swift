@@ -196,6 +196,17 @@ enum InboxPageSuite {
             t.expectEqual(page.boxes[0].buttons.first?.title, "Start director")
             page = item(events, 20, route: nobody)!
             t.expect(ids(page.boxes[0].buttons).first != "retry", "nobody to send it to: \(page.boxes[0].buttons)")
+            // Nobody to send it to: kept for its asker, as Paperclip keeps an answer, never «did not arrive» (Mac round, 01/12).
+            t.expectEqual(page.boxes[0].title, "Your answer is kept: nobody to send it to yet")
+            t.expectEqual(page.boxes[0].tone, .plain)
+            t.expectEqual(page.boxes[0].rail.map(\.text), ["Answered 08:01", "Kept here", "Picked up", "Done"])
+            let kept = InboxPageSuite.list(rows(events, 20, route: nobody), 20) { $0.view = .waiting }
+            t.expectEqual(titles(kept), ["Kept, nobody to send it to: q"])
+            t.expectEqual(kept.stuckCount, 0)
+            t.expectEqual(kept.tabs[1].tone, .plain, "not red")
+            t.expect(!kept.column.text.contains("did not arrive") && !kept.column.bad, kept.column.text)
+            t.expectEqual(kept.line(kept.rows.first { $0.id == "q" }!).right, "kept")
+            t.expectEqual(kept.line(kept.rows.first { $0.id == "q" }!).tone, .plain)
         },
 
         TestCase("Done: by a check, an agent's word, the person's, a rule, never drawn alike; opened again, searched") { t in
