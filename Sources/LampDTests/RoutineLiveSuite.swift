@@ -118,8 +118,16 @@ enum RoutineLiveSuite {
                           "· nothing carries runs out on this machine: they are received and wait (lampd config: registro and executor are off)")
         },
         TestCase("the road for calls from outside: only an IPv4 address and a user's port; open, a call reaches its routine and nothing else of lampd's is there (R08)") { t in
-            for no in ["", "31010", "localhost:31010", "192.0.2.7", "192.0.2.7:80", "192.0.2.7:70000", "::1:31010", "192.0.2.7:31010:1"] { t.expectNil(RoutineDoor.address(no), no) }
-            t.expectEqual(RoutineDoor.address(" 0.0.0.0:31010 ").map { "\($0.host) \($0.port)" }, "0.0.0.0 31010")
+            for no in ["", "31010", "localhost:31010", "192.0.2.7", "192.0.2.7:80", "192.0.2.7:70000", "::1:31010", "192.0.2.7:31010:1", "0.0.0.0:31010", " 0.0.0.0:31010 ", "[::]:31010", "*:31010"] {
+                t.expectNil(RoutineDoor.address(no), no)
+            }
+            t.expectEqual(RoutineDoor.address(" 192.0.2.7:31010 ").map { "\($0.host) \($0.port)" }, "192.0.2.7 31010")
+            // Every network at once is refused, and said so.
+            for every in ["0.0.0.0:31010", "[::]:31010", "::"] {
+                t.expectEqual(RoutineDoor.refusal(every), "routineCalls names every network at once: write one address of this machine, its tailnet's, and a port (\"192.0.2.7:31010\")", every)
+            }
+            t.expectEqual(RoutineDoor.refusal("192.0.2.7:80"), "routineCalls takes a port from 1024 up")
+            t.expectNil(config(home(calls: "0.0.0.0:31010")).routineCalls, "not taken")
             t.expectEqual(LampDConfig.load(home(calls: "nowhere").configFile).problem.map { $0.contains("routineCalls") }, true)
             t.expectNil(config(home()).routineCalls, "off by default")
             guard let s = RoutineCallSuite.set(t, .bearer) else { return }
@@ -153,6 +161,19 @@ enum RoutineLiveSuite {
                 t.expect(said.hasPrefix("HTTP/1.1 404") || said.hasPrefix("HTTP/1.1 405"), "\(other): \(said.prefix(40))")
             }
             t.expectEqual(s.runs().count, 1)
+        },
+        TestCase("the routine clock turned from the Mac: the person's line turns it on and off; an agent's is refused, and it stays as it was (D300)") { t in
+            let p = home(), clock = R.Clock()
+            guard let d = R.desk(t, p, clock), (try? R.make(d)) != nil else { return t.fail("not made") }
+            t.expect(RoutineLink(paths: p, asker: .person, now: { clock.now }).wire().does(.clock), "the Mac is told it may")
+            t.expectEqual(RoutineLink(paths: p, asker: .agent, now: { clock.now }).act(RoutineAction(verb: .clock, yes: true)).why, "only the person does this from the Mac")
+            t.expectEqual(try? d.switchState().isOn, false)
+            t.expectNil(RoutineLink(paths: p, asker: .person, now: { clock.now }).act(RoutineAction(verb: .clock, yes: true)).why)
+            t.expectEqual(try? d.switchState().isOn, true)
+            t.expectEqual(try? d.switchState().by, "you")
+            t.expectEqual(RoutineLink(paths: p, asker: .person, now: { clock.now }).wire().timer, true)
+            t.expectNil(RoutineLink(paths: p, asker: .person, now: { clock.now }).act(RoutineAction(verb: .clock, yes: false)).why)
+            t.expectEqual(try? d.switchState().isOn, false)
         },
         TestCase("a timer's wake reads its role's standing checks, and no other wake does (R18)") { t in
             let p = home(), clock = R.Clock()
