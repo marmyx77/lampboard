@@ -119,8 +119,11 @@ extension StoreTransaction {
     }
 
     /// What the next run of an execution is woken for.
+    /// A retry is woken by its own reason, never one that starts afresh: it carries its first
+    /// run's wakes whole, and their reason is that run's (E-T10).
+    // theirs: server/src/services/heartbeat/retries.ts (wakeReason transient_failure_retry, the context not kept) at dadbc495
     func wakeReasons(of record: TaskRecord) throws -> [String] {
-        guard let run = try openRuns(of: record.id).last else { return [] }
+        guard let run = try openRuns(of: record.id).last, run.lane == nil || run.predecessor == nil else { return [] }
         return try all(Engine.Wake.self, where: "run = ? AND state IN ('queued', 'claimed')", [.text(run.id)], order: "requestedAt, rowid").map(\.reason)
     }
 
