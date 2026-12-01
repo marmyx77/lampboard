@@ -23,7 +23,7 @@ enum PhoneRoadSuite {
         init(_ c: CostCircuit, role: String = "read") {
             process.executableURL = URL(fileURLWithPath: c.binary)
             process.arguments = ["v1-stdio", "--device", "phone", "--role", role]
-            process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_SYSTEMD_RUN": c.home + "/bin/systemd-run", "LAMPD_SYSTEMCTL": c.home + "/bin/systemctl", "TZ": "UTC"]
+            process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_CLAUDE_ENGINE": "cli", "LAMPD_SYSTEMD_RUN": c.home + "/bin/systemd-run", "LAMPD_SYSTEMCTL": c.home + "/bin/systemctl", "TZ": "UTC"]
             process.standardInput = input
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice
@@ -76,7 +76,7 @@ enum PhoneRoadSuite {
         let process = Process(), out = Pipe()
         process.executableURL = URL(fileURLWithPath: c.binary)
         process.arguments = args
-        process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_SYSTEMD_RUN": c.home + "/bin/systemd-run", "LAMPD_SYSTEMCTL": c.home + "/bin/systemctl", "TZ": "UTC"].merging(environment) { _, new in new }
+        process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_CLAUDE_ENGINE": "cli", "LAMPD_SYSTEMD_RUN": c.home + "/bin/systemd-run", "LAMPD_SYSTEMCTL": c.home + "/bin/systemctl", "TZ": "UTC"].merging(environment) { _, new in new }
         process.standardInput = FileHandle(forReadingAtPath: file)
         process.standardOutput = out
         process.standardError = FileHandle.nullDevice

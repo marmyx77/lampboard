@@ -367,3 +367,35 @@ public enum NewSession {
         return (made + agentTags(start) + end).filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
+
+extension NewSession {
+    /// A test's own home on a machine (the Hub's test seam): absolute, standardized with
+    /// no `.` or `..` component, under /tmp/ and not /tmp itself, nothing a quote or a
+    /// control character could break. Nil for anything else: never a person's home.
+    public static func testHome(_ path: String) -> String? {
+        guard path.hasPrefix("/"), path.count <= 512, !path.contains("'"),
+              !path.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7F }) else { return nil }
+        let parts = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard !parts.contains("."), !parts.contains(".."), parts.count >= 2, parts[0] == "tmp" else { return nil }
+        return "/" + parts.joined(separator: "/")
+    }
+
+    /// What says where a home really is on its machine: `realpath -e`, under `sh`.
+    public static func realpathScript(_ path: String) -> String { posix("exec realpath -e -- " + shellQuoted(path)) }
+
+    /// The test's home as its machine resolves it: the path asked must be a test home, and
+    /// so must where it leads; a link from /tmp to anywhere else is refused. This Mac's
+    /// /tmp is /private/tmp, and is taken for /tmp.
+    public static func resolvedTestHome(_ path: String, real: String?) -> String? {
+        guard testHome(path) != nil, var real = real?.trimmingCharacters(in: .whitespacesAndNewlines), !real.isEmpty else { return nil }
+        if real.hasPrefix("/private/tmp/") { real = String(real.dropFirst("/private".count)) }
+        return testHome(real)
+    }
+
+    /// A script run on a machine in that home, whole: the login shell there expands
+    /// nothing of it, and `sh` reads it with HOME and LAMPBOARD_HOME already the test's.
+    public static func inHome(_ home: String, _ script: String) -> String {
+        let q = shellQuoted(home)
+        return "env HOME=\(q) LAMPBOARD_HOME=\(q) sh -c " + shellQuoted(script)
+    }
+}

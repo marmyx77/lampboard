@@ -75,6 +75,8 @@ enum RemoteCommand {
         on host: String, script: String, timeout: TimeInterval = AppConfig.remoteProbeTimeout, maxOutput: Int? = nil
     ) -> Result<Data, RemoteCommandError> {
         precondition(RemoteHostList.isUsable(host), "host names are validated before they get here")
+        // The tests' machine is reached by ProjectSource alone, in its own home.
+        if HubTestNode.isTestHost(host) { return .failure(.unreachable("the tests' machine is reached through its lampd only")) }
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")

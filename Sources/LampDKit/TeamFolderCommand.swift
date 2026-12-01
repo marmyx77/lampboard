@@ -25,7 +25,9 @@ public enum TeamFolderCommand {
         .init(path: ["team", "catalog"], values: ["search", "kind", "category", "folder"], flags: ["json", "installed"], freeText: true,
               usage: "team catalog [--search w] [--kind bundled|optional] [--category c] [--installed --folder f] [--json]"),
         .init(path: ["team", "inspect"], flags: ["json"], words: 1...1, usage: "team inspect <team> [--json]"),
-        .init(path: ["team", "chat"], values: ["project"], usage: "team chat --project p"),
+        .init(path: ["team", "chat"], values: ["project", "task"], flags: ["welcome"],
+              usage: "team chat --project p [--welcome] [--task <suggestion>]   (the chat with its primary; the welcome asked once; a suggestion made a task)"),
+        .init(path: ["team", "primary"], values: ["project", "role"], usage: "team primary --project p [--role r]   (who the person talks to there; the person's to choose)"),
     ]
 
     public static func run(_ arguments: [String], paths: LampDPaths, input: () -> Data, git: GitSource = .live, asker: RoutineAsker = .person, now: Date = Date()) -> Output? {
@@ -42,7 +44,8 @@ public enum TeamFolderCommand {
             case "install", "preview": return try TeamInstallCommand.run(arguments[1], g, try folder(g), arguments, paths: paths, git: git, asker: asker, now: now)
             case "catalog": return try TeamInstallCommand.catalog(g)
             case "inspect": return try TeamInstallCommand.inspect(g)
-            case "chat": return try chat(try SkillCommand.need(g, "project"), paths: paths, now: now)
+            case "chat": return try ChatDesk(paths: paths, now: { now }).run(g, asker: asker)
+            case "primary": return try ChatDesk.primary(g, paths: paths, asker: asker)
             default: return nil
             }
         } catch let usage as SkillCommand.Usage {
@@ -174,30 +177,5 @@ public enum TeamFolderCommand {
             }
             if type(folder + "/" + path) != nil { throw SkillShelf.Problem("\(path) is there already\nnothing written in \(folder)") }
         }
-    }
-
-    // MARK: the chat
-
-    static func chat(_ project: String, paths: LampDPaths, now: Date) throws -> Output {
-        let teams = TeamsConfig.load(paths.teamsFile)
-        guard let team = teams.projects[project] else { throw SkillShelf.Problem("\(project) has no team in teams.json") }
-        guard let chief = team.director ?? team.roles?.first else { throw SkillShelf.Problem("\(project) has nobody to talk to") }
-        var seed = StandingChat.Seed(organization: project)
-        if let folder = team.folder, let text = FileManager.default.contents(atPath: folder + "/CLAUDE.md").flatMap({ String(data: $0, encoding: .utf8) }) {
-            seed.goals = text.split(separator: "\n").filter { $0.hasPrefix("- Goal:") }.map { $0.dropFirst(7).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        }
-        let file = paths.stateDirectory + "/chats.json"
-        try LampDPaths.makeDirectory(paths.stateDirectory)
-        let chat = try FileLock.with(file + ".lock") { () -> StandingChat in
-            let decoder = JSONDecoder(), encoder = JSONEncoder()
-            decoder.dateDecodingStrategy = .iso8601
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.sortedKeys]
-            let had = try FileManager.default.contents(atPath: file).map { try decoder.decode([StandingChat].self, from: $0) } ?? []
-            let out = StandingChat.open(had, project: project, role: chief, seed: seed, id: UUID().uuidString, at: now)
-            if out.chats != had { try AtomicFile.write(try encoder.encode(out.chats), to: file) }
-            return out.chat
-        }
-        return Output(text: "chat \(chat.id) with \(chat.role)\n\n\(chat.prompt)", code: 0)
     }
 }

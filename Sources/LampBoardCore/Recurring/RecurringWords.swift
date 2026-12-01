@@ -25,8 +25,8 @@ public enum RecurringWords {
         guard let road else {
             return "Only \(machine) itself can call it: calls from outside are off there (routineCalls in lampd's configuration)."
         }
-        let host = road.split(separator: ":").first.map(String.init) ?? road
-        return host == "0.0.0.0" ? "Heard on every network \(machine) is on, port \(road.split(separator: ":").last ?? "")." : "Heard on \(host) only."
+        // One address only: lampd refuses every network at once (`RoutineDoor`).
+        return "Heard on \(road.split(separator: ":").first.map(String.init) ?? road) only."
     }
 
     /// The warning over a call that needs nothing.

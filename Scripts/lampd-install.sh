@@ -14,6 +14,10 @@
 #     ~/.local/lib/lampd/<version>-<commit>/lampd, and the link
 #     ~/.local/bin/lampd, which the unit and the phones' lines run;
 #   - the contract's runner and what it reads into ~/.local/lib/lampd/contract/;
+#   - the ACP bridge Claude runs on (E-E33, D405), pinned and checked by its npm hash, into
+#     ~/.local/lib/lampd/acp/ by Scripts/acp-bridge-install.sh: lampd's own, never global.
+#     When it cannot be installed, lampd is installed all the same and the person is told
+#     how to run Claude on the command line instead (LAMPD_CLAUDE_ENGINE=cli);
 #   - deploy/lampd/*.service and *.timer into ~/.config/systemd/user/, each with
 #     a first line naming its commit; a unit of the same name that is not one of
 #     these copies is refused, never overwritten;
@@ -144,6 +148,18 @@ run install -m 0755 deploy/lampd/lampd-contract.sh "$STAGE/lampd-contract.sh"
 run rm -rf "$LIB/contract"
 run mv "$STAGE" "$LIB/contract"
 say "contract: $LIB/contract"
+
+# The ACP bridge: every Claude run's engine unless a role or the machine says the command line.
+if [ "$DRY" = 1 ]; then
+    say "would install the ACP bridge into $LIB/acp (Scripts/acp-bridge-install.sh)"
+elif Scripts/acp-bridge-install.sh "$LIB/acp"; then
+    say "ACP bridge: $LIB/acp"
+else
+    printf '\033[33m⚠\033[0m %s\n' "the ACP bridge was not installed: Claude runs on ACP will not start on this machine (lampd never runs them on the command line by itself)."
+    say "to run them on the command line instead, give lampd LAMPD_CLAUDE_ENGINE=cli:"
+    say "    systemctl --user edit lampd.service   then add   [Service]  Environment=LAMPD_CLAUDE_ENGINE=cli"
+    say "or run this installer again once node 22 and npm are here."
+fi
 
 for file in deploy/lampd/*.service deploy/lampd/*.timer deploy/lampd/*.socket; do
     target="$UNITS/$(basename "$file")"

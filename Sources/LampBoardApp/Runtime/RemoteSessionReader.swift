@@ -54,6 +54,8 @@ struct RemoteSessionReader {
     /// half-open TCP connection to a sleeping node would otherwise hold the poll
     /// open for minutes.
     private func run() -> Data? {
+        // The tests' machine is reached by ProjectSource alone, in its own home.
+        if HubTestNode.isTestHost(host) { return nil }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
         process.arguments = RemoteCommand.hardening + [

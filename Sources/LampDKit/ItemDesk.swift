@@ -153,8 +153,8 @@ public struct ItemDesk {
             }
         case .seen, .done, .clear, .acceptUnverified, .respond, .skip, .dismiss:
             break
-        // Judged with the store's rows, in its own write (`ItemDesk+Review`).
-        case .approve, .requestChanges, .sendBack:
+        // Judged with the store's rows, in its own write (`ItemDesk+Review`, `MadeStars`).
+        case .approve, .requestChanges, .sendBack, .star:
             break
         }
         return nil
@@ -172,6 +172,7 @@ public struct ItemDesk {
     public func take(_ action: RegistroAction, device: String, now: Date) throws -> ItemRefusal? {
         if Self.requestVerbs.contains(action.verb) { return try take(request: action, device: device, now: now).refused }
         if Self.reviewVerbs[action.verb] != nil { return try review(action, device: device, now: now) }
+        if action.verb == .star { return try star(action, now: now) }
         // Outside the desk's lock: what a step starts writes the Registro itself.
         if action.verb == .step { return step(action, now: now) }
         if action.verb == .drop { return drop(action, device: device, now: now) }
@@ -311,8 +312,8 @@ public struct ItemDesk {
             }) ?? []
         case .seen, .snooze, .done, .clear, .acceptUnverified, .split, .tick, .wake, .join, .close, .spoke, .archive, .restore, .keep, .unread, .decideBy:
             return []
-        // Its role's wake is in the same write as the verdict.
-        case .approve, .requestChanges, .sendBack:
+        // Its role's wake is in the same write as the verdict; a star wakes nobody.
+        case .approve, .requestChanges, .sendBack, .star:
             return []
         }
     }

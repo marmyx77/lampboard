@@ -59,6 +59,8 @@ public struct TaskExecutor {
     /// session. Read outside every transaction.
     public var preamble: (TaskRecord) -> String? = { _ in nil }
     public var goal: (String) -> String? = { _ in nil }
+    /// A task's own goal, by its item (T-G02): carried before its project's.
+    public var itemGoal: (String) -> TaskGoal? = { _ in nil }
     /// The brakes there are, for retries (`RetrySwitch`); another set only in a check.
     package var brakes = RetrySwitch.built
     /// The dice of a retry's delay.

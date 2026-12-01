@@ -32,6 +32,16 @@ struct HubStartPage: View {
     @State private var more = false
     @State private var task = ""
     @State private var tried = false
+    /// «Choose…» open, and the folder the sheet itself put in (else the person's own).
+    @State private var browsing = false
+    @State private var proposed: String?
+    @StateObject private var folders = HubFolders()
+    /// What the machine's lampd said of its agent, before anybody is hired (T-O15).
+    @State private var tested: String?
+    @State private var testing = false
+    /// The first agent (T-O15): its role, and its name, which the role fills unless the person wrote one.
+    @State private var agentRole = "chief"
+    @State private var agentName = FirstTaskBrief.defaultName
     @ObservedObject var interview: HubInterview
     let talk: (String, String) -> Void
 
@@ -69,21 +79,37 @@ struct HubStartPage: View {
                 CraftField(label: "Name") { RecInput(placeholder: "shop", text: $p.name, wide: true, id: "hub.np.name") }
                 CraftField(label: "What it is for") { RecInput(placeholder: "", text: $p.purpose, wide: true) }
                 CraftField(label: "Goal") { RecInput(placeholder: "", text: $p.goal, wide: true, id: "hub.np.goal") }
-                CraftField(label: "Folder") {
-                    Text(project.folderName.isEmpty ? "—" : "\(project.folder), on \(machine.isEmpty ? "this Mac" : machine)")
-                        .font(.system(size: 11.5, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-                }
+                CraftField(label: "Folder") { folderLine }
+                if browsing || p.folderProblem != nil { folderChooser }
             }
             CraftCard(title: "Who runs it") {
                 CraftField(label: "Machine") {
                     RecSelect(options: [(value: "", title: "This Mac")] + hosts.map { (value: $0, title: $0) }, value: $machine, wide: true, id: "hub.np.machine")
-                        .onChange(of: machine) { _, host in p.parent = host.isEmpty ? HubNewProjectPage.defaultParent : "" }
+                        .onChange(of: machine) { _, host in placeFor(host) }
+                }
+                if door == .talk || door == .task {
+                    CraftField(label: "First agent") {
+                        HStack(spacing: 8) {
+                            RecSelect(options: Self.roles, value: $agentRole, least: 150, id: "hub.np.agentRole")
+                                .onChange(of: agentRole) { _, role in agentName = Self.named(agentName, role: role) }
+                            RecInput(placeholder: FirstTaskBrief.defaultName, text: $agentName, wide: true, id: "hub.np.agentName")
+                        }
+                    }
                 }
                 CraftField(label: "Account") {
                     HStack(spacing: 8) {
                         HubInactive(.account, label: "Account", value: p.account, place: place).frame(width: 188, alignment: .leading)
-                        CrewOffControl(title: "Test it", why: "Not here yet: no machine tests an account when it is asked")
+                        if machine.isEmpty {
+                            CrewOffControl(title: "Test it", why: "This Mac keeps no lampd to test an account with: a machine's lampd does")
+                        } else {
+                            Button(testing ? "Testing…" : "Test it") { Task { await testAccount() } }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
+                                .disabled(testing).accessibilityIdentifier("hub.np.test")
+                        }
                     }
+                }
+                if let tested, !machine.isEmpty {
+                    Text(tested).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(HubPalette.muted).fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 13 + 130 + 12).padding(.trailing, 13).padding(.bottom, 6).accessibilityIdentifier("hub.np.tested")
                 }
             }
             Text("How to start").css(13, .semibold).padding(.top, 4).padding(.bottom, 8)
@@ -95,7 +121,7 @@ struct HubStartPage: View {
             if let why = interview.why { RecWrong(text: why).padding(.top, 8) }
             if door == .none, start != .none || more { teamSection }
             moreSection
-            HubPageProblems(problems: p.name.isEmpty ? [] : project.problems).padding(.top, 10)
+            HubPageProblems(problems: p.name.isEmpty ? [] : project.problems.filter { $0 != p.folderProblem }).padding(.top, 10)
             if let result = teams.result, !teams.busy { Text(result).wraps(12).foregroundStyle(HubPalette.muted).padding(.top, 10) }
             HStack(spacing: 6) {
                 Button(door.create) { create() }.buttonStyle(RecButtonStyle(kind: .primary))
@@ -112,6 +138,106 @@ struct HubStartPage: View {
             return true
         })
         .accessibilityIdentifier("hub.newProject")
+        .onReceive(HubStartTest.shared.$wish) { test($0) }
+        .task { if machine.isEmpty, p.parent == HubNewProjectPage.defaultParent { placeFor("") } else if !machine.isEmpty, p.parent.isEmpty { placeFor(machine) } }
+    }
+
+    // MARK: where it goes (the fault of 1 December: a machine's folder started at /)
+
+    private var local: [String] { teams.projects.attached.filter { $0.host == nil }.map(\.path) }
+
+    private var folderLine: some View {
+        HStack(spacing: 8) {
+            Text(project.folderName.isEmpty ? "\(p.parent.isEmpty ? "—" : p.parent + "/…"), on \(machine.isEmpty ? "this Mac" : machine)"
+                 : "\(project.folder), on \(machine.isEmpty ? "this Mac" : machine)")
+                .font(.system(size: 11.5, design: .monospaced)).lineLimit(1).truncationMode(.middle).accessibilityIdentifier("hub.np.folder")
+            if folders.loading, !browsing { ProgressView().controlSize(.small) }
+            Button(browsing ? "Close" : "Choose…") { browse(!browsing) }.buttonStyle(MockLinkStyle(size: 12, weight: .regular))
+                .accessibilityIdentifier("hub.np.choose")
+        }
+    }
+
+    /// The folder it goes in, typed or chosen, and why it will not do, under it.
+    private var folderChooser: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            RecInput(placeholder: machine.isEmpty ? "/Users/you/Development" : "/home/you/Development", text: $p.parent, wide: true,
+                     wrong: p.folderProblem != nil, mono: true, id: "hub.np.parent")
+            if let wrong = p.folderProblem { RecWrong(text: wrong + (browsing ? "" : " Choose one of \(machine.isEmpty ? "this Mac" : machine)."))
+                    .accessibilityIdentifier("hub.np.folderProblem") }
+            if browsing {
+                HubFolderBrowser(folders: folders, host: machine.isEmpty ? nil : machine, local: local) { chosen in
+                    p.parent = chosen
+                    proposed = nil
+                    browsing = false
+                }
+            } else if p.folderProblem != nil {
+                Button("Choose a folder of \(machine.isEmpty ? "this Mac" : machine)…") { browse(true) }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
+            }
+        }
+        .padding(.leading, 13 + 130 + 12).padding(.trailing, 13).padding(.bottom, 8)
+    }
+
+    private func test(_ w: [String: String]) {
+        guard !w.isEmpty else { return }
+        if let name = w["name"] { p.name = name }
+        if let host = w["machine"] { machine = host }
+        if let parent = w["parent"] { p.parent = parent }
+        if let goal = w["goal"] { p.goal = goal }
+        if w["team"] != nil { p.team = TeamDraft.chief(name: p.name.isEmpty ? "project" : p.name) }
+        if let n = w["door"].flatMap(Int.init), let d = Door(rawValue: n) { door = d }
+        if w["choose"] != nil { browse(true) }
+        let host: String? = machine.isEmpty ? nil : machine
+        if let go = w["go"], let base = folders.listing { Task { await folders.open(host: host, path: base.child(go), local: local) } }
+        if w["up"] != nil, let up = folders.listing?.parent { Task { await folders.open(host: host, path: up, local: local) } }
+        if w["use"] != nil, let here = folders.listing?.path { p.parent = here; proposed = nil; browsing = false }
+        if w["create"] != nil { create() }
+        if w["test"] != nil { Task { await testAccount() } }
+        if let role = w["agentRole"] { agentRole = role; agentName = Self.named(agentName, role: role) }
+        if let name = w["agentName"] { agentName = name }
+    }
+
+    static let roles: [(value: String, title: String)] = FirstTaskBrief.roles.map { (value: $0.key, title: $0.name) }
+    static func named(_ current: String, role: String) -> String { FirstTaskBrief.agentName(current, role: role) }
+
+    /// `lampd agents test --no-hello` there: the agent is there and can start, and nothing is spent.
+    private func testAccount() async {
+        testing = true
+        defer { testing = false }
+        let host = machine
+        let folder = p.folderProblem == nil ? p.parent : "/tmp"
+        let spec = TaskSpec(id: "new-project-test", adapter: .claude, folder: folder, instructions: "A test of the account before a team is made.")
+        guard let data = try? JSONEncoder().encode(spec) else { return }
+        let script = NewSession.posix("f=$(mktemp \"${TMPDIR:-/tmp}/lampboard-spec.XXXXXXXX\") || exit 1; printf %s \(data.base64EncodedString()) | base64 -d > \"$f\"; "
+                                      + "\"$HOME/.local/bin/lampd\" agents test --spec \"$f\" --no-hello 2>&1; s=$?; rm -f \"$f\"; echo \"exit $s\"")
+        let out = await ProjectSource.ssh(host, script) ?? "\(host) did not answer."
+        guard host == machine else { return }
+        let said = TeamFolder.applied(out)
+        tested = (said.passed ? "✓ " : "") + said.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func browse(_ open: Bool) {
+        browsing = open
+        guard open else { return }
+        let start = p.folderProblem == nil ? p.parent : nil
+        Task { await folders.open(host: machine.isEmpty ? nil : machine, path: start, local: local) }
+    }
+
+    /// The machine changed: its projects folder, as its lampd knows it (this Mac's from
+    /// its own projects); what the person typed themselves is theirs and stays.
+    private func placeFor(_ host: String) {
+        let typed = !p.parent.isEmpty && p.parent != proposed && p.parent != HubNewProjectPage.defaultParent
+        browsing = false
+        tested = nil
+        folders.forget()
+        if !typed { p.parent = "" }
+        Task {
+            let listing = await folders.open(host: host.isEmpty ? nil : host, path: nil, local: local)
+            guard host == machine, let listing else { return }
+            if p.parent.isEmpty || p.parent == proposed {
+                p.parent = listing.projects
+                proposed = listing.projects
+            }
+        }
     }
 
     private func doorRow(_ d: Door) -> some View {
@@ -146,7 +272,7 @@ struct HubStartPage: View {
             if door == .task, words.isEmpty { return }
             // A project with one lead role, its chief, then its first conversation.
             var made = project
-            if made.team == nil { made.team = TeamDraft.blank(name: made.name) }
+            if made.team == nil { made.team = TeamDraft.chief(name: made.name, agent: agentName) }
             let host = machine
             Task {
                 guard await teams.create(made) else { return }
@@ -172,17 +298,11 @@ struct HubStartPage: View {
     }
 
     @ViewBuilder private var moreSection: some View {
-        Button(more ? "Less" : "More: where it goes, its repository, the rules, the budget") { more.toggle() }.buttonStyle(MockLinkStyle(size: 12, weight: .regular))
+        Button(more ? "Less" : "More: where it comes from, its repository, the rules, the budget") { more.toggle() }.buttonStyle(MockLinkStyle(size: 12, weight: .regular))
             .padding(.top, 14).accessibilityIdentifier("hub.np.more")
         if more {
             VStack(alignment: .leading, spacing: 12) {
-                HubPageSection(title: "Where it goes") {
-                    HubPageField(label: "In the folder", hint: machine.isEmpty ? nil : "An absolute path on \(machine).") {
-                        HStack {
-                            TextField(machine.isEmpty ? "/Users/you/Development" : "/home/you/Development", text: $p.parent).textFieldStyle(.roundedBorder).accessibilityIdentifier("hub.np.parent")
-                            if machine.isEmpty { Button("Choose…", action: choose).buttonStyle(HubButtonStyle()) }
-                        }
-                    }
+                HubPageSection(title: "About it") {
                     HubPageField(label: "Where it comes from") { TextField("", text: $p.origin).textFieldStyle(.roundedBorder) }
                     HubPageField(label: "Who it is for") { TextField("", text: $p.audience).textFieldStyle(.roundedBorder) }
                     HubPageField(label: "Repository", hint: "LampBoard adds the remote; it does not create the repository on GitHub.") {
@@ -219,13 +339,6 @@ struct HubStartPage: View {
         }
     }
 
-    private func choose() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        if panel.runModal() == .OK, let url = panel.url { p.parent = url.path }
-    }
 }
 
 /// The pages of teams and skills at the centre.

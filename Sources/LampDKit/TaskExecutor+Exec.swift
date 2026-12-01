@@ -73,6 +73,8 @@ extension TaskExecutor {
             case .refused(let why): barred = why
             }
         }
+        // Its role's engine, the person's word kept by lampd (E-E33): after the grant is asked, being theirs.
+        spec = RoleEngines.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
         let (told, scratch) = told(TokenedProcess(inner: placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), token: token),
                                    record: record, run: n, home: home, bundle: bundle, now: startedAt)
         var result = barred.map { TaskRunner.unrun(spec, $0, cause: Self.notAllowed, started: startedAt, now: now()) }

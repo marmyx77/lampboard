@@ -39,7 +39,8 @@ struct RunSpawn {
 
     /// - Parameter folder: its folder, opened once (`RunFolder.open`): it starts there by the
     ///   descriptor, never by a path that can be changed between a look and the start.
-    static func start(_ tool: String, _ arguments: [String], directory: String, folder: Int32? = nil, environment: [String: String], keep: [Int32] = []) throws -> RunSpawn {
+    static func start(_ tool: String, _ arguments: [String], directory: String, folder: Int32? = nil, environment: [String: String], keep: [Int32] = [],
+                      ownGroup: Bool = true) throws -> RunSpawn {
         let input = try pipe(), output = try pipe(), errors = try pipe()
         var actions = fileActions()
         posix_spawn_file_actions_init(&actions)
@@ -54,8 +55,9 @@ struct RunSpawn {
         var attributes = spawnAttributes()
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        // Its own group; the signals lampd ignores or holds are its own to have.
-        var flags = Int32(POSIX_SPAWN_SETPGROUP) | Int32(POSIX_SPAWN_SETSIGDEF) | Int32(POSIX_SPAWN_SETSIGMASK)
+        // Its own group, unless it is a part of the run that starts it (the ACP engine's
+        // bridge); the signals lampd ignores or holds are its own to have.
+        var flags = (ownGroup ? Int32(POSIX_SPAWN_SETPGROUP) : 0) | Int32(POSIX_SPAWN_SETSIGDEF) | Int32(POSIX_SPAWN_SETSIGMASK)
         #if canImport(Darwin)
         flags |= Int32(POSIX_SPAWN_CLOEXEC_DEFAULT)
         #endif
@@ -164,8 +166,7 @@ enum RunPipe {
         guard put(fd, data, until: stopped) else { return }
         while !stopped() {
             for mail in mailbox.next() {
-                guard put(fd, mail.line, until: stopped) else { return }
-                if mail.now, !put(fd, RunMail.interrupt(id: mail.id), until: stopped) { return }
+                guard put(fd, mail.written, until: stopped) else { return }
             }
             // Its turn is over, and nothing written waits to be taken by it.
             if shared.sawResultAt != nil, mailbox.pending == 0, mailbox.close() { return }

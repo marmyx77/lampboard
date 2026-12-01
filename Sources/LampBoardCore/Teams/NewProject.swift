@@ -91,13 +91,16 @@ public struct NewProject: Sendable, Equatable {
         return base + "/" + folderName
     }
 
+    /// Why the folder it goes in will not do, or nil: said where the folder is chosen.
+    public var folderProblem: String? {
+        !parent.hasPrefix("/") || parent.split(separator: "/").contains("..") ? "The folder goes in an absolute path, on this Mac or on the machine." : nil
+    }
+
     /// What stops Create, one sentence each; empty when it can go.
     public var problems: [String] {
         var out: [String] = []
         if folderName.isEmpty { out.append("The project needs a name with letters or digits.") }
-        if !parent.hasPrefix("/") || parent.split(separator: "/").contains("..") {
-            out.append("The folder goes in an absolute path, on this Mac or on the machine.")
-        }
+        if let folderProblem { out.append(folderProblem) }
         if account.range(of: #"^[A-Za-z0-9][A-Za-z0-9._@+-]*\z"#, options: .regularExpression) == nil {
             out.append("The account is a name: letters, digits, . _ @ + -")
         }

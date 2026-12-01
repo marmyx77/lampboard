@@ -545,7 +545,7 @@ enum SkillVerbSuite {
             // A shelf written before there were pins is read as it is.
             t.expectEqual((try? JSONDecoder().decode(SkillShelf.self, from: Data("{\"skills\":[],\"roles\":{\"a/b\":[\"x\"]}}".utf8)))?.roles, ["a/b": ["x"]])
         },
-        TestCase("onboarding-chat-route :35 :55 by the verb: one chat, opened at once from everywhere; no item, no task, no wake") { t in
+        TestCase("onboarding-chat-route :35 :55 by the verb: one chat, opened at once from everywhere; one item to talk on (T-O08), no task, no wake") { t in
             let p = TeamSuite.home()
             TeamSuite.teams(p, "{\"shop\":{\"mode\":\"org\",\"director\":\"ceo\",\"folder\":\"\(p.home)/shop\",\"roles\":[\"ceo\"]}}")
             put(p.home + "/shop", "CLAUDE.md", "- Goal: Launch a robotics newsletter\n- Goal:\n- Other: x\n")
@@ -557,7 +557,7 @@ enum SkillVerbSuite {
             let said = box.all
             t.expectEqual(said.count, 1)
             t.expect(said.first?.contains("- Goal: Launch a robotics newsletter") == true, said.first ?? "")
-            t.expectEqual(RegistroStore(paths: p).state().all.count, 0)
+            t.expectEqual(RegistroStore(paths: p).state().all.map(\.item.id), ["chat-shop"], "one item, its talk")
             t.expectEqual(TaskLedger(paths: p).snapshot().tasks.count, 0)
             // No wake either: a team's wakes are the store's (p-work), no longer a ledger file.
             t.expectEqual(Store.exists(p) ? ((try? Store.open(p).read { try $0.query("SELECT count(*) AS n FROM wakes").first?["n"]?.int }) ?? -1) : 0, 0)

@@ -10156,6 +10156,37 @@ started, and no role's clock ever rang, director included (audit of 3.0.0, facts
 
 **Signal to revisit.** A team that spends more in a night than its caps say: then the brakes of
 D242 come first.
+## D405 · Claude Code runs on ACP by default; the command line is said
+
+**Decided.** By the owner, 1 December 2026 (E-E33, option B): every Claude run starts on the Agent
+Client Protocol, through the bridge `claude-agent-acp` pinned at 0.107.3, unless the person sets a
+role to the command line (`lampd role engine`, the Mac's role page) or a spec says it. One engine is
+never put in the other's place: an ACP that cannot start ends its run as one that could not start, and
+says how to choose the command line. `Scripts/lampd-install.sh` installs the bridge into
+`~/.local/lib/lampd/acp`, its npm hash checked against the pinned one (a lock that names another is
+refused before anything is fetched, and `npm ci` checks every other package); when that fails, it
+says so and how to run Claude on the command line. The Mac installs no part of lampd. `LAMPD_CLAUDE_ENGINE=cli` in lampd's own environment makes the
+command line the machine's default (a run cannot set it). `lampd task acp` stands between the run and the bridge: the
+bridge is given the very words the command line would have been given (a word it cannot take refuses
+the run), runs the person's own `claude`, and its raw messages are printed as the command line prints
+them, so usage, receipts, rate limits, the log and Stop read them unchanged. A message said now is
+steered into the running turn; `lampd task cancel-turn` ends a turn and the run goes on. Every ask
+for permission is refused, as the command line refuses it with nobody there; a mode the session says
+that is not the one asked ends the run. A role that writes only in its folder is confined on ACP as on the command line,
+with lampd, the bridge's package and node read only (theirs leaves ACP unconfined and asks for the
+command line). A run's budget counts its sub-agents' spend on either engine: Claude Code writes them
+beside the conversation the same way.
+
+**Why.** Steering a turn, cancelling one, typed rate limits: what Paperclip's default lane has.
+A tool the bridge's session has and `-p` has not (EnterPlanMode, ExitPlanMode, SendToProject,
+SendToProjectContext) is taken away: nothing more on ACP than on the command line.
+
+**Not built, by the owner's word (1 December).** Paperclip's approve-all for the asks of an ACP run:
+they are refused, as on the command line. A warm agent kept between runs: Paperclip keeps none by
+default either. The confinement of a role on ACP stays.
+
+**Signal to revisit.** A bridge version that changes what `session/set_mode` takes, or a run refused
+for a word of the command line that the bridge could have been given.
 
 ## D289 · A task that needs the person's review is not done without it
 

@@ -26,6 +26,8 @@ extension TaskExecutor {
             try tx.tell(run)
             try CheckoutDesk(paths: paths).claimed(tx, run, record)
             try WakeDesk(paths: paths).read(tx, run, &rendered, footing: footing, state: state)
+            // T-G06: every run is told the goal it carries, in its prompt: `claude -p` and ACP read the same words.
+            rendered.spec.instructions = Self.goalPrompted(rendered.spec.instructions, goal: footing.goal)
             // What was rendered is this run's alone: the task keeps its own words.
             record.status = .ready
             record.reason = nil
@@ -44,18 +46,27 @@ extension TaskExecutor {
         } ?? nil
     }
 
+    static let goalLead = "The goal, the person's: "
+
+    /// The instructions with the goal said first, once; as they are when it is said already or there is none.
+    static func goalPrompted(_ instructions: String, goal: String?) -> String {
+        guard let goal, !goal.isEmpty, !instructions.contains(goalLead) else { return instructions }
+        return goalLead + Untrusted.line(goal) + "\n\n" + instructions
+    }
+
     /// The session a run starts on, or the note a fresh one starts from (E-E35): asked
     /// when the run starts, never carried from when it was queued.
     func footing(execution id: String, run n: Int, state: RegistroState, now: Date) -> WakeDesk.Footing {
         var out = WakeDesk.Footing()
         guard let store = try? Store.open(paths),
-              let known = try? store.read({ tx -> (TaskRecord, Date?)? in
+              let known = try? store.read({ tx -> (TaskRecord, Date?, String?)? in
                   guard let record = try tx.record(id) else { return nil }
-                  return (record, try WakeDesk.lastRead(tx, .of(record)))
+                  return (record, try WakeDesk.lastRead(tx, .of(record)), try tx.get(Engine.Execution.self, id)?.item)
               }) else { return out }
-        let (record, read) = known
+        let (record, read, item) = known
         out.preamble = preamble(record)
-        out.goal = record.team.flatMap { goal($0.project) }
+        // T-G02: a task's own goal first, its project's beside it.
+        out.goal = TaskGoal.told(own: item.flatMap(itemGoal), project: record.team.flatMap { goal($0.project) })
         let (session, left) = nextSession(of: record, prompt: record.spec.adapter == .claude ? out.preamble ?? record.spec.appendSystemPrompt : nil)
         out.session = session
         let current = record.team.flatMap { RoleFiles.fingerprint(folder: record.spec.folder, role: $0.role) }

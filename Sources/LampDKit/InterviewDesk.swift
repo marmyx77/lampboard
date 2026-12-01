@@ -167,16 +167,55 @@ public struct InterviewDesk {
         try store.write { _ = try $0.query("UPDATE interviews SET closedAt = ? WHERE task = ? AND closedAt IS NULL", [.text(EngineRowCodec.stamp($0.at)), .text(task)]) }
     }
 
+    // MARK: the skill
+
+    /// The first-task skill its brief names, where a run's bundle takes it from: the run
+    /// of an interview's task is given it (T-O04); nil for any other task.
+    public static func skill(paths: LampDPaths, task: String) -> RunBundle.Skill? {
+        guard Store.exists(paths), let desk = try? InterviewDesk(paths: paths), let found = try? desk.interview(task), found.task == task else { return nil }
+        let folder = paths.stateDirectory + "/skills-builtin/" + FirstTaskSkill.name, file = folder + "/SKILL.md"
+        let text = Data(FirstTaskSkill.markdown.utf8)
+        if FileManager.default.contents(atPath: file) != text {
+            do {
+                try LampDPaths.makeDirectory(folder)
+                try AtomicFile.write(text, to: file, mode: 0o644)
+            } catch { return nil }
+        }
+        return RunBundle.Skill(name: FirstTaskSkill.name, folder: folder)
+    }
+
     // MARK: the gate
 
-    /// What a run makes, that a first task may not before its yes.
-    static let makes: Set<String> = ["task run", "task start", "team wake", "team apply", "team install", "routine new", "routine offer", "skill add", "skill new"]
+    /// What a run makes, that a first task may not before its yes: work, a hire, a
+    /// deliverable, recurring work, a skill (T-O05). Asking the person is not making.
+    static let makes: Set<String> = ["task run", "task start", "team wake", "team apply", "team install", "routine new", "routine offer", "routine duplicate",
+                                     "skill add", "skill new", "skill fork", "item new", "item give", "item split", "item run", "item deliver", "item product",
+                                     "item require", "work assign", "work part", "work depends", "work take", "role draft", "role duplicate", "role write", "role approve"]
+
+    /// Whether these words make something; `item new --kind question` only asks the person.
+    static func isMaking(_ arguments: [String]) -> Bool {
+        guard arguments.count > 1, makes.contains("\(arguments[0]) \(arguments[1])") else { return false }
+        if arguments[0] == "item", arguments[1] == "new", let i = arguments.firstIndex(of: "--kind"), i + 1 < arguments.count {
+            return arguments[i + 1] != ItemKind.question.rawValue
+        }
+        return true
+    }
+
+    /// What `work depends --on` names: what the item would wait for.
+    static func blockers(_ arguments: [String]) -> [String] {
+        guard arguments.prefix(2) == ["work", "depends"], let i = arguments.firstIndex(of: "--on"), i + 1 < arguments.count else { return [] }
+        return arguments[i + 1].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+    }
 
     /// Why a run of a first task may not do this yet, or nil. Another task of the same
-    /// role is not held.
+    /// role is not held. A child made to wait for its first task is refused even after
+    /// the yes: the first task waits for the child (T-O14).
     public static func refusal(_ arguments: [String], task: String?, paths: LampDPaths) -> String? {
-        guard let task, arguments.count > 1, makes.contains("\(arguments[0]) \(arguments[1])"), Store.exists(paths),
-              let desk = try? InterviewDesk(paths: paths), let interview = try? desk.interview(task), interview.closedAt == nil, let context = try? desk.context(task) else { return nil }
-        return FirstTaskGate.creation(context)
+        guard let task, isMaking(arguments), Store.exists(paths),
+              let desk = try? InterviewDesk(paths: paths), let interview = try? desk.interview(task) else { return nil }
+        let waits = blockers(arguments)
+        guard interview.closedAt == nil else { return FirstTaskGate.dependency(of: task, waitsFor: waits) }
+        guard let context = try? desk.context(task) else { return nil }
+        return FirstTaskGate.creation(context, waitsFor: waits)
     }
 }

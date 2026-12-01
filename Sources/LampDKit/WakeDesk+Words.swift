@@ -26,7 +26,7 @@ extension WakeDesk {
         let read = "lampd item list --project \(scope.project) --open"
         var parts: [String] = []
         if let preamble { parts.append(preamble) }
-        if let goal = footing.goal { parts.append("The project's goal, the person's: \(Untrusted.line(goal))") }
+        if let goal = footing.goal { parts.append(TaskExecutor.goalLead + Untrusted.line(goal)) }
         parts.append("You are \(scope.role) of \(scope.project). You are woken" + (TeamWaker.reasons(wakes).map { " (\($0))" } ?? "") + ".")
         parts += TeamWaker.freshParts(footing.session == nil, handoff: footing.note, read: read)
         if let entry = item {

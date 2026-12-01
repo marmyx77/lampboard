@@ -34,21 +34,29 @@ public struct ItemUpload: Codable, Equatable, Sendable {
     }
 }
 
-/// A picture asked for, from an offset.
+/// A picture asked for, from an offset; or, with `product`, the bytes its machine keeps of what an
+/// agent delivered, for its card (A-W13): asked by the product's id, never by a path or an address.
 public struct ItemFetch: Codable, Equatable, Sendable {
     public var item: String
     public var file: String
     public var offset: Int
+    public var product: String?
 
-    public init(item: String, file: String, offset: Int = 0) {
+    public init(item: String, file: String, offset: Int = 0, product: String? = nil) {
         self.item = item
         self.file = file
         self.offset = offset
+        self.product = product
     }
+
+    /// A product's bytes, for its card.
+    public static func product(_ id: String, item: String, offset: Int = 0) -> ItemFetch { ItemFetch(item: item, file: "", offset: offset, product: id) }
 
     public var problem: String? {
         if !V1Validation.isSessionId(item) { return "not an item id" }
-        if !ItemFile.isId(file) { return "not a picture's id" }
+        if let product {
+            if !ProductPreview.isId(product) { return "not a product's id" }
+        } else if !ItemFile.isId(file) { return "not a picture's id" }
         return offset < 0 ? "not an offset" : nil
     }
 }
@@ -63,9 +71,11 @@ public struct ItemPiece: Codable, Equatable, Sendable {
     public var data: String?
     public var last: Bool?
     public var why: String?
+    /// The product whose bytes these are, when a card asked (`ItemFetch.product`).
+    public var product: String?
 
     public init(id: String? = nil, item: String, file: ItemFile? = nil, offset: Int? = nil, data: String? = nil,
-                last: Bool? = nil, why: String? = nil) {
+                last: Bool? = nil, why: String? = nil, product: String? = nil) {
         self.id = id
         self.item = item
         self.file = file
@@ -73,6 +83,7 @@ public struct ItemPiece: Codable, Equatable, Sendable {
         self.data = data
         self.last = last
         self.why = why
+        self.product = product
     }
 }
 

@@ -166,7 +166,10 @@ enum WakeRound {
         for row in rows where enabled.contains(row.project) {
             guard let role = row.role, let entry = state[row.item] else { continue }
             for word in entry.thread where word.message.by == "you" && word.message.what == nil && !word.way.delivered && !word.way.unknown {
-                guard tx.at.timeIntervalSince(word.message.at) <= RegistroState.answerWindow, word.message.at >= row.createdAt else { continue }
+                // A message's moment is kept to the second, the row's to the millisecond: one written in the
+                // second it was given is after it (the rehearsal's comment a second after the assignment).
+                let given = Date(timeIntervalSince1970: (row.createdAt.timeIntervalSince1970).rounded(.down))
+                guard tx.at.timeIntervalSince(word.message.at) <= RegistroState.answerWindow, word.message.at >= given else { continue }
                 let text = word.message.text.trimmed
                 guard !text.isEmpty else { continue }
                 let wake = WakeDesk.make(.init(project: row.project, role: role), .commented, source: .onDemand, item: row.item,

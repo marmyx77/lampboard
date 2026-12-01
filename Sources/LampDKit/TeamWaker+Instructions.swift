@@ -18,7 +18,7 @@ extension TeamWaker {
         let read = "lampd item list --project \(project) --open"
         var parts: [String] = []
         if let preamble { parts.append(preamble) }
-        if let goal { parts.append("The project's goal, the person's: \(Untrusted.line(goal))") }
+        if let goal { parts.append("The goal, the person's: \(Untrusted.line(goal))") }
         parts.append("You are \(director), \(isDirector ? "the director" : "a role") of \(project). You are woken because something changed of class since your last wake"
                      + (reasons(wakes).map { " (\($0))" } ?? "") + ".")
         // After who it is: a role's own words come first, as ever.

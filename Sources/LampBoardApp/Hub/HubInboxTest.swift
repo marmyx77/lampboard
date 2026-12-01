@@ -34,6 +34,7 @@ extension HubInboxFeed {
             "machine": Self.sent,
             "asked": HubInboxTestMachine.shared.asked.map { "\($0.view ?? "done") \($0.by ?? "all") \($0.query ?? "")" },
             "uploads": HubInboxTestMachine.shared.uploads.count, "pictures": files.shown.count,
+            "made": madeReport, "lines": HubInboxTestMachine.shared.lines,
         ]
         guard let item else { return out }
         let goes = item.goes
@@ -65,7 +66,9 @@ extension HubInboxFeed {
         out["steps"] = item.steps.map { ($0.done ?? "-") + " " + $0.text + ($0.command.map { " $ " + $0 } ?? "") }
         out["slots"] = item.slots.map { ($0.file == nil ? "-" : "+") + " " + $0.text }
         out["actions"] = item.actions.map(shown)
-        out["products"] = item.products.map { "\($0.label) \($0.title) | \($0.status)" + ($0.link.map { " | " + $0.absoluteString } ?? "") }
+        out["products"] = item.products.map { "\($0.label) \($0.title) | \($0.status)" + ($0.by.map { " | by " + $0 } ?? "") + ($0.link.map { " | " + $0.absoluteString } ?? "") }
+        out["productsOpen"] = productsOpen
+        out["previews"] = previews.report
         out["more"] = item.more.map(\.title)
         out["give"] = item.give.map(\.name)
         out["snoozes"] = item.snoozes().map { $0.title + ($0.small.map { " · " + $0 } ?? "") }
@@ -135,6 +138,7 @@ extension HubInboxFeed {
     /// `{"payload": {…}}`, `{"offline": true}`, `{"refuse": {…}}`.
     func applyTest(_ wish: [String: Any]) -> Bool {
         let machine = HubInboxTestMachine.shared
+        if let look = wish["made"] as? [String: Any] { madeTest(look) }
         if let name = wish["listPicture"] as? String { return HubListTest.picture(name) }
         if let pages = wish["pages"], !HubListTest.pages(pages) { return false }
         if let payload = wish["payload"] {
@@ -236,5 +240,25 @@ extension HubInboxFeed {
         }
         if let key = wish["key"] as? String { return self.key(key) }
         return true
+    }
+}
+
+/// «Made» as the tests read it and press it (A-W11).
+@MainActor
+extension HubInboxFeed {
+    var madeReport: [String: Any] {
+        let shown = made.shown(rows), stars = ProductGallery.stars(rows)
+        return ["starred": made.starred, "agent": made.agent ?? NSNull(), "project": made.project ?? NSNull(), "pages": made.pages, "more": shown.next,
+                "agents": ProductGallery(rows).agents,
+                "groups": shown.groups.map { group in group.id + (stars[group.id] != nil ? " *" : "") + " | " + group.products.map { $0.title + ($0.by.map { " by " + $0 } ?? "") }.joined(separator: ", ") }]
+    }
+
+    /// `{"starred": true}`, `{"agent": "qa"}`, `{"project": "shop"}`, `{"more": true}`, `{"star": id, "off": true}`.
+    func madeTest(_ look: [String: Any]) {
+        if let starred = look["starred"] as? Bool { made.starred = starred; made.pages = 1 }
+        if let agent = look["agent"] as? String { made.agent = agent.isEmpty ? nil : agent; made.pages = 1 }
+        if let project = look["project"] as? String { made.project = project.isEmpty ? nil : project; made.pages = 1 }
+        if look["more"] as? Bool == true { made.pages += 1 }
+        if let id = look["star"] as? String { act(id, .star, on: look["off"] as? Bool == true ? false : true) }
     }
 }

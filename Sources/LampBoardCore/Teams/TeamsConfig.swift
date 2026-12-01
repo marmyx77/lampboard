@@ -33,6 +33,15 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
         public internal(set) var settings: [String: Engine.JSON]?
         /// A program of the person's, told of every role that becomes ready by their yes (T-H14).
         public internal(set) var onHired: String?
+        /// The person's primary agent here: whom the first conversation and the chat are
+        /// with (T-O12). The first role made wins once; the person's choice wins; a role that
+        /// leaves or is ended is cleared, and a paused one stays.
+        public internal(set) var primary: String?
+        /// Whether it was ever crowned: once it was, nothing crowns another by itself.
+        public internal(set) var primaryInitialized: Bool?
+
+        /// Whom to talk to: the primary, else the director, else the first role.
+        public var primaryRole: String? { primary ?? director ?? roles?.first }
         /// The same on the folder of its account, as the machine found it.
         public func on(configDir: String?) -> Team {
             var team = self
@@ -73,6 +82,38 @@ public struct TeamsConfig: Codable, Equatable, Sendable {
 }
 
 extension TeamsConfig {
+    // theirs: server/src/services/primary-agent.ts#initializePrimaryAgent at dadbc495
+    // theirs: server/src/services/primary-agent.ts#clearPrimaryAgent at dadbc495
+    /// The primary after a change of the team (T-O12): one that is no role any more is
+    /// cleared and stays initialized; the first role made crowns itself once, the
+    /// director first when it is among those made.
+    public static func crowned(_ entry: Team, joining: [String]) -> Team {
+        var out = entry
+        let roles = (out.roles ?? []) + [out.director].compactMap { $0 }
+        if let primary = out.primary, !roles.contains(primary) { out.primary = nil }
+        if out.primaryInitialized != true, let first = out.director.flatMap({ joining.contains($0) ? $0 : nil }) ?? joining.first {
+            out.primary = first
+            out.primaryInitialized = true
+        }
+        return out
+    }
+
+    /// The person's own choice: a role of the team, and it is the primary from now on.
+    public static func choosing(_ entry: Team, primary role: String) -> Team? {
+        guard ((entry.roles ?? []) + [entry.director].compactMap { $0 }).contains(role) else { return nil }
+        var out = entry
+        out.primary = role
+        out.primaryInitialized = true
+        return out
+    }
+
+    /// An ended role is nobody's primary; the initialization stays, so nothing crowns another.
+    public static func ending(_ entry: Team, role: String) -> Team {
+        var out = entry
+        if out.primary == role { out.primary = nil }
+        return out
+    }
+
     /// The file's bytes: one entry a project, keys sorted.
     public func encoded() throws -> Data {
         let encoder = JSONEncoder()
@@ -90,8 +131,9 @@ extension TeamsConfig {
                          tokens: previous?.tokens, timeoutSeconds: previous?.timeoutSeconds, inactivitySeconds: previous?.inactivitySeconds, model: previous?.model, effort: previous?.effort,
                          settings: previous?.settings)
         entry.onHired = previous?.onHired
+        (entry.primary, entry.primaryInitialized) = (previous?.primary, previous?.primaryInitialized)
         if previous?.director != team.director { entry.directorSession = nil }
-        return entry
+        return crowned(entry, joining: (entry.roles ?? []).filter { !(previous?.roles ?? []).contains($0) })
     }
 
     /// What a change of a team's files registers of it, and nothing else of them (D270).
@@ -107,6 +149,8 @@ extension TeamsConfig {
         if entry.director != manager || entry.mode != team.mode { entry.directorSession = nil }
         (entry.mode, entry.account) = (team.mode, team.account)
         if team.mode == .flat || manager != nil { entry.director = manager }
-        return entry
+        // A director that left is nobody's: cleared, as its primary is (T-O12).
+        if let director = entry.director, let roles = entry.roles, !roles.isEmpty, !roles.contains(director) { entry.director = nil; entry.directorSession = nil }
+        return crowned(entry, joining: (entry.roles ?? []).filter { joining.contains($0) })
     }
 }

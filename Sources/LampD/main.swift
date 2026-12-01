@@ -126,7 +126,7 @@ func option(_ name: String, in list: [String] = arguments) -> String? {
 func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
-           status | doctor | usage | look | replay <flow.jsonl> | projects | places | answers | move | name [<name>] |
+           status | doctor | usage | look | replay <flow.jsonl> | projects | folders | places | answers | move | name [<name>] |
            mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | catalog | routine | guard | stop | resume | away |
            agents | version
     """)
@@ -676,6 +676,12 @@ case "compare":
     for line in lines.rows { print(line) }
     print(lines.summary)
     exit(lines.same ? 0 : 1)
+
+case "folders":
+    let listed = FoldersCommand.run(arguments, paths: paths, caller: .current(environment: environment))
+    if listed.code == 1 { fail(listed.text, code: 1) }
+    print(listed.text)
+    exit(listed.code)
 
 case "projects":
     // What a device asks with its action key (W3): the list, as JSON, after

@@ -28,6 +28,8 @@ public enum LampDArguments {
         var known: Set<String>? = nil
         /// Takes `-- <folder>`.
         var folder = false
+        /// Takes every word after `--` as it is: another program's (the ACP engine's Claude Code).
+        var rest = false
         /// Its options carry a person's words: `-h` may be one of them.
         var freeText = false
         /// 2 asks Claude Code to block a call, so the hook's verb never ends with it.
@@ -64,6 +66,7 @@ public enum LampDArguments {
         Verb(path: ["answers", "cap"], values: ["project"], words: 1...1, known: ["anyone", "not_creator", "human_only", "none"],
              usage: "answers cap --project <p|*> anyone|not_creator|human_only|none   (the person's alone)"),
         Verb(path: ["projects", "list"], usage: "projects list"),
+        Verb(path: ["folders"], values: ["in"], usage: FoldersCommand.usage),
         Verb(path: ["projects", "attach"], folder: true, usage: "projects attach -- <folder>"),
         Verb(path: ["projects", "detach"], folder: true, usage: "projects detach -- <folder>"),
         Verb(path: ["move"], values: ["session"], flags: ["back"], folder: true,
@@ -166,6 +169,7 @@ public enum LampDArguments {
         Verb(path: ["item", "require"], values: ["item", "deliverable"], repeated: ["deliverable"], flags: ["none"],
              usage: "item require --item id [--deliverable key=Label … | --none]   (the person's review a task needs, and where it stands)"),
         Verb(path: ["item", "product", "preview"], values: ["product"], usage: "item product preview --product id   (the first rows of a delivered CSV)"),
+        Verb(path: ["item", "product", "star"], values: ["item"], flags: ["off"], usage: "item product star --item id [--off]   (the person's star on «Made»; --off takes it away)"),
         Verb(path: ["pattern"], usage: "pattern   (lampd's own: a form's patterns on standard input, in a process that can be stopped)"),
         Verb(path: ["item", "stats"], values: ["project", "role", "since"], flags: ["json", "rules"],
              usage: "item stats [--project p] [--role r] [--since <day>|<moment>|-<n>m|h|d] [--rules] [--json]   (counts, never a word of an item)"),
@@ -189,6 +193,8 @@ public enum LampDArguments {
         Verb(path: ["grant", "revoke"], values: ["project", "role"], usage: "grant revoke --project <p> --role <r>   (the person's alone)"),
         Verb(path: ["task", "say"], values: ["id", "text"], flags: ["now"], usage: "task say --id <task> --text <words> [--now]   (the person's alone)"),
         Verb(path: ["task", "guard"], values: ["group", "mark", "grace"], usage: "task guard --group <n> --mark <word>"),
+        Verb(path: ["task", "acp"], values: ["bridge", "node", "claude"], rest: true, usage: "task acp --bridge <path> [--node <path>] --claude <path> -- <claude's words>   (a run's, on the ACP engine)"),
+        Verb(path: ["task", "cancel-turn"], values: ["id"], usage: "task cancel-turn --id <task>   (the person's alone: the turn it is in ends, the run goes on)"),
         Verb(path: ["task", "list"], usage: "task list"),
         Verb(path: ["task", "history"], values: ["before"], flags: ["json"], usage: "task history [--before <at>,<run>] [--json]"),
         Verb(path: ["skill"], values: ["reference"], words: 0...1, known: ["path", "hook"],
@@ -254,6 +260,8 @@ public enum LampDArguments {
         Verb(path: ["role", "retry"], values: ["project", "role"], usage: "role retry --project p --role r   (tries again what failed, now; the test spends)"),
         Verb(path: ["role", "approve"], values: ["project", "role"], usage: "role approve --project p --role r   (your yes to its proposal: written, tested, ready; the test spends)"),
         Verb(path: ["role", "reject"], values: ["project", "role"], usage: "role reject --project p --role r   (not now)"),
+        Verb(path: ["role", "engine"], values: ["project", "role", "engine"], flags: ["json"],
+             usage: "role engine --project p --role r [--engine acp|cli|default] [--json]   (how Claude Code runs: read by anybody, set by the person)"),
         Verb(path: ["role", "may"], values: ["project", "role", "propose", "allow", "deny", "reset", "assign"], repeated: ["allow", "deny", "reset"], flags: ["json"],
              usage: "role may --project p --role r [--propose on|off] [--allow s]… [--deny s]… [--reset s]… [--assign team|project|r,r] [--json]"),
         Verb(path: ["role", "template"], values: ["name", "as", "project"], freeText: true,
@@ -291,11 +299,12 @@ public enum LampDArguments {
         Verb(path: ["folder", "show"], values: ["id"], flags: ["json"], usage: "folder show --id <worktree or run> [--json]"),
         Verb(path: ["folder", "check"], values: ["id"], usage: "folder check --id <worktree>   (why it stays, or that it may go)"),
         Verb(path: ["folder", "remove"], values: ["id"], usage: "folder remove --id <worktree>   (git worktree remove; only one lampd made, with nothing in it git has not)"),
-        Verb(path: ["goal", "show"], values: ["project"], flags: ["json"], usage: "goal show --project p [--json]"),
+        Verb(path: ["goal", "show"], values: ["project", "item"], flags: ["json"], usage: "goal show --project p [--item id] [--json]"),
         Verb(path: ["ask"], usage: "ask   (a team page's ask from a phone: one JSON object on standard input, its answer as JSON; an agent's acts refused)"),
-        Verb(path: ["goal", "set"], values: ["project", "text", "measure", "target", "current", "by", "status", "owner", "expect"], freeText: true,
+        Verb(path: ["goal", "set"], values: ["project", "item", "text", "measure", "target", "current", "by", "status", "owner", "expect"], freeText: true,
              usage: "goal set --project p [--text t] [--measure m] [--target n] [--current n] [--by yyyy-MM-dd] "
-                 + "[--status planned|active|achieved|cancelled] [--owner r] [--expect revision]   (an empty value clears one)"),
+                 + "[--status planned|active|achieved|cancelled] [--owner r] [--expect revision]   (an empty value clears one)\n"
+                 + "goal set --project p --item id --text t   (a task's own goal; empty: it carries its project's again)"),
         Verb(path: ["guard"], refusal: 1, usage: "guard   (Claude Code's PreToolUse hook: the call on standard input)"),
         Verb(path: ["stop"], values: ["project"], usage: "stop [--project p]   (every agent, or one project's team; a turn already running is not interrupted)"),
         Verb(path: ["resume"], values: ["project"], usage: "resume [--project p]"),
@@ -341,6 +350,7 @@ public enum LampDArguments {
             let word = rest[i]
             if word == "--help" || word == "-h" { return refused(nil) }
             if word == "--" {
+                if verb.rest { break }
                 guard verb.folder, rest.count - i == 2 else { return refused("-- takes one folder") }
                 words.append(rest[i + 1])
                 break

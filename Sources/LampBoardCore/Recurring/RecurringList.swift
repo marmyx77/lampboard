@@ -171,6 +171,24 @@ public struct RecurringList: Sendable, Equatable {
              text: (m.wire?.timer == true ? "Its recurring work runs on \(m.host) by itself. " : "") + "You cannot change it from here now.")
     }
 
+    /// The routine clock of each machine that answers: on, its times start by themselves.
+    public struct Clock: Sendable, Equatable, Identifiable {
+        public var host: String
+        public var on: Bool
+        /// Its lampd takes the switch from here.
+        public var can: Bool
+        public var id: String { host }
+        public var words: String {
+            on ? "The clock is on: due times start by themselves on \(host)."
+               : "The clock is off: \(host) keeps these times and starts nothing by itself."
+        }
+        public var button: String { on ? "Turn the clock off" : "Turn the clock on" }
+    }
+
+    public static func clocks(_ machines: [RecurringMachine]) -> [Clock] {
+        machines.compactMap { m in m.wire.map { Clock(host: m.host, on: $0.timer, can: $0.does(.clock)) } }
+    }
+
     /// Said while it is true: nothing looks at the times, and a run asked for waits.
     static func sleeping(_ machines: [RecurringMachine]) -> Note? {
         let asleep = machines.filter { $0.wire?.timer == false }

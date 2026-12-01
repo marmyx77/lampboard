@@ -21,7 +21,10 @@ enum ReviewRuleSuite {
             _ = try tx.claim(Engine.Work.self, "w", column: "version", seen: .int(1), set: ["role": .text("engineer")], by: "test")
             let spec = TaskSpec(id: "e1", adapter: .claude, folder: "/w/shop", instructions: "x")
             try tx.insert(Engine.Execution(id: "e1", item: "w", origin: "auto", status: "ready", spec: spec, createdAt: now, updatedAt: now))
-            try tx.insert(Engine.Run(execution: "e1", n: 1, state: .running, unit: "u", account: "a", at: now))
+            // Its run handed it over and ended: nothing else looks after it (A-A18).
+            var run = Engine.Run(execution: "e1", n: 1, state: .succeeded, unit: "u", account: "a", at: now)
+            run.endedAt = now
+            try tx.insert(run)
             if handedOver { try WorkReviewDesk.handedOver(tx, "w", by: "shop/engineer") }
             if policy != .anyone { try WorkReviewDesk.set(tx, "w", policy, by: "you") }
         }

@@ -18,6 +18,15 @@ struct HubRecurringPage: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     Text("Recurring work").tracking(-0.2).css(20, .bold)
                     RecHint("Work that comes back by itself, across all projects.")
+                    ForEach(RecurringList.clocks(recurring.machines)) { c in
+                        HStack(spacing: 10) {
+                            Text(c.words).wraps(12.5).foregroundStyle(c.on ? HubPalette.ink : HubPalette.muted).frame(maxWidth: .infinity, alignment: .leading)
+                            Button(c.button) { recurring.clock(c.host, on: !c.on) }
+                                .buttonStyle(RecButtonStyle(kind: c.on ? .ghost : .primary, size: .small))
+                                .disabled(!c.can).why(c.can ? nil : "lampd on \(c.host) does not take this from here yet")
+                        }
+                        .padding(.top, 12)
+                    }
                     ForEach(list.notes) { note in
                         Group {
                             if note.again { RecNote(note) { Button("Try again") { recurring.readAgain() }.buttonStyle(RecButtonStyle()) } } else { RecNote(note) }
