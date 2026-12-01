@@ -73,6 +73,7 @@ public struct TeamWaker {
         }
         wakes.merge(roles(now: now, enabled: enabled, teams: teams, stopped: stopped, projectStopped: projectStopped)) { director, _ in director }
         executor.recover(now: now, enabled: enabled, teams: teams, stopped: stopped)
+        executor.watch(now: now, enabled: enabled, stopped: stopped, projectStopped: projectStopped)
         return wakes
     }
 }

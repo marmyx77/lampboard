@@ -192,7 +192,7 @@ extension RecoverySuite {
                 let all = Set(RetrySwitch.Brake.allCases)
                 t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 20, built: all) }, [], "retries off: nothing is due")
                 WorkF.switchOn(p)
-                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 20) }, [], "the word alone: nothing is due")
+                t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 20, built: []) }, [], "the word with no brake: nothing is due")
                 t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 20, built: all) }, [t0 + 100, t0 + 120])
                 t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 101, built: all) }, [t0 + 120])
                 t.expectEqual(try store.read { try RecoveryDesk.moments($0, after: t0 + 500, built: all) }, [])

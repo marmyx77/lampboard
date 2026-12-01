@@ -1,0 +1,70 @@
+import Foundation
+import LampBoardCore
+@testable import LampDKit
+import TestKit
+
+/// A piece of work in review that nothing looks after is stalled, and its verdict is the
+/// person's on its row; one that something looks after is answered there (A-A18). Cases of
+/// Paperclip's `issue-review-attention` and `issue-stalled-review-decision-routes`.
+enum ReviewStallSuite {
+
+    typealias Q = RequestCircuitSuite
+    typealias A = AgentAnswerSuite
+    typealias R = ReportLoopSuite
+
+    static func review(_ lampd: RealLampD, _ item: String = "w") -> ItemReview? { ReviewFacts.read(Q.desk(lampd).paths)[item] }
+    static func sql(_ lampd: RealLampD, _ text: String) { DecisionCircuitSuite.sql(lampd, text) }
+
+    static let suite = TestSuite("lampd: a review nothing looks after", [
+
+        // theirs: server/src/__tests__/issue-review-attention.test.ts › issue review attention › surfaces a pathless agent-owned review as stalled and a queued recovery as covered
+        TestCase("attention :110: a review with no path is stalled and takes the three verbs; a wake of its role covers it") { t in
+            guard let lampd = A.home(t), R.inReview(lampd) != nil else { return t.fail("no review") }
+            t.expectEqual(review(lampd)?.stalled, true)
+            t.expectNil(review(lampd)?.path)
+            t.expect(review(lampd)?.awaitsVerdict == true, "the verdict is the person's, on the row")
+            try? Q.store(lampd)?.write { tx in
+                _ = try WakeDesk.request(tx, WakeDesk.make(.init(project: "shop", role: "engineer"), .commented, source: .onDemand, item: "w", by: .person, "you", at: tx.at))
+            }
+            t.expectEqual(review(lampd)?.stalled, false)
+            t.expectEqual(review(lampd)?.path, ItemReview.Path.wake.rawValue)
+            t.expect(review(lampd)?.awaitsVerdict == false, "answered where it is looked after")
+        },
+        // theirs: server/src/__tests__/issue-review-attention.test.ts › issue review attention › reports every healthy review path as covered
+        TestCase("attention :146: a request asked from the work, a run going, a monitor, a recovery: each covers it, by its kind") { t in
+            guard let lampd = A.home(t) else { return }
+            ReviewRuleSuite.reviewing(lampd)
+            t.expectEqual(review(lampd)?.stalled, true, "its run ended: nothing")
+            t.expectEqual(ReviewRuleSuite.card(lampd, "c1", to: "shop/qa").code, 0)
+            t.expectEqual(review(lampd)?.path, "request")
+            t.expectEqual(review(lampd)?.pathItem, "c1")
+            sql(lampd, "UPDATE requests SET state = 'accepted' WHERE item = 'c1'")
+            sql(lampd, "UPDATE runs SET state = 'running', endedAt = NULL WHERE execution = 'e1'")
+            t.expectEqual(review(lampd)?.path, "run")
+            sql(lampd, "UPDATE runs SET state = 'succeeded' WHERE execution = 'e1'")
+            sql(lampd, "INSERT INTO itemMonitors (item, nextAt, monitorJson) VALUES ('w', '2099-01-01T00:00:00.000Z', '{}')")
+            t.expectEqual(review(lampd)?.path, "monitor")
+            sql(lampd, "UPDATE itemMonitors SET nextAt = '2000-01-01T00:00:00.000Z'")
+            t.expectEqual(review(lampd)?.stalled, true, "a monitor whose time is past looks after nothing")
+            sql(lampd, """
+                INSERT INTO recoveryActions (id, project, item, cause, fingerprint, owner, nextAction, state, attempts, maxAttempts, offersRetry, createdAt, updatedAt)
+                VALUES ('r1', 'shop', 'w', 'review_path_lost', 'f', 'lampd', 'Restore the review path', 'active', 0, 3, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
+                """)
+            t.expectEqual(review(lampd)?.path, "recovery")
+        },
+        // theirs: server/src/__tests__/issue-stalled-review-decision-routes.test.ts › stalled review decision routes › rejects stale or covered reviews and serializes concurrent decisions
+        TestCase("stalled :590, covered: a verdict on a review a request looks after is refused, and nothing moves; stalled again, it is taken") { t in
+            guard let lampd = A.home(t) else { return }
+            ReviewRuleSuite.reviewing(lampd)
+            t.expectEqual(ReviewRuleSuite.card(lampd, "c1", to: "shop/qa").code, 0)
+            let covered = lampd.run(["work", "verdict", "--item", "w", "--approve"])
+            t.expectEqual(covered.code, 2)
+            t.expect(covered.out.contains("looked after already") && covered.out.contains("c1"), covered.out)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .inReview)
+            sql(lampd, "UPDATE requests SET state = 'cancelled' WHERE item = 'c1'")
+            t.expectEqual(review(lampd)?.stalled, true)
+            t.expectEqual(lampd.run(["work", "verdict", "--item", "w", "--approve"]).code, 0)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .done)
+        },
+    ])
+}

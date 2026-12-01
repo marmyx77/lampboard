@@ -26,7 +26,7 @@ extension WakeDesk {
         let read = "lampd item list --project \(scope.project) --open"
         var parts: [String] = []
         if let preamble { parts.append(preamble) }
-        if let goal = footing.goal { parts.append("The project's goal, the person's: \(Untrusted.line(goal))") }
+        if let goal = footing.goal { parts.append(TaskExecutor.goalLead + Untrusted.line(goal)) }
         parts.append("You are \(scope.role) of \(scope.project). You are woken" + (TeamWaker.reasons(wakes).map { " (\($0))" } ?? "") + ".")
         parts += TeamWaker.freshParts(footing.session == nil, handoff: footing.note, read: read)
         if let entry = item {
@@ -35,9 +35,14 @@ extension WakeDesk {
             parts.append(row?.run == run.id
                 ? "Your piece of work is \(id). It was checked out for you, by this run: do not take it again."
                 : "The piece of work you are woken for is \(id), and it is not in your hands (\(row?.state.rawValue ?? "unknown")): lampd work take --item \(id) before you work on it, and leave it if that answers no.")
-            let detail = entry.item.detail.map { "\n" + $0 } ?? ""
-            parts.append(Untrusted.quoted(WakeWords.cut(entry.item.title + detail, WakeWords.descriptionChars, more: "lampd item show --item \(id)")))
+            // Whole where the conversation may not have it; else its title, and where to read the rest (A-M04).
+            let whole = readsWhole(fresh: footing.session == nil, wakes: wakes, run: run)
+            let detail = whole ? entry.item.detail.map { "\n" + $0 } ?? "" : ""
+            parts.append(Untrusted.quoted(WakeWords.cut(entry.item.title + detail, WakeWords.descriptionChars, more: "lampd item show --item \(id)"))
+                         + (whole || entry.item.detail == nil ? "" : "\n(Its description is in this conversation already: lampd item show --item \(id) to read it again.)"))
         }
+        // Going on after an end: the instruction of its cause, and the work first (A-M17).
+        if let recovery = try recoveryWords(tx, run: run, wakes: wakes, role: scope.role) { parts.append(recovery) }
         if let id = item?.item.id, let summary = try tx.summary(id) { parts.append("Where it stands, after its last run:\n\n" + Untrusted.quoted(summary)) }
         let why = wakes.compactMap { wake -> String? in
             guard case .object(let fields)? = wake.payload, case .string(let text)? = fields["why"] else { return nil }

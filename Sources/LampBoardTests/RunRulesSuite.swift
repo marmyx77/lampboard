@@ -257,9 +257,11 @@ enum RunRulesSuite {
             t.expectEqual(plan(.other("?")), .never("?"))
         },
         TestCase("THE SWITCH: nothing is tried again by itself unless the store says so AND every brake is built; this lampd has not every brake") { t in
-            t.expect(!RetrySwitch.isOn(word: RetrySwitch.on), "the word alone does not turn it on: the brakes are not built")
+            // D410: the five brakes are in; the person's word turns it on, and nothing else does.
+            t.expect(RetrySwitch.isOn(word: RetrySwitch.on), "the person's word, with every brake built")
             t.expect(!RetrySwitch.isOn(word: nil), "off by default")
-            t.expect(RetrySwitch.built != Set(RetrySwitch.Brake.allCases), "the day the last brake is in, this case is changed on purpose, with the release that ships them")
+            t.expect(!RetrySwitch.isOn(word: RetrySwitch.on, built: []), "the word alone, with no brake, is not")
+            t.expectEqual(RetrySwitch.built, Set(RetrySwitch.Brake.allCases), "changed on purpose, with the release that ships them (D410)")
             let all = Set(RetrySwitch.Brake.allCases)
             t.expect(RetrySwitch.isOn(word: "on", built: all), "the word, and all of them")
             for word in [nil, "", "off", "On", "true", "1"] { t.expect(!RetrySwitch.isOn(word: word, built: all), "«\(word ?? "nothing")»") }

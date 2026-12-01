@@ -375,13 +375,25 @@ enum RecurringSuite {
             t.expectEqual(RecurringWords.callAddress("/r/abc", road: "192.0.2.7:31010"), "http://192.0.2.7:31010/r/abc")
             t.expectEqual(RecurringWords.callReach(road: nil, machine: "demo-node"), "Only demo-node itself can call it: calls from outside are off there (routineCalls in lampd's configuration).")
             t.expectEqual(RecurringWords.callReach(road: "192.0.2.7:31010", machine: "demo-node"), "Heard on 192.0.2.7 only.")
-            t.expectEqual(RecurringWords.callReach(road: "0.0.0.0:31010", machine: "demo-node"), "Heard on every network demo-node is on, port 31010.")
             t.expect(RecurringWords.anyoneCalls(road: nil).hasPrefix("Anything on its machine"), "nobody outside")
-            t.expect(RecurringWords.anyoneCalls(road: "0.0.0.0:31010").hasPrefix("Anyone who can reach"), "anyone who reaches it")
+            t.expect(RecurringWords.anyoneCalls(road: "192.0.2.7:31010").hasPrefix("Anyone who can reach"), "anyone who reaches it")
             var wire = RoutinesWire(at: Date(timeIntervalSince1970: 0), carries: true)
             wire.calls = "192.0.2.7:31010"
             let read = (try? JSONEncoder().encode(wire)).flatMap { try? JSONDecoder().decode(RoutinesWire.self, from: $0) }
             t.expectEqual([read?.calls, read?.carries == true ? "carries" : "waits"], ["192.0.2.7:31010", "carries"])
+        },
+        TestCase("The routine clock of each machine that answers: what it does, and the one button that turns it; a lampd that does not take it from here is said (D300)") { t in
+            var on = RoutinesWire(at: Date(timeIntervalSince1970: 0), can: ["clock"], timer: true)
+            on.carries = true
+            let off = RoutinesWire(at: Date(timeIntervalSince1970: 0), can: [], timer: false)
+            let clocks = RecurringList.clocks([RecurringMachine(host: "demo-node", wire: on, reachable: true), RecurringMachine(host: "older", wire: off, reachable: true),
+                                               RecurringMachine(host: "silent", wire: nil, reachable: false)])
+            t.expectEqual(clocks.map { "\($0.host) \($0.words) \($0.button) \($0.can)" }, [
+                "demo-node The clock is on: due times start by themselves on demo-node. Turn the clock off true",
+                "older The clock is off: older keeps these times and starts nothing by itself. Turn the clock on false",
+            ])
+            t.expectEqual(RoutineAction(verb: .clock).problem, "the clock is turned on or off")
+            t.expectNil(RoutineAction(verb: .clock, yes: true).problem)
         },
     ])
 }

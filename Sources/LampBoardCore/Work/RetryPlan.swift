@@ -173,9 +173,9 @@ public enum RetryPlan {
     }
 }
 
-/// Whether anything is tried again by itself. Off; it can be on only where every
-/// brake is built, and by a word in lampd's own store that no verb, no socket and
-/// no configuration writes.
+/// Whether anything is tried again by itself. Off as it comes; on only where every brake is
+/// built, and by the person's word in lampd's own store (`lampd retries on`, D410), which no
+/// agent, no socket and no configuration writes.
 public enum RetrySwitch {
     /// What must be there first (E-T1's condition).
     public enum Brake: String, CaseIterable, Sendable {
@@ -191,8 +191,11 @@ public enum RetrySwitch {
         case stop
     }
 
-    /// The brakes this lampd has. A lane adds its own when its cases are green.
-    public static let built: Set<Brake> = []
+    /// The brakes this lampd has. A lane adds its own when its cases are green: the hour of a
+    /// piece of work (E-T9) and the machine's minute (E-R19) at every automatic start
+    /// (`TaskExecutor.startHeld`), how many at once (E-Q3, `Concurrency.full`), the budget before
+    /// every start (E-B1, `budgetBlocks`), and STOP, which holds every start (D410).
+    public static let built: Set<Brake> = Set(Brake.allCases)
 
     /// The word in the store.
     public static let name = "automaticRetries"

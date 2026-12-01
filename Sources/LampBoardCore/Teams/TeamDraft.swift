@@ -90,6 +90,19 @@ public struct TeamDraft: Sendable, Equatable {
                   roles: [Role(slug: "lead", name: "Lead", instructions: "You lead the work of \(name): you take each task, do it, and say what you did.")])
     }
 
+    /// A new project's first agent (T-O10): one lead role, its chief of staff, whose entry
+    /// file is the chief-of-staff persona; it leads the first conversation.
+    /// The person may name it and give it a role (T-O15): its slug is its name's.
+    public static func chief(name: String, agent: String = FirstTaskBrief.defaultName) -> TeamDraft {
+        let named = agent.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = named.isEmpty ? FirstTaskBrief.defaultName : named
+        let slug = label == FirstTaskBrief.defaultName ? "chief" : (TeamFormat.slugify(label).isEmpty ? "chief" : TeamFormat.slugify(label))
+        let persona = (InterviewText.persona(agent: label == FirstTaskBrief.defaultName ? nil : label, organization: name)["AGENTS.md"] ?? "")
+            + "\n\nAt every wake, run the checklist in HEARTBEAT.md beside this file. SOUL.md is how you think and speak; TOOLS.md is where you keep notes on your tools."
+        return TeamDraft(name: name, description: "The team of \(name).", mode: .flat,
+                         roles: [Role(slug: slug, name: label, instructions: persona)], extra: ChiefTemplates.files(role: slug))
+    }
+
     public var on: [Role] { roles.filter(\.on) }
 
     /// The role at the top of the chart: the director in Org chart, else the first role on.
@@ -161,6 +174,11 @@ public struct TeamDraft: Sendable, Equatable {
                     return Array(lines[..<i]) + ["\(key): \(team.manager)"] + Array(lines[(i + 1)...])
                 }
             }
+        }
+        // A role's own files beside its entry, as they are, for a role that is in the team (T-O10).
+        for (path, text) in extra where path.hasPrefix("agents/") && !path.hasSuffix("/" + RoleBundle.entry) {
+            let parts = path.split(separator: "/")
+            if parts.count >= 3, slugs.contains(String(parts[1])) { out[path] = text }
         }
         return out
     }

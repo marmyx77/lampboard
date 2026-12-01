@@ -38,7 +38,7 @@ public struct EngineClock {
         try earliest("SELECT min(holdUntil) AS at FROM wakes WHERE state = 'held' AND holdUntil > ?")
         // Retries off, a scheduled run is nobody's deadline.
         if RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: built) { try earliest("SELECT min(notBefore) AS at FROM runs WHERE state = 'scheduled' AND notBefore > ?") }
-        out += try TaskExecutor.recoveryMoments(tx, after: after)
+        out += try TaskExecutor.recoveryMoments(tx, after: after, built: built)
         if let at = try RetryDesk.next(tx, after: after) { out.append(at) }
         if let at = try WakeDesk.nextTimer(tx, after: after, paths: paths) { out.append(at) }
         return out.min()

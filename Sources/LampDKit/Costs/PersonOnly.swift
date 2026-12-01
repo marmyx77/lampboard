@@ -24,6 +24,8 @@ public enum PersonOnly {
         case ("item", "step"): what = "run a card's step"
         case ("item", "drop"): what = "drop a card's task"
         case ("away", _): what = "say where they are"
+        case ("retries", let verb?) where verb == "on" || verb == "off": what = "let lampd try work again by itself"
+        case ("item", "watchdog"): what = "set who watches a piece of work"
         case ("places", let verb?) where verb != "list": what = "change where an agent's files may come from"
         case ("answers", let verb?) where verb != "list": what = "change who may answer a project's requests"
         default: return nil

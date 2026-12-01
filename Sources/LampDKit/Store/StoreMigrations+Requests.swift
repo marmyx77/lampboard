@@ -58,5 +58,9 @@ extension StoreMigrations {
             requester TEXT, requestedAt TEXT, setBy TEXT, at TEXT NOT NULL
         ) STRICT;
         """),
+        // What the person starred on «Made», by item, and when: the starred view's order (A-W11).
+        StoreMigration(68, "what the person starred on Made", """
+        CREATE TABLE madeStars (item TEXT PRIMARY KEY NOT NULL, at TEXT NOT NULL) STRICT;
+        """),
     ]
 }

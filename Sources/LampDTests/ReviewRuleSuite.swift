@@ -21,7 +21,10 @@ enum ReviewRuleSuite {
             _ = try tx.claim(Engine.Work.self, "w", column: "version", seen: .int(1), set: ["role": .text("engineer")], by: "test")
             let spec = TaskSpec(id: "e1", adapter: .claude, folder: "/w/shop", instructions: "x")
             try tx.insert(Engine.Execution(id: "e1", item: "w", origin: "auto", status: "ready", spec: spec, createdAt: now, updatedAt: now))
-            try tx.insert(Engine.Run(execution: "e1", n: 1, state: .running, unit: "u", account: "a", at: now))
+            // Its run handed it over and ended: nothing else looks after it (A-A18).
+            var run = Engine.Run(execution: "e1", n: 1, state: .succeeded, unit: "u", account: "a", at: now)
+            run.endedAt = now
+            try tx.insert(run)
             if handedOver { try WorkReviewDesk.handedOver(tx, "w", by: "shop/engineer") }
             if policy != .anyone { try WorkReviewDesk.set(tx, "w", policy, by: "you") }
         }
@@ -79,6 +82,10 @@ enum ReviewRuleSuite {
                 t.expectEqual(C.assign(p, "a", "cto"), 0)
                 let one = C.going(p, "one", role: "cto")
                 t.expectEqual(C.work(p, ["take", "--item", "a"], as: one).code, 0)
+                // Paperclip's order (A-M07, routes/issues.ts#assertInReviewReviewPath): somebody has the
+                // next step before the work is handed over; here a check set on it.
+                t.expectEqual(C.work(p, ["review", "--item", "a"], as: one).code, 3, "nobody would look at it yet")
+                _ = try MonitorDesk(paths: p).set(ItemMonitor(item: "a", project: "shop", role: "cto", nextAt: Date().addingTimeInterval(3600), setBy: "shop/cto"), now: Date())
                 t.expectEqual(C.work(p, ["review", "--item", "a"], as: one).code, 0)
                 t.expectEqual(try Store.open(p).read { try WorkReviewDesk.standing($0, "a") }.requester, "shop/cto")
                 try Store.open(p).write { try WorkReviewDesk.handedOver($0, "a", by: "shop/qa") }

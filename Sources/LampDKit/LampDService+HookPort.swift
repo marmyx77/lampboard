@@ -76,7 +76,10 @@ extension LampDService {
 
     /// The routines' road from outside: off unless the configuration names its address (R08).
     func openRoutineDoor() {
-        guard let named = config.routineCalls, let address = RoutineDoor.address(named) else { return }
+        guard let named = config.routineCalls else { return }
+        guard let address = RoutineDoor.address(named) else {
+            return log.write("routines' calls: not opened: \(RoutineDoor.refusal(named) ?? named)")
+        }
         let door = RoutineDoor(host: address.host, port: address.port, paths: paths, log: { [log] in log.write($0) })
         if door.open() {
             routineDoor = door

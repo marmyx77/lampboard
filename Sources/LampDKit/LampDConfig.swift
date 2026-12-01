@@ -52,6 +52,8 @@ public struct LampDConfig: Equatable, Sendable {
     public var itemFormat: ItemFormat.Mode = .warn
     /// The hosts of pull requests besides github.com that `gh` is asked of (A-W08).
     public var pullRequestHosts: [String] = []
+    /// What an agent asks the person is written in plain, short English (A-M18); off as it comes.
+    public var plainWords = false
     /// Where calls from outside reach the routines (R08, `RoutineDoor`): an IPv4
     /// address and a port, `"192.0.2.7:31010"`. nil, the default: only this
     /// machine can call a routine, on lampd's loopback port.
@@ -135,6 +137,9 @@ public struct LampDConfig: Equatable, Sendable {
         }
         if let hosts = object["pullRequestHosts"] {
             if let named = hosts as? [String], named.allSatisfy({ !$0.isEmpty && !$0.contains("/") }) { config.pullRequestHosts = named } else { problems.append("pullRequestHosts") }
+        }
+        if let plain = object["plainWords"] {
+            if let on = plain as? Bool { config.plainWords = on } else { problems.append("plainWords") }
         }
         if let mode = object["itemFormat"] {
             if let known = (mode as? String).flatMap(ItemFormat.Mode.init(rawValue:)) { config.itemFormat = known } else { problems.append("itemFormat") }

@@ -26,11 +26,13 @@ public struct ItemReview: Codable, Sendable, Hashable {
         public var label: String
         public var file: String?
         public var updatedAt: Date
+        /// The role whose run made it, when a run did (A-W11's agent filter).
+        public var by: String?
 
         public init(id: String, title: String, type: String, status: String, reviewState: String, url: String? = nil, kind: String, label: String,
-                    file: String? = nil, updatedAt: Date) {
+                    file: String? = nil, updatedAt: Date, by: String? = nil) {
             self.id = id; self.title = title; self.type = type; self.status = status; self.reviewState = reviewState
-            self.url = url; self.kind = kind; self.label = label; self.file = file; self.updatedAt = updatedAt
+            self.url = url; self.kind = kind; self.label = label; self.file = file; self.updatedAt = updatedAt; self.by = by
         }
 
         // theirs: server/src/services/work-products.ts#toIssueWorkProduct at dadbc495
@@ -45,12 +47,29 @@ public struct ItemReview: Codable, Sendable, Hashable {
     public var work: String?
     public var role: String?
     public var products: [Product]
+    /// What looks after the work in review besides the person, when something does (A-A18):
+    /// `request`, `run`, `wake`, `monitor`, `recovery`.
+    public var path: String?
+    /// The request it is, when the path is one.
+    public var pathItem: String?
+    /// In review, and nothing looks after it: the person's verdict is all it waits for.
+    public var stalled: Bool?
+    /// When the person starred what it made on «Made» (A-W11); absent, not starred.
+    public var starredAt: Date?
 
-    public init(work: String? = nil, role: String? = nil, products: [Product] = []) {
+    public init(work: String? = nil, role: String? = nil, products: [Product] = [], path: String? = nil, pathItem: String? = nil, stalled: Bool? = nil,
+                starredAt: Date? = nil) {
         self.work = work
         self.role = role
         self.products = products
+        self.path = path
+        self.pathItem = pathItem
+        self.stalled = stalled
+        self.starredAt = starredAt
     }
+
+    /// The kinds of path a review can have, as Paperclip's review attention names them.
+    public enum Path: String, Sendable, CaseIterable { case request, run, wake, monitor, recovery }
 
     /// Nothing to say: no work and nothing made.
     public static func of(work: Engine.Work?, products: [Engine.Product]) -> ItemReview? {
@@ -62,7 +81,9 @@ public struct ItemReview: Codable, Sendable, Hashable {
     /// it made is ready for a look. As `ReviewVerdict` takes it, and nothing else.
     // theirs: server/src/services/attention.ts#attentionService at dadbc495
     public var awaitsVerdict: Bool {
-        if let work { return work == WorkState.inReview.rawValue }
+        // A review something else looks after is answered there: only a stalled one takes the verbs here.
+        // theirs: server/src/services/attention.ts#attentionService (stalled reviews are inline-resolvable) at dadbc495
+        if let work { return work == WorkState.inReview.rawValue && stalled != false }
         return products.contains { $0.status == ProductState.readyForReview.rawValue }
     }
 
@@ -117,6 +138,8 @@ public struct ProductGallery: Sendable, Equatable {
     public let groups: [Group]
     /// Every project that made something, for the filter, in order.
     public let projects: [String]
+    /// Every role whose runs made something, for the agent filter, in order.
+    public let agents: [String]
 
     /// Noise is not shown: a draft is not made yet, and what was archived was put away (company-artifacts.ts).
     static let hidden: Set<String> = [ProductState.draft.rawValue, ProductState.archived.rawValue]
@@ -125,17 +148,19 @@ public struct ProductGallery: Sendable, Equatable {
     /// - Parameters:
     ///   - project: only this project's; nil, all.
     ///   - search: words its title or its item's title holds, whatever their case.
-    public init(_ rows: [RegistroInboxJSON.RowPayload], project: String? = nil, kind: String? = nil, search: String = "") {
+    ///   - agent: only what this role's runs made (theirs: `agentId`, the artifact's `createdByAgent`).
+    public init(_ rows: [RegistroInboxJSON.RowPayload], project: String? = nil, kind: String? = nil, search: String = "", agent: String? = nil) {
         var seen: Set<String> = []
-        var all: [Group] = [], projects: Set<String> = []
+        var all: [Group] = [], projects: Set<String> = [], agents: Set<String> = []
         let words = search.trimmed.lowercased()
         for row in rows where seen.insert(row.id).inserted {
             let made = (row.facts?.review?.products ?? []).filter { !Self.hidden.contains($0.status) }
             guard !made.isEmpty else { continue }
             projects.insert(row.project)
+            agents.formUnion(made.compactMap(\.by))
             if let project, row.project != project { continue }
-            let kept = made.filter { product in
-                (kind == nil || product.kind == kind)
+            let kept = Self.once(made).filter { product in
+                (kind == nil || product.kind == kind) && (agent == nil || product.by == agent)
                     && (words.isEmpty || product.title.lowercased().contains(words) || row.title.lowercased().contains(words))
             }
             guard !kept.isEmpty else { continue }
@@ -145,9 +170,30 @@ public struct ProductGallery: Sendable, Equatable {
         }
         groups = all.sorted { $0.latest != $1.latest ? $0.latest > $1.latest : $0.id > $1.id }
         self.projects = projects.sorted()
+        self.agents = agents.sorted()
+    }
+
+    // theirs: server/src/services/company-artifacts.ts (work product attachments deduplicated) at dadbc495
+    /// A file that is also a product is one thing made: of products naming the same file on one
+    /// item, the newest stands for it.
+    static func once(_ made: [ItemReview.Product]) -> [ItemReview.Product] {
+        var newest: [String: ItemReview.Product] = [:]
+        for product in made {
+            guard let file = product.file else { continue }
+            if let known = newest[file], (known.updatedAt, known.id) >= (product.updatedAt, product.id) { continue }
+            newest[file] = product
+        }
+        return made.filter { product in product.file.map { newest[$0]?.id == product.id } ?? true }
     }
 
     public var count: Int { groups.reduce(0) { $0 + $1.products.count } }
+
+    /// What the person starred, by row, with when: what `page(_:_:starred:)` orders the starred view by.
+    public static func stars(_ rows: [RegistroInboxJSON.RowPayload]) -> [String: Date] {
+        var out: [String: Date] = [:]
+        for row in rows { if let at = row.facts?.review?.starredAt { out[row.id] = at } }
+        return out
+    }
 
     /// What the page says when there is nothing to show.
     public static let empty = "Nothing made yet in the items your Inbox carries."

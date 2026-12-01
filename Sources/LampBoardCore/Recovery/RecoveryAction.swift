@@ -121,7 +121,7 @@ public enum ContinuationClass: Equatable, Sendable {
     // theirs: server/src/services/recovery/service.ts#NON_RETRYABLE_CONTINUATION_ERROR_CODES at dadbc495
     static let neverCodes: Set<String> = ["queued_run_claim_rejected", "role_ended", "cap", "budget", "stopped_before_start", "nothing_to_do", "workspace_validation_failed"]
     // theirs: server/src/services/recovery/service.ts#TRANSIENT_INFRA_CONTINUATION_ERROR_CODES at dadbc495
-    static let transientCodes: Set<String> = ["process_lost", "never_started", "launch_failed"]
+    static let transientCodes: Set<String> = ["process_lost", "never_started", "launch_failed", RunCancellation.shutdownCode]
 
     // theirs: server/src/services/recovery/service.ts#classifyContinuationFailure at dadbc495
     /// - Parameter category: what another adapter said, where there is no class.

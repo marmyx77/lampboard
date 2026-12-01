@@ -1,23 +1,23 @@
 # Code map
 
-~305,100 lines of Swift across fourteen targets. For each file: what it contains, why
+~311,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  87,454 lines · 601 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    54,190 lines · 273 files   shell: AppKit, network, windows
-  LampBoardTests/  51,120 lines · 269 files   3413 cases, instantaneous
-  LampBoardE2E/    9,912 lines · 39 files   330 cases, the real binary
+  LampBoardCore/  88,544 lines · 609 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,056 lines · 277 files   shell: AppKit, network, windows
+  LampBoardTests/  51,375 lines · 271 files   3429 cases, instantaneous
+  LampBoardE2E/    9,935 lines · 39 files   331 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         46,080 lines · 360 files   lampd: the Linux machine's service
-  LampD/              1,022 lines · 6 files   lampd's command line
-  LampDTests/         46,688 lines · 179 files   lampd's suite, on Linux
+  LampDKit/         48,287 lines · 379 files   lampd: the Linux machine's service
+  LampD/              1,037 lines · 6 files   lampd's command line
+  LampDTests/         48,536 lines · 188 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2353,6 +2353,12 @@ The person's review a task needs (A-I41): its deliverables, what is required as 
 ### `MergeConfirmation.swift`
 A confirmation that asks only to merge pull requests (A-I29): the pull requests it names, by address or `owner/repo#n`, when every word it is trusted with is a merge's, and none otherwise. Ported from Paperclip.
 
+### `ProductGalleryPage.swift`
+«Made» a page at a time (A-W11): the query as Paperclip's validator reads it (thirty by default, one to a hundred, a cursor of this list), the cursor, the starred view by when the viewer starred, and whether something new was made on the item looked at, its card to open by itself (A-W13). The Mac's «Made» and item page call it. Ported from Paperclip.
+
+### `ProductPreview.swift`
+What a product's card asks its machine for (A-W13): a delivered table's or picture's bytes, by the product's id and never by a path or an address, taken a piece at a time and stopped past their bound; a table's first rows as a card shows them. Ported from Paperclip.
+
 ### `WorkReviewRule.swift`
 Who may give the verdict on a piece of work in review (A-I27): `anyone`, `not_creator` (not the role that handed it over) or `human_only`, which request is a verdict, what it adds to a request's own rule, and who may loosen it. Kept and read again at every verdict by `WorkReviewDesk`. Ported from Paperclip.
 
@@ -2969,6 +2975,9 @@ the skill it follows (O03–O07, D305).
 ### `StandingChat.swift`
 The one conversation with a project's chief: what it is told, and that it is talk, not work.
 
+### `ChiefTemplates.swift`
+The chief's HEARTBEAT, SOUL and TOOLS beside its persona (T-O10), the checklist on lampd's verbs.
+
 ## `Teams/`
 
 The teams of a project (§4.7 and §9 of the plan "la cosa sola"): the folder that
@@ -3203,6 +3212,13 @@ next and last ring, today's runs and cents, why it does not ring.
 What a role says: the lamp, the words, the holds as a list, the cap's line; a failed
 test as one of its causes (`CrewFailure`), from the engine's fixed words alone.
 
+### `WatchdogMandate.swift`
+What a watchdog reads when the work it watches has stopped (A-M10): its mandate, the stop, at
+most twelve leaves, the person's words under the mandate.
+
+### `CrewWords+Retry.swift`
+A retry that counts down, on a role's line: when, why in a person's words, which try (E-T14).
+
 ### `CrewCauses.swift`
 The engine's reasons in a person's words: who woke, why it waits, why it did not run.
 
@@ -3382,6 +3398,7 @@ Where tasks work: pure (docs/11, part D; D339–D344). Ported from Paperclip (MI
 | `FolderGuard.swift` | what was written down of a folder against what it is now; the reasons a run has no folder |
 | `FolderTurn.swift` | whose turn it is in a folder; a folder's name is its bytes |
 | `FolderHints.swift` | what a run is told of where it works: its variables, its branch, the folder it had before |
+| `FolderBrowse.swift` | one folder's folders, read only, and where a machine's projects go: the New project sheet's «Choose…», here and through `lampd folders` |
 
 ## `Costs/`
 
@@ -3836,7 +3853,13 @@ What joins, before anything is written, as a machine's lampd plans it; and added
 A project's first conversation (D298): what its machine says of it, read again while it is open, and the page: questions, proposal, yes, change, no, later.
 
 ### `HubStartPage.swift`
-New project with its four ways to start (D297), and everything the old sheet had under «More».
+New project with its four ways to start (D297), and everything the old sheet had under «More». Its folder starts where the machine's projects are, with the field and its problem under the folder.
+
+### `HubFolderBrowser.swift`
+«Choose…» of New project: a machine's folders through its `lampd folders`, this Mac's from its disk, the same flow; read only. The tests' hands on the sheet.
+
+### `HubGoalCard.swift`
+A machine's project's one goal as its lampd keeps it, shown and set over `lampd ask` (T-G05); a new project's goal kept there too.
 
 ### `HubTeamHow.swift`
 «How it works» (the mock's `teamView`): who reports to whom, the director as the
@@ -3861,13 +3884,13 @@ A role's page: its header, menu, keys and the question before a pause; what hold
 its test, its run, what is in line; its log followed; its settings and instructions,
 saved from what was read; its changes; a role proposed and one being set up.
 
+### `HubProducts.swift` · `HubProductPreviews.swift` · `HubMadePage.swift`
+What an item made, a card each under its page's boxes, folded and opened by itself when something new is made, with who made it, a picture's thumbnail and a table's first rows asked of the item's machine; and «Made» from the column's foot: by item, a page at a time with «More», one project, one agent or what is starred, and the star kept by the item's machine.
+
 ### `HubRoleClock.swift` · `HubRolesRun.swift`
 What wakes a role, as its machine says it: whether it starts by itself, its clock's next and
 last ring, its caps of the day, its last wake; the clock's editor in Settings; the team page's
 «Roles start by themselves», the person's word for the team (D404).
-
-### `HubProducts.swift`
-What an item made, a card each under its page's boxes, and «Made» from the column's foot: by item, one project or all.
 
 ### `HubUsagePage.swift` · `HubCapCard.swift`
 Usage: overview, caps, accounts, not counted; a cap's card, its raise and its change,
@@ -3929,7 +3952,7 @@ project's folder, or `ssh -t` into it on another machine. One per project, kept
 while the Hub is open, so moving between sessions loses none. A shell and not the
 session: nothing typed here reaches the conversation.
 
-### `ProjectSource.swift` · 163
+### `ProjectSource.swift` · 224
 Where the Hub reads a project (D156): the disk here, or the panel's own ssh there,
 one shared connection per machine. Every call runs off the main actor, through
 `ProjectAccess`'s rules, and answers nothing rather than something outside the
@@ -4008,7 +4031,7 @@ palette is one for the whole app, so the Hub sets it when its window comes forwa
 | `SearchIndex.swift` | 438 | every conversation of this Mac, searchable (D88): SQLite FTS5 in `~/.lampboard/index.sqlite`, owner-only, the file itself never a link; each transcript read on from its last offset to its last complete line, 8 MB at most a pass, a shrunk one read again, a budgeted pass newest first within ninety days, only regular files in real project folders; a chunk kept whole or not at all, its offset read under the write lock, two writers waiting for each other; conversations whose transcript is gone pruned; excluded from backups, removable (`--reset`); the hits grouped after `bm25()`; the serial queue taken per file; the prompts since a date, only of conversations active since, for the week's summary (D90); the answers' times of the week, never their words, for the waiting (D109) |
 | `RemoteSessionReader.swift` | 113 | asks another machine over ssh; `nil` means no answer, `[]` means nothing running |
 | `RemoteCommand.swift` | 162 | runs a Python script on another machine over ssh: one shape, one set of timeouts, errors that name the fix; an answer longer than asked for stops ssh |
-| `RemoteTunnel.swift` | 457 | the reverse ssh tunnel per host, kept alive with backoff, on a connection of its own whatever the user's `ControlMaster` says (D83); `ExitOnForwardFailure` makes a taken port a reason, and `TunnelRefusal` says whether that reason is on this Mac; since W5 it runs `lampd mac-link` on the node, reads its heartbeats into `MacNodeLinkWatch`, moves to the next port while `lampd` holds the hooks' one and back when that is free, and writes the Mac's lines (`MacToNode`) down its standard input (D182) |
+| `RemoteTunnel.swift` | 526 | the reverse ssh tunnel per host, kept alive with backoff, on a connection of its own whatever the user's `ControlMaster` says (D83); `ExitOnForwardFailure` makes a taken port a reason, and `TunnelRefusal` says whether that reason is on this Mac; since W5 it runs `lampd mac-link` on the node, reads its heartbeats into `MacNodeLinkWatch`, moves to the next port while `lampd` holds the hooks' one and back when that is free, and writes the Mac's lines (`MacToNode`) down its standard input (D182) |
 | `RemoteFleet.swift` | 327 | every configured machine: its tunnel, its hooks, what it last said; follows the preference list live; every check repairs stale hooks over there, and a tunnel coming back up after a failed check asks again; the list read again on the remote poll's clock, since a host added from a terminal raises no notification here; a node's mod brought to this app's version at the check (D83); the nodes whose `lampd` answers on the link (`lampdHealthy`), the person's presence and the Mac's settings told to each at once and again at each new link, a node's choices handed to `NodeChoicesSync` (W5) |
 | `NodeChoicesSync.swift` | 131 | the person's choices about a node's rows kept in step with its `lampd` (W5, §2.12): the panel's renames, hides, mutes and reorders sent as commands by difference, the node's choices applied back without an echo, the panel's own copy merged once per node (`nodes.migrationsSent`); the language agents write in, told to each machine once it has said its own and taken from the one that chose last (D201) |
 | `NodeDeviceCarry.swift` | 66 | a phone's keys carried to a node at pairing and taken back at Forget (W5, §2.4): `lampd devices add` and `revoke` through Python's `subprocess` with an argument list over the Mac's ssh, and the node's address and host keys read from this Mac's own `ssh -G` and `known_hosts` |
@@ -4234,7 +4257,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3413 cases
+## `LampBoardTests/` — 3429 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4517,7 +4540,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 330 cases
+## `LampBoardE2E/` — 331 cases
 
 | Suite | Covers |
 |---|---|
@@ -4580,7 +4603,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LampDUsage.swift` | `usage`: the Core's allowance script run here |
 | `HookReplay.swift` | recorded hooks reduced as the tee reduces them, for the parity with the Mac |
 | `HookRoutes.swift` | the hooks' port's route table (W5, §2.3, D181): every route the Mac's `SignalServer` serves with one owner here — read and passed on, served, passed on and observed, passed on, refused (R2: `/new`, `/open`, `/chat`, `/next`, the Mac's clients' routes), not found (`/watch`) — and an unknown one refused; `lampd routes` prints it for `Scripts/check-lampd-routes.sh`; the hooks' port from `~/.lampboard/port`; `LAMPD_HOOK_PORT` taken in a check's home only |
-| `HookTee.swift` | the hooks' port in tee (D181): a thread per connection, never the main loop; the token the hooks already send, adopted from `~/.lampboard/token` and read again at each request; `/signal` and `/mod` read with the Core's decoders, answered at once and passed on after to the Mac's tunnel on the next port, named with `X-LampBoard-Event`; `/check` and `/question` passed on with the row amber while the Mac holds them, an unsigned `ask` when nobody is there; counts of what was heard, passed on, not taken, refused |
+| `HookTee.swift` · `HookTee+Inbox.swift` | the hooks' port in tee (D181): a thread per connection, never the main loop; the token the hooks already send, adopted from `~/.lampboard/token` and read again at each request; `/signal` and `/mod` read with the Core's decoders, answered at once and passed on after to the Mac's tunnel on the next port, named with `X-LampBoard-Event`; `/check` and `/question` passed on with the row amber while the Mac holds them, an unsigned `ask` when nobody is there; a session's `AskUserQuestion` the mod proved with the node's permission key, answered by the person in the Inbox while the Mac still holds it, gets their choice signed as a choice and never as a verdict (A-I40); counts of what was heard, passed on, not taken, refused |
 | `NodeHooks.swift` | what the hooks say (D181): the Core's reducer over the same signals as the Mac, the mod's reports as `ModReceiver` takes them, the questions the Mac holds; a row a hook spoke for takes its colour from here (`stateBasis` hooks) and keeps from the file where and what it is; the files' `busy` lights a row the hooks left at rest and their minute of `idle` rests a yellow nothing ends (D177) |
 | `LoopbackTCP.swift` | the hooks' port: the socket systemd passes (`LISTEN_FDS`), or one bound on `127.0.0.1` for a check; where it is bound; the connection to the Mac's tunnel with a deadline |
 | `MacState.swift` | what the Mac said (`mac.json`, `0600`): presence and its freshness (a `here` counts while its link was seen in the last minute and it was said in the last ten), the Mac's settings, the migration; a line from the Mac carried out on the files by whichever process takes it |
@@ -4588,6 +4611,8 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `SessionMoveCommand.swift` | `move [--session <id>] -- <folder>`, `--back`: a session moved to another project by the person (D184), found among the command's ancestors when no id is given; a relative folder taken from where it runs, one that is not a folder here refused; the service asked to look at once |
 | `AgentRules.swift` · `AgentRulesCommand.swift` | `places` and `answers`: where an agent's files may come from besides its project's folder, and the cap of a project's requests, in one file of the person's, under a lock; read by anybody, changed by the person alone (D400, D401) |
 | `ProjectsStore.swift` | `projects list`, `attach`, `detach`: the folders kept in the list, in the Hub's own file shape (`ProjectList`), under a lock; a path that is not a folder here refused |
+| `ChatDesk.swift` | `lampd team chat` and `team primary`: the standing chat with the project's primary agent as one item, its welcome asked once and let go when the person wrote first, a suggestion made a task by the person once; who the primary is (T-O08, T-O09, T-O12) |
+| `FoldersCommand.swift` | `lampd folders [--in]`: one folder's folders and where projects go here, read only, the person's (the New project sheet on a machine) |
 | `LampDCompare.swift` | `compare`: the service's lamps against the phone's own look at the same files, on the machine itself |
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |
 | `Store/SQLiteConnection.swift` | one connection to one file: statements, values, SQLite's own words for a failure, its backup |
@@ -4606,7 +4631,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `ItemDesk+Step.swift` · `CardProof.swift` · `PatternChild.swift` · `WorkReviewDesk.swift` · `MergedConfirmations.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a card's step, sealed by lampd, run as the person for its own project, `item step`, and its task dropped, `item drop` (D346); a form's patterns in a child of `lampd` that is killed at its second (D237); who may give the verdict on work in review, read in the write of each verdict, `work review-policy`, and review cards each reviewer answers on their own (A-I27); a confirmation that only asks to merge, said yes to by the round as `system:pr-merged` once every pull request it names is merged, a state kept five minutes (A-I29) |
 | `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
-| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` · `ReviewVerdict.swift` · `ItemDesk+Review.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`); the person's verdict on work in review, `work verdict` and the apps' `approve`, `request_changes`, `send_back`, and what each row's `review` says |
+| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` · `ReviewVerdict.swift` · `ItemDesk+Review.swift` · `ReviewPath.swift` · `MadeStars.swift` · `ProductBytes.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`); the person's verdict on work in review, `work verdict` and the apps' `approve`, `request_changes`, `send_back`, and what each row's `review` says, with what looks after work in review: a review nothing looks after is stalled and takes the verdict on its row, one a request, a run, a wake, a monitor or a recovery looks after is answered there (A-A18); the person's star on «Made» (`item product star`, `madeStars`) and the bytes of a card's preview given by the product's id (A-W11, A-W13) |
 | `WorkFolder.swift` | which folders an agent's files may come from: its task's, else its project's, never the one it names (D288) |
 | `Caller.swift` | who runs a command, the person or an agent (D232) |
 | `PersonVerbs.swift` | the verbs that answer or act for the person, refused when an agent runs them, `mac-link` included (D285) |
@@ -4655,7 +4680,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RoleProbe.swift` · `RoleCommand.swift` · `RunSurroundings.swift` | `lampd role test --project p [--role r] [--no-hello] [--json]` (D231): the role's folder, its agent's program as a run finds it, its version where the model wants one, how it signs in by the names of the variables the agent is given, all in the environment a run gets (systemd's for the user, and what the service's executor sets over it), then the agent asked to say hello — the one step that spends, held by STOP and left out by `--no-hello`; nothing the agent printed is shown or logged, no credential file is opened; exit 0 pass, 3 to look at, 1 failed |
 | `RoleKeeper.swift` · `RoleRuns.swift` · `EngineRoleStore.swift` · `Store/StoreMigrations+Roles.swift` | a role's life (D230, D233): what the person asks of it (`lampd role list`, `pause`, `resume`, `terminate`, `retry`), the passes that carry it out (the round's takes every phase but the test), its runs stopped and proven gone by their units, its standing in `roles` with `roleWork` and `roleStops` beside it, a state moved by compare-and-set |
 | `RoleFiles.swift` · `RoleCommand+Files.swift` | a role's files on the disk (`lampd role files`, `read`, `write`, `remove`), a link anywhere on the way refused; what a fresh session of it begins with, and the fingerprint a change of them makes another; the team as a tree (`lampd role chart`) |
-| `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure |
+| `GoalStore.swift` | `lampd goal show` and `set`: the goals in the node's own `goals.json`, the person's to set, an agent's to measure; a task's own goal (`--item`, `task-goals.json`), carried before its project's |
 | `RoleHireDesk.swift` · `RoleProof.swift` | a yes to a role proposal carried out (D234): taken once with the proposal as it was, written, tested, ready or the item the person's again with why; who may propose (`lampd role may`); what a passed test is worth again |
 | `CrewRead.swift` · `CrewDesk.swift` · `SpendDesk.swift` | the Hub's team pages and Usage asked over the Mac link: the store read, and the engine's own verbs, the person's alone (D290, D293) |
 | `Roles/TeamKept.swift` | the bytes of a team's files that are no text, and what a save took away, whole, in `team-kept` of the state folder. **Touching** the order of keeping and taking away loses a file |
@@ -4665,7 +4690,8 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Roles/RoleCaps.swift` · `Roles/RoleHiredHook.swift` · `Roles/TeamAccount.swift` | the cap a role was hired with or its team's settings change; the person's program told of a new role; an account's folder (D273) |
 | `Roles/RoleTrial.swift` · `Roles/RoleDrafts.swift` · `Roles/RolePurge.swift` · `RoleCommand+Draft.swift` · `RoleVerb.swift` | a role tested before it is saved, set up, taken off the books (D274); the words of `lampd role` |
 | `RoleGate.swift` · `Caller.swift` | whether a role may be started: STOP and the project's stop from their own files before the store, then its holds; the budgets' hold, in their own transaction (`RoleGate.budget`); who runs a command, the person or an agent (D232) |
-| `RecoveryDesk.swift` · `RecoveryDesk+Facts.swift` · `RecoveryDesk+Sweep.swift` · `RecoveryDesk+Ends.swift` · `RecoveryDesk+Questions.swift` | work that has no one to take it on: what is known of each item, the sweep and its claim, what a run's end asks for, the run nobody can prove and the continuation nobody needs. Nothing it asks for starts while retries are off |
+| `RecoveryDesk.swift` · `RecoveryDesk+Facts.swift` · `RecoveryDesk+Sweep.swift` · `RecoveryDesk+Ends.swift` · `RecoveryDesk+Questions.swift` · `RecoveryDesk+Handoff.swift` · `RecoveryDesk+Graph.swift` | work that has no one to take it on: what is known of each item, the sweep and its claim, what a run's end asks for, the handoff after a run that ended well and left its work open and its repair ladder, work blocked behind a leaf nobody moves, the run nobody can prove and the continuation nobody needs. Nothing it asks for starts while retries are off |
+| `TaskExecutor+Fold.swift` · `TaskExecutor+Monitors.swift` · `WakeDesk+Recovery.swift` · `WorkCommand+Disposition.swift` · `RetriesCommand.swift` · `WatchdogDesk.swift` | a quiet run whose own role closed its work, folded (E-M3); the monitors swept at every look (E-M4); what a run that goes on reads (A-M04, A-M17, A-M18); no review without a path, before the hand-over (A-M07); the person's word on retries (D410); a watchdog that is woken once for each stop of the work it watches (A-M11, A-M12) |
 | `TeamWaker+Director.swift` · `TeamWaker+Instructions.swift` · `TeamWaker+Absences.swift` | a director's wake, its words, the assigned-work invariant |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the run's own deadline (`timeoutSeconds`); the result in the contract, exit 0 pass, 1 fail, 3 can't tell |

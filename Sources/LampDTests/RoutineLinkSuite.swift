@@ -77,7 +77,7 @@ enum RoutineLinkSuite {
         TestCase("What it does is said: what is not in it answers that it is not there yet, and nothing starts by itself") { t in
             let p = TeamSuite.home()
             let wire = link(p).wire()
-            t.expectEqual(wire.can, ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run", "edit", "back", "key", "test", "live", "trust", "offer", "pauseAll", "resumeAll", "call",
+            t.expectEqual(wire.can, ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run", "edit", "back", "key", "test", "live", "trust", "offer", "pauseAll", "resumeAll", "call", "clock",
                                       "run.once", "create.way"])
             t.expectEqual(wire.timer, false)
             t.expectEqual(wire.carries, false)

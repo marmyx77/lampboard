@@ -213,6 +213,8 @@ public struct RoutineAction: Codable, Equatable, Sendable {
         case edit, back, key, test, live, trust, offer, pauseAll, resumeAll
         // Asked by the screens; a machine whose `lampd` does not do one says so in `RoutinesWire.can`.
         case stop, call
+        /// The routine clock of a machine, on (`yes`) or off: the person's word (D300).
+        case clock
     }
     /// The question's own name: its answer carries it.
     public var ask: String
@@ -281,6 +283,7 @@ public struct RoutineAction: Codable, Equatable, Sendable {
             return TeamAction.isName(draft.project) ? nil : "a routine names its project by its folder's name"
         case .reschedule: return trigger == nil || cron == nil ? "a time names its trigger and its expression" : nil
         case .list, .pauseAll, .resumeAll: return nil
+        case .clock: return yes == nil ? "the clock is turned on or off" : nil
         case .offer: return offer == nil || yes == nil ? "an offer names its task, and is taken or not" : nil
         case .key, .test, .live, .call: return trigger == nil ? "a call from outside is named by its trigger" : nil
         case .trust: return trigger == nil || trust == nil ? "a call from outside is trusted by something" : nil
