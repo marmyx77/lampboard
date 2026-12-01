@@ -52,6 +52,8 @@ final class LampMasterService: ObservableObject {
     /// The same, wider: a question from the panel searches word by word and
     /// keeps what two words agree on, which a top six per word rarely shares.
     var rememberMany: (@Sendable (String) -> [LampMasterLookup.Remembered])?
+    /// Where a round's cost is kept with every other: one lampd of the person's (T-K16).
+    var receipts: ((LampMasterReceipt) -> Void)?
     /// The search index's conversations for a failure's words, with what was
     /// said around them: the round's precedents (D3).
     var precedentsSearch: (@Sendable (String) -> [LampMasterPrecedents.Hit])?
@@ -263,6 +265,11 @@ final class LampMasterService: ObservableObject {
             files.save(shown + LampMasterLedger.entries(for: verdict.shown, at: now))
         }
         files.keep(frame: text, output: output, at: now)
+        // What it took, counted where the machines count theirs; a failed round spent too.
+        if run.tokens > 0 || (run.costUSD ?? 0) > 0 {
+            receipts?(LampMasterReceipt(round: ISO8601DateFormatter().string(from: now), model: model, input: run.inputTokens, output: run.outputTokens,
+                                        costUSD: run.costUSD, at: now))
+        }
         files.append(LampMasterRound(
             at: now, trigger: trigger, outcome: run.failure == nil ? .ran : .failed, failure: run.failure,
             model: model, seconds: run.seconds, tokens: run.tokens, costUSD: run.costUSD,

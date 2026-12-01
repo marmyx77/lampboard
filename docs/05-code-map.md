@@ -1,12 +1,12 @@
 # Code map
 
-~311,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~313,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  88,562 lines · 609 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    55,126 lines · 278 files   shell: AppKit, network, windows
+  LampBoardCore/  88,800 lines · 612 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,284 lines · 279 files   shell: AppKit, network, windows
   LampBoardTests/  51,375 lines · 271 files   3429 cases, instantaneous
   LampBoardE2E/    9,935 lines · 39 files   331 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         48,504 lines · 381 files   lampd: the Linux machine's service
+  LampDKit/         49,098 lines · 385 files   lampd: the Linux machine's service
   LampD/              1,038 lines · 6 files   lampd's command line
-  LampDTests/         48,654 lines · 188 files   lampd's suite, on Linux
+  LampDTests/         49,153 lines · 193 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2766,6 +2766,12 @@ its events read line by line, why it failed, its run in the contract, and `Codex
 ### `ClaudeModels.swift`
 Claude's models in the order they are shown. Ported from Paperclip.
 
+### `ClaudeLogin.swift`
+Signing a machine's Claude Code in from the app (E-N3): the ask and its answer, and what `claude /login` prints read without trusting it: the provider's own sign-in page only, a code that is no key. Follows Paperclip.
+
+### `RoleModel.swift`
+A role's model (E-N6): the person's word kept by lampd, or none, and what a picker offers for its agent. A name is never an option.
+
 ### `RunToken.swift`, `WakePayload.swift`
 A run's token and what it proves of its writer (D267); a wake as data, for any agent (D266).
 
@@ -3278,6 +3284,9 @@ is refused named.
 
 ### `OpenCodeEnvironmentTest.swift`
 opencode's: the models it lists, then the hello.
+
+### `CommandHello.swift`
+A command of the person's own that says in its first lines it answers a hello (`lampboard-hello: --hello`, T-L09): its word, and its answer's verdict. One that says nothing is never started.
 
 ## `Lifecycle/`
 
@@ -3878,6 +3887,9 @@ The approved mocks 4 and 5 as colours, lamps, icons, buttons, notes, boxes, fiel
 ### `HubCrewChart.swift`
 The team of the project page: you, your conversations, the roles with their lives, the
 proposed and the unfinished; filters, several chosen, the project's pause.
+
+### `HubLogin.swift`
+«Log in on <machine>» (E-N3): the machine's own sign-in started, its page opened, the code pasted back; the token never comes here.
 
 ### `HubRolePage.swift` · `HubRoleNow.swift` · `HubRoleLog.swift` · `HubRoleSettings.swift` · `HubRoleHistory.swift` · `HubRoleSetup.swift` · `HubRoleWatches.swift`
 A role's page: its header, menu, keys and the question before a pause; what holds it,
@@ -4696,8 +4708,11 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the run's own deadline (`timeoutSeconds`); the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
 | `Agents/AgentAdapter.swift` · `ClaudeAgent.swift` · `ProcessAgent.swift` · `HTTPAgent.swift` · `CodexAgent.swift` | the executor's agents (D262): what is asked of each and how each is run; `Agents.builtIn` is the one list. An address is asked with the system's `curl`, its addresses pinned (D265); Codex on the person's own home (D263) |
+| `Agents/CodexHomes.swift` | a role's own CODEX_HOME (E-C7): the person's sign-in linked, their settings copied once, the role's skills in `skills/`; a newer sign-in of the same account Codex wrote over the link put back, 0600, when the run ends |
 | `Acp/AcpRun.swift` · `Acp/AcpDriver.swift` · `Acp/AcpChannel.swift` | `lampd task acp` (E-E33): a run's Claude Code over ACP behind the CLI's own stream-json, the bridge in the run's group; steered, cancelled, its mode held, confined as the CLI is |
 | `Acp/AcpLaunch.swift` · `Acp/RoleEngines.swift` | where the ACP engine's parts are, and why it cannot start; a role's engine, the person's word (`lampd role engine`) |
+| `Agents/LoginSessions.swift` | `claude /login` on a terminal of its own (`script`), held by the Mac's link: its first questions answered with their default, the page sent, the person's code typed in, Claude Code writing its own credentials; ended after ten minutes or with the link (E-N3) |
+| `Roles/RoleModels.swift` · `Roles/RoleClear.swift` | a role's model, the person's word, over its team's (`lampd role model`, E-N6); a role in error back to idle, its history kept, refused where Paperclip refuses it (`lampd role clear`, T-L20) |
 | `Agents/AgentFolders.swift` · `Agents/AgentsCommand.swift` | the person's own agents, read from their folders; `lampd agents --runs` (what the executor can run here, installed or not); no sandbox is not an agent's to ask |
 | `Agents/RunTokens.swift` · `Agents/RunBinding.swift` · `Store/StoreMigrations+Agents.swift` | a run's token (D267): made as the unit starts it, told to its process, its digest and its process in the store (steps 80, 82); which run a command is in when its cgroup does not say, and that a token is used in its own |
 | `Agents/AgentGrants.swift` · `TeamWaker+Grants.swift` | what the person lets run (D262, step 81): a role by this agent, a folder's agent as its files are; `lampd agents allow`; the item that asks them |

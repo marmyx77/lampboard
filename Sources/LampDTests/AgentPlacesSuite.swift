@@ -32,7 +32,7 @@ enum AgentPlacesSuite {
             let process = Process(), out = Pipe()
             process.executableURL = URL(fileURLWithPath: bin + "/claude")
             process.arguments = way + [lampd.binary] + words
-            process.environment = ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home, "PATH": "/usr/bin:/bin", "CLAUDECODE": "1"]
+            process.environment = ["HOME": lampd.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": lampd.home, "PATH": "/usr/bin:/bin", "CLAUDECODE": "1"]
             (process.standardOutput, process.standardError, process.standardInput) = (out, out, FileHandle.nullDevice)
             guard (try? process.run()) != nil else { return (way.joined(separator: " "), -1, "did not run") }
             let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)

@@ -28,6 +28,8 @@ public final class MacLinkClient: @unchecked Sendable {
     private var lastTeams: (signature: String, at: Date)?
     private var lastRoutines: (signature: String, at: Date)?
     private var lastSkills: (signature: String, at: Date)?
+    /// `claude /login` sessions this link holds for the person (E-N3); ended with it.
+    private lazy var logins = LoginSessions(environment: ProcessInfo.processInfo.environment)
     private var lastToday: (signature: String, at: Date)?
     /// Where the day's readings lie (D4).
     private let readingsFolder: String
@@ -62,6 +64,8 @@ public final class MacLinkClient: @unchecked Sendable {
             Thread.sleep(forTimeInterval: MacNodeLink.heartbeatInterval)
         }
         end()
+        // A sign-in the link leaves open ends with it: no terminal of Claude Code's lives on (E-N3).
+        lock.withLock { logins }.close()
         return 0
     }
 
@@ -273,6 +277,22 @@ public final class MacLinkClient: @unchecked Sendable {
             return
         }
         // A team page's ask: answered apart, so that a Stop waited for never holds a beat.
+        // Signing Claude Code in (E-N3): a session this link holds, a page to open, then the person's code.
+        if let ask = line.crew, ask.verb == .login {
+            let at = line.at, sessions = lock.withLock { logins }, write = self.write
+            let refused = ask.problem ?? PersonOnly.refusal(caller(), to: "sign Claude Code in here")
+            follow {
+                if let refused {
+                    if let text = MacNodeLink.encode(NodeToMac(crew: CrewAnswer(id: ask.id, ok: false, words: refused), at: at)) { _ = write(text) }
+                    return
+                }
+                let login = sessions.answer(LoginAsk(ask))
+                var answer = CrewAnswer(id: ask.id, ok: login.state != .failed, words: login.words)
+                answer.login = login
+                if let text = MacNodeLink.encode(NodeToMac(crew: answer, at: at)) { _ = write(text) }
+            }
+            return
+        }
         if let ask = line.crew {
             let paths = self.paths, write = self.write
             follow {

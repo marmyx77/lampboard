@@ -88,7 +88,7 @@ enum CrewSuite {
         let process = Process(), out = Pipe(), err = Pipe()
         process.executableURL = URL(fileURLWithPath: c.binary)
         process.arguments = args
-        process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "TZ": "UTC"]
+        process.environment = ["HOME": c.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "TZ": "UTC"]
         process.standardInput = FileHandle(forReadingAtPath: file)
         process.standardOutput = out
         process.standardError = err
@@ -134,7 +134,8 @@ enum CrewSuite {
                 .init(.takeOut, project: "shop", task: "work"), .init(.putBack, project: "shop", task: "work"),
                 .init(.quiet, project: "shop", role: "ceo", run: "work#1"), .init(.discard, project: "shop", role: "ceo", wake: "w"), .init(.wake, project: "shop", role: "ceo"),
                 .init(.give, project: "shop", role: "ceo", text: "Do it"), .init(.may, project: "shop", role: "ceo", text: "propose", on: false), .init(.test, project: "shop", role: "ceo"),
-                .init(.engine, project: "shop", role: "ceo", text: "cli"),
+                .init(.engine, project: "shop", role: "ceo", text: "cli"), .init(.model, project: "shop", role: "ceo", text: "claude-haiku-4-5"),
+                .init(.clear, project: "shop", role: "ceo"), .init(.login, project: "shop", text: "start"),
                 .init(.write, project: "shop", role: "ceo", text: "Mine", path: "notes.md"), .init(.restore, project: "shop", role: "ceo", seq: 1),
                 .init(.duplicate, project: "shop", role: "ceo"), .init(.purge, project: "shop", role: "ceo"), .init(.revise, project: "shop", role: "ceo", text: "Less"),
                 .init(.draftNew, project: "shop", text: "Returns", draft: "d1"), .init(.draftSet, project: "shop", text: "{}", draft: "d1"), .init(.draftTest, project: "shop", draft: "d1"),

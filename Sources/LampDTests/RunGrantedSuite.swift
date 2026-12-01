@@ -226,19 +226,22 @@ enum RunGrantedSuite {
             // The live executor is given it (its circuit), not a closure that is empty.
             var live = H.executor(p)
             live.circuit()
-            t.expectEqual(live.skills(lead).map(\.name), ["content-calendar"], "wired")
+            t.expectEqual(live.skills(lead).map(\.name), ["task-planning", "content-calendar"], "wired, with a director's own (T-S11)")
             // A role in the folder's files that teams.json does not name: nobody's.
             _ = FileManager.default.createFile(atPath: p.teamsFile, contents: Data(#"{"content-machine":{"mode":"org","director":"someone-else","folder":"\#(folder)","roles":[]}}"#.utf8))
             t.expectEqual(TaskExecutor.teamSkills(p, lead).count, 0, "written by hand: nobody's")
             teams([])
             // A name the folder does not ship: given nothing, and the run says so.
             let agents = folder + "/agents/content-lead/AGENTS.md"
-            let text = ((try? String(contentsOfFile: agents, encoding: .utf8)) ?? "").replacingOccurrences(of: "  - content-calendar", with: "  - content-calendar\n  - from-home")
+            let text = ((try? String(contentsOfFile: agents, encoding: .utf8)) ?? "").replacingOccurrences(of: "  - content-calendar", with: "  - content-calendar\n  - from-home\n  - task-planning")
             try? Data(text.utf8).write(to: URL(fileURLWithPath: agents))
             let both = TaskExecutor.teamSkills(p, lead)
-            if both.count == 2 {
+            t.expectEqual(both.map(\.name), ["content-calendar", "from-home", "task-planning"], "the folder is read")
+            if both.count == 3 {
+                // T-S02: one LampBoard carries is given from its text, not from the folder.
                 let bundle = RunBundle.prepare(instructions: nil, skills: both, in: p.stateDirectory + "/run-bundles")
-                t.expectEqual(bundle.skills, ["content-calendar"])
+                t.expectEqual(bundle.skills, ["content-calendar", "task-planning"])
+                t.expect(((try? String(contentsOfFile: (bundle.folder ?? "") + "/.claude/skills/task-planning/SKILL.md", encoding: .utf8)) ?? "").contains("name: task-planning"))
                 t.expect(bundle.notes.contains("the skill «from-home» is not there: the run goes on without"), "\(bundle.notes)")
             } else {
                 t.expectEqual(both.count, 0, "or the folder itself is refused by its format: then nothing at all")
@@ -328,6 +331,53 @@ enum RunGrantedSuite {
             t.expectEqual(less?.outcome, .pass)
             t.expectEqual(less?.run?.skills, ["notes"])
             t.expectEqual(role(p, ex, id: "k3", prompt: "You are qa.", role: "builder")?.run?.skills ?? [], [], "another role's are not its own")
+        },
+        TestCase("T-S10: a carried skill given and never kept is written from its text and reaches the run; one whose files went is said, not dropped; an agent that takes none is said to lack them") { t in
+            // theirs: server/src/__tests__/company-skills-service.test.ts › companySkillService.list › materializes source-missing company skills from the stored markdown during runtime listing
+            // theirs: server/src/__tests__/company-skills-service.test.ts › companySkillService.list › surfaces a failed runtime materialization as a missing entry instead of dropping the skill
+            let p = H.home()
+            var ex = H.executor(p)
+            ex.circuit()
+            _ = SkillVerbSuite.new(p, "Audit", "audit", "Audit it.")
+            for skill in ["qa-acceptance", "audit"] { t.expectEqual(SkillVerbSuite.run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "add", skill]).code, 0, skill) }
+            let first = role(p, ex, id: "s1", prompt: "You are qa.")
+            t.expectEqual(first?.run?.skills, ["audit", "qa-acceptance"], "\(first?.run?.notes ?? [])")
+            t.expectNil(first?.run?.skillsMissing)
+            let at = argv(p).firstIndex(of: "--add-dir").map { argv(p)[$0 + 1] } ?? "none"
+            let text = (try? String(contentsOfFile: at + "/.claude/skills/qa-acceptance/SKILL.md", encoding: .utf8)) ?? ""
+            t.expect(text.contains("name: qa-acceptance"), "the carried text is in the folder the run is given: \(at)")
+            // Its kept files gone: written again from the carried text, never a run without it.
+            let carried = CarriedSkills.skills.first { $0.slug == "qa-acceptance" }!
+            try? FileManager.default.removeItem(atPath: SkillStore(paths: p).folder(carried.contentHash))
+            t.expectEqual(role(p, ex, id: "s2", prompt: "You are qa.")?.run?.skills, ["audit", "qa-acceptance"])
+            // A kept one's files gone: the run says it lacks it, and goes on.
+            if let audit = SkillVerbSuite.shelf(p).find("audit") { try? FileManager.default.removeItem(atPath: SkillStore(paths: p).folder(audit.hash)) }
+            let less = role(p, ex, id: "s3", prompt: "You are qa.")
+            t.expectEqual(less?.outcome, .pass)
+            t.expectEqual(less?.run?.skills, ["qa-acceptance"])
+            t.expectEqual(less?.run?.skillsMissing, ["audit: has no files on lampd's shelf any more (version 1)"])
+            t.expect((less?.run?.notes ?? []).contains { $0.contains("«audit»") }, "said on the run: \(less?.run?.notes ?? [])")
+            // An agent that takes no skills is given none: each is said lacking.
+            let none = role(p, ex, id: "s4", prompt: "You are qa.") { $0.adapter = .command; $0.command = "/bin/true" }
+            t.expectEqual(Set(none?.run?.skillsMissing ?? []), ["audit: command is given no skills", "qa-acceptance: command is given no skills"])
+        },
+        TestCase("T-S11: a director starts with a director's skills, once, beside its own; taken away they stay away; another role starts with none") { t in
+            let p = H.home()
+            var ex = H.executor(p)
+            ex.circuit()
+            try? FileManager.default.createDirectory(atPath: (p.teamsFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: p.teamsFile, contents: Data(#"{"shop":{"mode":"org","director":"qa","roles":["builder"],"folder":"\#(ExecutorSuite.folder(p))"}}"#.utf8))
+            _ = SkillVerbSuite.new(p, "Audit", "audit", "Audit it.")
+            t.expectEqual(SkillVerbSuite.run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "add", "audit"]).code, 0)
+            // The executor's own closure, as every run of a role asks it.
+            func run(_ role: String) -> [String] {
+                ex.skills(TaskRecord(id: "t", spec: TaskSpec(id: "t", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x"), origin: .auto,
+                                     team: TaskRecord.TeamRef(project: "shop", role: role), status: .ready, at: Date())).map(\.name)
+            }
+            t.expectEqual(run("qa"), ["audit", "task-planning"], "its own and the director's")
+            t.expectEqual(run("builder"), [], "not a director: none")
+            t.expectEqual(SkillVerbSuite.run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "remove", "task-planning"]).code, 0)
+            t.expectEqual(run("qa"), ["audit"], "taken away, it stays away")
         },
         TestCase("E-E8: the key: names in order, links read, a loop said; a link out of a skill is not copied; made once, whole, by many at once") { t in
             let root = NSTemporaryDirectory() + "bundle-\(UUID().uuidString)"

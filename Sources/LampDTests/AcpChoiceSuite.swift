@@ -46,8 +46,10 @@ enum AcpChoiceSuite {
             t.expectEqual(LampDArguments.check(["role", "engine", "--project", "shop", "--role", "qa", "--engine", "cli"]), .run)
             t.expectEqual(AcpRun.words(["--bridge", "/b", "--node", "/n", "--claude", "/c", "--", "-p"]), AcpRun.Words(bridge: "/b", node: "/n", claude: "/c", rest: ["-p"]))
             t.expectNil(AcpRun.words(["--bridge", "/b", "--claude", "/c", "-p"]))
-            t.expectNil(RunScope(project: "shop").refusal(["task", "acp", "--bridge", "/b", "--claude", "/c", "--"], state: { RegistroState() }, product: { _ in nil }),
-                        "a run's own engine is the run")
+            t.expect(RunScope(project: "shop").refusal(["task", "acp", "--bridge", "/b", "--claude", "/c", "--"], state: { RegistroState() }, product: { _ in nil }) != nil,
+                     "no verb on a run's list")
+            let own = RunScope.current(["task", "acp", "--bridge", "/b", "--claude", "/c", "--"], environment: [:], paths: ExecutorSuite.home())
+            t.expect(own.scope == nil && own.refusal == nil, "the run's own engine, as task exec is the unit's")
         },
         TestCase("E-N8: the plan is the CLI's words; a word it cannot give refuses the run; the system prompt and the turns go too") { t in
             // theirs (adapted): packages/adapters/claude-local/src/server/acp.quota.test.ts › does not infer quota from the historical generic terminal-limit error

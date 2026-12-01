@@ -162,7 +162,7 @@ enum EngineCircuitSuite {
                 t.expectEqual(c.lampd(["budget", "set", "--scope", "role:\(project)/qa", "--amount", "100", "--reserve", "60", "--window", "lifetime"]).code, 0)
                 agent(c, [CostCircuit.ended(1)])
                 let executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary, windows: { _ in .none },
-                                            environment: ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
+                                            environment: ["HOME": c.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
                 func start(_ id: String) -> TaskExecutor.Outcome {
                     executor.start(TaskSpec(id: id, adapter: .claude, folder: c.home + "/work/" + project, instructions: "x"), origin: .person, team: .init(project: project, role: "qa"), now: Date())
                 }
@@ -186,7 +186,7 @@ enum EngineCircuitSuite {
             with(t) { c in
                 agent(c, ["sleep 60"])
                 var executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary, windows: { _ in .none },
-                                            environment: ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
+                                            environment: ["HOME": c.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
                 executor.circuit()
                 let spec = TaskSpec(id: "q", adapter: .claude, folder: c.home + "/work/" + project, instructions: "x")
                 guard case .launched = executor.start(spec, origin: .person, team: .init(project: project, role: "qa"), now: Date()), going(c) else { return t.fail("not running") }

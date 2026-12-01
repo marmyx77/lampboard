@@ -28,6 +28,10 @@ extension TaskExecutor {
         // E-E7: a role of teams.json has the skills its AGENTS.md names that its team's folder ships;
         // what lampd's shelf gave it, on its version, goes first, and a name it gives is not taken twice.
         skills = { record in
+            // A director starts with a director's skills, once (T-S11); the person may take them away.
+            if let team = record.team, TeamsConfig.load(paths.teamsFile).projects[team.project]?.director == team.role {
+                _ = try? SkillStore(paths: paths).update { $0.startDirector("\(team.project)/\(team.role)") }
+            }
             // T-O04: a first task's run has the skill its brief tells it to follow.
             let given = SkillStore(paths: paths).runSkills(record) + [InterviewDesk.skill(paths: paths, task: record.spec.id)].compactMap { $0 }
             let names = Set(given.map(\.name))
@@ -72,7 +76,11 @@ extension TaskExecutor {
         guard let team = record.team, let entry = TeamsConfig.load(paths.teamsFile).projects[team.project], let folder = entry.folder,
               entry.director == team.role || (entry.roles ?? []).contains(team.role),
               let package = TeamFolder.check(folder: folder).team, let role = package.role(team.role) else { return [] }
-        // One that is not the folder's is given nothing, and said: the bundle finds no SKILL.md for it.
-        return role.skills.map { RunBundle.Skill(name: $0, folder: package.localSkills.contains($0) ? folder + "/skills/" + $0 : folder + "/skills/.not-shipped/" + $0) }
+        // One LampBoard carries is given from its text (T-S02); one that is neither is given nothing, and said.
+        let store = SkillStore(paths: paths)
+        return role.skills.map { name in
+            if package.localSkills.contains(name) { return RunBundle.Skill(name: name, folder: folder + "/skills/" + name) }
+            return store.carried(name) ?? RunBundle.Skill(name: name, folder: folder + "/skills/.not-shipped/" + name)
+        }
     }
 }

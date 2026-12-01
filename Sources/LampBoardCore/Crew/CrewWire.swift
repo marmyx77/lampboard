@@ -11,8 +11,8 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         /// Read: a project's roles as they stand, and those being set up; one role's page;
         /// a piece of a run's log; a role's files; one of them; its changes.
         case team, role, log, files, file, history
-        /// A role's life (`lampd role pause|resume|terminate|retry`).
-        case pause, resume, terminate, retry
+        /// A role's life (`lampd role pause|resume|terminate|retry`); its error put back to idle (`lampd role clear`, T-L20).
+        case pause, resume, terminate, retry, clear
         /// A run's: stopped, gone on from where it was, said of it when it is quiet.
         case stop, again, quiet
         /// What waits for a role: taken out of line and put back; a message of theirs discarded.
@@ -23,6 +23,10 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         case may
         /// How Claude Code runs for it: `acp`, `cli`, or `default` (`lampd role engine`).
         case engine
+        /// Its model: a name, or `default` (`lampd role model`, E-N6).
+        case model
+        /// The machine's Claude Code signed in (E-N3): `text` is `start`, `cancel`, or the code; `run` the session.
+        case login
         /// Tested as it would run, saved or not.
         case test
         case write, remove
@@ -42,7 +46,7 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         public var isRead: Bool { [.team, .role, .log, .files, .file, .history].contains(self) }
         /// It is of the project, or names something else than a role.
         var needsRole: Bool {
-            ![.team, .log, .stop, .again, .quiet, .takeOut, .putBack, .save, .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop, .roles].contains(self)
+            ![.team, .log, .stop, .again, .quiet, .takeOut, .putBack, .save, .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop, .roles, .login].contains(self)
         }
     }
 
@@ -119,6 +123,8 @@ public struct CrewAsk: Codable, Equatable, Sendable {
             return log.problem
         case .may: if on == nil || (text ?? "").isEmpty { return "which, on or off" }
         case .engine: if !["acp", "cli", "default"].contains(text ?? "") { return "an engine is acp, cli or default" }
+        case .login: if (text ?? "").isEmpty { return "start, cancel, or a code" }
+        case .model: if !(text == "default" || RoleModel.isName(text ?? "")) { return "a model is a name, or default" }
         case .roles: if on == nil { return "on or off" }
         case .clock: if text.flatMap(CrewClock.Setting.read) == nil { return "a clock is minutes between 1 and a week, with runs and cents a day" }
         case .save: if change == nil { return "save has no change" }
@@ -165,6 +171,8 @@ public struct CrewAnswer: Codable, Equatable, Sendable {
     /// The file's, to be said back when it is written.
     public var token: String?
     public var test: EnvironmentTest?
+    /// A sign-in going on: its page, its state (E-N3).
+    public var login: LoginAnswer?
     public var history: [CrewRevision]?
     /// Refused because somebody changed it first.
     public var stale: Bool?

@@ -258,6 +258,8 @@ public enum LampDArguments {
              usage: "role resume --project p --role r | --all   (your pause alone, of one role or of all of them: its budget, STOP and the project's stop stay)"),
         Verb(path: ["role", "terminate"], values: ["project", "role"], flags: ["yes"], usage: "role terminate --project p --role r --yes   (its runs stopped; its history kept; it does not come back)"),
         Verb(path: ["role", "retry"], values: ["project", "role"], usage: "role retry --project p --role r   (tries again what failed, now; the test spends)"),
+        Verb(path: ["role", "model"], values: ["project", "role", "model"], flags: ["json"], usage: "role model --project p --role r [--model name|default] [--json]   (the person's; read by anybody)"),
+        Verb(path: ["role", "clear"], values: ["project", "role"], usage: "role clear --project p --role r   (its error back to idle; nothing is started, its history stays)"),
         Verb(path: ["role", "approve"], values: ["project", "role"], usage: "role approve --project p --role r   (your yes to its proposal: written, tested, ready; the test spends)"),
         Verb(path: ["role", "reject"], values: ["project", "role"], usage: "role reject --project p --role r   (not now)"),
         Verb(path: ["role", "engine"], values: ["project", "role", "engine"], flags: ["json"],

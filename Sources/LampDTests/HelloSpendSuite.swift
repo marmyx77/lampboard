@@ -121,5 +121,37 @@ enum HelloSpendSuite {
             _ = try Store.open(b.paths)
             t.expectNotNil(costs.refusal(config()))
         },
+        TestCase("T-K16: a first-task interview's run is the system's own cost, apart from the project's work; another run of the role is its work") { t in
+            BudgetBookSuite.with(t) { b in
+                try b.store.write { _ = try $0.query("INSERT INTO interviews (task, project, role, mode, createdAt) VALUES ('first-shop', 'shop', 'ceo', 'plan', '2026-12-01T10:00:00Z')") }
+                for id in ["first-shop", "work"] {
+                    try b.run(id)
+                    try CostLedgerSuite.result(b.p, id, models: [("m", id == "work" ? 70 : 30, 0)])
+                    try b.end(id, .succeeded)
+                    _ = try RunCosts(paths: b.p).settle(run: id + "#1")
+                }
+                let system = try b.store.read { try CostReports($0).total(CostRange(allTime: true), .init(system: true)).input }
+                let work = try b.store.read { try CostReports($0).total(CostRange(allTime: true), .init(project: "shop", system: false)).input }
+                t.expectEqual(system, 30, "the interview, apart")
+                t.expectEqual(work, 70, "the project's work, without it")
+                t.expectEqual(try b.store.read { try $0.query("SELECT kind FROM costDetails ORDER BY rowid").compactMap { $0["kind"]?.text } }, ["interview", "work"])
+            }
+        },
+        TestCase("T-K16: a LampMaster round on the Mac is kept by lampd as the system's own, once; an agent cannot write one; a round that says nonsense is refused") { t in
+            BudgetBookSuite.with(t) { b in
+                let round = LampMasterReceipt(round: "2026-12-01T10:00:00Z", model: "claude-opus-5-5", input: 900, output: 100, costUSD: 0.25, at: Date())
+                let desk = SpendDesk(paths: b.p, caller: .person)
+                t.expectEqual(desk.answer(SpendAsk(.lampmaster, receipt: round)).ok, true)
+                t.expectEqual(desk.answer(SpendAsk(.lampmaster, receipt: round)).words, "already kept", "the same round twice is once")
+                t.expectEqual(SpendDesk(paths: b.p, caller: .agent("a run")).answer(SpendAsk(.lampmaster, receipt: LampMasterReceipt(round: "x", model: "m", input: 1, output: 1, costUSD: nil, at: Date()))).ok, false)
+                var odd = round
+                odd.input = -5
+                t.expectEqual(desk.answer(SpendAsk(.lampmaster, receipt: odd)).ok, false)
+                let system = try b.store.read { try CostReports($0).total(CostRange(allTime: true), .init(system: true)) }
+                t.expectEqual([system.input, system.output, system.owedMicroUsd + system.includedMicroUsd], [900, 100, 250_000])
+                t.expectEqual(try b.store.read { try CostReports($0).total(CostRange(allTime: true), .init(system: false)).input }, 0, "nobody's work")
+                t.expectEqual(try b.store.read { try $0.query("SELECT kind FROM costDetails").compactMap { $0["kind"]?.text } }, ["lampmaster"])
+            }
+        },
     ])
 }

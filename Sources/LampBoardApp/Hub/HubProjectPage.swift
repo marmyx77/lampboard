@@ -146,7 +146,7 @@ struct HubProjectPage: View {
                     if let host = ref.host {
                         // One goal: lampd's on a machine (T-G05); this Mac keeps none, so its CLAUDE.md line.
                         HubGoalCard(ref: ref, host: host, line: page.goal, hasTeam: page.hasTeam) { model.revealFile?("CLAUDE.md") }.padding(.bottom, 8)
-                        HubChatRow(ref: ref, host: host).padding(.bottom, 14)
+                        HubChatRow(ref: ref, host: host, suggestions: (page.open + page.fyi).filter { $0.via == StandingChat.via }).padding(.bottom, 14)
                     } else {
                         goal(page.goal).padding(.bottom, 14)
                     }

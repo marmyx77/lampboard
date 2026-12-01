@@ -82,7 +82,7 @@ final class HubCrewTestMachine {
         case .split: answer.split = split
         case .accounts: answer.accounts = accounts
         case .gaps: answer.gaps = gaps ?? CostQuality(events: [], runs: [], moreEvents: false, moreRuns: false)
-        case .set, .raise, .keep, .fee, .countAgain: if let refuses { answer.ok = false; answer.words = refuses }
+        case .set, .raise, .keep, .fee, .countAgain, .lampmaster: if let refuses { answer.ok = false; answer.words = refuses }
         }
         DispatchQueue.main.async { MainActor.assumeIsolated { self.spendAnswers.send(answer) } }
         return true

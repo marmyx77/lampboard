@@ -70,15 +70,45 @@ public struct SkillStore {
         }
     }
 
-    /// What a role's run is given (E-E10): each skill the shelf gives the role, on its version, as
-    /// the folder of that version's files. One whose files are not here, or are not what they
-    /// were, is left out and the run goes on without it; a task of no role has none.
+    /// What a role's run is given (E-E10, T-S10): each skill the shelf gives the role, on its
+    /// version, as the folder of that version's files. A carried skill whose files are not kept
+    /// yet is written from the text LampBoard carries, and checked by its hash; one whose files
+    /// are gone, or are not what they were, is given with why, so that the run says it lacks it
+    /// and goes on without. A task of no role has none.
     public func runSkills(_ record: TaskRecord) -> [RunBundle.Skill] {
-        guard let team = record.team, let shelf = try? load() else { return [] }
-        return shelf.given("\(team.project)/\(team.role)").compactMap { given in
-            guard files(given.hash) != nil else { return nil }
-            return RunBundle.Skill(name: given.slug, folder: folder(given.hash))
+        guard let team = record.team else { return [] }
+        let shelf: SkillShelf
+        do { shelf = try load() } catch {
+            return [RunBundle.Skill(name: "shelf", folder: directory, unavailable: "could not be read, so none of the role's skills is given (\(error))")]
         }
+        return shelf.given("\(team.project)/\(team.role)").map { given in
+            if files(given.hash) != nil { return RunBundle.Skill(name: given.slug, folder: folder(given.hash)) }
+            // theirs: server/src/services/company-skills.ts#materializeRuntimeSkillFiles at dadbc495 (the stored text when the source is gone)
+            if let carried = CarriedSkills.skills.first(where: { $0.contentHash == given.hash }) {
+                if (try? restore(given.hash, CarriedSkills.contents(carried))) != nil, files(given.hash) != nil {
+                    return RunBundle.Skill(name: given.slug, folder: folder(given.hash))
+                }
+                return RunBundle.Skill(name: given.slug, folder: folder(given.hash), unavailable: "could not be written from the text LampBoard carries")
+            }
+            let why = FileManager.default.fileExists(atPath: folder(given.hash)) ? "is not what it was on lampd's shelf" : "has no files on lampd's shelf any more"
+            return RunBundle.Skill(name: given.slug, folder: folder(given.hash), unavailable: why + (given.version.map { " (version \($0))" } ?? ""))
+        }
+    }
+
+    /// A skill LampBoard carries, as a run is given it: written from its text where it is not kept yet (T-S02).
+    public func carried(_ slug: String) -> RunBundle.Skill? {
+        guard let carried = CarriedSkills.skills.first(where: { $0.slug == slug }) else { return nil }
+        if files(carried.contentHash) == nil, (try? restore(carried.contentHash, CarriedSkills.contents(carried))) == nil || files(carried.contentHash) == nil {
+            return RunBundle.Skill(name: slug, folder: folder(carried.contentHash), unavailable: "could not be written from the text LampBoard carries")
+        }
+        return RunBundle.Skill(name: slug, folder: folder(carried.contentHash))
+    }
+
+    /// A version's files written where they are missing, or again where they are not what they were.
+    func restore(_ hash: String, _ files: [String: Data]) throws {
+        if FileManager.default.fileExists(atPath: folder(hash)) { return try repair(hash, files) }
+        try LampDPaths.makeDirectory(directory + "/content")
+        try FileLock.with(lockFile) { try keep(files, hash: hash) }
     }
 
     /// The skills there are: carried and kept.

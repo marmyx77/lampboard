@@ -496,7 +496,7 @@ enum SkillVerbSuite {
             _ = new(p, "Mine", "mine")
             t.expect(run(p, ["skill", "assign", "--role", "shop/qa", "mine"]).text.contains("\"add\", \"remove\", or \"replace\""), "a mode")
             t.expectEqual(run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "add", "mine", "qa-acceptance"]).text,
-                          "shop/qa: kept/mine, lampboard/bundled/quality/qa-acceptance\n· kept; no run is given a role's skills yet")
+                          "shop/qa: kept/mine, lampboard/bundled/quality/qa-acceptance\n· its next run on Claude Code has them; an agent that takes no skills is said to lack them")
             t.expectEqual(run(p, ["skill", "assign", "--role", "qa", "--mode", "add", "mine"]).text, "a role is <project>/<role>")
             t.expectEqual(run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "add", "nothing"]).text, "\"nothing\" is no skill.")
             _ = try? SkillStore(paths: p).update { s in s.skills.removeAll() }

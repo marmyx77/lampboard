@@ -230,6 +230,8 @@ public struct CrewRolePage: Codable, Equatable, Sendable {
     public var may: [String: Bool]
     /// How Claude Code runs for it, when it runs Claude Code (E-E33); nil from a lampd before.
     public var engine: ClaudeEngine.Selection?
+    /// Its model, said by the person or not, and what a picker offers (E-N6); nil from a lampd before.
+    public var model: RoleModel?
     /// Who answers to it: they lose their boss if it goes.
     public var reports: [String]
     public var openItems: Int

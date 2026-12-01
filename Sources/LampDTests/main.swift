@@ -192,6 +192,10 @@ let suites: [TestSuite] = [
     BudgetAttackCircuitSuite.suite,
     BudgetRoadsSuite.suite,
     CrewSuite.suite,
+    RoleClearSuite.suite,
+    RoleModelSuite.suite,
+    CodexHomeSuite.suite,
+    LoginSuite.suite,
     PhoneRoadSuite.suite,
     SpendSuite.suite,
     BudgetEdgeSuite.suite,
@@ -218,6 +222,7 @@ let suites: [TestSuite] = [
     VerifierFourAnswersSuite.suite,
     AcpRunSuite.suite,
     AcpChoiceSuite.suite,
+    AcpCircuitSuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),
 ]

@@ -19,7 +19,7 @@ struct HubRoleNow: View {
             if let unsure = context.page?.unsure { cut(unsure) }
             holds
             if let page = context.page { HubRoleWakes(page: page) }
-            HubRoleTest(look: look, context: context, again: testAgain)
+            HubRoleTest(look: look, crew: crew, context: context, again: testAgain, clear: { act(.init(.clear, project: project, role: slug), "Idle again. Nothing was started.") })
             run
             line
             HubRoleWatches(crew: crew, context: context)
@@ -47,7 +47,12 @@ struct HubRoleNow: View {
                 }
                 HubRoleSteps(steps: [("Folder and instructions", role.error == nil ? .going : .failed, nil, role.error), ("Test", .waiting, nil, nil)])
             }
-            if role.error != nil { HStack { Button("Try again") { act(.init(.retry, project: project, role: slug)) }.crew(.primary, .small).disabled(!context.canAct) }.padding(.top, 8) }
+            if role.error != nil {
+                HStack {
+                    Button("Try again") { act(.init(.retry, project: project, role: slug)) }.crew(.primary, .small).disabled(!context.canAct)
+                    clearError
+                }.padding(.top, 8)
+            }
         }
         if [.terminating, .cleaningUp].contains(role.state) {
             CrewNote(icon: .wait, title: "Leaving: waiting for its last run to end", text: (role.pendingReason.map { "Waiting: \($0). " } ?? "") + "The folder is kept until the process is gone.") {
@@ -66,9 +71,16 @@ struct HubRoleNow: View {
     private func cut(_ run: CrewRun) -> some View {
         CrewNote(look: .warn, icon: .know, title: "Not known how the last run ended", text: "\(run.title). Nothing was repeated by itself.") {
             Button("Go on from there") { act(.init(.again, project: project, role: slug, task: run.task), "It goes on from where it was") }.crew(.primary, .small).disabled(!context.canAct)
+            clearError
             CrewOffControl(title: "Drop it", why: CrewOff.drop)
             Text(CrewOff.drop).css(12).foregroundStyle(HubPalette.muted)
         }
+    }
+
+    /// Its error back to idle (T-L20): nothing is started, what it did is kept.
+    private var clearError: some View {
+        Button("Clear error") { act(.init(.clear, project: project, role: slug), "Idle again. Nothing was started.") }
+            .crew(.plain, .small).disabled(!context.canAct).accessibilityIdentifier("hub.role.clear")
     }
 
     // MARK: - What holds it
@@ -316,8 +328,11 @@ struct HubRoleSteps: View {
 /// A role's test: being made, passed, or what failed of it and what mends it.
 struct HubRoleTest: View {
     @ObservedObject var look: HubRoleLook
+    @ObservedObject var crew: HubCrew
     let context: HubRoleContext
     let again: () -> Void
+    /// Its error back to idle without a test (T-L20).
+    var clear: (() -> Void)?
 
     var body: some View {
         let role = context.crew
@@ -348,7 +363,14 @@ struct HubRoleTest: View {
     private func box(failure: CrewFailure?, test: EnvironmentTest?, going: Bool) -> some View {
         let title = going ? "Testing it, as it would run" : failure == nil ? "Passed" + (test.map { " at \(CrewWords.Clock().hm($0.testedAt))" } ?? "") : "The test failed"
         return CrewBox {
-            CrewBoxHead(title: title) { if !going { Button("Test again") { again() }.crew(.plain, .small).disabled(!context.canAct) } }
+            CrewBoxHead(title: title) {
+                if !going {
+                    Button("Test again") { again() }.crew(.plain, .small).disabled(!context.canAct)
+                    if let clear, failure != nil, context.crew.error != nil {
+                        Button("Clear error") { clear() }.crew(.plain, .small).disabled(!context.canAct).accessibilityIdentifier("hub.role.clear")
+                    }
+                }
+            }
             HubRoleSteps(steps: CrewFailure.steps.enumerated().map { index, name in
                 let mark: HubRoleSteps.Mark = going ? .going : failure.map { index < $0.step ? .done : index == $0.step ? .failed : .waiting } ?? .done
                 let hint = mark == .done ? (index == 0 ? ProjectPage.tilde(context.ref.root, home: nil) : index == 2 ? context.live.account : nil) : nil
@@ -358,8 +380,7 @@ struct HubRoleTest: View {
                 CrewBoxFoot { Text(retries(failure)) }
                 if failure.cause == .login {
                     CrewBoxFoot {
-                        CrewOffControl(title: "Log in on \(context.machine)", why: CrewOff.login(context.machine))
-                        Text(CrewOff.login(context.machine))
+                        HubLogin(crew: crew, host: context.host, project: context.ref.name, machine: context.machine, canAct: context.canAct)
                     }
                 }
             }

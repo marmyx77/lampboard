@@ -1,4 +1,5 @@
 import Foundation
+import LampBoardCore
 import TestKit
 
 /// The real `lampd`, under a home of its own that is removed after: what an agent
@@ -38,7 +39,7 @@ final class RealLampD {
         let process = Process(), out = Pipe(), err = Pipe(), stdin = Pipe()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = args
-        var environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": path]
+        var environment = ["HOME": home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": home, "PATH": path]
         environment["CLAUDE_CODE_SESSION_ID"] = session
         process.environment = environment
         process.standardInput = stdin

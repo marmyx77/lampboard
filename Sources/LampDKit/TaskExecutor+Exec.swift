@@ -32,8 +32,7 @@ extension TaskExecutor {
             return nil
         }
         let checkpoints = RunCheckpoints(paths: paths)
-        let bundle = RunBundle.prepare(instructions: record.spec.appendSystemPrompt, skills: record.spec.adapter == .claude ? skills(record) : [],
-                                       in: paths.stateDirectory + "/run-bundles")
+        let (bundle, unbundled) = bundled(record)
         let (heard, left) = Self.heard(record.spec, bundle: bundle.skills.isEmpty ? nil : bundle.key, in: ledger.snapshot())
         var spec = placed(heard, run)
         // The folder, opened once (E-C1, E-K1): asked of as it is open, started in by its descriptor.
@@ -75,6 +74,8 @@ extension TaskExecutor {
         }
         // Its role's engine, the person's word kept by lampd (E-E33): after the grant is asked, being theirs.
         spec = RoleEngines.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
+        // Its model, the person's word kept by lampd (E-N6): over its team's.
+        spec = RoleModels.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
         let (told, scratch) = told(TokenedProcess(inner: placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), token: token),
                                    record: record, run: n, home: home, bundle: bundle, now: startedAt)
         var result = barred.map { TaskRunner.unrun(spec, $0, cause: Self.notAllowed, started: startedAt, now: now()) }
@@ -90,6 +91,7 @@ extension TaskExecutor {
         bundle.notes.forEach { evidence.note($0) }
         [unplanned, planEnded(record, run: n, session: result.session, at: now())].forEach { why in why.map { evidence.note($0) } }
         if !bundle.skills.isEmpty { (evidence.skills, evidence.bundle) = (bundle.skills, bundle.key) }
+        if !(bundle.missing + unbundled).isEmpty { evidence.skillsMissing = bundle.missing + unbundled }
         evidence.granted = grant(record)?.line
         fallback.map { evidence.note($0.note) }
         if mask.bwrap() == nil {
@@ -125,6 +127,18 @@ extension TaskExecutor {
         // Its lock is let go: the first that waits for its folder goes.
         nextInFolder(run, now: now())
         return result
+    }
+
+    /// What a run is given of its role's skills (T-S10): Claude Code, on either engine, has them in
+    /// its bundle, a role's Codex in its own home (E-C7); an agent that cannot be given skills is
+    /// said to lack each, never silently.
+    func bundled(_ record: TaskRecord) -> (bundle: RunBundle, unbundled: [String]) {
+        let all = skills(record), root = paths.stateDirectory + "/run-bundles"
+        guard record.spec.adapter != .claude, record.spec.adapter != .codex || record.team == nil else { return (RunBundle.prepare(instructions: record.spec.appendSystemPrompt, skills: all, in: root), []) }
+        var bundle = RunBundle.prepare(instructions: record.spec.appendSystemPrompt, skills: [], in: root)
+        let names = all.map(\.name).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        bundle.notes += names.isEmpty ? [] : ["\(record.spec.adapter.rawValue) is given no skills: its role's \(names.joined(separator: ", ")) are not in this run"]
+        return (bundle, names.map { "\($0): \(record.spec.adapter.rawValue) is given no skills" })
     }
 
     /// The engine setting that says an agent handed a task in, and whose it is.

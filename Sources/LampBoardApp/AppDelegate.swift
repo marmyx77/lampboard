@@ -237,6 +237,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = PanelController(store: store, installer: installer)
         controller.onOpenSettings = { [weak self] in self?.settingsWindow.show() }
         controller.lampMaster = lampMaster
+        // LampMaster's rounds are counted by one lampd of the person's, the system's own cost (T-K16).
+        lampMaster.receipts = { [weak self] receipt in
+            guard let fleet = self?.fleet, let host = fleet.lampdHealthy.sorted().first else { return }
+            fleet.send(MacToNode(spend: SpendAsk(.lampmaster, receipt: receipt), at: Date()), to: host)
+        }
         controller.activity = activity
         controller.permissionDesk = permissions
         controller.askDesk = askDesk
