@@ -84,8 +84,8 @@ public enum CrewChart {
             var state = CrewWords.state(mine, needs: role.state == .needsYou ? role.doing ?? "you" : nil, waiting: role.state == .waiting ? role.doing ?? "" : nil,
                                         resting: ProjectPage.state(resting(role)), agent: role.agentLabel, machine: machine, clock: clock)
             if state.text == "working · " || state.text == "waiting · " { state.text = String(state.text.dropLast(3)) }
-            // What its conversation shows is said when nothing of its life is in the way.
-            if let seen = awake[role.slug], mine.state == .ready, mine.holds.isEmpty, mine.run == nil {
+            // What its conversation shows is said when nothing of its life is in the way: an error is (T-L20).
+            if let seen = awake[role.slug], mine.state == .ready, mine.holds.isEmpty, mine.run == nil, mine.error == nil {
                 state = CrewWords.State(seen.lamp, seen.text, seen.lamp == .awaiting ? .awaiting : seen.lamp == .working ? .working : seen.lamp == .stopped ? .failed : .plain)
             }
             let cost = CrewWords.cost(mine)

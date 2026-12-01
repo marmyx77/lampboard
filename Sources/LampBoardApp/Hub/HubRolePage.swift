@@ -160,6 +160,9 @@ struct HubRolePage: View {
                 let run = c.crew.runsHere ? nil : "lampd wakes \(c.role.name) on its own trigger only"
                 Button("Run now") { act(c, .init(.wake, project: ref.name, role: slug), "\(c.role.name) is woken") }.disabled(!c.canAct || run != nil)
                 Button("Test it") { look.tab = .now; test(c) }.disabled(!c.canAct)
+                if CrewWords.clears(c.crew) {
+                    Button("Clear error") { act(c, .init(.clear, project: ref.name, role: slug), "Idle again. Nothing was started.") }.disabled(!c.canAct)
+                }
                 Button("Duplicate") { act(c, .init(.duplicate, project: ref.name, role: slug), "A copy is being set up: it is on the chart, in no team yet") }.disabled(!c.canAct)
                 Button("Copy its instructions") { copy(c) }.disabled(!c.canAct)
                 Button("Change…") { look.tab = .settings }

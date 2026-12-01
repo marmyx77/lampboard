@@ -43,6 +43,11 @@ struct AttentionDesk {
         }
     }
 
+    /// The step of a role's error card: Paperclip's clear-error, the person's word that puts it back to
+    /// idle (T-L20). Its test stays on its page; a card's hello would be spent by nobody's cap.
+    // theirs: server/src/routes/agents.ts (`POST /agents/:id/clear-error`) at dadbc495
+    static func roleErrorStep(project: String, role: String) -> String { "lampd role clear --project \(project) --role \(role)" }
+
     /// A role whose life stopped on an error: one card, the reason its words; gone with the error (A-A21).
     // theirs: server/src/services/attention.ts#agent_error_alert at dadbc495
     func roleErrors(_ store: Store, _ state: RegistroState, now: Date) -> [RegistroEvent] {
@@ -60,7 +65,7 @@ struct AttentionDesk {
             var item = RegistroItem(id: "role-error-\(TaskExecutor.slug(role.id))-\(Int(now.timeIntervalSince1970))", kind: .problem,
                                     title: "\(role.role) of \(role.project) is in error", detail: error, owner: ItemOwner(project: role.project, role: role.role),
                                     account: "-", author: "lampd", source: ItemSource(text: error, via: ItemSource.executor), createdAt: now, identityKey: key)
-            item.step = "lampd role test --project \(role.project) --role \(role.role)"
+            item.step = Self.roleErrorStep(project: role.project, role: role.role)
             out.append(RegistroEvent(at: now, .created(CardProof(paths: paths).seal(item))))
         }
         return out
