@@ -153,6 +153,7 @@ let suites: [TestSuite] = [
     AgentAddressSuite.suite,
     AgentAddressSuite.program,
     SkillTrialSuite.suite,
+    RoleRunSettleSuite.suite,
     GeminiRunSuite.suite,
     GeminiRunSuite.failures,
     GeminiRunSuite.probe,

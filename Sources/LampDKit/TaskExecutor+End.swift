@@ -77,6 +77,8 @@ extension TaskExecutor {
                 row.cause = cancellation.expected ? "asked" : "unexpected"
             }
         }
+        // The role, as Paperclip settles its agent after a run: in error, or idle again (T-L20).
+        if outcome?.won != nil, let team = record.team, SkillTrials.trial(paths, task: record.id) == nil { settleRole(team, result, event: event, now: now) }
         return outcome?.won != nil
     }
 

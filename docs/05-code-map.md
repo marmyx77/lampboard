@@ -1,13 +1,13 @@
 # Code map
 
-~316,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~316,700 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  89,662 lines · 618 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  89,720 lines · 619 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    55,447 lines · 281 files   shell: AppKit, network, windows
-  LampBoardTests/  51,744 lines · 274 files   3456 cases, instantaneous
+  LampBoardTests/  51,782 lines · 275 files   3458 cases, instantaneous
   LampBoardE2E/    9,953 lines · 39 files   332 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         49,796 lines · 388 files   lampd: the Linux machine's service
+  LampDKit/         49,824 lines · 389 files   lampd: the Linux machine's service
   LampD/              1,044 lines · 6 files   lampd's command line
-  LampDTests/         50,105 lines · 197 files   lampd's suite, on Linux
+  LampDTests/         50,156 lines · 197 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3310,6 +3310,9 @@ A command of the person's own that says in its first lines it answers a hello (`
 
 A role's life (D230): pure values, kept by a `RoleStore`.
 
+### `RoleRunSettle.swift`
+What a role's ended run makes of it (T-L20): in error, in fixed words, when it failed or ran out of time; idle again at any other end; a spent quota is no error of the role's. Ported from Paperclip.
+
 ### `RoleLifecycle.swift`
 What a person reads of a role, over the contract's table (`RoleState`); the fewest commands
 from one state to another.
@@ -4295,7 +4298,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3456 cases
+## `LampBoardTests/` — 3458 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4739,6 +4742,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Acp/AcpLaunch.swift` · `Acp/RoleEngines.swift` | where the ACP engine's parts are, and why it cannot start; a role's engine, the person's word (`lampd role engine`) |
 | `Agents/GeminiAgent.swift` | Gemini CLI run (T-L10): its prompt as its last word, a headless terminal, one fresh start when its session is gone; edits accepted unless the role's grant says more (`GrantedProcess`: yolo only with skip; confined by bubblewrap with its account, never its own sandbox, and never started unconfined); a role's skills not given to it, and said |
 | `Agents/AntigravityHello.swift` | Antigravity's pinned ACP server found where the installer puts it and checked file by file against its inventory; its hello, one ACP turn, a permission it asks refused |
+| `TaskExecutor+RoleSettle.swift` | a role's run, ended, settles the role (T-L20): error or idle, as its agent is settled in Paperclip; `lampd role clear` takes it out |
 | `SkillTrials.swift` | Try it (T-S14): a hidden task of the executor with no team, given the one skill on its version, in a folder of the project's own; its end kept, nothing in the Registro; stopped while it goes, deleted once over, again; `lampd skill try` and the Mac's link |
 | `Agents/LoginSessions.swift` | `claude /login` on a terminal of its own (`script`), held by the Mac's link: its first questions answered with their default, the page sent, the person's code typed in, Claude Code writing its own credentials; ended after ten minutes or with the link (E-N3) |
 | `Roles/RoleModels.swift` · `Roles/RoleClear.swift` | a role's model, the person's word, over its team's (`lampd role model`, E-N6); a role in error back to idle, its history kept, refused where Paperclip refuses it (`lampd role clear`, T-L20) |
