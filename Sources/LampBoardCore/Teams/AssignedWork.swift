@@ -61,14 +61,28 @@ public enum AssignedWork {
     /// Who answers for the item now: its role, or whoever its gone owner passed
     /// it to. nil when that is the person, or nobody in a team.
     public static func assignee(_ entry: RegistroState.Entry) -> String? {
-        if let heir = entry.ownerGoneTo { return heir == "you" ? nil : heir }
+        if let heir = entry.ownerGoneTo { return heir == "you" ? nil : role(heir, of: entry.item.owner.project) }
         return entry.item.owner.role
     }
 
     /// Who takes the next step of it: the role it was given to, else its owner.
     public static func next(_ entry: RegistroState.Entry) -> String? {
-        if let to = entry.givenTo { return to == "you" ? nil : to }
+        if let to = entry.givenTo { return to == "you" ? nil : role(to, of: entry.item.owner.project) }
         return assignee(entry)
+    }
+
+    /// A role's name as its own team says it: «shop/writer», given within shop, is «writer».
+    /// The Registro writes a gift team-qualified (`.given(to: "shop/writer")`), runs and wakes
+    /// name the bare role: every comparison of the two goes through here. A role of another
+    /// project keeps its project, and so is never the same as one of this.
+    public static func role(_ name: String, of project: String) -> String {
+        name.hasPrefix(project + "/") ? String(name.dropFirst(project.count + 1)) : name
+    }
+
+    /// Whether two names are the same role of `project`, however each is written.
+    public static func same(_ a: String?, _ b: String?, in project: String) -> Bool {
+        guard let a, let b else { return false }
+        return role(a, of: project) == role(b, of: project)
     }
 
     /// What lampd itself wrote is a notice, not work, until somebody is given it: an absence
@@ -160,7 +174,7 @@ public enum AssignedWork {
     /// behind it is no reason.
     static func block(_ entry: RegistroState.Entry, role: String, open: [RegistroState.Entry], facts: Facts, _ f: inout ItemFacts) {
         func mine(_ kinds: Set<ItemKind>) -> Bool {
-            open.contains { $0.item.id != entry.item.id && kinds.contains($0.item.kind) && ($0.item.owner.role == role || $0.item.author == role) && $0.givenTo != role }
+            open.contains { $0.item.id != entry.item.id && kinds.contains($0.item.kind) && ($0.item.owner.role == role || $0.item.author == role) && !same($0.givenTo, role, in: $0.item.owner.project) }
         }
         if entry.givenTo == "you" { f.declaredForAnother = true }
         // A role's question is put to its director (`RegistroRouting`): the block is the question,
@@ -185,7 +199,8 @@ public enum AssignedWork {
 
     static func judge(_ entry: RegistroState.Entry, _ own: ItemFacts, open: [RegistroState.Entry], facts: Facts) -> Verdict {
         var f = own
-        if entry.item.kind == .blocked, entry.item.waiting == .dependency, let other = entry.givenTo, other != "you" {
+        if entry.item.kind == .blocked, entry.item.waiting == .dependency, let given = entry.givenTo, given != "you" {
+            let other = Self.role(given, of: entry.item.owner.project)
             let from = assignee(entry) ?? other
             let chain = dependency(on: other, from: from, open: open, facts: facts)
             switch chain {
@@ -216,8 +231,8 @@ public enum AssignedWork {
             seen.append(current)
             if let held = facts.roles[current], !held.runs.isEmpty || held.pendingWakes > 0 { return .waiting(.dependency) }
             let theirs = open.filter { assignee($0) == current && $0.item.kind == .blocked }
-            if let next = theirs.first(where: { $0.item.waiting == .dependency && $0.givenTo != nil })?.givenTo {
-                current = next
+            if let one = theirs.first(where: { $0.item.waiting == .dependency && $0.givenTo != nil }), let given = one.givenTo {
+                current = given == "you" ? given : Self.role(given, of: one.item.owner.project)
                 continue
             }
             // It waits on the person, or on something else named: not an absence.

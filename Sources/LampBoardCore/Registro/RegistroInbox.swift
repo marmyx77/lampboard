@@ -107,6 +107,8 @@ public struct RegistroInbox: Sendable {
     public static let netDelay: TimeInterval = 30 * 60
     /// The director's window on a step only the person can take (Q8b).
     public static let directorWindow: TimeInterval = 30 * 60
+    /// The key of a liveness finding's card (WorkGraph.key).
+    public static let livenessPrefix = "harness_liveness:"
     /// A beat older than this, and the top line says it can't check.
     public static let heartbeatLimit: TimeInterval = 10 * 60
 
@@ -300,7 +302,10 @@ public struct RegistroInbox: Sendable {
 
         switch item.kind {
         case .problem:
-            let phase = entry.probe.phase(now: now, every: item.probeEvery, closed: false)
+            // A liveness finding is found, not suspected: the walk is its own check, so it is never
+            // «being checked» (Paperclip lists it in the board's inbox as found), and nobody is woken by it.
+            let found = item.identityKey?.hasPrefix(Self.livenessPrefix) == true
+            let phase = found ? .broken : entry.probe.phase(now: now, every: item.probeEvery, closed: false)
             guard phase != .checking else { return nil }
             // The director's to work first: the person's only when it stays broken past the director's window (G6).
             if Self.forDirector(entry, context), !Self.pastDirector(entry, now: now) { return nil }
@@ -345,6 +350,10 @@ public struct RegistroInbox: Sendable {
 
     /// A problem a director `lampd` wakes is meant for: suggested to it, or written as its own.
     static func forDirector(_ entry: RegistroState.Entry, _ context: Context) -> Bool {
+        // Work blocked with nobody to move it is the person's at once, whoever it names (E-R13,
+        // E-R14): Paperclip lists a liveness finding in the board's inbox with its owner, and
+        // never waits on that owner first.
+        if entry.item.identityKey?.hasPrefix(Self.livenessPrefix) == true { return false }
         let project = entry.item.owner.project
         let named = [entry.item.owner.role, entry.item.suggested].compactMap { $0 }.map { $0.contains("/") ? $0 : "\(project)/\($0)" }
         return named.contains { $0.hasPrefix(project + "/") && context.directors.contains($0) }

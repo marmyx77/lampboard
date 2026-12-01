@@ -88,7 +88,10 @@ extension TaskExecutor {
         let left = effects.events.filter { if case .relinked = $0.change { return false }; return true }.count
         let wrote = run.role.map { role in
             effects.state.all.contains { entry in
-                guard entry.item.owner.project == run.project, let from = run.startedAt else { return false }
+                // From its launch: a quick run writes before lampd has marked it started, and the run
+                // in hand here may be the one read before its start was written.
+                guard entry.item.owner.project == run.project else { return false }
+                let from = run.launchedAt ?? run.startedAt ?? run.createdAt
                 return (entry.item.author == role && entry.openedAt >= from) || (entry.settledBy == role && (entry.settledAt ?? .distantPast) >= from)
                     || (entry.item.owner.role == role && (entry.wroteBackAt ?? .distantPast) >= from)
             }

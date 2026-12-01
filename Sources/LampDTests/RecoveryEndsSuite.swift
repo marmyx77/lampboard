@@ -414,10 +414,12 @@ extension RecoverySuite {
                 let m = on(p)
                 woken(m)
                 _ = m.run(t0 + 5, failure: odd)
+                // The run's end has settled the role already (T-L20): it is paused over that.
                 try Store.open(p).write { tx in
-                    var role = Engine.Role(project: "shop", role: "ceo", state: .paused, at: t0)
+                    var role = try tx.get(Engine.Role.self, "shop/ceo") ?? Engine.Role(project: "shop", role: "ceo", state: .paused, at: t0)
+                    role.state = .paused
                     role.holds = [.manual]
-                    try tx.insert(role)
+                    try tx.save(role)
                 }
                 for s in [10.0, 200, 4000] { m.look(t0 + s) }
                 t.expectEqual(m.launcher.units.count, 1)
@@ -554,7 +556,14 @@ extension RecoverySuite {
                 guard EngineCircuitSuite.going(c), c.until(20, { FileManager.default.fileExists(atPath: c.home + "/pushing") }), let unit = EngineCircuitSuite.runs(c).first?.unit,
                       let sid = (try? String(contentsOfFile: c.home + "/pids/\(unit)", encoding: .utf8)).flatMap({ Int32($0.trimmed) }),
                       let claude = (try? String(contentsOfFile: c.home + "/claude.pid", encoding: .utf8)).flatMap({ Int32($0.trimmed) }) else { return t.fail("not running") }
-                usleep(500_000)
+                // Killed once lampd has kept the push in the run's own log, which the note is read from,
+                // never on a clock: under load half a second was not always enough. A kill that lands
+                // before lampd read the tool use leaves the cut in the note and not the push, and that is
+                // Paperclip's too: its note names only what was persisted for the run (toolInvocations,
+                // the run's receipts: fresh-continuation-fallback.ts#unverifiedActions at dadbc495).
+                guard let started = EngineCircuitSuite.runs(c).first?.id, c.until(20, {
+                    RecoveryDesk(paths: c.paths).cutNote(run: started, state: RegistroStore(paths: c.paths).state())?.contains("git push origin main") == true
+                }) else { return t.fail("lampd never kept the push in the run's log") }
                 kill(sid, SIGKILL); kill(-claude, SIGKILL)
                 t.expect(c.until { !BudgetCircuitSuite.alive(c) }, "gone")
                 EngineCircuitSuite.round(c)
