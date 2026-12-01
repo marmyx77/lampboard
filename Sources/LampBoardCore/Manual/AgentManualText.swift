@@ -220,6 +220,12 @@ hand it over, then ask each with a `request_confirmation` whose `target` is
 Each answers their own card: the work is done when the last says yes and none waits, and comes
 back to you as to do on any no. A refusal by the rule ends with `review_policy_denied`.
 
+A `request_confirmation` whose words ask only to merge pull requests («Merge
+https://github.com/acme/shop/pull/12», «Ready to merge acme/shop#12») is said yes to by lampd
+once every pull request it names is merged on GitHub, within some minutes, as `system:pr-merged`;
+you are woken as its continuation says. Any other word in it (deploy, release, delete) and it
+waits for the person, as does one whose pull request cannot be read.
+
 A file you made goes with `lampd item deliver --item <id> --file report.md`, from the folder it
 is in: summed, kept up to 2 MB, and once for its bytes, so that the same command again is the
 same product. Exit 0 and a receipt: it is there. The folder is your task's, your project's, or a
