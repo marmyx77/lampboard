@@ -72,7 +72,8 @@ public enum AcpBridge {
     /// Published on npm on 16 November 2026, fifteen days before it was pinned.
     public static let version = "0.107.3"
     public static let program = "claude-agent-acp"
-    public static var install: String { "npm install -g \(package)@\(version)" }
+    /// How it is put where lampd looks first: lampd's installer does it, pinned by its hash.
+    public static var install: String { "Scripts/acp-bridge-install.sh ~/.local/lib/lampd/acp, which Scripts/lampd-install.sh runs" }
 
     /// Why the version a bridge says is not the pinned one, or nil.
     public static func problem(version said: String?) -> String? {

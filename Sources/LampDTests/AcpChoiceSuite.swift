@@ -88,6 +88,22 @@ enum AcpChoiceSuite {
             _ = box.say(RunMail(text: "kept", at: Date()))
             t.expectEqual(box.settle(p, owner: "o").map(\.text), ["kept"])
         },
+        TestCase("D405: the bridge is looked for first where lampd's installer puts it, then on the PATH") { t in
+            let p = ExecutorSuite.home()
+            let fm = FileManager.default
+            let own = p.home + "/.local/lib/lampd/acp/node_modules/.bin", other = p.home + "/elsewhere"
+            for folder in [own, other] {
+                try? fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
+                _ = fm.createFile(atPath: folder + "/" + AcpBridge.program, contents: Data("#!/usr/bin/env node\n".utf8), attributes: [.posixPermissions: 0o755])
+            }
+            let environment = ["HOME": p.home, "PATH": other + ":/usr/local/bin:/usr/bin:/bin"]
+            guard case .success(let found) = AcpLaunch.find(lampd: "/l", environment: environment, version: { _ in AcpBridge.version }) else { return t.fail("not found") }
+            t.expectEqual(found.bridge, own + "/" + AcpBridge.program)
+            t.expect(found.node != nil, "a node program is run by node")
+            try? fm.removeItem(atPath: own + "/" + AcpBridge.program)
+            guard case .success(let path) = AcpLaunch.find(lampd: "/l", environment: environment, version: { _ in AcpBridge.version }) else { return t.fail("not found on the PATH") }
+            t.expectEqual(path.bridge, other + "/" + AcpBridge.program)
+        },
         TestCase("E-N8: a role's test says its engine, and that ACP cannot start here, before any hello") { t in
             // theirs (adapted): packages/adapters/claude-local/src/server/acp.test.ts › claude_local ACP lane › reports ACP prerequisites for the ACP lane
             var probe = RoleProbe(process: TaskRunnerSuite.FakeProcess(lines: []), trusted: [:])

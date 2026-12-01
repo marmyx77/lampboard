@@ -28,7 +28,8 @@ public struct AcpLaunch: Equatable, Sendable {
     public static func find(lampd: String?, environment: [String: String],
                             version: (AcpLaunch) -> String? = AcpLaunch.version) -> Result<AcpLaunch, AcpUnavailable> {
         guard let lampd, !lampd.isEmpty else { return .failure(.init("lampd does not know where it is itself.")) }
-        guard let bridge = TaskRunner.locate(AcpBridge.program, environment: environment) else {
+        guard let bridge = own(environment: environment).flatMap({ TaskRunner.isProgram($0) ? $0 : nil })
+                ?? TaskRunner.locate(AcpBridge.program, environment: environment) else {
             return .failure(.init("\(AcpBridge.program) is not on this machine."))
         }
         var node: String?
@@ -41,6 +42,12 @@ public struct AcpLaunch: Equatable, Sendable {
         let launch = AcpLaunch(lampd: lampd, bridge: bridge, node: node)
         if let problem = AcpBridge.problem(version: version(launch)) { return .failure(.init(problem)) }
         return .success(launch)
+    }
+
+    /// Where `Scripts/lampd-install.sh` puts it, lampd's own (`Scripts/acp-bridge-install.sh`):
+    /// looked at first, then the `PATH`.
+    public static func own(environment: [String: String]) -> String? {
+        environment["HOME"].map { $0 + "/.local/lib/lampd/acp/node_modules/.bin/" + AcpBridge.program }
     }
 
     /// Its first line names node.

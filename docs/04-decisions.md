@@ -10162,7 +10162,10 @@ D242 come first.
 Client Protocol, through the bridge `claude-agent-acp` pinned at 0.107.3, unless the person sets a
 role to the command line (`lampd role engine`, the Mac's role page) or a spec says it. One engine is
 never put in the other's place: an ACP that cannot start ends its run as one that could not start, and
-says how to choose the command line. `LAMPD_CLAUDE_ENGINE=cli` in lampd's own environment makes the
+says how to choose the command line. `Scripts/lampd-install.sh` installs the bridge into
+`~/.local/lib/lampd/acp`, its npm hash checked against the pinned one (a lock that names another is
+refused before anything is fetched, and `npm ci` checks every other package); when that fails, it
+says so and how to run Claude on the command line. The Mac installs no part of lampd. `LAMPD_CLAUDE_ENGINE=cli` in lampd's own environment makes the
 command line the machine's default (a run cannot set it). `lampd task acp` stands between the run and the bridge: the
 bridge is given the very words the command line would have been given (a word it cannot take refuses
 the run), runs the person's own `claude`, and its raw messages are printed as the command line prints
@@ -10178,8 +10181,9 @@ beside the conversation the same way.
 A tool the bridge's session has and `-p` has not (EnterPlanMode, ExitPlanMode, SendToProject,
 SendToProjectContext) is taken away: nothing more on ACP than on the command line.
 
-**Not built.** Paperclip's approve-all for the asks of an ACP run (looser than the command line: the
-owner's to say), and a warm agent kept between runs (Paperclip keeps none by default).
+**Not built, by the owner's word (1 December).** Paperclip's approve-all for the asks of an ACP run:
+they are refused, as on the command line. A warm agent kept between runs: Paperclip keeps none by
+default either. The confinement of a role on ACP stays.
 
 **Signal to revisit.** A bridge version that changes what `session/set_mode` takes, or a run refused
 for a word of the command line that the bridge could have been given.
