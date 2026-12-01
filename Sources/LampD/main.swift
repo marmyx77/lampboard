@@ -323,7 +323,8 @@ case "item", "voce":
     }
     func made(_ words: [String]) -> RegistroCommand.Outcome {
         RegistroCommand.voce(words, now: Date(), teams: teams, inSession: inSession, state: store.state(),
-                             format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), hold: hold, filer: filer)
+                             format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), hold: hold,
+                             byPerson: !inSession && Caller.current(environment: environment) == .person, filer: filer)
     }
     if arguments.dropFirst().first == "new", option("bundle") != nil {
         switch BundleCommand.run(words, desk: RequestDesk(paths: paths), asker: asker, now: Date(), input: { FileHandle.standardInput.readDataToEndOfFile() }, item: made) {
@@ -384,7 +385,7 @@ case "item", "voce":
             try? store.append(event)
         }
         _ = try? RequestDesk(paths: paths).reconcile(store.state(), now: Date())
-        if hold != nil { WorkCloser.follow(paths: paths, now: Date()) }
+        if hold != nil || words.first == "resolve" { WorkCloser.follow(paths: paths, now: Date()) }
     }
 
 case "language":

@@ -15,7 +15,12 @@ extension RegistroState.Entry {
     /// - Parameters:
     ///   - holder: the agent is the run that has it as its work, proved (`WorkCloser`).
     ///   - handedOver: the person gave it to that role as work themselves.
-    public func settleRefusal(holder: Bool, handedOver: Bool = false) -> String? {
+    ///   - person: the person settles it themselves: their own word needs none before it.
+    public func settleRefusal(holder: Bool, handedOver: Bool = false, person: Bool = false) -> String? {
+        if person {
+            if item.kind == .problem { return "its check closes it, not a word" }
+            return closed != nil && !isPending ? "it is closed already" : nil
+        }
         guard holder else { return settleRefusal }
         if item.kind == .problem { return "its check closes it, not a word" }
         if closed != nil, !isPending { return "it is closed already" }

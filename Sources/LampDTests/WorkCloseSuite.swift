@@ -139,6 +139,25 @@ enum WorkCloseSuite {
             }
         },
 
+        // The live box's case on p-alpha: the person could not settle a decision they wrote themselves.
+        TestCase("the real lampd: the person settles their own item, a decision or one given as work; an agent outside a run still waits for their word") { t in
+            with(t) { c in
+                for id in ["b19", "b20"] {
+                    let made = c.lampd(["item", "new", "--kind", "decided", "--project", project, "--title", "Work \(id)", "--id", id])
+                    t.expectEqual(made.code, 0, made.out + made.err)
+                }
+                let agent = c.lampd(["item", "resolve", "--item", "b20", "--result", "Mine."], environment: ["CLAUDECODE": "1"])
+                t.expect(agent.code != 0 && agent.err.contains("the person has said nothing"), agent.out + agent.err)
+                let own = c.lampd(["item", "resolve", "--item", "b19", "--result", "Done."])
+                t.expectEqual(own.code, 0, own.out + own.err)
+                t.expectEqual(RegistroStore(paths: c.paths).state()["b19"]?.closed?.reason, .resolved)
+                t.expectEqual(c.lampd(["work", "assign", "--item", "b20", "--to", "qa", "--backlog"]).code, 0)
+                let given = c.lampd(["item", "resolve", "--item", "b20", "--result", "Done."])
+                t.expectEqual(given.code, 0, given.out + given.err)
+                t.expectEqual(WorkCircuitSuite.work(c, "b20"), "done qa -", "its work follows at once")
+            }
+        },
+
         // The collaudo box's case on p-alpha: work the person wrote with no role, given to the director.
         TestCase("the real lampd: the person writes work with no role, or a decision, and gives it to the director; the director's run says it is done") { t in
             with(t) { c in
