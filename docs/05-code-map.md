@@ -1,23 +1,23 @@
 # Code map
 
-~299,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~300,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  86,426 lines · 593 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    53,770 lines · 269 files   shell: AppKit, network, windows
-  LampBoardTests/  50,696 lines · 267 files   3389 cases, instantaneous
-  LampBoardE2E/    9,867 lines · 39 files   328 cases, the real binary
+  LampBoardCore/  86,500 lines · 593 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    53,779 lines · 269 files   shell: AppKit, network, windows
+  LampBoardTests/  50,717 lines · 267 files   3391 cases, instantaneous
+  LampBoardE2E/    9,881 lines · 39 files   329 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         44,383 lines · 347 files   lampd: the Linux machine's service
+  LampDKit/         44,658 lines · 349 files   lampd: the Linux machine's service
   LampD/              1,008 lines · 5 files   lampd's command line
-  LampDTests/         44,663 lines · 168 files   lampd's suite, on Linux
+  LampDTests/         45,027 lines · 170 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4197,7 +4197,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3389 cases
+## `LampBoardTests/` — 3391 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4480,7 +4480,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 328 cases
+## `LampBoardE2E/` — 329 cases
 
 | Suite | Covers |
 |---|---|

@@ -122,6 +122,8 @@ let suites: [TestSuite] = [
     RunLogBigSuite.suite,
     RunWatchSuite.suite,
     EngineCircuitSuite.suite,
+    RoutineCircuitSuite.suite,
+    RoutineLiveSuite.suite,
     RecoverySuite.start,
     RecoverySuite.sweeps,
     RecoverySuite.endings,

@@ -56,6 +56,8 @@ public enum WakeReason: String, Codable, Sendable, CaseIterable {
     case taskRetry = "task_retry"
     case retryFailedRun = "retry_failed_run"
     case decisionResolved = "decision_resolved"
+    /// A routine's run, carried out (R03): what it says is in the wake's words.
+    case routine = "routine_run"
 
     /// It brings something a running turn has not read: it is never folded into
     /// that turn, it runs behind it (E-W7).
@@ -64,7 +66,7 @@ public enum WakeReason: String, Codable, Sendable, CaseIterable {
         case .approvalApproved, .blockersResolved, .recoveryRestored: return true
         // Each a cause of its own, with an item the turn may already have passed over.
         case .itemBlocked, .problemBroken, .problemBack, .itemPassedOn, .itemGiven, .itemDelivered, .deadlineFell,
-             .personAnswered, .personMessage, .taskResumed, .decisionResolved: return true
+             .personAnswered, .personMessage, .taskResumed, .decisionResolved, .routine: return true
         default: return false
         }
     }

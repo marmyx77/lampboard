@@ -60,8 +60,14 @@ extension WakeDesk {
 
     /// Something of class that no run has read: without it, a look at the clock is no wake.
     private static func hasNews(_ tx: StoreTransaction, _ role: Role) throws -> Bool {
-        try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { wake in
+        // A role with standing checks has them to do at each wake of its clock (R18).
+        var standing: Bool?
+        return try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { wake in
             guard hold(wake)?.waitsForAnother != true else { return false }
+            if reason(wake) == .timer {
+                if standing == nil { standing = try !RoutineDesk.standing(tx, project: role.scope.project, role: role.scope.role).isEmpty }
+                if standing == true { return true }
+            }
             // A look at one's own piece of work has something to look at.
             return try ![.digest, .timer, .roleAsked].contains(reason(wake)) || taskKey(tx, wake) != nil
         }
@@ -145,8 +151,9 @@ extension WakeDesk {
             return Pass(line: "hold start_lost")
         }
         // The person's own words have a run each: the first of them, and nobody else's of the kind.
+        // So has each run of a routine, as each is a piece of work of its own (R05).
         let ordered = open.filter { chosen.contains($0.id) }
-        let manual = try inOrder(tx, ordered.filter { Self.reason($0).isPerson && words($0) != nil && hold($0) != .interrupted })
+        let manual = try inOrder(tx, ordered.filter { (Self.reason($0).isPerson || Self.reason($0) == .routine) && words($0) != nil && hold($0) != .interrupted })
         let mine = ordered.filter { wake in !manual.contains { $0.id == wake.id } || wake.id == manual.first?.id }
         // And of one piece of work: the first of them says which (E-S1).
         let item = try (manual.first ?? mine.first).flatMap { try taskKey(tx, $0) }

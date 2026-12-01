@@ -92,6 +92,9 @@ public struct RunScope: Sendable, Equatable {
     /// What a run may call: the rest of `lampd` is the person's or the machine's, and a command
     /// added to it is refused here until it is put here.
     static let machine: Set<String> = ["guard", "skill", "version", "--version"]
+    /// A role's own word on its standing checks, and its offer to repeat its task (R18,
+    /// R19): whose they are, `RoutineAsker` reads from the run's unit.
+    public static let routineVerbs: [String] = ["offer", "report", "standing"]
     static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver", "resubmit", "require", "monitor"]
     static let byProject: Set<String> = ["new", "probe", "list", "prior", "stats"]
     /// By an item or by a product of one.
@@ -114,6 +117,7 @@ public struct RunScope: Sendable, Equatable {
         if let first = verb.path.first, Self.machine.contains(first) { return nil }
         // Whose work it is, `lampd work` reads from the processes above whoever asks (D332).
         if verb.path.first == "work" { return nil }
+        if verb.path.first == "routine", verb.path.count == 2, Self.routineVerbs.contains(verb.path[1]) { return nil }
         if project.isEmpty { return "this run is not known here: nothing of the Registro is its own" }
         guard verb.path.first == "item", !AgentCommands.notTheirs.contains(name) else {
             return "\(name) is not a run's: it is the person's, or the machine's"

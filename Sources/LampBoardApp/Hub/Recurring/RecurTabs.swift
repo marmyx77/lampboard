@@ -273,6 +273,9 @@ struct RecurHookEdit: View {
     let ref: RecurringRef
     let hook: RoutineHook
     private var machine: RecurringMachine? { recurring.machine(ref.host) }
+    /// Where the machine hears calls from outside, when it does (R08).
+    private var road: String? { machine?.wire?.calls }
+    private var address: String { RecurringWords.callAddress(hook.address, road: road) }
     private var now: Date { recurring.now }
     private func why(_ verb: RoutineAction.Verb) -> String? { machine.map { RecurringPage.why($0, verb, now: now) } ?? "no machine answers now" }
     private func copy(_ words: String) {
@@ -296,13 +299,14 @@ struct RecurHookEdit: View {
     var body: some View {
         RecHeading("Calls from outside")
         HStack(spacing: 8) {
-            Text(hook.address).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(RecInk.accentInk).lineLimit(1).truncationMode(.middle)
+            Text(address).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(RecInk.accentInk).lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Copy") { copy(hook.address) }.buttonStyle(RecButtonStyle(size: .small))
+            Button("Copy") { copy(address) }.buttonStyle(RecButtonStyle(size: .small))
         }
         .padding(EdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 5))
         .background(RoundedRectangle(cornerRadius: 7).fill(HubPalette.window))
         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(HubPalette.line, lineWidth: 1))
+        RecHint(RecurringWords.callReach(road: road, machine: machine?.host ?? "its machine")).padding(.top, 4)
         HStack(alignment: .bottom, spacing: 10) {
             RecField(label: "Trusted by") {
                 RecSelect(options: RoutineHook.Trust.allCases.map { (value: $0, title: Self.title($0)) }, value: Binding(get: { hook.trust }, set: { recurring.call(ref, .trust, hook, trust: $0) })).why(why(.trust))
@@ -316,7 +320,7 @@ struct RecurHookEdit: View {
             RecHint("The old key is refused from now.").padding(.top, 2)
         }
         if hook.trust == .nothing {
-            RecNote(tone: .warn, icon: .know, title: "Anyone who has the address can start it", text: "Only you can choose this, an agent cannot.") { EmptyView() }.padding(.top, 12)
+            RecNote(tone: .warn, icon: .know, title: RecurringWords.anyoneCalls(road: road), text: "Only you can choose this, an agent cannot.") { EmptyView() }.padding(.top, 12)
         } else {
             RecHint("The key stays on \(machine?.host ?? "its machine"). A call older than 5 minutes, or sent twice, is refused or joined.").padding(.top, 6)
         }

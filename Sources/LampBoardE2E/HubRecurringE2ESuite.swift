@@ -15,10 +15,12 @@ enum HubRecurringE2ESuite {
     }
 
     static func payload(can: [String] = ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run", "edit", "back", "key", "test", "live", "trust", "offer",
-                              "pauseAll", "resumeAll", "run.once", "create.way"], _ routines: [RoutineWire]? = nil) -> Any {
+                              "pauseAll", "resumeAll", "run.once", "create.way"], _ routines: [RoutineWire]? = nil, calls: String? = nil, carries: Bool = false) -> Any {
         let all = routines ?? [routine(1, "Check every link"), routine(2, "Weekly sales note", project: "shop", role: "writer", cron: "0 17 * * 5"),
                                routine(3, "Read new papers", project: "research", role: "reading", cron: "0 7 * * 1-5", state: .paused)]
-        let text = MacNodeLink.encode(RoutinesWire(at: Date(), can: can, routines: all)) ?? "{}"
+        var wire = RoutinesWire(at: Date(), can: can, carries: carries, routines: all)
+        wire.calls = calls
+        let text = MacNodeLink.encode(wire) ?? "{}"
         let wire = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? [:]
         return ["wire": wire]
     }
@@ -198,6 +200,18 @@ enum HubRecurringE2ESuite {
                 _ = wish(["look": [String: String]()])
                 let longest = hub()["mainLongestMs"] as? Int ?? 9999
                 a.expect(longest < 300, "\(longest) ms")
+                again()
+            },
+            TestCase("a call's address is whole, with who can reach it, only when its machine hears calls from outside; else only its machine can call it, and the Mac says so (R08)") { a in
+                guard ready() else { return a.fail("no instance") }
+                var hooked = routine(4, "Deploy on push", project: "shop", role: "writer", cron: nil)
+                hooked.hook = RoutineHook(trigger: "trigger-4", address: "/r/abcd1234", trust: .nothing)
+                func hooks() -> [String] { shown()["hooks"] as? [String] ?? [] }
+                _ = wish(["payload": payload([hooked]), "offline": false])
+                a.expect(wait(4) { hooks() == ["/r/abcd1234 | Only test itself can call it: calls from outside are off there (routineCalls in lampd's configuration). | Anything on its machine that has the address can start it"] }, "\(hooks())")
+                _ = wish(["payload": payload([hooked], calls: "192.0.2.7:31010", carries: true), "offline": false])
+                a.expect(wait(4) { hooks() == ["http://192.0.2.7:31010/r/abcd1234 | Heard on 192.0.2.7 only. | Anyone who can reach its machine and has the address can start it"] }, "\(hooks())")
+                a.expect(wait(4) { (shown()["notes"] as? [String])?.contains { $0.contains("Run now is kept and waits") } == false }, "a machine that carries runs out does not say Run now waits: \(shown()["notes"] ?? "")")
                 again()
             },
             TestCase("the instance ends") { a in

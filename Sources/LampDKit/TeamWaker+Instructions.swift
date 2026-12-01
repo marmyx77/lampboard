@@ -12,8 +12,9 @@ extension TeamWaker {
     /// The director's wake: why, what was said to it, the digest, and how to answer it.
     /// - Parameter fresh: the run starts a conversation of its own (no session to resume): it is
     ///   told so, and given what is left of the one before, quoted (E-E12, lane work's conditions).
+    /// - Parameter standing: its standing checks, when its clock woke it (R18).
     static func instructions(project: String, director: String, wakes: [Engine.Wake], digest: [String], handoff: String?, preamble: String? = nil, goal: String? = nil,
-                             isDirector: Bool = true, fresh: Bool = false) -> String {
+                             isDirector: Bool = true, fresh: Bool = false, standing: String? = nil) -> String {
         let read = "lampd item list --project \(project) --open"
         var parts: [String] = []
         if let preamble { parts.append(preamble) }
@@ -27,6 +28,7 @@ extension TeamWaker {
         }
         if !words.isEmpty { parts.append("Said to you:\n" + WakeWords.render(words, more: read).joined(separator: "\n")) }
         parts.append(digest.isEmpty ? "Nothing new is in the Registro." : Untrusted.quoted(WakeWords.cut(digest.joined(separator: "\n"), WakeWords.descriptionChars, more: read)))
+        if let standing { parts.append(standing) }
         guard isDirector else { return parts.joined(separator: "\n\n") }
         parts.append("""
         Settle what you can yourself, under the project's directives. In your final answer:
