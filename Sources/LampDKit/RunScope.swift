@@ -117,8 +117,6 @@ public struct RunScope: Sendable, Equatable {
         if let first = verb.path.first, Self.machine.contains(first) { return nil }
         // Whose work it is, `lampd work` reads from the processes above whoever asks (D332).
         if verb.path.first == "work" { return nil }
-        // The run's own engine (E-E33): it is the run, and touches nothing of lampd's.
-        if verb.path == ["task", "acp"] { return nil }
         if verb.path.first == "routine", verb.path.count == 2, Self.routineVerbs.contains(verb.path[1]) { return nil }
         if project.isEmpty { return "this run is not known here: nothing of the Registro is its own" }
         guard verb.path.first == "item", !AgentCommands.notTheirs.contains(name) else {

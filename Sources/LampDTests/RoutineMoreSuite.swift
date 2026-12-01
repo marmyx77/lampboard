@@ -51,7 +51,7 @@ enum RoutineMoreSuite {
     static func binaryHome() -> (p: LampDPaths, environment: [String: String]) {
         let home = NSTemporaryDirectory() + "routine-\(UUID().uuidString)"
         try? FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
-        let environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "/usr/bin:/bin"]
+        let environment = ["HOME": home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": home, "PATH": "/usr/bin:/bin"]
         return (LampDPaths.current(environment: environment), environment)
     }
     static func binary(_ t: Assertions, _ environment: [String: String], _ arguments: [String], times: Int = 1) -> [(code: Int32, text: String)] {

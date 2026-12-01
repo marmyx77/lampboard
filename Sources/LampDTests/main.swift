@@ -220,6 +220,7 @@ let suites: [TestSuite] = [
     VerifierFourAnswersSuite.suite,
     AcpRunSuite.suite,
     AcpChoiceSuite.suite,
+    AcpCircuitSuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),
 ]

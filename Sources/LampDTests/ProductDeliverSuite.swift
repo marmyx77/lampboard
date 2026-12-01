@@ -68,7 +68,7 @@ enum ProductDeliverSuite {
                 process.executableURL = URL(fileURLWithPath: lampd.binary)
                 process.arguments = ["item", "deliver", "--item", "d1", "--file", "big.bin"]
                 process.currentDirectoryURL = URL(fileURLWithPath: folder)
-                process.environment = ["HOME": lampd.home, "LAMPBOARD_HOME": lampd.home, "PATH": "/usr/bin:/bin"]
+                process.environment = ["HOME": lampd.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": lampd.home, "PATH": "/usr/bin:/bin"]
                 process.standardOutput = FileHandle.nullDevice
                 process.standardError = FileHandle.nullDevice
                 guard (try? process.run()) != nil else { return t.fail("not started") }
