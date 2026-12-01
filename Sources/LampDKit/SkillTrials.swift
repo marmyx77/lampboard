@@ -127,18 +127,16 @@ public struct SkillTrials {
         let parts = role.split(separator: "/", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { throw Refusal("a role is project/role") }
         let (project, slug) = (parts[0], parts[1])
-        guard let team = TeamsConfig.load(paths.teamsFile).projects[project], let folder = team.folder else { throw Refusal("\(project) has no team on this machine") }
-        guard let found = TeamFolder.check(folder: folder).team?.role(slug), team.roles?.contains(slug) ?? true else { throw Refusal("\(slug) is not a role of \(project)") }
+        // The role and its agent as its test reads them (RoleCommand, the one reader of its file).
+        let config: ProbeConfig
+        switch RoleCommand.config(paths: paths, project: project, role: slug) {
+        case .success(let found): config = found.config
+        case .failure(let error): throw Refusal("\(error)")
+        }
+        guard let team = TeamsConfig.load(paths.teamsFile).projects[project] else { throw Refusal("\(project) has no team on this machine") }
         let registry = Agents.builtIn.registry
-        let agent: AgentDescriptor
-        if slug == team.director {
-            switch TeamSpec.agent(team, role: slug, registry: registry) {
-            case .success(let found): agent = found
-            case .failure(let error): throw Refusal(error.message)
-            }
-        } else {
-            guard let found = registry.find(role: found.settings.agent) else { throw Refusal("\(slug)'s agent is not one lampd runs") }
-            agent = found
+        guard let agent = config.adapter.flatMap({ registry.find($0) }) ?? registry.find(role: config.agent.agent) else {
+            throw Refusal("\(slug)'s agent is not one lampd runs")
         }
         // Claude Code is the agent a skill is given to with no role's run (T-S10).
         guard agent.type == .claude else { throw Refusal("\(slug) runs \(agent.label), and a try's skill reaches Claude Code only: choose a role on Claude Code") }
