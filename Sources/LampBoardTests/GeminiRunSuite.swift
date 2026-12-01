@@ -213,7 +213,6 @@ enum GeminiRunSuite {
             t.expectEqual(with(RunGrant(permissions: .list, tools: ["Read"])).dropFirst(3).first, "default")
             t.expectEqual(with(RunGrant(permissions: .skip, confine: .folder)), ["--output-format", "stream-json", "--approval-mode", "yolo", "--sandbox=none", "--prompt", "P"])
             t.expect(!with(RunGrant(permissions: .edits)).contains("yolo"), "never yolo without skip")
-            t.expect(GeminiInvocation.isRun(tool: "/x/gemini", arguments: []) && !GeminiInvocation.isRun(tool: "/x/claude", arguments: ["-p", "--output-format", "stream-json"]))
         },
         TestCase("an agent of the registry, by its own name and by a role's") { t in
             t.expectEqual(AgentRegistry().find(role: RoleSettings.Agent.gemini)?.type, .gemini)

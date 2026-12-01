@@ -42,11 +42,6 @@ public enum GeminiInvocation {
         return out + ["--prompt", prompt]
     }
 
-    /// Whether a command line is a Gemini run's.
-    public static func isRun(tool: String, arguments: [String]) -> Bool {
-        (tool as NSString).lastPathComponent == "gemini" || (arguments.starts(with: ["--output-format", "stream-json"]) && arguments.contains("--prompt"))
-    }
-
     /// A run's words with what the person granted its role (`lampd grant`): `yolo` only with
     /// skip, edits accepted with edits, Gemini's own asking otherwise. A confined run is confined
     /// by lampd's bubblewrap, as every agent's (`GrantedProcess`), never by Gemini's own sandbox,

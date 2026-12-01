@@ -180,6 +180,7 @@ let suites: [TestSuite] = [
     GeminiAgentSuite.suite,
     GeminiAgentSuite.probe,
     GeminiAgentSuite.granted,
+    GrantClosedSuite.suite,
     AntigravityHelloSuite.suite,
     AntigravityHelloSuite.closure,
     CodexAgentSuite.suite,

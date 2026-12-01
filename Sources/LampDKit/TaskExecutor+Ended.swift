@@ -74,11 +74,19 @@ extension TaskExecutor {
         }
     }
 
-    /// What its role was granted: in `lampd`'s own state and nowhere else.
-    /// None where lampd's secrets cannot be hidden from its run: fail closed.
+    /// What its role was granted: in `lampd`'s own state and nowhere else. Never dropped: where
+    /// it cannot be kept the run is not started (`exec`, `ungranted`).
     func grant(_ record: TaskRecord) -> RunGrant? {
-        guard mask.bwrap() != nil else { return nil }
-        return record.team.flatMap { RunGrants(paths: paths).of(project: $0.project, role: $0.role) }
+        record.team.flatMap { RunGrants(paths: paths).of(project: $0.project, role: $0.role) }
+    }
+
+    /// Why a run whose role was granted something cannot start here, or nil (fail closed): a grant
+    /// is kept by bubblewrap, around the run and around lampd's secrets; with none that can be
+    /// used, the run would start with its grant dropped, wider than the person said.
+    func ungranted(_ record: TaskRecord) -> String? {
+        guard grant(record) != nil, mask.bwrap() == nil else { return nil }
+        return "its role's grant is kept by bubblewrap, and bubblewrap cannot be used on this machine: it is not started. "
+            + "Install bubblewrap (/usr/bin/bwrap), or take the grant away: lampd grant revoke --project \(record.team?.project ?? "") --role \(record.team?.role ?? "")"
     }
 
     /// Whose temporary folders these are: another `lampd`'s are another's.
