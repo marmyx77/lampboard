@@ -75,6 +75,7 @@ struct HubInboxItemView: View {
         if let proposal = item.proposal { role(proposal) }
         ForEach(item.notes, id: \.self) { Text($0).words(13).foregroundStyle(HubPalette.muted).padding(.top, 10) }
         HubInboxTrip(feed: feed, clock: feed.clock, item: item)
+        HubInboxProducts(products: item.products) { feed.hands.open($0) }
         HubInboxAsk(feed: feed, item: item)
         HubListClose(feed: feed, item: item)
         if let said = feed.said {

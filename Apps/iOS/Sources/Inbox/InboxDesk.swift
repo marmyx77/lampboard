@@ -498,14 +498,14 @@ final class InboxDesk {
     // MARK: - Done at once
 
     @discardableResult
-    func act(_ row: Row, _ verb: RegistroAction.Verb, until: Date? = nil, to: String? = nil, step: Int? = nil, on: Bool? = nil) async -> Bool {
+    func act(_ row: Row, _ verb: RegistroAction.Verb, text: String? = nil, until: Date? = nil, to: String? = nil, step: Int? = nil, on: Bool? = nil) async -> Bool {
         let id = row.id
         guard busy[id] == nil, let (sourceId, item) = Self.split(id) else { return false }
         guard let source = reach.source(sourceId), source.takesItemActions else {
             tell(id, "This machine takes answers only with its action key paired.", bad: true)
             return false
         }
-        let action = RegistroAction(item: item, verb: verb, until: until, to: to, step: step, on: on)
+        let action = RegistroAction(item: item, verb: verb, text: text, until: until, to: to, step: step, on: on)
         // Refused here for the same reason it would be refused there, and said.
         if let problem = action.problem {
             tell(id, "Not done: \(problem).", bad: true)
@@ -585,6 +585,15 @@ final class InboxDesk {
         case .close: return at(row.facts?.verbs.contains(RegistroAction.Verb.close.rawValue) == true ? .close : .done)
         case .clear, .putAway: return at(.clear)
         case .accept: return at(.acceptUnverified)
+        case .approve: return at(.approve)
+        case .sendBack: return at(.sendBack)
+        case .askChanges:
+            // The note is what the person wrote under the item.
+            guard let note = kept.text[id]?.trimmed, !note.isEmpty else {
+                tell(id, InboxItem.changesNeedNote, bad: true)
+                return true
+            }
+            Task { if await act(row, .requestChanges, text: note) { change { $0.text[id] = nil } } }
         case .split: return at(.split)
         case .run: return at(.run)
         case .join(let other): return at(.join, to: Self.split(other)?.item)

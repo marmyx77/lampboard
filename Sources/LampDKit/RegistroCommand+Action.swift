@@ -9,13 +9,16 @@ extension RegistroCommand {
     public static func action(_ args: [String], inSession: Bool = false) -> (action: RegistroAction, device: String)? {
         let o = Options(Array(args.dropFirst()))
         // `settle` is the person's `close`; `close` is 2.6's, with a reason.
-        let name = args.first == "settle" ? "close" : args.first == "close" ? nil : args.first == "decide-by" ? "decide_by" : args.first
+        let review = ItemReview.commandWords.first { $0.value == args.first }?.key.rawValue
+        let name = args.first == "settle" ? "close" : args.first == "close" ? nil : args.first == "decide-by" ? "decide_by" : review ?? args.first
         guard let verb = name.flatMap(RegistroAction.Verb.init(rawValue:)), let item = o.value("item") else { return nil }
         let files = o.values("file")
         switch verb {
         case .give, .did, .undo, .run, .split, .wake, .reopen, .change, .retry, .join, .close, .tick, .step, .drop, .restore, .keep, .unread: break
         // Putting away is the person's: an agent proposes, and does not.
         case .archive, .withdraw: guard o.value("device") != nil, !inSession else { return nil }
+        // A verdict is the person's, from their device, in their words (A-A18); `--text` is the note.
+        case .approve, .requestChanges, .sendBack: guard o.value("device") != nil, !inSession, ItemReview.commandWords[verb] == args.first else { return nil }
         case .decideBy: guard o.value("by") != nil else { return nil }
         // Words with a device are the person's, from outside a conversation; an
         // agent's are `item say` without one.

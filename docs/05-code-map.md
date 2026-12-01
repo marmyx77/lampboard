@@ -1,13 +1,13 @@
 # Code map
 
-~303,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~304,000 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  87,033 lines · 597 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    54,036 lines · 272 files   shell: AppKit, network, windows
-  LampBoardTests/  50,981 lines · 268 files   3403 cases, instantaneous
+  LampBoardCore/  87,273 lines · 599 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    54,190 lines · 273 files   shell: AppKit, network, windows
+  LampBoardTests/  51,116 lines · 269 files   3413 cases, instantaneous
   LampBoardE2E/    9,912 lines · 39 files   330 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         45,603 lines · 356 files   lampd: the Linux machine's service
+  LampDKit/         45,669 lines · 357 files   lampd: the Linux machine's service
   LampD/              1,020 lines · 6 files   lampd's command line
-  LampDTests/         45,986 lines · 174 files   lampd's suite, on Linux
+  LampDTests/         46,095 lines · 175 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2258,7 +2258,10 @@ What a product looks like on its card before anything is drawn (A-W13): its kind
 treatment, the label, the symbol, a print fitted to its box; when, how much, where it leads (the web's addresses alone,
 pictures only of bytes kept here); which of an item's files are said once and which are new; the first rows of a CSV,
 bounded in rows, columns and bytes. `lampd item product list` says it as `card`, and `item product preview` gives the rows.
-No app draws it yet.
+
+### `ItemReview.swift` · `InboxReview.swift`
+An item's work and what it made as its Inbox row carries them (`facts.review`, docs/10): whether the person's verdict is
+awaited, the three verbs, the box that offers them, each product's card in words, and «Made», by item (A-A18, A-W02, A-W13, A-W11).
 
 ### `MarkdownProduct.swift`
 Which delivered files are a text to read and comment.
@@ -3646,7 +3649,7 @@ back, the first close explained once, and what the menu bar and the lights ask o
 Full screen is left before the Hub is put away: ordered out of its Space, the Space
 would stay, black.
 
-### `HubColumnFoot.swift` · 70
+### `HubColumnFoot.swift` · 86
 The column's foot (the mock's `.colfoot`): «⋯» with the panel's own menu, what keeps
 LampBoard quiet now, and *I'm away*.
 
@@ -3850,6 +3853,9 @@ saved from what was read; its changes; a role proposed and one being set up.
 What wakes a role, as its machine says it: whether it starts by itself, its clock's next and
 last ring, its caps of the day, its last wake; the clock's editor in Settings; the team page's
 «Roles start by themselves», the person's word for the team (D404).
+
+### `HubProducts.swift`
+What an item made, a card each under its page's boxes, and «Made» from the column's foot: by item, one project or all.
 
 ### `HubUsagePage.swift` · `HubCapCard.swift`
 Usage: overview, caps, accounts, not counted; a cap's card, its raise and its change,
@@ -4216,7 +4222,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3403 cases
+## `LampBoardTests/` — 3413 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4588,7 +4594,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `ItemDesk+Step.swift` · `CardProof.swift` · `PatternChild.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a card's step, sealed by lampd, run as the person for its own project, `item step`, and its task dropped, `item drop` (D346); a form's patterns in a child of `lampd` that is killed at its second (D237) |
 | `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
-| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`) |
+| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` · `ReviewVerdict.swift` · `ItemDesk+Review.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`); the person's verdict on work in review, `work verdict` and the apps' `approve`, `request_changes`, `send_back`, and what each row's `review` says |
 | `WorkFolder.swift` | which folders an agent's files may come from: its task's, else its project's, never the one it names (D288) |
 | `Caller.swift` | who runs a command, the person or an agent (D232) |
 | `PersonVerbs.swift` | the verbs that answer or act for the person, refused when an agent runs them, `mac-link` included (D285) |
@@ -4806,5 +4812,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/paperclip-register.py` | the register of what was taken from Paperclip, refused or left for later (D280): fills its lines from the `// theirs:` comments and the headers, drops the marks of lanes that arrived, writes `Ported/PAPERCLIP.md`, and is the gate's check |
 | `Scripts/upstream-watch/watch.mjs` | follows Paperclip by declaration and by case, on a mirror it only reads (D282): `verify`, `hash`, `case`, `follow`, `report`, `judge`, `triage`, `advance`. Node and one pinned package; `test/` has its planted repositories, and `test/bite.mjs` breaks the tool; `judge/` runs their cases on their code and their inputs on ours, in containers with no network |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits five hundred and eighty-three violations and demands five hundred and eighty-three catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits five hundred and ninety violations and demands five hundred and ninety catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |

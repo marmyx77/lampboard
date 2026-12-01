@@ -89,6 +89,8 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampBoardCore/Probe/ProbeEnvironment.swift` | packages/adapters/claude-local/src/server/probe-env.ts, `buildLocalAdapterTestProbeEnv` | no Windows interpreter; a folder of the PATH that is not absolute is skipped; the trusted side is the environment a run is given, whole, as theirs is put under the child by its launcher | T-L14 |
 | `Sources/LampBoardCore/Products/CsvPreview.swift` | ui/src/lib/artifact-card-data.ts and ui/src/lib/csv-preview.ts | it reads bytes that are kept here and asks no address | A-W13 |
 | `Sources/LampBoardCore/Products/DiffTotals.swift` | see the file | read from git's own count, not from an event | A-W09 |
+| `Sources/LampBoardCore/Products/InboxReview.swift` | : the stalled review's three verbs (ui/src/components/inbox, server/src/services/stalled-review-decisions.ts) and the work product card (ui/src/components/task-chat/RichWorkProductCard.tsx) | one person reviews, so the card is in To do at once; the note of a request for changes is what the person wrote under the item | A-A18, A-W13 |
+| `Sources/LampBoardCore/Products/ItemReview.swift` | : the review state of a work product (packages/shared/src/types/work-product.ts), the review card of server/src/services/stalled-review-decisions.ts, and the gallery of server/src/services/company-artifacts.ts | one person reviews, so a piece of work in review waits on them at once and no stall is timed; the gallery is of what the Inbox carries, by item | A-A18, A-W02, A-W11, A-W13 |
 | `Sources/LampBoardCore/Products/LiveProduct.swift` | see the file | one machine; a service is what answers at its address | A-W07, A-W08 |
 | `Sources/LampBoardCore/Products/MarkdownProduct.swift` | packages/shared/src/markdown-work-products.ts | the type of a file of this machine is its name's, unless its maker says one | A-W10 |
 | `Sources/LampBoardCore/Products/ProductArt.swift` | ui/src/components/artifacts/v1/kinds.ts, ArtifactPrint.tsx and geometry.ts | a product of this machine instead of a company's artifact, the system's symbols instead of lucide's, and the picture is a file that is kept here, never an address | A-W13 |
@@ -288,7 +290,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WakeDesk+Messages.swift` | : the rules of server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of server/src/modules/wake-queue/domain/policy.ts (292-372) | a message is a wake of its own, so there is no batch to rewrite; the person is the one author; what is steered into a running turn is not (no such road here) | E-W23 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 96, later 230, not-taken 18, ours 3, ported 177, rewritten 37; delivered or engine only 313. Of their cases: adapted 1428, later 2801, not-ported 2956, same 1648, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 96, later 230, not-taken 18, ours 3, ported 177, rewritten 37; delivered or engine only 313. Of their cases: adapted 1429, later 2800, not-ported 2956, same 1648, unknown 52.
 
 <!-- end of what is generated -->
 
