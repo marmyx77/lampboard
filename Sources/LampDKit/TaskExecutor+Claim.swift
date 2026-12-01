@@ -27,7 +27,16 @@ extension TaskExecutor {
             try CheckoutDesk(paths: paths).claimed(tx, run, record)
             try WakeDesk(paths: paths).read(tx, run, &rendered, footing: footing, state: state)
             // T-G06: every run is told the goal it carries, in its prompt: `claude -p` and ACP read the same words.
-            rendered.spec.instructions = Self.goalPrompted(rendered.spec.instructions, goal: footing.goal)
+            // The piece of work it took up may be known only now, by the wake it read: its own goal comes first then.
+            let worked = rendered.item ?? (rendered.spec.wake?.items.count == 1 ? rendered.spec.wake?.items.first?.id : nil)
+            var told = footing.goal
+            if let worked, let own = itemGoal(worked), footing.goal?.hasPrefix(own.text) != true {
+                told = TaskGoal.told(own: own, project: record.team.flatMap { goal($0.project) })
+                if let before = footing.goal, let now = told {
+                    rendered.spec.instructions = rendered.spec.instructions.replacingOccurrences(of: Self.goalLead + Untrusted.line(before), with: Self.goalLead + Untrusted.line(now))
+                }
+            }
+            rendered.spec.instructions = Self.goalPrompted(rendered.spec.instructions, goal: told)
             // What was rendered is this run's alone: the task keeps its own words.
             record.status = .ready
             record.reason = nil
@@ -63,7 +72,9 @@ extension TaskExecutor {
                   guard let record = try tx.record(id) else { return nil }
                   return (record, try WakeDesk.lastRead(tx, .of(record)), try tx.get(Engine.Execution.self, id)?.item)
               }) else { return out }
-        let (record, read, item) = known
+        let (record, read, executionItem) = known
+        // The piece of work: the execution's, else the one its wake is about (a role given work).
+        let item = executionItem ?? record.item
         out.preamble = preamble(record)
         // T-G02: a task's own goal first, its project's beside it.
         out.goal = TaskGoal.told(own: item.flatMap(itemGoal), project: record.team.flatMap { goal($0.project) })

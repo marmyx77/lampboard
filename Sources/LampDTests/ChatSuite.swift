@@ -25,6 +25,20 @@ enum ChatSuite {
     }
 
     static let suite = TestSuite("lampd: the chat with a project's primary agent", [
+        TestCase("T-O12 the real binary: lampd team primary is a verb of lampd's, says the primary, and is the person's") { t in
+            guard let lampd = RealLampD(t) else { return }
+            try? FileManager.default.createDirectory(atPath: lampd.home + "/.config/lampd", withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: lampd.home + "/.config/lampd/teams.json",
+                                               contents: Data(#"{"shop": {"mode": "flat", "roles": ["writer", "editor"], "primary": "writer", "primaryInitialized": true}}"#.utf8))
+            let shown = lampd.run(["team", "primary", "--project", "shop"])
+            t.expectEqual(shown.code, 0, shown.err)
+            t.expectEqual(shown.out.trimmingCharacters(in: .whitespacesAndNewlines), "shop: writer")
+            // Choosing is the person's: an agent's is refused, and so is this check's, which has no person's door (the box proves the person's).
+            let agent = lampd.run(["team", "primary", "--project", "shop", "--role", "editor"], session: "s-1")
+            t.expectEqual(agent.code, 1)
+            t.expect((agent.out + agent.err).contains("the primary is the person's to choose"), agent.out + agent.err)
+            t.expectEqual(lampd.run(["team", "primary", "--project", "shop"]).out.trimmingCharacters(in: .whitespacesAndNewlines), "shop: writer", "nothing changed")
+        },
         // theirs (adapted): server/src/__tests__/onboarding-chat-route.test.ts › keeps chats out of the task sequence, including repeated and concurrent onboarding opens
         // theirs (adapted): server/src/__tests__/onboarding-chat-route.test.ts › opens one owner-bound chat with signup context, zero execution tasks, zero projects, and no early wake
         TestCase("T-O08 onboarding-chat-route :35 :55 one chat, opened again the same; its item is talk, no work and no wake; its background is lampd's goal") { t in

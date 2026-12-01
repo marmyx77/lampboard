@@ -132,7 +132,9 @@ public struct ChatDesk {
         let project = try SkillCommand.need(g, "project")
         guard let role = g.one("role") else {
             let team = TeamsConfig.load(paths.teamsFile).projects[project]
-            return .init(text: team?.primaryRole.map { "\(project): \($0)" + (team?.primary == nil ? " (no primary chosen: its director or first role)" : "") } ?? "\(project) has nobody to talk to", code: 0)
+            let why = team?.primary != nil ? "" : team?.primaryInitialized == true ? " (its primary ended: its director or first role until you choose another)"
+                : " (no primary chosen: its director or first role)"
+            return .init(text: team?.primaryRole.map { "\(project): \($0)" + why } ?? "\(project) has nobody to talk to", code: 0)
         }
         guard asker.isPerson else { throw Problem("the primary is the person's to choose") }
         if let standing = try? RoleKeeper(paths: paths, runs: NoRoleRuns()).standings(project).first(where: { $0.role == role }), standing.state == .terminated {

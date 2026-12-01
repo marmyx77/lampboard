@@ -49,7 +49,7 @@ func teamVerb() -> Never {
         guard let folder = option("folder") else { fail("team files needs --folder") }
         output = TeamCommand.files(paths: paths, folder: folder, token: arguments.contains("--token"))
     case "history", "diff", "restore", "account", "roles": output = TeamCommand.said(arguments, paths: paths, environment: environment)
-    case "inputs", "export", "install", "preview", "catalog", "inspect", "chat":
+    case "inputs", "export", "install", "preview", "catalog", "inspect", "chat", "primary":
         if let why = RoutineAsker.current(paths: paths).refusal(arguments) { fail(why, code: 1) }
         output = TeamFolderCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths))
             ?? TeamCommand.Output(text: "no such verb", code: 2)

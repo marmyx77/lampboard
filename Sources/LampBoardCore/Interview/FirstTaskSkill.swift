@@ -45,7 +45,7 @@ public enum FirstTaskSkill {
     3. Interpret the next reply against the latest proposal.
 
        - Acceptance is an accepted proposal, or an explicit reply agreeing to it. The opening answer, a clear request and answers to questions supply scope; they are not acceptance of a proposal you have not made.
-       - When it arrives as a message, write it on the pending proposal before anything else: `lampd interview resolve --task <task> --proposal <n> --message <id> --accept` (or `--reject --reason`), with `--option` for each thing they chose; never infer a choice. Wait for it to be saved.
+       - The person's yes or no is theirs to record, on the proposal's card: you never record it, even when they say it in a message. When they agree in words, ask them to choose on the card; never infer a choice. Wait for it to be saved (`lampd interview state --task <task>`).
        - An ambiguous reply with several proposals pending is not permission to resolve them all: ask which.
        - A requested revision supersedes the old scope: revise, and wait for acceptance of the revised version.
        - If they reject it, acknowledge and stop. You may close the task; do not describe rejected work as completed.

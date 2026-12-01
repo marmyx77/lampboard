@@ -140,7 +140,9 @@ if case .refused(let why, let code) = LampDArguments.check(arguments) {
     FileHandle.standardError.write(Data("lampd: \(why)\n".utf8))
     exit(code)
 }
-if let why = InterviewDesk.refusal(arguments, task: RoutineAsker.currentTask(), paths: paths) { fail(why, code: 1) }
+// A first task's run, by its unit or, cut from its parents' cgroup, proved by them or its token (G2).
+if let why = InterviewDesk.refusal(arguments, task: RoutineAsker.currentTask() ?? RunScope.proved(environment: environment, paths: paths)?.run.map { String($0.split(separator: "#").first ?? "") },
+                                   paths: paths) { fail(why, code: 1) }
 
 // Inside a run the executor started: its own project's items, and nothing of the person's.
 // `task exec` is the unit's own command, not the run's.
@@ -485,7 +487,11 @@ case "round":
         print("\(events.count) event\(events.count == 1 ? "" : "s")")
     } catch { fail("\(error)", code: 1) }
 case "interview":
-    let output = InterviewCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths), task: RoutineAsker.currentTask(),
+    // A run proved by its parents or, cut from them, by its own token in its own unit (G2).
+    let provedRun = RunScope.proved(environment: environment, paths: paths)
+    let interviewAsker = provedRun.flatMap { run in run.role.map { RoutineAsker.role(project: run.project, role: $0) } } ?? .current(paths: paths)
+    let output = InterviewCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: interviewAsker,
+                                      task: provedRun?.run.map { String($0.split(separator: "#").first ?? "") } ?? RoutineAsker.currentTask(),
                                       launch: { spec, team in TaskExecutor.live(paths: paths, config: config, environment: environment)?.start(spec, origin: .person, team: team, now: Date()).line ?? InterviewCommand.waits(spec, team) })
     if output.code == 2 { fail(output.text) }
     print(output.text)

@@ -106,7 +106,15 @@ enum TeamTravelSuite {
                 t.expect(check.isValid, "\(template.slug): \(check.problems)")
                 var was = template.team
                 was?.account = "default"
+                // What a team from outside may not ask is left out, and said (F24): it comes back in as the person's default.
+                let fresh = RoleSettings()
+                for i in was?.roles.indices ?? 0..<0 {
+                    if was?.roles[i].settings.permissions == .skip { was?.roles[i].settings.permissions = fresh.permissions }
+                    if was?.roles[i].settings.agent == .command { was?.roles[i].settings.agent = fresh.agent }
+                }
                 t.expectEqual(check.team, was, template.slug)
+                let left = template.team?.roles.filter { $0.settings.permissions == .skip }.map(\.slug) ?? []
+                for slug in left { t.expect(made.warnings.contains { $0.hasPrefix("\(slug) skips permissions here: left out") }, "\(template.slug): \(slug) said") }
             }
         },
         TestCase("company-portability :5978 handles circular reportsTo chains without infinite recursion during export") { t in
