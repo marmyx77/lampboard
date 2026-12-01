@@ -1317,7 +1317,8 @@ PY
 
 protect Sources/LampDKit/Caller.swift
 suites "lampd: who speaks, fail closed"
-attack_platform Scripts/test-lampd.sh "a process left to the first one taken for the person" "who started it cannot be told" <<'PY'
+# Its words were what lampd says when it refuses, which a failure never prints: the failing case's line.
+attack_platform Scripts/test-lampd.sh "a process left to the first one taken for the person" "› the real lampd: a person's verb under a program named tmux, and from a process left to the first one" <<'PY'
 p = "Sources/LampDKit/Caller.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('        if orphaned, !login { return', '        if orphaned, !login, ancestors.contains("never") { return', 1))
@@ -4565,7 +4566,9 @@ suites "lampd: the full executor"
 attack_platform Scripts/test-lampd.sh "a resume that leaves its answers to the courier as well" "the courier has nothing left to send" <<'PY'
 p = "Sources/LampDKit/WakeDesk+Read.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("case .personAnswered where hears(scope, entry, reach):", "case .personAnswered where false:", 1))
+# `&& false`, not `false`: with nothing reading `reach` the strict build stops, and the gate went
+# red on the build and never on the case.
+open(p, "w").write(s.replace("case .personAnswered where hears(scope, entry, reach):", "case .personAnswered where hears(scope, entry, reach) && false:", 1))
 PY
 
 # What was read by a run that failed is given back (D241): delivered at the end whatever
@@ -4599,7 +4602,7 @@ PY
 # Each brake of the retries, taken away (E-T1): the hour of a piece of work (D319).
 protect Sources/LampBoardCore/Work/RetryAllowance.swift
 suites "lampd: the brakes on what starts by itself"
-attack_platform Scripts/test-lampd.sh "no cap over automatic starts" "starts by itself six times in an hour" <<'PY'
+attack_platform Scripts/test-lampd.sh "no cap over automatic starts" "› E-T9: a role that always fails starts by itself six times in an hour" <<'PY'
 p = "Sources/LampBoardCore/Work/RetryAllowance.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("guard hour.count >= cap else", "guard hour.count >= 600 else", 1))
@@ -4671,19 +4674,23 @@ PY
 # A dead session is not taken up again (E-S5).
 protect Sources/LampDKit/TaskExecutor+Session.swift
 suites "lampd: the next run's session, and the engine's clock"
-attack_platform Scripts/test-lampd.sh "a dead session kept" "a dead session is not taken up again" <<'PY'
+# Written so that every name it leaves still reads: the strict build stops on one never used,
+# and the gate went red on the build and never on the case.
+attack_platform Scripts/test-lampd.sh "a dead session kept" "› a dead session is not taken up again" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Session.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('.init(clear: gone,', '.init(clear: false,', 1))
+open(p, "w").write(s.replace('.init(clear: gone,', '.init(clear: gone && false,', 1))
 PY
 
 # One answer is never written twice into a conversation that may have it (D246).
 protect Sources/LampDKit/DeliveryDesk.swift
 suites "lampd: the trip of an answer"
-attack_platform Scripts/test-lampd.sh "a claim given back while its conversation lives" "killed at any point between the claim and the result" <<'PY'
+# Written so that every name it leaves still reads: the strict build stops on one never used,
+# and the gate went red on the build and never on the case.
+attack_platform Scripts/test-lampd.sh "a claim given back while its conversation lives" "› killed at any point between the claim and the result" <<'PY'
 p = "Sources/LampDKit/DeliveryDesk.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('guard row.mode == nil, !box.busy, now', 'guard now', 1))
+open(p, "w").write(s.replace('guard row.mode == nil, !box.busy, now', 'guard !box.busy || true, now', 1))
 PY
 
 # A line of before never takes a run out of its end (D247).
@@ -4699,7 +4706,7 @@ PY
 # lets a Stop and a natural end both win: two ends of one run.
 protect Sources/LampDKit/Store/StoreTransaction+Move.swift
 suites "lampd: the engine's store, killed, torn, full and shared"
-attack_platform Scripts/test-lampd.sh "a compare-and-set that does not compare" "exactly one wins each" <<'PY'
+attack_platform Scripts/test-lampd.sh "a compare-and-set that does not compare" "› two processes move the same runs from the same state: exactly one wins each" <<'PY'
 p = "Sources/LampDKit/Store/StoreTransaction+Move.swift"
 s = open(p).read()
 s = s.replace("guard var row = found, row.state == seen, version == nil || row.version == version else {", "guard var row = found else {", 1)
@@ -5303,18 +5310,22 @@ PY
 
 protect Sources/LampDKit/Roles/TeamDesk.swift
 suites "lampd: a team's files"
-attack_platform Scripts/test-lampd.sh "a team's files written over what another editor wrote" "two editors of one team" <<'PY'
+# Written so that every name it leaves still reads: the strict build stops on one never used,
+# and the gate went red on the build and never on the case.
+attack_platform Scripts/test-lampd.sh "a team's files written over what another editor wrote" "› two editors of one team" <<'PY'
 p = "Sources/LampDKit/Roles/TeamDesk.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if let expect = edit.expect, try expect != token(before) {", "if let expect = edit.expect, try expect.isEmpty, try expect != token(before) {", 1))
+open(p, "w").write(s.replace("if let expect = edit.expect, try expect != token(before) {", "if let expect = edit.expect, expect.isEmpty, try expect != token(before) {", 1))
 PY
 
 protect Sources/LampDKit/RoleGate.swift
 suites "lampd: a team's files"
+# Written so that every name it leaves still reads: the strict build stops on one never used,
+# and the gate went red on the build and never on the case.
 attack_platform Scripts/test-lampd.sh "an agent changing the files of a team that is there" "an agent changes no file of a team that is there" <<'PY'
 p = "Sources/LampDKit/RoleGate.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if files.contains(where: { there[$0.key] != $0.value }) { return no }", "if files.isEmpty { return no }", 1))
+open(p, "w").write(s.replace("if files.contains(where: { there[$0.key] != $0.value }) { return no }", "if files.contains(where: { there[$0.key] != $0.value && false }) { return no }", 1))
 PY
 
 protect Sources/LampDKit/Roles/TeamEdits.swift
