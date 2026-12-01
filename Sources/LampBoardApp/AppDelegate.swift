@@ -321,24 +321,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             recurring: HubRecurring.make(wires: fleet.$routines.eraseToAnyPublisher(), answers: fleet.routineAnswers.eraseToAnyPublisher(),
                                                          healthy: fleet.$lampdHealthy.eraseToAnyPublisher(),
                                                          stops: fleet.stopAnswers.eraseToAnyPublisher()) { [weak self] message, host in
-                                guard let fleet = self?.fleet, fleet.lampdHealthy.contains(host) else { return false }
+                                guard let fleet = self?.fleet, HubTestNode.reachable(host, healthy: fleet.lampdHealthy) else { return false }
                                 fleet.send(message, to: host)
                                 return true
                             },
                             skills: HubSkills.make(wires: fleet.$skills.eraseToAnyPublisher(), answers: fleet.skillAnswers.eraseToAnyPublisher(),
                                                    healthy: fleet.$lampdHealthy.eraseToAnyPublisher()) { [weak self] message, host in
-                                guard let fleet = self?.fleet, fleet.lampdHealthy.contains(host) else { return false }
+                                guard let fleet = self?.fleet, HubTestNode.reachable(host, healthy: fleet.lampdHealthy) else { return false }
                                 fleet.send(message, to: host)
                                 return true
                             },
                             interview: HubInterview.make(answers: fleet.interviewAnswers.eraseToAnyPublisher()) { [weak self] message, host in
-                                guard let fleet = self?.fleet, fleet.lampdHealthy.contains(host) else { return false }
+                                guard let fleet = self?.fleet, HubTestNode.reachable(host, healthy: fleet.lampdHealthy) else { return false }
                                 fleet.send(message, to: host)
                                 return true
                             },
-                            isConnected: { [weak self] host in self?.fleet.lampdHealthy.contains(host) == true },
+                            isConnected: { [weak self] host in HubTestNode.reachable(host, healthy: self?.fleet.lampdHealthy) },
                             sendToNode: { [weak self] message, host in
-                                guard let fleet = self?.fleet, fleet.lampdHealthy.contains(host) else { return false }
+                                guard let fleet = self?.fleet, HubTestNode.reachable(host, healthy: fleet.lampdHealthy) else { return false }
                                 fleet.send(message, to: host)
                                 return true
                             },

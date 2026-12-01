@@ -48,6 +48,8 @@ enum TidySuite {
             t.expect(away?.byAgent == true, "an agent's")
             t.expect(state(events)["c1"]?.log.contains { $0.text == "Archived by shop/ceo: Fixed" } == true, "\(state(events)["c1"]?.log.map(\.text) ?? [])")
             t.expect(R.inbox(events, now: 2).rows.isEmpty, "not in the Inbox")
+            let row = DonePage.of(DoneQuery(view: "archived"), state: state(events), context: .init(now: R.at(2), heartbeat: R.at(2))).rows.first { $0.id == "c1" }
+            t.expectEqual(row.map { ItemWords(now: R.at(2)).putAway($0) }, "Put away by shop/ceo, comes back if it changes", "the Archived list says whose")
             let message = ItemMessage(id: "m1", by: "agent", name: "ceo", text: "It broke again", at: R.at(3))
             events.append(R.ev(3, .said(item: "c1", message: message, back: nil)))
             t.expectNil(state(events)["c1"]?.archive, "back by itself")
