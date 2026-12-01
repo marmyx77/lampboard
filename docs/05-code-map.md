@@ -3269,6 +3269,9 @@ is refused named.
 ### `OpenCodeEnvironmentTest.swift`
 opencode's: the models it lists, then the hello.
 
+### `CommandHello.swift`
+A command of the person's own that says in its first lines it answers a hello (`lampboard-hello: --hello`, T-L09): its word, and its answer's verdict. One that says nothing is never started.
+
 ## `Lifecycle/`
 
 A role's life (D230): pure values, kept by a `RoleStore`.

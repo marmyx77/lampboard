@@ -19,7 +19,7 @@ struct HubRoleNow: View {
             if let unsure = context.page?.unsure { cut(unsure) }
             holds
             if let page = context.page { HubRoleWakes(page: page) }
-            HubRoleTest(look: look, context: context, again: testAgain)
+            HubRoleTest(look: look, context: context, again: testAgain, clear: { act(.init(.clear, project: project, role: slug), "Idle again. Nothing was started.") })
             run
             line
             if let page = context.page {
@@ -325,6 +325,8 @@ struct HubRoleTest: View {
     @ObservedObject var look: HubRoleLook
     let context: HubRoleContext
     let again: () -> Void
+    /// Its error back to idle without a test (T-L20).
+    var clear: (() -> Void)?
 
     var body: some View {
         let role = context.crew
@@ -358,8 +360,9 @@ struct HubRoleTest: View {
             CrewBoxHead(title: title) {
                 if !going {
                     Button("Test again") { again() }.crew(.plain, .small).disabled(!context.canAct)
-                    // Its error back to idle without a test (T-L20).
-                    if failure != nil, context.crew.error != nil { clearError }
+                    if let clear, failure != nil, context.crew.error != nil {
+                        Button("Clear error") { clear() }.crew(.plain, .small).disabled(!context.canAct).accessibilityIdentifier("hub.role.clear")
+                    }
                 }
             }
             HubRoleSteps(steps: CrewFailure.steps.enumerated().map { index, name in
