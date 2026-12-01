@@ -63,6 +63,22 @@ public struct RuntimeQuestionDesk: Sendable {
         return out
     }
 
+    // theirs: server/src/services/native-runtime/native-interaction-bridge.ts#projectInteractionResponse at dadbc495
+    /// The person's choice for a question its gate still holds, by its place: only one they gave
+    /// in the Inbox, of the question's own options; nil for anything else (A-I40).
+    public func choice(_ question: PermissionGate.Request) throws -> Int? {
+        guard let (_, row, _) = try RequestDesk(paths: paths).load(RuntimeQuestion.id(question)), row.state == .answered,
+              case .success = RuntimeQuestion.project(row, agent: question.sessionId),
+              row.resolvedBy.map({ !$0.hasPrefix(ItemActor.agentPrefix) && !$0.hasPrefix(WorkReviewDesk.systemPrefix) }) == true,
+              case .gate(let place) = RuntimeQuestion.road(row.result, options: question.options, waiting: true) else { return nil }
+        return place
+    }
+
+    /// Given to the session through its gate: settled, and carried no more.
+    public func answeredAtGate(_ question: PermissionGate.Request, now: Date) throws {
+        try RegistroStore(paths: paths).append([RegistroEvent(at: now, .settled(item: RuntimeQuestion.id(question), by: "the session"))])
+    }
+
     /// Closed as answered in the session: its request with it, and nothing carried to it.
     private func close(_ item: String, now: Date) throws -> Bool {
         guard let (store, row, _) = try RequestDesk(paths: paths).load(item), row.state == .pending else {
@@ -92,6 +108,13 @@ extension HookTee {
         }
         moved = { session in
             do { try RuntimeQuestionDesk(paths: paths).moved(session: session, now: Date()) } catch { log("hooks: a session's question not let go: \(error)") }
+        }
+        // The person's answer in the Inbox, to the question still held (A-I40).
+        let keyFile = (paths.hookTokenFile as NSString).deletingLastPathComponent + "/check-key"
+        checkKey = { (try? String(contentsOfFile: keyFile, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }
+        inboxChoice = { question in (try? RuntimeQuestionDesk(paths: paths).choice(question)) ?? nil }
+        answeredHere = { question in
+            do { try RuntimeQuestionDesk(paths: paths).answeredAtGate(question, now: Date()) } catch { log("hooks: a session's question not settled: \(error)") }
         }
     }
 }
