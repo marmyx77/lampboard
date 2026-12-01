@@ -47,6 +47,24 @@ enum InboxListE2ESuite {
 
         return TestSuite("The Inbox's list", [
 
+            // theirs: tests/e2e/coordinator-inbox-views.spec.ts › Mine retains Inbox behavior inside Tasks (${mobile ? "mobile" : "desktop"})
+            TestCase("A-U08 a link opens its view, Done's place, or its item; one it does not know opens To do; another app's link changes nothing") { a in
+                guard fresh(a) else { return }
+                func link(_ text: String) { machine.press(["link": text]) }
+                let third = machine.list("list")[2]
+                link("lampboard://inbox/waiting")
+                a.expect(wait(4) { machine.text("view") == "waiting" }, "\(machine.text("view"))")
+                link("lampboard://inbox/done/archived")
+                a.expect(wait(4) { machine.text("view") == "done" && machine.text("place") == "archived" }, "\(machine.text("view")) \(machine.text("place"))")
+                link("lampboard://inbox/bogus")
+                a.expect(wait(4) { machine.text("view") == "todo" }, "the default: \(machine.text("view"))")
+                link("lampboard://inbox/item/" + third)
+                a.expect(wait(4) { machine.text("chosen") == third && machine.text("view") == "todo" }, "\(machine.text("chosen"))")
+                link("https://example.com/inbox/waiting")
+                a.expectEqual(machine.text("view"), "todo", "not ours: nothing moves")
+                a.expectEqual(machine.report()["centre"] as? String, "inbox")
+            },
+
             TestCase("archived with a key: gone at once, Undo in its place, sent after five seconds, in Done's Archived, back when it changes") { a in
                 guard fresh(a) else { return }
                 let first = machine.text("chosen"), after = machine.list("list")[1]

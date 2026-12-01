@@ -90,7 +90,7 @@ extension RegistroEvent.Change {
         case .directorNote(let item, _): return ("directorNote", item, nil)
         case .rescheduled(let item, _): return ("rescheduled", item, nil)
         case .delivery(let item, _, _, _): return ("delivery", item, nil)
-        case .handed(let item, _, _, _): return ("handed", item, nil)
+        case .handed(let item, _, _, _, _): return ("handed", item, nil)
         case .did(let item, let by): return ("did", item, by)
         case .checked(let item, _): return ("checked", item, nil)
         case .ran(let item, let by, _, _): return ("ran", item, by)

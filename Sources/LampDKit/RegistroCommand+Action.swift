@@ -44,7 +44,7 @@ extension RegistroCommand {
             switch event.change {
             case .answered(let item, _, _, _, _, _), .resolved(let item, _, _), .withdrawn(let item, _), .snoozed(let item, _),
                  .given(let item, _), .seen(let item, _), .closed(let item, _, _), .directorNote(let item, _),
-                 .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _), .handed(let item, _, _, _),
+                 .deadline(let item, _), .rescheduled(let item, _), .delivery(let item, _, _, _), .handed(let item, _, _, _, _),
                  .did(let item, _), .checked(let item, _), .ran(let item, _, _, _), .split(let item, _), .reopened(let item, _),
                  .said(let item, _, _), .carried(let item, _, _, _, _), .picked(let item, _), .nudged(let item, _), .settled(let item, _),
                  .ticked(let item, _, _, _), .woken(let item, _), .changed(let item, _), .retried(let item, _, _), .spoke(let item, _),

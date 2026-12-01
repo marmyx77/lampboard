@@ -102,6 +102,9 @@ enum TeamKeysSuite {
         "Team.model": { turn(&$0) { $0.adapter = .claude; $0.model = "sonnet" } },
         "Team.effort": { turn(&$0) { $0.adapter = .claude; $0.effort = "low" } },
         "Team.settings": { turn(&$0) { $0.adapter = .codex; $0.settings = ["search": .bool(true)] } },
+        // The person's choice of whom they talk to, and one that ended (T-O12).
+        "Team.primary": { turn(&$0) { $0 = TeamsConfig.choosing(hand($0, director: "qa"), primary: "qa") ?? $0 } },
+        "Team.primaryInitialized": { turn(&$0) { $0 = TeamsConfig.ending(TeamsConfig.choosing(hand($0, director: "qa"), primary: "qa") ?? $0, role: "qa") } },
     ]
 
     static func all(_ w: inout World, _ body: (inout RoleSettings) -> Void) {
@@ -113,6 +116,11 @@ enum TeamKeysSuite {
         var entry = w.entry ?? TeamsConfig.Team(mode: .org, director: "lead", folder: "keep", adapter: .command, command: "/bin/true")
         body(&entry)
         w.entry = entry
+    }
+
+    /// The hand's entry with another director, its other settings kept.
+    static func hand(_ e: TeamsConfig.Team, director: String) -> TeamsConfig.Team {
+        TeamsConfig.Team(mode: e.mode, director: director, folder: e.folder, adapter: e.adapter, command: e.command)
     }
 
     /// What the sheet makes: the new project's files and script, the team's files.
@@ -154,6 +162,11 @@ enum TeamKeysSuite {
         entry.effort = w.entry?.effort
         entry.settings = w.entry?.settings
         if let hand = w.entry, hand.folder == nil { entry.folder = nil }
+        // The primary, as the hand left it: none said keeps what the team's apply crowned.
+        if let hand = w.entry, hand.primaryInitialized != nil {
+            let chosen = hand.primary.flatMap { TeamsConfig.choosing(entry, primary: $0) } ?? entry
+            entry = hand.primary == nil ? TeamsConfig.ending(TeamsConfig.choosing(entry, primary: entry.primaryRole ?? "lead") ?? entry, role: entry.primaryRole ?? "lead") : chosen
+        }
         config.projects["shop"] = entry
         try? config.encoded().write(to: URL(fileURLWithPath: p.teamsFile))
         ExecutorSuite.config(p, #"{"executor":true,"teams":["shop"]}"#)
@@ -194,6 +207,9 @@ enum TeamKeysSuite {
             let held = store.state()["q-\(slug)"]
             out.append("left: \(held?.item.owner.role ?? "-") to \(held?.ownerGoneTo ?? "nobody")")
         }
+        // Whom the person talks to there (T-O12): lampd's own words, and its chat.
+        out.append("primary: " + (TeamFolderCommand.run(["team", "primary", "--project", "shop"], paths: p, input: { Data() }, asker: .person, now: t0)?.text ?? "-"))
+        out.append("chat with " + ((try? ChatDesk(paths: p, now: { t0 }).open("shop").0.role) ?? "nobody"))
         return out.joined(separator: "\n").replacingOccurrences(of: p.home, with: "~")
     }
 

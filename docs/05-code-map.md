@@ -1,23 +1,23 @@
 # Code map
 
-~313,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~316,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  88,806 lines · 612 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    55,284 lines · 279 files   shell: AppKit, network, windows
-  LampBoardTests/  51,375 lines · 271 files   3429 cases, instantaneous
-  LampBoardE2E/    9,935 lines · 39 files   331 cases, the real binary
+  LampBoardCore/  89,662 lines · 618 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,447 lines · 281 files   shell: AppKit, network, windows
+  LampBoardTests/  51,744 lines · 274 files   3456 cases, instantaneous
+  LampBoardE2E/    9,953 lines · 39 files   332 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         49,114 lines · 385 files   lampd: the Linux machine's service
-  LampD/              1,038 lines · 6 files   lampd's command line
-  LampDTests/         49,305 lines · 194 files   lampd's suite, on Linux
+  LampDKit/         49,796 lines · 388 files   lampd: the Linux machine's service
+  LampD/              1,044 lines · 6 files   lampd's command line
+  LampDTests/         50,105 lines · 197 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2323,6 +2323,10 @@ A note whose line breaks came written out.
 ### `ResolverPolicy.swift`
 Who may answer a request: the rule (A-I20), which `lampd item reply` asks.
 
+### `InboxLink.swift`
+A link to a view of the Inbox, or to one item (A-U08), read and made: what it does not know is To do,
+as Paperclip's `parseAttentionView`. Ported from Paperclip.
+
 ### `AudienceWords.swift`
 «Who may answer» a request, in words, from the rule lampd keeps of it (A-U05): on its row and its page, never guessed by an app. Ported from Paperclip.
 
@@ -3756,6 +3760,11 @@ conversation opened from it, and what is told of a line typed there; the tests' 
 The page as the approved mock draws it: the views and rows; an item's header and words; what
 it asks, its buttons and their sheets; the boxes with their rail.
 
+### `HubInboxLinks.swift`
+`lampboard://inbox/<view>` and `lampboard://inbox/item/<host>/<id>` (A-U08): the app's URL handler
+opens the Hub on that view of the Inbox (and Done's place), or on that item; a link before the Hub is
+made waits for it. The words are `InboxLink`'s.
+
 ### `HubInboxToasts.swift`
 The Inbox's notifications (A-U19): `InboxToasts` asked at each Inbox, a system notification for each,
 its click opening the item; off with the panel's switch.
@@ -4289,7 +4298,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3429 cases
+## `LampBoardTests/` — 3456 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4572,7 +4581,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 331 cases
+## `LampBoardE2E/` — 332 cases
 
 | Suite | Covers |
 |---|---|
@@ -4876,6 +4885,7 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/test-claude-account.sh` | `claude-account.sh` in a home of its own: 22 checks, red on a link Claude Code replaced with a file and on a history of the account's own |
 | `Scripts/run-remote.sh` | the same gate on the test Mac: pushes the branch to a bare repository there, runs `test.sh` in a worktree of its own under a lock and a time limit; where that Mac is lives in the git-ignored `.env.machines` |
 | `Scripts/check-contract.sh` | the assumptions about Claude Code, static or `--live`; `--record` re-records the golden baseline; `--node` on a Linux machine, from lampd's copy, without running Claude Code for its version |
+| `Scripts/probe-recover-live.sh` | P4's live probe on a machine with a real `systemd --user`: the person's word on retries, a run the machine's shutdown cuts (E-R12), a quiet run folded (E-M3), a monitor swept (E-M4); a home of its own under /tmp, PASS/FAIL a line |
 | `Scripts/lampd-build.sh` | `lampd` as one static Linux binary, with the Static Linux SDK in the `swift` image pinned by digest (D178). Exits 3 without docker |
 | `Scripts/lampd-install.sh` | installs `lampd` for this account from this checkout: the binary and its link, the contract's runner, the units and `deploy/tmux/lampboard.conf` (as `~/.config/lampd/tmux.conf`, read by a line of the person's own `~/.tmux.conf`, never written) marked with their commit; refuses a unit it did not write; the ACP bridge, or says how to run Claude on the command line; `--uninstall` |
 | `Scripts/acp-bridge-install.sh` · `deploy/acp/package.json` · `package-lock.json` | the ACP bridge (D405) into a folder of lampd's own: its npm hash the pinned one or nothing is fetched, every package of the lock checked by `npm ci`, no install script, no platform binary |

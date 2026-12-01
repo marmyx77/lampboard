@@ -150,6 +150,13 @@ enum HubSetup {
                 hub?.show()
                 feed?.open(id)
             }
+            // A link to a view of the Inbox, or to an item (A-U08).
+            HubInboxLinks.open = { [weak hub, weak model, weak feed] link in
+                guard let feed else { return }
+                model?.choose(HubModel.inboxId)
+                hub?.show()
+                HubInboxLinks.show(link, on: feed)
+            }
         }
         panel.openHub = { [weak hub] id in hub?.show(session: id) }
         panel.hubProject = { [weak model] ref in model.map { HubColumnData.project(ref, model: $0) } ?? ProjectColumn.Project() }

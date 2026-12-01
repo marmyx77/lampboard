@@ -91,6 +91,19 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundleVersion</key>
     <string>$VERSION</string>
 
+    <!-- lampboard://inbox/<view>: the Hub on that view of the Inbox, or an item (A-U08). -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>$BUNDLE_ID.inbox</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>lampboard</string>
+            </array>
+        </dict>
+    </array>
+
     <!-- The two keys nothing here reads and a fleet manager might.
          An MDM tracks the installed version through CFBundleShortVersionString,
          falls back to CFBundleVersion, and falls back again to

@@ -563,10 +563,10 @@
         ]
       ],
       "app": false,
-      "case": "T-O12 primary-agent :125 :155 by the verbs: a paused primary stays, an ended one is cleared and nothing crowns another; chosen again, it is; the person's alone",
+      "case": "A key that says it acts changes what the engine does; one that says nothing reads it changes nothing but the file",
       "seen": [
-        "chat … with <role>: item chat-<project>",
-        "<project>: <role>, your choice"
+        "primary: shop: qa",
+        "chat with qa"
       ]
     },
     "Team.primaryInitialized": {
@@ -574,13 +574,13 @@
       "reads": [
         [
           "Sources/LampDKit/ChatDesk.swift",
-          "team.primaryRole"
+          "team?.primaryInitialized == true"
         ]
       ],
       "app": false,
-      "case": "T-O12 primary-agent :52 :61 the first role made is crowned once, the director first; later ones never take it; the person's choice wins",
+      "case": "A key that says it acts changes what the engine does; one that says nothing reads it changes nothing but the file",
       "seen": [
-        "<project>: <role> (no primary chosen: its director or first role)"
+        "its primary ended"
       ]
     }
   },

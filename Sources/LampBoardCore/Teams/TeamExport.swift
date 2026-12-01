@@ -47,7 +47,7 @@ public struct TeamExport: Sendable, Equatable {
     /// declaration of an input, a secret's with no value; the sidecar says no
     /// account of anybody's. Files that are no text of the team are left.
     public static func make(_ files: [String: String], left: Left = Left(), name: String) -> TeamExport {
-        var out: [String: String] = [:], values = left.values
+        var out: [String: String] = [:], values = left.values, outside: [String] = []
         for (path, text) in files {
             let last = path.split(separator: "/").last.map(String.init) ?? ""
             switch last {
@@ -55,12 +55,19 @@ public struct TeamExport: Sendable, Equatable {
                 let (changed, found) = declared(text)
                 out[path] = changed
                 values += found
-            default: out[path] = path == TeamFormat.sidecar ? sidecar(text) : text
+            default:
+                if path == TeamFormat.sidecar {
+                    let (text, left) = sidecar(text)
+                    out[path] = text
+                    outside += left
+                } else {
+                    out[path] = text
+                }
             }
         }
         var counted = left
         counted.values = values
-        var warnings = counted.warnings
+        var warnings = counted.warnings + outside
         for (path, text) in out.sorted(by: { $0.key < $1.key }) where SecretName.isShown(in: text) { warnings.append("\(path) has what looks like a key in it, and goes as it is: look at it.") }
         let plain = TeamNeeds.inputs(out).inputs.filter { $0.defaultValue != nil }.map(\.key)
         if !plain.isEmpty { warnings.append("plain values go with it as defaults: \(plain.joined(separator: ", ")).") }
@@ -98,10 +105,28 @@ public struct TeamExport: Sendable, Equatable {
         return (YamlWriter.header(fields, first: ["name", "slug", "title", "reportsTo"]) + "\n\n" + doc.body + "\n", left)
     }
 
-    static func sidecar(_ text: String) -> String {
+    /// The sidecar as it goes: on the default account, and without what a team from outside
+    /// may not ask for itself (F24), which would refuse it where it comes back in; each said.
+    static func sidecar(_ text: String) -> (String, [String]) {
         var fields = Frontmatter.yaml(text)
         fields["account"] = .string("default")
-        return YamlWriter.text(.map(fields), first: ["schema", "mode", "director", "account", "budget", "origin", "roles"])
+        var left: [String] = []
+        if var roles = fields["roles"]?.map {
+            for (slug, value) in roles.sorted(by: { $0.key < $1.key }) {
+                guard var table = value.map else { continue }
+                if table["permissions"]?.text == RoleSettings.Permissions.skip.rawValue {
+                    table["permissions"] = nil
+                    left.append("\(slug) skips permissions here: left out, as a team from outside may not ask it. Grant it where it is installed.")
+                }
+                if table["agent"]?.text == RoleSettings.Agent.command.rawValue {
+                    table["agent"] = nil
+                    left.append("\(slug) runs a command of this machine: left out, as a team from outside may not ask it. Say its agent where it is installed.")
+                }
+                roles[slug] = .map(table)
+            }
+            fields["roles"] = .map(roles)
+        }
+        return (YamlWriter.text(.map(fields), first: ["schema", "mode", "director", "account", "budget", "origin", "roles"]), left)
     }
 
     /// What it is, who is in it and who they report to, what it needs. A loop in

@@ -200,6 +200,22 @@ enum TeamInstallVerbSuite {
             t.expectEqual(run(q, ["team", "install", zip(q, files), "--folder", other, "--apply"]).code, 0)
             t.expectEqual(((try? RoleKeeper(paths: q, runs: NoRuns(), now: { RoutineSuite.t0 }).standings("launch")) ?? []).filter { $0.state == .paused }.count, 0)
         },
+        TestCase("T-F27 note: a team's own export comes back in cleanly; what a team from outside may not ask is left out and said, and still refused when a package asks it") { t in
+            let p = TeamSuite.home(), first = p.home + "/pe", out = p.home + "/pe.zip", again = p.home + "/again/pe"
+            let installed = run(p, ["team", "install", "product-engineering", "--folder", first, "--apply"])
+            t.expectEqual(installed.code, 0, installed.text)
+            let exported = run(p, ["team", "export", "--folder", first, "--zip", out])
+            t.expectEqual(exported.code, 0, exported.text)
+            t.expect(exported.text.contains("senior-coder skips permissions here: left out"), exported.text)
+            let back = run(p, ["team", "install", out, "--folder", again])
+            t.expectEqual(back.code, 0, back.text)
+            t.expect(there(again + "/.lampboard.yaml") && !read(again + "/.lampboard.yaml").contains("permissions: skip"), "it does not come back skipping")
+            // A package that asks it itself is refused, as before.
+            let asking = zip(p, template("product-engineering"), "asks")
+            let refused = run(p, ["team", "install", asking, "--folder", p.home + "/third/pe"])
+            t.expectEqual(refused.code, 1, refused.text)
+            t.expect(refused.text.contains("senior-coder asks to skip permissions: a team from outside may not"), refused.text)
+        },
         // theirs: server/src/__tests__/company-portability.test.ts › company portability › exports routines as recurring task packages with Paperclip routine extensions
         TestCase("company-portability :2490 a project's routines travel as its tasks, with their times and their words, and come back the same; no key, no address, no run") { t in
             let p = TeamSuite.home(), folder = p.home + "/front-desk", out = p.home + "/out.zip"
