@@ -51,6 +51,13 @@ public enum LampDDoctor {
         } else {
             say(.yellow, "claude is not on PATH: no session will be found until it is installed")
         }
+        // The ACP engine, every Claude run's unless a role says the command line (E-E33): found, not run.
+        if let bridge = AcpLaunch.own(environment: environment).flatMap({ TaskRunner.isProgram($0) ? $0 : nil })
+            ?? TaskRunner.locate(AcpBridge.program, environment: environment) {
+            say(.green, "\(AcpBridge.program) is \(bridge) (found, not run): runs must find \(AcpBridge.version) there")
+        } else {
+            say(.yellow, "\(AcpBridge.program) is not here: Claude runs on ACP cannot start (\(AcpBridge.install)), or set a role to the command line: lampd role engine --engine cli")
+        }
         if let problem = configProblem { say(.yellow, problem) }
         // The notifications (W4): curl carries them to the relay.
         if config.notifications {

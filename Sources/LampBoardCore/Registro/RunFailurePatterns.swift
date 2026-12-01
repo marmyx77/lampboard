@@ -55,7 +55,7 @@ extension RunFailure {
         return found
     }
 
-    static let quota = rx(#"(?:session\s+limit\s+(?:reached|exceeded)|out\s+of\s+extra\s+usage|extra\s+usage\b|claude\s+usage\s+limit\s+reached|5[-\s]?hour\s+limit\s+reached|weekly\s+limit\s+reached|usage\s+limit\s+reached|usage\s+cap\s+reached|servicequotaexceededexception)"#)
+    static let quota = rx(#"(?:session\s+limit\s+(?:reached|exceeded)|out\s+of\s+extra\s+usage|extra\s+usage\b|claude\s+usage\s+limit\s+reached|5[-\s]?hour\s+limit\s+reached|weekly\s+limit\s+reached|usage\s+limit\s+reached|usage\s+cap\s+reached|servicequotaexceededexception|has\s+no\s+available\s+quota)"#)
     /// LampBoard's, from the corpus: no answer came, or it was cut.
     static let connection = rx(#"can(?:'|’)t\s+reach\s+the\s+api\s+server|\b(?:ENOTFOUND|ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|EAI_AGAIN|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EPIPE)\b|connection\s+(?:lost|error|closed|reset|refused)|the\s+response\s+stopped\s+arriving|no\s+response\s+from\s+api|unable\s+to\s+connect\s+to\s+api|socket\s+hang\s+up|request\s+timed\s+out"#)
     static let transient = rx(#"(?:rate[-\s]?limit(?:ed)?|rate_limit_error|too\s+many\s+requests|\b429\b|overloaded(?:_error)?|server\s+overloaded|service\s+unavailable|\b503\b|\b529\b|high\s+demand|try\s+again\s+later|temporarily\s+unavailable|throttl(?:ed|ing)|throttlingexception|servicequotaexceededexception)"#)

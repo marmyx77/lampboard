@@ -213,6 +213,8 @@ public struct CrewRolePage: Codable, Equatable, Sendable {
     public var unsure: CrewRun?
     /// What it may do: `propose`, `assign`, and the engine's switches by name.
     public var may: [String: Bool]
+    /// How Claude Code runs for it, when it runs Claude Code (E-E33); nil from a lampd before.
+    public var engine: ClaudeEngine.Selection?
     /// Who answers to it: they lose their boss if it goes.
     public var reports: [String]
     public var openItems: Int

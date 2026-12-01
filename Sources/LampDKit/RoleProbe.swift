@@ -35,6 +35,9 @@ public struct RoleProbe {
     public var agents: Agents = .builtIn
     public var origins: Set<String> = []
     var curl: String? = CurlRelayTransport.find()
+    /// A role's engine as lampd keeps it, and where the ACP engine is (E-N8).
+    var engines: ((String, String) -> ClaudeEngine.Selection)?
+    var acp: ([String: String]) -> Result<AcpLaunch, AcpUnavailable> = { AcpLaunch.find(lampd: AcpRun.here, environment: $0) }
     var resolve: (String) -> [String] = HTTPAgent.resolve
 
     public init(process: TaskProcess, trusted: [String: String], runtime: ((String) -> String?)? = nil,
@@ -83,6 +86,24 @@ public struct RoleProbe {
 
     struct Tool { let path: String, environment: [String: String] }
 
+    // theirs: packages/adapters/claude-local/src/server/acp.ts#testEnvironment at dadbc495
+    /// Which engine its runs start on, and whether that one is here. The hello asks Claude
+    /// Code's sign-in, which both engines share (theirs: «the ACP engine and the Claude CLI
+    /// share the same stored Claude login»).
+    func engineCheck(_ config: ProbeConfig, _ tool: Tool) -> EnvironmentCheck {
+        var said: String?
+        if case .string(let text)? = config.settings?[ClaudeEngine.setting] { said = text }
+        let role = config.project.flatMap { project in config.role.flatMap { engines?(project, $0) } }
+        let selection = said.map { ClaudeEngine.selection($0) } ?? role ?? ClaudeEngine.selection(nil)
+        guard selection.engine == .acp else { return EnvironmentCheck("claude_engine_cli", .info, "Its runs start on the command line engine.") }
+        switch acp(tool.environment) {
+        case .success(let found): return EnvironmentCheck("claude_acp_ready", .info, "Its runs start on ACP: \(AcpBridge.program) \(AcpBridge.version), \(found.bridge).")
+        case .failure(let unavailable):
+            return EnvironmentCheck("claude_acp_unavailable", .error, "Its runs start on ACP, and ACP cannot start here: \(unavailable.why)",
+                                    hint: "Install it (\(AcpBridge.install)), or choose the command line: lampd role engine --engine cli.")
+        }
+    }
+
     func finish(_ config: ProbeConfig, _ checks: [EnvironmentCheck], ran: Bool) -> EnvironmentTest {
         EnvironmentTest(agent: config.agent.rawValue, checks: checks, testedAt: now(), ran: ran)
     }
@@ -91,7 +112,7 @@ public struct RoleProbe {
 
     // theirs: packages/adapters/claude-local/src/server/test.ts#testEnvironment at dadbc495
     func claude(_ config: ProbeConfig, _ tool: Tool, _ before: [EnvironmentCheck], hello: Bool) -> EnvironmentTest {
-        var checks = before + auth(config)
+        var checks = before + auth(config) + [engineCheck(config, tool)]
         // What the agent is given, and nothing else.
         let bedrock = ClaudeEnvironmentTest.bedrock(role: [:], host: tool.environment)
         let model = ClaudeEnvironmentTest.model(config.model, environment: tool.environment)
@@ -249,6 +270,7 @@ public struct RoleProbe {
     func charged(to paths: LampDPaths) -> RoleProbe {
         var out = self
         out.spend = spend ?? HelloCosts(paths: paths)
+        out.engines = engines ?? { RoleEngines.selection(paths: paths, project: $0, role: $1) }
         return out
     }
 

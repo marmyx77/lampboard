@@ -86,7 +86,7 @@ struct CostCircuit {
         let process = Process(), out = Pipe(), err = Pipe()
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = args
-        process.environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "\(home)/bin:/usr/bin:/bin", "LAMPD_SYSTEMD_RUN": home + "/bin/systemd-run", "LAMPD_SYSTEMCTL": home + "/bin/systemctl", "TZ": "UTC"]
+        process.environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "\(home)/bin:/usr/bin:/bin", "LAMPD_CLAUDE_ENGINE": "cli", "LAMPD_SYSTEMD_RUN": home + "/bin/systemd-run", "LAMPD_SYSTEMCTL": home + "/bin/systemctl", "TZ": "UTC"]
             .merging(environment) { _, new in new }
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = out

@@ -66,7 +66,9 @@ public struct AgentRegistry: Equatable, Sendable {
     // MARK: lampd's own
 
     static let claude = AgentDescriptor(.claude, "Claude Code", program: "claude",
-        capabilities: [.resume, .model, .effort, .maxTurns, .tokenBudget, .systemPrompt, .configDir], models: ClaudeModels.known, efforts: ClaudeModelGate.efforts,
+        capabilities: [.resume, .model, .effort, .maxTurns, .tokenBudget, .systemPrompt, .configDir],
+        settings: [AgentSetting(ClaudeEngine.setting, .string, "Engine", values: ClaudeEngine.allCases.map(\.rawValue))],
+        models: ClaudeModels.known, efforts: ClaudeModelGate.efforts,
         session: .uuid, sessionManagement: .init(resumes: true, compacts: true, rotates: true), manual: .flag, test: .hello, streams: true)
     /// Its own executable decides what it takes: the whole spec is its input.
     static let command = AgentDescriptor(.command, "Your command", capabilities: AgentDescriptor.Capability.allCases, efforts: ClaudeModelGate.efforts,

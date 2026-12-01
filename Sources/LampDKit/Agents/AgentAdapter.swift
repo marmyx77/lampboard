@@ -26,6 +26,8 @@ public struct AgentCall {
     public var poisoned: String?
     public var mailbox: RunMailbox?
     public var history: ((String) -> String?)?
+    /// `lampd` itself, which speaks for a run on the ACP engine (E-E33).
+    public var lampd: String?
 
     public init(spec: TaskSpec, process: TaskProcess, deadline: TimeInterval = TaskRunner.defaultDeadline, limits: RunLimits = RunLimits(),
                 started: Date = Date(), now: @escaping () -> Date = Date.init, checkpoint: ((UsageCheckpoint) throws -> Void)? = nil,

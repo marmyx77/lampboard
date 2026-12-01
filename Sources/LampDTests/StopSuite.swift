@@ -56,7 +56,7 @@ enum StopSuite {
         }
 
         var environment: [String: String] {
-            ["LAMPBOARD_HOME": home, "HOME": home, "PATH": home + "/bin:/usr/bin:/bin", "LAMPD_SYSTEMD_RUN": run, "LAMPD_SYSTEMCTL": ctl, "XDG_RUNTIME_DIR": home + "/run"]
+            ["LAMPBOARD_HOME": home, "HOME": home, "PATH": home + "/bin:/usr/bin:/bin", "LAMPD_CLAUDE_ENGINE": "cli", "LAMPD_SYSTEMD_RUN": run, "LAMPD_SYSTEMCTL": ctl, "XDG_RUNTIME_DIR": home + "/run"]
         }
 
         /// The real `lampd`.

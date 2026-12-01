@@ -58,7 +58,7 @@ extension TaskExecutor {
 
     /// What the executor sets on a run's unit, of the environment it runs in.
     static func passed(_ environment: [String: String]) -> [String: String] {
-        ["HOME", "PATH", "LANG", AppConfig.homeOverrideVariable].reduce(into: [:]) { out, key in
+        ["HOME", "PATH", "LANG", AppConfig.homeOverrideVariable, ClaudeEngine.machineVariable].reduce(into: [:]) { out, key in
             if let value = environment[key], !value.isEmpty { out[key] = value }
         }
     }

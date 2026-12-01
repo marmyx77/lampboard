@@ -30,7 +30,7 @@ enum Verify4Kill {
             for (k, c) in cs.enumerated() {
                 let p = Process()
                 p.executableURL = URL(fileURLWithPath: c.binary); p.arguments = ["round"]
-                p.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_SYSTEMD_RUN": c.home + "/bin/systemd-run", "LAMPD_SYSTEMCTL": c.home + "/bin/systemctl", "TZ": "UTC"]
+                p.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_CLAUDE_ENGINE": "cli", "LAMPD_SYSTEMD_RUN": c.home + "/bin/systemd-run", "LAMPD_SYSTEMCTL": c.home + "/bin/systemctl", "TZ": "UTC"]
                 p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
                 try? p.run()
                 let ms = 10 + k * 14; at.append(ms)

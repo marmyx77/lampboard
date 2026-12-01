@@ -1,5 +1,6 @@
 import Foundation
 import LampBoardCore
+@testable import LampDKit
 import ProtocolConformance
 import TestKit
 #if canImport(Glibc)
@@ -17,6 +18,14 @@ if CommandLine.arguments.dropFirst().first == "--store-child" { exit(StoreChild.
 if CommandLine.arguments.dropFirst().first == "--work-child" { exit(WorkChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
 if CommandLine.arguments.dropFirst().first == "--folder-child" { exit(FolderChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
 if CommandLine.arguments.dropFirst().first == "--retry-child" { exit(RetryChild.main(Array(CommandLine.arguments.dropFirst(2)))) }
+// As lampd's own `task acp`: a run on the ACP engine started by a suite (AcpRunSuite).
+if Array(CommandLine.arguments.dropFirst().prefix(2)) == ["task", "acp"] {
+    exit(AcpRun.main(Array(CommandLine.arguments.dropFirst(3)), environment: ProcessInfo.processInfo.environment))
+}
+// The suites written for the command line run on it; the ACP suites ask for ACP by name.
+ClaudeEngine.fallback = .cli
+// And the lampd they start, which inherits it (a circuit that names its environment says it too).
+setenv(ClaudeEngine.machineVariable, "cli", 1)
 // As lampd itself: what a process that has gone is written is an error, not an end.
 signal(SIGPIPE, SIG_IGN)
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -192,6 +201,8 @@ let suites: [TestSuite] = [
     RuntimeQuestionTeeSuite.suite,
     RuntimeQuestionTeeSuite.held,
     VerifierFourAnswersSuite.suite,
+    AcpRunSuite.suite,
+    AcpChoiceSuite.suite,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),
 ]

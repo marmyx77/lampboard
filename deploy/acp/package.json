@@ -1,0 +1,8 @@
+{
+  "name": "lampd-acp-bridge",
+  "private": true,
+  "description": "The bridge lampd runs Claude Code over ACP with (E-E33), pinned. Installed by Scripts/acp-bridge-install.sh.",
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.107.3"
+  }
+}
