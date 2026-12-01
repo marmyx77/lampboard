@@ -261,7 +261,7 @@ enum TeamSheetsSuite {
             let live = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(events: [RegistroEvent(at: problem.createdAt, .created(problem))]),
                                      ledgers: [:], work: .init(now: at(60)), now: at(60))
             t.expectEqual(live.absences.count, 1, "nobody will pick it up, and it is said: \(live.absences)")
-            t.expectEqual(live.roles.first { $0.slug == "qa" }?.how, "every 2 hours · per task, then ends", "what its file keeps stays on the wire")
+            t.expectEqual(live.roles.first { $0.slug == "qa" }?.how, "suggested every 2 hours · per task, then ends", "what its file keeps stays on the wire, as a suggestion (G4)")
         },
 
         TestCase("What a role's file keeps is shown not active, every setting with its reason, and no value is lost (D220)") { t in

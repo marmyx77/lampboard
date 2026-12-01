@@ -16,6 +16,14 @@ struct AddMachineView: View {
     @State private var tailnetHost = ""
     @State private var tailnetPort = String(MachineAddressing.tailnetPort)
     @State private var step: Step = .entry
+    /// The field with the keyboard, given back before the fields are disabled for
+    /// the host key and before the sheet goes. Node-run, 30 November, iPhone: after
+    /// a machine was added this way, the column's More opened with a keyboard and
+    /// took no tap; the field left holding it is the suspect, and
+    /// LampDNodeUITests.testMoreAnswersRightAfterAMachineIsAdded the proof.
+    @FocusState private var field: Field?
+
+    enum Field: Hashable { case name, host, port, user, tailnetHost, tailnetPort }
 
     enum Step: Equatable {
         case entry
@@ -34,18 +42,22 @@ struct AddMachineView: View {
             Form {
                 Section {
                     TextField("Name (optional)", text: $name)
+                        .focused($field, equals: .name)
                         .accessibilityIdentifier("machine.name")
                     TextField("Host", text: $host)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+                        .focused($field, equals: .host)
                         .accessibilityIdentifier("machine.host")
                     TextField("Port", text: $port)
                         .keyboardType(.numberPad)
+                        .focused($field, equals: .port)
                         .accessibilityIdentifier("machine.port")
                     TextField("User", text: $user)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .focused($field, equals: .user)
                         .accessibilityIdentifier("machine.user")
                 } footer: {
                     if !host.isEmpty || !user.isEmpty, let first = problems.first {
@@ -83,9 +95,11 @@ struct AddMachineView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+                        .focused($field, equals: .tailnetHost)
                         .accessibilityIdentifier("machine.tailnetHost")
                     TextField("Tailnet port", text: $tailnetPort)
                         .keyboardType(.numberPad)
+                        .focused($field, equals: .tailnetPort)
                         .accessibilityIdentifier("machine.tailnetPort")
                 } header: {
                     Text("Away from home")
@@ -99,7 +113,7 @@ struct AddMachineView: View {
             .navigationTitle("Add a machine")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { field = nil; dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     if case .confirm = step {
                         EmptyView()
@@ -141,6 +155,7 @@ struct AddMachineView: View {
             Button {
                 var pinned = machine
                 pinned.hostKey = key.openSSH
+                field = nil
                 add(pinned)
                 dismiss()
             } label: {
@@ -166,6 +181,7 @@ struct AddMachineView: View {
         guard let made = Machine.make(name: name, host: host, port: port, user: user),
               let machine = made.withAddresses(host: made.host, port: String(made.port),
                                                tailnetHost: tailnetHost, tailnetPort: tailnetPort) else { return }
+        field = nil
         step = .asking
         Task {
             do {

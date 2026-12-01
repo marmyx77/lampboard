@@ -185,6 +185,16 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var obligation: ItemObligation?
     /// Its work's state and role, and what it made (A-A18, A-W02, A-W13): docs/10.
     public var review: ItemReview?
+    /// Why it is in front of whom (A-A07): `ItemAudience.Reason`, first match.
+    public var whyYou: String?
+    /// The role it is in front of first, as `project/role`, when that is not the person.
+    public var audience: String?
+    /// A card's words, its markdown taken away, at most 160 (A-A26).
+    public var excerpt: String?
+    /// The pictures that travel with it, by name, at most three (A-A26).
+    public var images: [String]?
+    /// The task that waits on it, by id (A-U11).
+    public var task: String?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep
@@ -268,8 +278,10 @@ extension ItemFacts {
         if entry.triage.last?.isPersons == true { facts.agentSaid = entry.triage.last { !$0.isPersons } }
         if open {
             let owned = route.map { $0.kind != .none } ?? true
-            facts.stale = ItemStale.of(createdAt: entry.askedAt, expires: item.kind == .roleProposal && item.deadline == nil
-                ? entry.openedAt.addingTimeInterval(RegistroSweep.proposalLife) : nil, changedAt: entry.changedAt, owned: owned, now: context.now)?.rawValue
+            // A decision's own time: its deadline, or a proposal's life (A-A05).
+            let expires = item.deadline ?? (item.kind == .roleProposal ? entry.openedAt.addingTimeInterval(RegistroSweep.proposalLife) : nil)
+            facts.stale = ItemStale.of(taskClosed: context.taskClosed(entry), createdAt: entry.askedAt, expires: expires,
+                                       changedAt: entry.changedAt, owned: owned, now: context.now)?.rawValue
             facts.noWithdraw = entry.withdrawRefusal
             // A request is the engine's: Skip takes it back, never a Registro-only withdrawal.
             if facts.request?.state == RequestState.pending.rawValue {

@@ -56,7 +56,7 @@ public enum V1WireContract {
         "inbox": [
             req("headline", .string), req("needsYou", .int), req("broken", .int), req("cantCheck", .bool),
             opt("heartbeat", .date), req("rows", .array), opt("checking", .int), opt("pending", .int), opt("stopped", .bool),
-            opt("more", .array), opt("counts", .object), opt("can", .array),
+            opt("more", .array), opt("counts", .object), opt("can", .array), opt("language", .string), opt("seq", .int),
         ],
         "done": [req("rows", .array), opt("next", .string), req("total", .int)],
         "piece": [req("piece", .object)],

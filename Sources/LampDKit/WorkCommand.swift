@@ -14,7 +14,8 @@ import LampBoardCore
 ///   lampd work messages --project p --role r | edit --id m --text t --version n | discard --id m | order --project p --role r --ids … | now --id m
 ///                                                        what you said to a role and no run has read yet
 ///   lampd work session --project p --role r [--item id] --fresh | --from-run id | --max-runs n …   the next run's session, and how long one goes on
-///   lampd work timer --project p --role r --every <minutes> … | --off   when a role looks by itself
+///   lampd work timer --project p --role r --every <minutes> [--only-with-work] [--daily-runs n] [--daily-cents n] [--no-on-demand] | --off
+///                                                        when a role looks by itself, and its caps of a UTC day
 public enum WorkCommand {
 
     public typealias Output = TeamCommand.Output

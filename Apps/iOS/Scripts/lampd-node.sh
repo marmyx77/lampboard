@@ -188,6 +188,8 @@ EOF
         for _ in $(seq 1 100); do as_dev live "lampd status > /dev/null 2>&1" && break; sleep 0.2; done
         as_dev live "lampd status" >&2 || failed "lampd never answered on the live node"
         [ "${LAMPBOARD_LAMPD_NODE_POCKET:-}" = 1 ] && { as_dev live "python3 /opt/fixture/fixture.py pocket-runs" >&2 || failed "the pocket runs did not go"; }
+        # lampd ends a run after an hour: the runs going on are given again until the person ends them.
+        [ "${LAMPBOARD_LAMPD_NODE_POCKET:-}" = 1 ] && as_dev live "setsid nohup python3 /opt/fixture/fixture.py pocket-keep >> /tmp/pocket-keep.log 2>&1 < /dev/null &"
         # The first session goes between working and idle every six seconds:
         # lampd sees it at its next look and the phone hears it as an event.
         as_dev live "setsid nohup bash -c 'while sleep 6; do python3 /opt/fixture/fixture.py flip > /dev/null; done' > /dev/null 2>&1 < /dev/null &"

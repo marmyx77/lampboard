@@ -73,4 +73,16 @@ extension LampDService {
         hookPortProblem = "released with lampd release: the hooks' port is the Mac's"
         log.write("the hooks' port released")
     }
+
+    /// The routines' road from outside: off unless the configuration names its address (R08).
+    func openRoutineDoor() {
+        guard let named = config.routineCalls, let address = RoutineDoor.address(named) else { return }
+        let door = RoutineDoor(host: address.host, port: address.port, paths: paths, log: { [log] in log.write($0) })
+        if door.open() {
+            routineDoor = door
+            log.write("routines' calls heard on \(named): POST /r/<address> and nothing else")
+        } else {
+            log.write("routines' calls: \(named) cannot be taken (\(String(cString: strerror(errno)))): only this machine can call a routine")
+        }
+    }
 }

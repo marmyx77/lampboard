@@ -116,16 +116,15 @@ enum WorkCausesSuite {
             }
         },
 
-        TestCase("D335: while nothing starts by itself it is written and kept, starts nothing in any number of looks, and goes once when the word is on") { t in
-            with(t, automatic: false) { s in
+        TestCase("D335, D404: while the team's roles do not start it is written and kept, starts nothing in any number of looks, and goes once on the team's word, retries off") { t in
+            with(t, roles: false, automatic: false) { s in
                 waiting(s, "a", "qa", on: ["b"])
                 let before = s.units.count
                 s.close("b")
                 s.settle(8)
                 t.expectEqual(resolved(s, "qa"), ["qa issue_blockers_resolved:a held(automatic_off)"])
                 t.expectEqual(s.units.count, before)
-                s.put(RetrySwitch.name)
-                s.m.executor.brakes = Set(RetrySwitch.Brake.allCases)
+                s.put(RoleSwitch.name(project: "shop"))
                 s.settle(4)
                 t.expectEqual(resolved(s, "qa"), ["qa issue_blockers_resolved:a delivered"])
             }
@@ -245,14 +244,13 @@ enum WorkCausesSuite {
 
         // theirs: server/src/__tests__/heartbeat-stale-queue-invalidation.test.ts › heartbeat stale queued-run invalidation › skips generic timer wakes with no actionable assigned work before adapter execution
         // theirs: server/src/__tests__/heartbeat-stale-queue-invalidation.test.ts › heartbeat stale queued-run invalidation › allows generic timer wakes when the agent has assigned todo work
-        TestCase("every quarter of an hour with nothing to do: no model is asked, and each skip is written; with a piece of work, it runs about it") { t in
+        TestCase("every quarter of an hour, only with work, and none: no model is asked, the skip is written once and the clock disarmed; with a piece of work, it runs about it") { t in
             with(t) { s in
-                t.expectEqual(clock(s, "qa").text, "shop/qa looks every 15 minutes, once lampd starts anything by itself: it does not yet")
+                t.expectEqual(clock(s, "qa", ["--only-with-work"]).text, "shop/qa looks every 15 minutes, only with work of its own")
                 let before = s.units.count
                 s.settle(12, step: 300)
                 t.expectEqual(s.units.count, before)
-                t.expectEqual(Set(ticks(s)), ["qa heartbeat_timer skipped"])
-                t.expect((3...4).contains(ticks(s).count), "\(ticks(s).count)")
+                t.expectEqual(ticks(s), ["qa heartbeat_timer skipped"])
                 _ = s.person(["assign", "--item", "a", "--to", "qa"])
                 s.settle(2)
                 s.settle(6, step: 300)
@@ -260,28 +258,19 @@ enum WorkCausesSuite {
             }
         },
 
-        TestCase("off unless the person says so and lampd may start anything: not claimed, no deadline, nobody else's to set") { t in
+        TestCase("D404: a role's clock is the person's alone; a director's rings with retries off; off, it rings no more") { t in
             with(t, automatic: false) { s in
                 t.expectEqual(s.by("qa", ["timer", "--project", "shop", "--role", "qa", "--every", "1"]).code, 2)
                 t.expectEqual(clock(s, "ceo").code, 0)
                 _ = s.person(["assign", "--item", "a", "--to", "ceo"])
                 s.settle(2)
-                let before = s.units.count
+                t.expect(try Store.open(s.p).read { try WakeDesk.nextTimer($0, after: s.now, paths: s.p) } != nil, "armed with retries off")
                 s.settle(10)
-                t.expectEqual([s.units.count, ticks(s, "ceo").count], [before, 0])
-                try Store.open(s.p).read { tx in
-                    t.expectEqual(try tx.roleTimers().first?.last, nil, "the interval is not taken")
-                    t.expectEqual(try WakeDesk.nextTimer(tx, after: s.now), nil)
-                }
-                s.put(RetrySwitch.name)
-                s.settle(3)
-                t.expectEqual(s.units.count, before, "the word with no brakes is off")
-                s.m.executor.brakes = Set(RetrySwitch.Brake.allCases)
-                s.settle(2)
-                t.expectEqual(ticks(s, "ceo").count, 1)
+                let rang = ticks(s, "ceo").count
+                t.expect(rang >= 1, "\(ticks(s, "ceo"))")
                 t.expectEqual(s.person(["timer", "--project", "shop", "--role", "ceo", "--off"]).code, 0)
                 s.settle(8)
-                t.expectEqual(ticks(s, "ceo").count, 1)
+                t.expectEqual(ticks(s, "ceo").count, rang)
             }
         },
 

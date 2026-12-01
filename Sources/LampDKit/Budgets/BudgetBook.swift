@@ -162,6 +162,14 @@ public struct BudgetBook {
 
     public func incident(_ id: String) throws -> BudgetIncident? { try tx.query("SELECT * FROM budgetIncidents WHERE id = ?", [.text(id)]).first.flatMap(Self.incident) }
 
+    static let reservePrefix = "reserve:"
+
+    /// What the run a short card holds may spend, when it is one (G7).
+    func reserved(_ incident: BudgetIncident) throws -> Int? {
+        guard let note = try tx.query("SELECT note FROM budgetIncidents WHERE id = ?", [.text(incident.id)]).first?["note"]?.text, note.hasPrefix(Self.reservePrefix) else { return nil }
+        return Int(note.dropFirst(Self.reservePrefix.count))
+    }
+
     func close(_ incident: BudgetIncident, _ state: BudgetIncident.State, by: String, note: String) throws {
         try tx.query("UPDATE budgetIncidents SET state = ?, resolvedBy = ?, note = ?, resolvedAt = ? WHERE id = ? AND state != 'resolved'",
                      [.text(state.rawValue), .text(by), .text(note), .text(at), .text(incident.id)])
@@ -186,6 +194,8 @@ public struct BudgetBook {
                     if incident.threshold == .hard, incident.observed < incident.amountLimit {
                         let now = try observe(policy)
                         if now.ledger + now.held >= policy.amount { continue }
+                        // One that holds a run whose share does not fit stays while it does not.
+                        if let reserve = try reserved(incident), now.ledger + now.held + reserve > policy.amount { continue }
                         try claim(incident, by: "lampd")
                     }
                     try close(incident, .resolved, by: "lampd", note: "the cap holds it no more")
@@ -215,9 +225,9 @@ public struct BudgetBook {
         try RoleGate.budget(spent, project: scope.project, role: scope.role, in: tx)
     }
 
-    func open(_ threshold: BudgetIncident.Threshold, _ policy: BudgetPolicy, _ observed: BudgetObserved) throws {
+    func open(_ threshold: BudgetIncident.Threshold, _ policy: BudgetPolicy, _ observed: BudgetObserved, reserve: Int = 0) throws {
         let id = "budget-\(UUID().uuidString.lowercased())"
-        let item = BudgetItems.item(id: id, threshold: threshold, policy: policy, observed: observed, at: tx.at)
+        let item = BudgetItems.item(id: id, threshold: threshold, policy: policy, observed: observed, reserve: reserve, at: tx.at)
         // A rolling window has no end of its own: what is said of it holds for as long as it is.
         let end = policy.window.rolls && policy.metric != .percent ? tx.at.addingTimeInterval(tx.at.timeIntervalSince(observed.windowStart)) : observed.windowEnd
         try tx.query("""
@@ -226,6 +236,8 @@ public struct BudgetBook {
               .text(EngineRowCodec.stamp(observed.windowStart)), .text(EngineRowCodec.stamp(end)), item.map { .text($0.id) } ?? .null,
               try item.map { .text(try BudgetItems.card($0)) } ?? .null, .text(at)])
         if let item { try tx.post(RegistroEvent(at: tx.at, .created(item))) }
+        // What the run that it holds may spend: the card stays while that does not fit (G7).
+        if reserve > 0 { try tx.query("UPDATE budgetIncidents SET note = ? WHERE id = ?", [.text("\(Self.reservePrefix)\(reserve)"), .text(id)]) }
         try log("\(threshold.rawValue)_threshold_crossed", policy, by: "lampd", ["incident": id, "observed": "\(observed.total)", "limit": "\(policy.amount)"])
     }
 

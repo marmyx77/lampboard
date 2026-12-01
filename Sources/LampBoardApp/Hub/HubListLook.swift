@@ -126,6 +126,8 @@ struct HubListReceipts: View {
                             .buttonStyle(.plain).accessibilityLabel("Put away").accessibilityIdentifier("hub.inbox.receipt.away.\(receipt.id)")
                     }
                     .padding(.horizontal, 10).padding(.vertical, 7)
+                    // A day old: faint, still there (A-U11).
+                    .opacity(receipt.faded ? 0.55 : 1)
                 }
             }
             .inboxBox(HubPalette.panel, HubPalette.line)

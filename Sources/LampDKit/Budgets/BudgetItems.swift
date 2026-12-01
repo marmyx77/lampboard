@@ -40,7 +40,7 @@ enum BudgetItems {
         return said.prefix(1).uppercased() + said.dropFirst() + "."
     }
 
-    static func item(id: String, threshold: BudgetIncident.Threshold, policy: BudgetPolicy, observed: BudgetObserved, at: Date) -> RegistroItem? {
+    static func item(id: String, threshold: BudgetIncident.Threshold, policy: BudgetPolicy, observed: BudgetObserved, reserve: Int = 0, at: Date) -> RegistroItem? {
         let project = policy.scope.project.isEmpty ? (policy.scope.kind == .account ? policy.scope.account : "machine") : policy.scope.project
         let owner = ItemOwner(project: project, role: policy.scope.role.isEmpty ? nil : policy.scope.role)
         let spent = policy.said(observed.total)
@@ -54,15 +54,20 @@ enum BudgetItems {
             let to = policy.suggested(observed)
             // Under the cap, its room is held by runs at work (D258): the card says so, and nothing is stopped.
             let held = observed.total < policy.amount && observed.held > 0 && !policy.unpricedBlocks(observed)
+            // G7: a run whose share does not fit in what is left waits for a raise, or for the window.
+            let short = !held && reserve > 0 && observed.total < policy.amount && observed.ledger + reserve > policy.amount
+            let raise = short ? max(to, policy.suggested(BudgetObserved(ledger: observed.ledger + reserve, windowStart: observed.windowStart, windowEnd: observed.windowEnd))) : to
             return RegistroItem(id: id, kind: .onlyYou,
                                 title: held ? "what is left of \(policy.scope.words)'s cap is held by runs at work: \(spent) of \(policy.said(policy.amount)) spent"
+                                    : short ? "held by its cap: a run of \(policy.scope.words) may spend \(policy.said(reserve)), and \(policy.said(policy.amount - observed.ledger)) is left"
                                     : "\(policy.scope.words) reached its cap: \(spent) of \(policy.said(policy.amount))",
                                 detail: held ? Self.heldWords(policy) + " It frees when they write, end, or you stop one."
+                                    : short ? "The cap is \(policy.words). The run waits, queued; raised, it goes; kept, it waits for the cap's next window."
                                     : "The cap is \(policy.words). What runs under it is stopped and nothing new starts; raised, what was stopped goes on once.",
                                 owner: owner, account: policy.scope.account.isEmpty ? "default" : policy.scope.account, author: "lampd",
                                 source: ItemSource(text: policy.words, via: "budget"), createdAt: at, identityKey: key,
-                                options: [ItemOption(id: raisePrefix + "\(to)", label: "Raise it to \(policy.said(to)) and go on", onlyYou: true),
-                                          ItemOption(id: keep, label: held ? "Keep it waiting" : "Keep it stopped", recommended: true)],
+                                options: [ItemOption(id: raisePrefix + "\(raise)", label: "Raise it to \(policy.said(raise)) and go on", onlyYou: true),
+                                          ItemOption(id: keep, label: held || short ? "Keep it waiting" : "Keep it stopped", recommended: true)],
                                 waiting: .budget, gesture: true)
         }
     }

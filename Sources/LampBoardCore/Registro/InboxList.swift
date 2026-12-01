@@ -527,6 +527,8 @@ extension InboxList {
         /// A part of `under` said louder: nothing new in it, or waits for the person.
         public var strong: String?
         public var alarm = false
+        /// What it says, short, its markdown taken away (A-A26).
+        public var excerpt: String?
     }
 
     /// - Parameter fresh: an agent's reply has not been looked at.
@@ -542,6 +544,8 @@ extension InboxList {
                 under += " · watching: \(check.good) of \(check.needed) checks ok"
             } else if let name, name != row.project, row.facts?.route?.kind != ItemRoute.State.none { under += " · \(name)" }
             // A form says what there is to do on it, in the minutes' place (A-I01).
+            // Who may answer a request, as lampd says it (A-U05).
+            if let may = row.facts?.request?.mayAnswer, row.facts?.request?.state == RequestState.pending.rawValue { under += " · \(may.short)" }
             if let words = summary(row) { under += " · \(words)" }
             else if let minutes = row.facts?.estimate { under += " · \(minutes) min" }
             // Said by its box when lampd keeps a card of it (lane 8); else what waits on it directly.
@@ -553,10 +557,13 @@ extension InboxList {
             let signals = row.facts?.signals?.count ?? 0
             if signals > 0 { under += " · \(signals + 1) signals, one cause" }
             else if row.count > 1 { under += " · ×\(row.count)" }
+            if let pictures = row.facts?.images?.count { under += " · \(pictures) picture\(pictures == 1 ? "" : "s")" }
             let right = right(row, words)
-            return Line(icon: row.goesOn && looking.view == .waiting ? .wait : icon(row), said: nil, under: under, right: fresh ? "new reply" : right.text,
-                        tone: fresh ? .good : right.tone, gone: false, new: row.isNew(now: now, calendar: calendar),
-                        due: row.facts?.decideBy.flatMap { $0.by == "whenever" ? nil : "Decide by: " + ItemTriage.label($0.by, calendar: calendar) })
+            var line = Line(icon: row.goesOn && looking.view == .waiting ? .wait : icon(row), said: nil, under: under, right: fresh ? "new reply" : right.text,
+                            tone: fresh ? .good : right.tone, gone: false, new: row.isNew(now: now, calendar: calendar),
+                            due: row.facts?.decideBy.flatMap { $0.by == "whenever" ? nil : "Decide by: " + ItemTriage.label($0.by, calendar: calendar) })
+            line.excerpt = row.facts?.excerpt.flatMap { $0 == row.title ? nil : $0 }
+            return line
         case .waiting:
             if group(row) == .later {
                 return Line(icon: .moon, said: nil, under: row.project + account, right: row.backAt.map(words.later) ?? "put off", tone: .plain, gone: false)

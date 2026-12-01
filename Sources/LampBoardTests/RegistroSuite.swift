@@ -185,6 +185,38 @@ enum RegistroSuite {
             t.expectEqual(reopened.all.count, 1)
         },
 
+        TestCase("G6: in the Org chart, a problem meant for the director goes to its digest and reaches the person only when it stays broken past the director's window; with no director woken, at once") { t in
+            func box(_ events: [RegistroEvent], now: Double, directors: Set<String> = ["exit/director"]) -> RegistroInbox {
+                var context = RegistroInbox.Context(now: at(now), heartbeat: at(now))
+                context.directors = directors
+                return RegistroInbox(state: RegistroState(events: events), context: context)
+            }
+            var suggested = item("site", .problem, identity: "site", every: 300)
+            suggested.suggested = "exit/director"
+            let own = item("feed", .problem, role: "director", identity: "feed", every: 300)
+            var analyst = item("crawl", .problem, identity: "crawl", every: 300)
+            analyst.suggested = "exit/analyst"
+            let events = [ev(0, .created(suggested)), ev(0, .created(own)), ev(0, .created(analyst)),
+                          ev(1, .probe(identityKey: "site", ok: false, confirmed: true)), ev(1, .probe(identityKey: "feed", ok: false)),
+                          ev(1, .probe(identityKey: "crawl", ok: false, confirmed: true)), ev(17, .probe(identityKey: "feed", ok: false))]
+            let early = box(events, now: 20)
+            t.expectEqual(early.section(.broken).map(\.id), ["crawl"], "the director's two are its own; the analyst's is the person's")
+            t.expectEqual(early.headline, "1 broken")
+            let digest = RegistroDigest.make(RegistroState(events: events), project: "exit", since: nil, now: at(20), director: "director")
+            t.expect(digest.lines.contains { $0.contains("Broken: site") } && digest.lines.contains { $0.contains("Broken: feed") }, "\(digest.lines)")
+            // Confirmed at 1: past the window at 31. Broken after the grace at 16: past it at 46.
+            t.expectEqual(Set(box(events, now: 32).section(.broken).map(\.id)), ["crawl", "site"])
+            t.expectEqual(Set(box(events, now: 47).section(.broken).map(\.id)), ["crawl", "site", "feed"])
+            t.expectEqual(Set(box(events, now: 20, directors: []).section(.broken).map(\.id)), ["crawl", "site", "feed"], "no director woken: the person's at once")
+            // Mended inside the window: never the person's, not even in History.
+            let mended = events + [ev(10, .probe(identityKey: "site", ok: true)), ev(11, .probe(identityKey: "site", ok: true))]
+            t.expectEqual(RegistroState(events: mended)["site"]?.closed?.reason, .recovered)
+            t.expect(!box(mended, now: 50).rows.contains { $0.id == "site" }, "\(box(mended, now: 50).rows.map(\.id))")
+            // Mended after the window: it reached the person, and its end is History.
+            let late = events + [ev(40, .probe(identityKey: "site", ok: true)), ev(41, .probe(identityKey: "site", ok: true))]
+            t.expectEqual(box(late, now: 50).section(.history).map(\.id), ["site"])
+        },
+
         TestCase("I2: short drops that add up to more than 20% of two hours are Broken") { t in
             let p = item("meta", .problem, identity: "meta", every: 60)
             var events = [ev(0, .created(p))]

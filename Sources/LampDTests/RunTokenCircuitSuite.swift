@@ -124,6 +124,36 @@ enum RunTokenCircuitSuite {
             _ = try? Store.open(p).write { tx in try tx.query("UPDATE runs SET state = 'succeeded' WHERE execution = 't1'") }
             t.expectNil(binding.proved(seen(token: token, unit: "t1", above: [tester]), now: Date()), "a run that ended")
         },
+        TestCase("G2: director run writes only_you with --role director: in bubblewrap its parents are cut, its token in its own unit proves it; stolen, in no unit, or after its run, it does not") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            guard let (token, _) = running(p, "d1", role: "director"), let (other, _) = running(p, "q1", role: "qa") else { return t.fail("no token") }
+            let binding = RunBinding(paths: p)
+            // bwrap --unshare-pid: a user namespace of its own, and above it only the namespace's first process.
+            let inside = seen(token: token, unit: "d1", above: [RunIdentity(pid: 2, start: "9", space: nil)], apart: true)
+            t.expectEqual(binding.proved(inside, now: Date())?.role, "director", "its token, in its unit")
+            t.expectEqual(binding.proved(inside, now: Date())?.project, "shop")
+            t.expectNil(binding.proved(seen(unit: "d1", apart: true), now: Date()), "no token: nothing above proves it")
+            t.expectNil(binding.proved(seen(token: token, apart: true), now: Date()), "a token in no unit")
+            t.expectNil(binding.proved(seen(token: token, unit: "q1", apart: true), now: Date()), "the director's token in the qa's unit")
+            t.expectNil(binding.proved(seen(token: other, unit: "d1", apart: true), now: Date()), "the qa's token in the director's unit")
+            t.expectNil(binding.proved(seen(token: "lbrt_forged", unit: "d1", apart: true), now: Date()), "a word that is no token")
+            // The role, as `lampd item new` asks it, and what it lets through.
+            let cgroup = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/\(TaskExecutor.unitName("d1")).service\n"
+            let actor = RoleAssignDesk.actor(paths: p, caller: .agent("claude"), cgroup: cgroup, session: nil,
+                                             proved: { binding.proved(inside, now: Date()).map { ($0.project, $0.role) } })
+            t.expectEqual(actor, .agent(role: "shop/director"))
+            let desk = RoleAssignDesk(paths: p)
+            for kind in ["only_you", "question", "decided"] {
+                t.expectNil(desk.refusal(["item", "new", "--kind", kind, "--project", "shop", "--role", "director", "--title", "t"], by: actor), kind)
+            }
+            let stranger = RoleAssignDesk.actor(paths: p, caller: .agent("claude"), cgroup: cgroup, session: nil,
+                                                proved: { binding.proved(seen(unit: "d1", apart: true), now: Date()).map { ($0.project, $0.role) } })
+            t.expect(desk.refusal(["item", "new", "--kind", "only_you", "--project", "shop", "--role", "director", "--title", "t"], by: stranger)?
+                .contains("whose role this is is not known") == true, "without its token, as in the rehearsal")
+            end(p, "d1")
+            t.expectNil(binding.proved(inside, now: Date()), "its run ended")
+        },
         TestCase("in a namespace of its own making, with no unit and no run above to read, nothing is its own; a container's user namespace of its own is one too") { t in
             let p = ExecutorSuite.home()
             defer { try? FileManager.default.removeItem(atPath: p.home) }

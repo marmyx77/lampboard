@@ -116,8 +116,12 @@ extension RoutineDesk {
     }
 
     /// Every run received, oldest first.
-    public func dispatchAll(_ d: Dispatch, only: Int = 25) throws -> [Engine.RoutineRun] {
-        let waiting = try store.read { try $0.all(Engine.RoutineRun.self, where: "state = 'received'", order: "createdAt, dueAt, id") }
+    /// - Parameter sources: only the runs that came this way; nil for all.
+    public func dispatchAll(_ d: Dispatch, only: Int = 25, sources: Set<Source>? = nil) throws -> [Engine.RoutineRun] {
+        var waiting = try store.read { try $0.all(Engine.RoutineRun.self, where: "state = 'received'", order: "createdAt, dueAt, id") }
+        if let sources {
+            waiting = try store.read { tx in try waiting.filter { try Self.detail(tx, run: $0.id).map { sources.contains($0.source) } ?? false } }
+        }
         return waiting.prefix(only).compactMap { try? dispatch($0.id, d) }
     }
 

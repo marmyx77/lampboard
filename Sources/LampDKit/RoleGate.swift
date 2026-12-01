@@ -85,15 +85,18 @@ public struct RoleGate {
     /// Why this change of a team may not be applied by who asks it, or nil (T-H02, T-L21):
     /// the files of a team that is there are the person's to change, whichever of them —
     /// a role's words, its permissions, its cap, who it answers to, who is in the team.
-    /// Applied as it stands, by an agent, it registers nothing else. A team made new is
-    /// not a change of one.
+    /// Applied as it stands, by an agent, it registers nothing else. A team that is not
+    /// registered yet is the person's to register: `isNew` says so, and it is proposed (G9).
     public static func applyRefusal(paths: LampDPaths, folder raw: String, files: [String: String]?, removing: [String] = [], caller: Caller) -> String? {
         guard case .agent(let why) = caller else { return nil }
         let folder = raw.count > 1 && raw.hasSuffix("/") ? String(raw.dropLast()) : raw
         let project = (folder as NSString).lastPathComponent
         let teams = TeamsConfig.load(paths.teamsFile)
         // By its name, and by its folder: the same team under another's path is that team.
-        guard let known = teams.projects[project] ?? teams.projects.values.first(where: { $0.folder.map(Self.real) == Self.real(folder) }) else { return nil }
+        guard let known = teams.projects[project] ?? teams.projects.values.first(where: { $0.folder.map(Self.real) == Self.real(folder) }) else {
+            // Its files are written by the person, or by the agent before it asks: proposed as the folder holds them.
+            return files == nil && removing.isEmpty ? nil : "\(project) is not a team yet: write its files in \(folder), then apply it as it stands, and the person is asked to register it (\(why))"
+        }
         let team = files.map { TeamFormat.check(files: $0, folder: project).team } ?? TeamFolder.check(folder: folder).team
         let new = (team?.roles.map(\.slug) ?? []).filter { !(known.roles ?? []).contains($0) }
         if !new.isEmpty {
@@ -114,6 +117,15 @@ public struct RoleGate {
         // either, not even as nothing: its settings and its words are the person's (D270).
         guard let home = known.folder else { return nil }
         do { return try TeamDesk(paths: paths, folder: home).unsaid().isEmpty ? nil : no } catch { return no }
+    }
+
+    /// An agent's apply of a team that is not registered here: proposed to the person, never applied (G9).
+    public static func isNew(paths: LampDPaths, folder raw: String, caller: Caller) -> String? {
+        guard case .agent(let why) = caller else { return nil }
+        let folder = raw.count > 1 && raw.hasSuffix("/") ? String(raw.dropLast()) : raw
+        let teams = TeamsConfig.load(paths.teamsFile)
+        let known = teams.projects[(folder as NSString).lastPathComponent] ?? teams.projects.values.first(where: { $0.folder.map(Self.real) == Self.real(folder) })
+        return known == nil ? why : nil
     }
 
     static func real(_ path: String) -> String { URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path }

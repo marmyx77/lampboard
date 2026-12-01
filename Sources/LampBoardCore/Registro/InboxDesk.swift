@@ -9,9 +9,10 @@ import Foundation
 public struct InboxView: Codable, Sendable, Equatable {
 
     public enum Grouping: String, Codable, Sendable, CaseIterable {
-        case kind, when, level, project, source, agent, none
+        case kind, when, level, project, source, agent, task, none
         public var label: String {
             switch self {
+            case .task: return "Task"
             case .kind: return "What it asks"
             case .when: return "When"
             case .level: return "How urgent"
@@ -219,10 +220,21 @@ public struct InboxGroups: Sendable {
         case .project: named("project", \.project)
         case .agent: named("agent") { $0.facts?.route?.kind == ItemRoute.State.none ? "Nobody" : $0.agent }
         case .source: for source in AttentionSource.allCases { add("source:\(source.rawValue)", source.label, .plain, rows.filter { $0.source == source }) }
+        case .task:
+            // One group a task while any of what it asks is open, gone with the last (A-U11).
+            let order = ordered(rows, view.order).compactMap(Self.task).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            for key in order {
+                let mine = rows.filter { Self.task($0) == key }
+                add("task:\(key)", "Task \(key) · \(mine.count) left", .plain, mine)
+            }
+            add("task:-", "About no task", .plain, rows.filter { Self.task($0) == nil })
         case .none: add("all", "Everything", .plain, rows)
         }
         return out
     }
+
+    /// The task a row asks for: the run's that asked it, else the work that waits on it.
+    public static func task(_ row: Row) -> String? { row.facts?.request?.task ?? row.facts?.task }
 
     /// What is drawn of each, within `limit` rows in all: a folded one costs nothing.
     public static func reveal(_ sizes: [(id: String, count: Int, folded: Bool)], limit: Int) -> (shown: [String: Int], more: Bool) {
@@ -246,9 +258,12 @@ public struct InboxReceipt: Sendable, Equatable, Identifiable {
     public var id: String
     public var text: String
     public var small: String
+    /// Older than a day: drawn faint, and not taken away (A-U11).
+    public var faded = false
 
     public static let shown = 20
     public static let life: TimeInterval = 7 * 86400
+    public static let fadesAfter: TimeInterval = 86400
 
     /// Closed by an agent or by a rule, asked of the person, and never answered by them.
     public static func of(_ rows: [RegistroInboxJSON.RowPayload], put: Set<String>, now: Date, calendar: Calendar) -> [InboxReceipt] {
@@ -264,7 +279,8 @@ public struct InboxReceipt: Sendable, Equatable, Identifiable {
             let at = "at " + words.when(settled?.at ?? row.time)
             let verb = row.closeReason == CloseReason.superseded.rawValue ? "withdrew" : "settled"
             return InboxReceipt(id: row.id, text: "\(who) \(verb) \"\(row.title)\" for you",
-                                small: row.facts?.result.map { PlainText.line($0) + ", " + at } ?? at)
+                                small: row.facts?.result.map { PlainText.line($0) + ", " + at } ?? at,
+                                faded: now.timeIntervalSince(settled?.at ?? row.time) > fadesAfter)
         }
     }
 }

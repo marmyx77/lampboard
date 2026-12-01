@@ -11,6 +11,7 @@ extension TeamCommand {
         let verb = arguments.dropFirst().first ?? "", caller = Caller.current(environment: environment)
         if verb == "account" { return TeamAccount.set(paths: paths, name: option("name"), folder: option("folder"), forget: flag("forget"), caller: caller) }
         guard let project = option("project") else { return Output(text: "team \(verb) needs --project", code: 2) }
+        if verb == "roles" { return roles(paths: paths, project: project, word: arguments.dropFirst(2).first { !$0.hasPrefix("--") && $0 != project }, by: "person", now: Date()) }
         if verb == "history" {
             guard option("before") == nil || option("before").flatMap(Int.init) != nil else { return Output(text: "--before is a change's number", code: 2) }
             return history(paths: paths, project: project, role: option("role"), path: option("path"), before: option("before").flatMap(Int.init), json: flag("json"))

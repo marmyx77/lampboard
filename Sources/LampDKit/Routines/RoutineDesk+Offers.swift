@@ -111,6 +111,11 @@ extension RoutineDesk {
         guard try store.write({ try put($0, task, from: .open, to: .declined) }) else { throw Problem("there is no open offer for \(task)") }
     }
 
+    /// The tasks with an offer nobody answered yet.
+    public func openOffers() throws -> [String] {
+        try store.read { try $0.query("SELECT item FROM routineOffers WHERE state = 'open' ORDER BY createdAt, item") }.compactMap { $0["item"]?.text }
+    }
+
     /// The task was cancelled: there is nothing to repeat.
     @discardableResult
     public func withdraw(_ task: String) throws -> Bool { try store.write { try put($0, task, from: .open, to: .withdrawn) } }

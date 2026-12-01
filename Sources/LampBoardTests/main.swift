@@ -139,6 +139,7 @@ let suites: [TestSuite] = [
     RetryRulesSuite.suite,
     RetryAskSuite.suite,
     AttentionSuite.suite,
+    InboxRoutingSuite.suite,
     BlockerAttentionSuite.suite,
     ProbeSafetySuite.suite,
     ProbeTablesSuite.suite,

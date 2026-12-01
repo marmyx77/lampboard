@@ -12,6 +12,11 @@ public struct CrewTeam: Codable, Equatable, Sendable {
     public var problem: String?
     /// The roles being set up, not in the team yet.
     public var drafts: [CrewDraft]
+    /// Every role starts by itself: the person's word for the team (D404); nil from a machine
+    /// that does not say.
+    public var rolesRun: Bool?
+    /// lampd's engine runs this project: it looks at the Registro, runs, and names it.
+    public var engineOn: Bool?
 
     public init(project: String, at: Date, roles: [CrewRole], stopped: Bool = false, projectStopped: Bool = false, problem: String? = nil, drafts: [CrewDraft] = []) {
         self.project = project; self.at = at; self.roles = roles; self.stopped = stopped; self.projectStopped = projectStopped; self.problem = problem; self.drafts = drafts
@@ -213,6 +218,13 @@ public struct CrewRolePage: Codable, Equatable, Sendable {
     public var openItems: Int
     public var heir: String
     public var hasCosts: Bool
+    /// Its own clock, as lampd runs it; nil when it has none, or the machine does not say.
+    public var clock: CrewClock?
+    /// The last time it was woken, and by what, in a person's words.
+    public var lastWakeAt: Date?
+    public var lastWakeWhy: String?
+    /// Whether lampd starts it by itself now, and why not when it does not.
+    public var startsBy: String?
 
     public init(project: String, at: Date, role: CrewRole, line: [CrewLine] = [], messages: [CrewMessage] = [], runs: [CrewRun] = [], skips: [CrewSkip] = [],
                 unsure: CrewRun? = nil, may: [String: Bool] = [:], reports: [String] = [], openItems: Int = 0, heir: String = "you", hasCosts: Bool = false) {

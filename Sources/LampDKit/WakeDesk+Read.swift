@@ -89,7 +89,7 @@ extension WakeDesk {
         if isDirector, record.item == nil {
             record.spec.instructions = TeamWaker.instructions(project: team.project, director: team.role, wakes: claimed,
                                                               digest: RegistroDigest.lines(entries), handoff: footing.note, preamble: preamble, goal: footing.goal,
-                                                              fresh: footing.session == nil)
+                                                              fresh: footing.session == nil, standing: try Self.standing(tx, scope, claimed))
         } else {
             record.spec.instructions = try Self.words(tx, scope, run: run, item: record.item.flatMap { state[$0] }, wakes: claimed,
                                                       lines: entries.map(\.line), footing: footing, preamble: preamble)
@@ -185,6 +185,11 @@ extension WakeDesk {
                 return RegistroEvent(at: now, .delivery(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             case .itemGiven where !entry.gift.delivered, .assigned where !entry.gift.delivered && [scope.role, "\(scope.project)/\(scope.role)"].contains(entry.givenTo):
                 return RegistroEvent(at: now, .handed(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
+            // The person's comment on it: read by this run, and so carried (E-W2 issue_commented).
+            case .commented:
+                guard case .object(let fields)? = wake.payload, case .string(let message)? = fields["message"],
+                      entry.thread.contains(where: { $0.message.id == message && !$0.way.delivered }) else { return nil }
+                return RegistroEvent(at: now, .carried(item: item, message: message, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             default: return nil
             }
         }

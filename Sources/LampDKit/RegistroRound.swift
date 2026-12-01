@@ -75,10 +75,13 @@ public struct RegistroRound {
         RoleHireDesk.round(paths: paths, now: now)
         RoleKeeper.round(paths: paths, now: now)
         TeamEdits.round(paths: paths, now: now)
+        // Old cards move up the ladder, never vanish (A-A06).
+        events += AttentionEscalation.round(paths: paths, now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
         // The routines, when the person turned them on; off, it does not look (D300).
-        _ = try? RoutineRound(paths: paths).run(now: { now })
+        // Before the teams: a run received now is a wake their round takes up now.
+        _ = try? RoutineRound.live(paths: paths, config: config, now: { now }).run(now: { now })
         // With the executor on: the deferred tasks whose answers are in, and,
         // only for the projects named in `teams`, the directors' wakes and the
         // invariant over the live runs.

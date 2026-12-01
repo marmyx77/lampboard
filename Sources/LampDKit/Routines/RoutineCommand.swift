@@ -75,7 +75,7 @@ public enum RoutineCommand {
                 let out = try desk.tick()
                 let lines = out.received.map { "received \($0.id) of \($0.routine), due \(stamp($0.dueAt))" } + out.skipped.map { "skipped \($0.id): \($0.error ?? "stopped")" }
                     + out.broken.map { "✗ \($0)" } + out.lost.map { "taken by another \($0)" }
-                return Output(text: lines.isEmpty ? "nothing is due" : (lines + (out.received.isEmpty ? [] : [waits])).joined(separator: "\n"),
+                return Output(text: lines.isEmpty ? "nothing is due" : (lines + (out.received.isEmpty ? [] : [waits(desk)])).joined(separator: "\n"),
                               code: out.broken.isEmpty ? 0 : 1)
             default: return try other(verb, desk, g, input: input, asker: asker) ?? Output(text: "no such verb", code: 2)
             }
@@ -86,7 +86,12 @@ public enum RoutineCommand {
         }
     }
 
-    static let waits = "· nothing carries runs out yet: they are received and wait"
+    /// What becomes of a run received, on this machine, as it is now (R03).
+    static func waits(_ desk: RoutineDesk) -> String {
+        let config = LampDConfig.load(desk.paths.configFile).config
+        if config.registro && config.executor { return "· the round carries them out: each is a wake of its role, in the teams lampd runs (\(config.teams.sorted().joined(separator: ", ")))" }
+        return "· nothing carries runs out on this machine: they are received and wait (lampd config: registro and executor are off)"
+    }
 
     static func stamp(_ date: Date?) -> String { date.map { EngineRowCodec.stamp($0) } ?? "never" }
     static func line(_ r: Engine.Routine) -> String { "\(r.id)  \(r.project)  \(r.state.rawValue)\(r.isDraft ? ", draft" : "")  \(r.title)" }
@@ -136,6 +141,6 @@ public enum RoutineCommand {
             given[String(pair[..<equals])] = .text(String(pair[pair.index(after: equals)...]))
         }
         let run = try desk.fire(try SkillCommand.need(g, "routine"), key: g.one("key"), once: .init(given: given, role: g.one("role"), alsoSay: g.one("say")), by: "you")
-        return Output(text: "\(run.id) \(run.state.rawValue): \(RoutineOrder(run.payload)?.title ?? "")\n\(waits)", code: 0)
+        return Output(text: "\(run.id) \(run.state.rawValue): \(RoutineOrder(run.payload)?.title ?? "")\n\(waits(desk))", code: 0)
     }
 }

@@ -742,9 +742,11 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     ) {
         let info = response.notification.request.content.userInfo
         let sessionId = info["sessionId"] as? String
+        let inboxItem = info["inboxItem"] as? String
 
         Task { @MainActor in
             if let sessionId { self.notifier?.handleActivation(sessionId: sessionId) }
+            if let inboxItem { HubInboxToasts.open?(inboxItem) }
             completionHandler()
         }
     }

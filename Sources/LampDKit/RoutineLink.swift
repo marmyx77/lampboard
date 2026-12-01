@@ -48,6 +48,10 @@ public struct RoutineLink {
             let shown = try desk.shown()
             let all = try desk.list(project: nil)
             out.timer = shown.isOn
+            // A run received is carried out by the round, with the executor on (R03).
+            let config = LampDConfig.load(paths.configFile).config
+            out.carries = config.registro && config.executor
+            out.calls = config.routineCalls
             out.left = max(0, all.count - Self.most)
             let kept = Set(all.suffix(Self.most).map(\.id))
             out.routines = try shown.routines.filter { kept.contains($0.id) }.map { try Self.wire($0, desk) }

@@ -40,6 +40,9 @@ public enum AssignedWork {
         /// not fail: a block that says nothing is its move, and a silent one is «Director not
         /// responding» (D207).
         public var directed: Bool
+        /// Why lampd starts a role by nothing, when it is so: «its team's roles do not start by
+        /// themselves (lampd team roles on --project p)» (G12).
+        public var notStarted: [String: String] = [:]
 
         public init(now: Date, items: [String: ItemFacts] = [:], roles: [String: ItemFacts] = [:], stopped: Bool = false, director: String? = nil,
                     directed: Bool = false) {
@@ -84,7 +87,11 @@ public enum AssignedWork {
             guard let role = assignee(entry), !isNotice(entry), let own = itemFacts(entry, role: role, open: open, facts: facts) else { continue }
             let verdict = judge(entry, own, open: open, facts: facts)
             guard verdict != .notApplicable else { continue }
-            out.append(Finding(item: entry.item.id, role: own.role ?? role, verdict: verdict, detail: sentence(entry, role: role, verdict), facts: own))
+            var detail = sentence(entry, role: role, verdict)
+            // G12: what nothing will start says why, where it is that its role does not start.
+            if case .violation(let what, _, _) = verdict, ![.blockedWithLiveRun, .runOwnerGone, .queuedRunStalled].contains(what),
+               let why = facts.notStarted[own.role ?? role] { detail += "; \(why)" }
+            out.append(Finding(item: entry.item.id, role: own.role ?? role, verdict: verdict, detail: detail, facts: own))
         }
         return out
     }
@@ -126,6 +133,8 @@ public enum AssignedWork {
             f.status = .blocked
             f.blockedAt = f.blockedAt ?? entry.openedAt
             block(entry, role: role, open: open, facts: facts, &f)
+        // A problem of the director's own, while lampd wakes it with its digest: its move (G6).
+        case .problem where facts.directed && facts.director != nil && f.role == facts.director: f.reviewPending = true
         default: break
         }
         return f
