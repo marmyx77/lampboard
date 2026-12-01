@@ -113,10 +113,16 @@ extension CheckoutDesk {
             // For later, and done all the same.
             if row.state == .backlog, event == .finish, let begun = try tx.move(Engine.Work.self, row.item, seen: .backlog, version: row.version, event: .plan, by: "registro").won { row = begun }
             guard try tx.move(Engine.Work.self, row.item, seen: row.state, version: row.version, event: event, by: "registro").won != nil else { continue }
-            if event == .finish { try tx.fact(row.item, [("doneAt", .text(EngineRowCodec.stamp(tx.at)))]) }
+            if event == .finish { try done(tx, row.item) }
             out.append(row.item)
         }
         return out
+    }
+
+    /// Work finished, by whatever road (resolve, the person's approve, a review card's yes): its
+    /// moment of done is written, and what waits on it reads it at the next look (E-W16, A-A18).
+    static func done(_ tx: StoreTransaction, _ item: String) throws {
+        try tx.fact(item, [("doneAt", .text(EngineRowCodec.stamp(tx.at)))])
     }
 
     /// Closed without having been done.

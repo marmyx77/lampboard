@@ -342,7 +342,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/Workspace/WorkspaceSweep.swift` | server/src/services/workspace-runtime-lease-settlement.ts (`settleExecutionWorkspaceRuntimeLease`: a lease released only once its run is proven gone, who held it kept) and workspace-runtime.ts (`reconcilePersistedRuntimeServicesOnStartup`) | a service of a run that is gone is never adopted, it is stopped; each such end is a fault, red. E-K7 | E-K7 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 562. adapted 152, later 173, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 371. Of their cases: adapted 1596, later 2190, not-ported 3439, same 1661, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 562. adapted 152, later 173, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 371. Of their cases: adapted 1596, later 2179, not-ported 3439, same 1672, unknown 52.
 
 <!-- end of what is generated -->
 
