@@ -162,6 +162,7 @@ public enum LampDArguments {
         Verb(path: ["item", "require"], values: ["item", "deliverable"], repeated: ["deliverable"], flags: ["none"],
              usage: "item require --item id [--deliverable key=Label … | --none]   (the person's review a task needs, and where it stands)"),
         Verb(path: ["item", "product", "preview"], values: ["product"], usage: "item product preview --product id   (the first rows of a delivered CSV)"),
+        Verb(path: ["item", "product", "star"], values: ["item"], flags: ["off"], usage: "item product star --item id [--off]   (the person's star on «Made»; --off takes it away)"),
         Verb(path: ["pattern"], usage: "pattern   (lampd's own: a form's patterns on standard input, in a process that can be stopped)"),
         Verb(path: ["item", "stats"], values: ["project", "role", "since"], flags: ["json", "rules"],
              usage: "item stats [--project p] [--role r] [--since <day>|<moment>|-<n>m|h|d] [--rules] [--json]   (counts, never a word of an item)"),

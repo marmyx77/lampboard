@@ -54,14 +54,18 @@ public struct ItemReview: Codable, Sendable, Hashable {
     public var pathItem: String?
     /// In review, and nothing looks after it: the person's verdict is all it waits for.
     public var stalled: Bool?
+    /// When the person starred what it made on «Made» (A-W11); absent, not starred.
+    public var starredAt: Date?
 
-    public init(work: String? = nil, role: String? = nil, products: [Product] = [], path: String? = nil, pathItem: String? = nil, stalled: Bool? = nil) {
+    public init(work: String? = nil, role: String? = nil, products: [Product] = [], path: String? = nil, pathItem: String? = nil, stalled: Bool? = nil,
+                starredAt: Date? = nil) {
         self.work = work
         self.role = role
         self.products = products
         self.path = path
         self.pathItem = pathItem
         self.stalled = stalled
+        self.starredAt = starredAt
     }
 
     /// The kinds of path a review can have, as Paperclip's review attention names them.
@@ -183,6 +187,13 @@ public struct ProductGallery: Sendable, Equatable {
     }
 
     public var count: Int { groups.reduce(0) { $0 + $1.products.count } }
+
+    /// What the person starred, by row, with when: what `page(_:_:starred:)` orders the starred view by.
+    public static func stars(_ rows: [RegistroInboxJSON.RowPayload]) -> [String: Date] {
+        var out: [String: Date] = [:]
+        for row in rows { if let at = row.facts?.review?.starredAt { out[row.id] = at } }
+        return out
+    }
 
     /// What the page says when there is nothing to show.
     public static let empty = "Nothing made yet in the items your Inbox carries."
