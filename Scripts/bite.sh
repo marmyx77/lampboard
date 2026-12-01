@@ -5234,7 +5234,9 @@ PY
 # Recovery (D323-D327): nothing of it starts anything while retries are off.
 protect Sources/LampDKit/RecoveryDesk+Sweep.swift
 suites "lampd: work nobody has, taken up"
-attack_platform Scripts/test-lampd.sh "recovery asking for a wake with the retries off" "an item with no path is said, and nothing is asked for" <<'PY'
+# Its first case holds a role's items, which lampd does not run by itself anyway: the director's
+# own items are where the switch alone holds.
+attack_platform Scripts/test-lampd.sh "recovery asking for a wake with the retries off" "recovery asked a wake of the director with retries off" <<'PY'
 p = "Sources/LampDKit/RecoveryDesk+Sweep.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("guard on else { return .off }", "", 1))
@@ -5379,10 +5381,14 @@ PY
 
 protect Sources/LampDKit/Budgets/BudgetedProcess.swift
 suites "lampd: the caps, with real processes"
-attack_platform Scripts/test-lampd.sh "a run that goes on past its cap" "a run is stopped at its cap and its task put back" <<'PY'
+# The stop is one road: frozen at once, its reading told to end, and nothing read after it. Only
+# the last was taken out before, and the freeze and the end held the run alone; all three now.
+attack_platform Scripts/test-lampd.sh "a run that goes on past its cap" "› a run is stopped at its cap and its task put back" <<'PY'
 p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if stopping { return true }", "if stopping { return false }", 1))
+s = s.replace("if stopping { return true }", "if stopping { return false }", 1)
+s = s.replace("        RunPause.hold()\n        stopping = true", "        stopping = true", 1)
+open(p, "w").write(s.replace("        _ = try? store().flush()\n        return true\n    }", "        _ = try? store().flush()\n        return stopping && false\n    }", 1))
 PY
 
 # The folders of people (D339-D343).

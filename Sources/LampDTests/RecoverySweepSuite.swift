@@ -83,6 +83,20 @@ extension RecoverySuite {
             }
         },
 
+        // The director is the one role lampd runs by itself, so the switch alone holds its items:
+        // with retries off recovery asks nothing of it either (D242), whatever its team's work does.
+        TestCase("retries off: the director's own items, its last run failed: recovery claims nothing and asks for no wake") { t in
+            WorkF.with(t) { p in
+                let m = off(p)
+                problem(p, "d1", role: "ceo", at: t0 - 600)
+                problem(p, "d2", role: "ceo", kind: .blocked, at: t0 - 600)
+                directorFailed(p, at: t0 - 700)
+                for s in stride(from: 0.0, through: 7200, by: 300) { round(m, t0 + s) }
+                t.expectEqual(mine(m), [], "recovery asked a wake of the director with retries off")
+                t.expectEqual(claims(m), [], "recovery claimed the director's items with retries off")
+            }
+        },
+
         TestCase("retries on and the roles' word off (D333): what is absent of a role is said, and nothing is asked of it; the director's is taken up") { t in
             WorkF.with(t) { p in
                 let m = on(p)
