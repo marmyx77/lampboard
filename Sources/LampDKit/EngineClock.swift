@@ -19,10 +19,10 @@ public struct EngineClock {
     /// moment is found by the write that made it.
     public func next(after: Date) -> Date? {
         guard Store.exists(paths), let store = try? Store.open(paths) else { return nil }
-        return (try? store.read { tx in try Self.next(tx, after: after) }) ?? nil
+        return (try? store.read { tx in try Self.next(tx, after: after, paths: paths) }) ?? nil
     }
 
-    static func next(_ tx: StoreTransaction, after: Date, built: Set<RetrySwitch.Brake> = RetrySwitch.built) throws -> Date? {
+    static func next(_ tx: StoreTransaction, after: Date, built: Set<RetrySwitch.Brake> = RetrySwitch.built, paths: LampDPaths? = nil) throws -> Date? {
         var out: [Date] = []
         func earliest(_ sql: String) throws {
             if let at = try tx.query(sql, [.text(EngineRowCodec.stamp(after))]).first?["at"]?.text.flatMap(EngineRowCodec.date) { out.append(at) }
@@ -32,7 +32,7 @@ public struct EngineClock {
         if RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: built) { try earliest("SELECT min(notBefore) AS at FROM runs WHERE state = 'scheduled' AND notBefore > ?") }
         out += try TaskExecutor.recoveryMoments(tx, after: after)
         if let at = try RetryDesk.next(tx, after: after) { out.append(at) }
-        if let at = try WakeDesk.nextTimer(tx, after: after) { out.append(at) }
+        if let at = try WakeDesk.nextTimer(tx, after: after, paths: paths) { out.append(at) }
         return out.min()
     }
 
@@ -73,7 +73,7 @@ extension LampDService {
         while waited < RegistroRound.every && !state.synchronized({ stopping }) {
             Thread.sleep(forTimeInterval: 1)
             waited += 1
-            if config.registro, clock.isDue(now: Date()) { EngineClock.tick(paths, now: Date()) }
+            if clock.isDue(now: Date()), LampDConfig.load(paths.configFile).config.registro { EngineClock.tick(paths, now: Date()) }
         }
     }
 }

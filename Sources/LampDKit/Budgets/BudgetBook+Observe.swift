@@ -115,8 +115,14 @@ extension BudgetBook {
         let over = try policies(over: work)
         for policy in over where policy.isActive {
             let reserve = Self.reserve(policy, budget)
-            guard let why = policy.refusal(try observe(policy), reserve: reserve) else { continue }
+            let observed = try observe(policy)
+            guard let why = policy.refusal(observed, reserve: reserve) else { continue }
             try evaluate([policy])
+            // G7: refused because what it may spend does not fit in what is left, and no card says
+            // so: the card of a held cap, with what it waits for, so that it does not sit queued.
+            if try openIncident(policy) == nil, !policy.reached(observed), observed.held == 0, reserve > 0, observed.ledger + reserve > policy.amount {
+                try open(.hard, policy, observed, reserve: reserve)
+            }
             return Block(policy: policy, reason: why, incident: try openIncident(policy))
         }
         for policy in over where policy.isActive && policy.amount > 0 && policy.metric != .percent {

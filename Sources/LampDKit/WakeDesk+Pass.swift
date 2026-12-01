@@ -62,9 +62,16 @@ extension WakeDesk {
     private static func hasNews(_ tx: StoreTransaction, _ role: Role) throws -> Bool {
         try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { wake in
             guard hold(wake)?.waitsForAnother != true else { return false }
-            // A look at one's own piece of work has something to look at.
-            return try ![.digest, .timer, .roleAsked].contains(reason(wake)) || taskKey(tx, wake) != nil
+            // A look at one's own piece of work has something to look at; the role's own clock is
+            // the person's ask to look, whatever there is (theirs: a timer heartbeat runs unless the
+            // policy skips it when there is no work, written when it rang).
+            return try ![.digest, .timer, .roleAsked].contains(reason(wake)) || taskKey(tx, wake) != nil || isClock(wake)
         }
+    }
+
+    /// A ring of a role's own clock (E-W21), and not a timer somebody else keeps.
+    static func isClock(_ wake: Engine.Wake) -> Bool {
+        reason(wake) == .timer && wake.actorKind == RewakeThrottle.Actor.lampd.rawValue && wake.actor == WakeRound.clock
     }
 
     /// A wake whose cause is settled asks for nothing any more.

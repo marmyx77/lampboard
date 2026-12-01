@@ -64,10 +64,10 @@ public enum CrewCauses {
         case .startLost?: return "Waits: it could not start, too many times"
         case .behind?: return "After what you asked before it"
         case .itemHeld?: return "Waits: its work is in another run's hands"
-        case .automaticOff?: return "Waits: lampd starts nothing by itself yet"
+        case .automaticOff?: return "Waits: this team's roles do not start by themselves"
         case .interrupted?: return "Told with your next message"
         case .dependency?: return "Waits: its work waits for others"
-        case .rolesOff?: return "Waits: lampd runs only the director yet"
+        case .rolesOff?: return "Waits: this team's roles do not start by themselves"
         }
     }
 

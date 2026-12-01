@@ -21,6 +21,8 @@ extension LampDService {
         var shown = ItemReach.inbox(paths: paths, state: store.state(), now: Date(), heartbeat: Date())
         var clock = EngineClock(paths: paths)
         while !state.synchronized({ stopping }) {
+            // Read at each round: the person's word turns it on without a restart (D404).
+            guard LampDConfig.load(paths.configFile).config.registro else { engineWait(&clock); continue }
             do {
                 let now = Date()
                 let events = try round.run(now: now)

@@ -210,6 +210,11 @@ final class HubCrewTestMachine {
             out["messages"] = page.messages.map { "\($0.by): \($0.text)" }
             out["runs"] = CrewPage.past(page).map { "\($0.title) | \($0.tag)" }
             out["why"] = page.skips.map(\.why)
+            // What wakes it, as the page draws it (E-W21, D404).
+            out["wakes"] = ["clock": HubRoleWakes.clockLine(page.clock), "today": page.clock.map(HubRoleWakes.today) ?? "", "startsBy": page.startsBy ?? ""]
+        }
+        if let team = crew.teams[HubCrew.Key(host: host ?? "", project: ref.name, role: nil)] {
+            out["rolesRun"] = team.rolesRun.map { HubRolesRun.words(on: $0, engineOn: team.engineOn ?? false) } ?? NSNull()
         }
         return out
     }

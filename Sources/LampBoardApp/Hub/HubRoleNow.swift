@@ -18,6 +18,7 @@ struct HubRoleNow: View {
             life
             if let unsure = context.page?.unsure { cut(unsure) }
             holds
+            if let page = context.page { HubRoleWakes(page: page) }
             HubRoleTest(look: look, context: context, again: testAgain)
             run
             line

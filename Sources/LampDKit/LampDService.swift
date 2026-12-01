@@ -87,7 +87,8 @@ public final class LampDService: @unchecked Sendable {
         log.write("serving \(paths.socket) as \(config.name)")
         LampDThread.start { [self] in acceptLoop() }
         LampDThread.start { [self] in pollLoop() }
-        if config.registro { LampDThread.start { [self] in registroLoop() } }
+        // Always there: it looks at the configuration at each round (D404).
+        LampDThread.start { [self] in registroLoop() }
         if config.allowance { LampDUsage.refresh(paths: paths, name: config.name) }
         mainLoop()
         shutDown()

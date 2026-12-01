@@ -280,8 +280,10 @@ enum CrewSuite {
             t.expectEqual(CrewSuite.ask(c, .init(.discard, project: "shop", role: "ceo", wake: message.wake))?.ok, true)
             t.expectEqual(page(c, "ceo")?.messages.count, 0)
             t.expectEqual(CrewSuite.ask(c, .init(.discard, project: "shop", role: "ceo", wake: message.wake))?.ok, false, "once")
-            t.expectEqual(CrewSuite.ask(c, .init(.give, project: "shop", role: "cto", text: "Anything"))?.ok, false)
-            t.expectEqual(page(c, "cto")?.messages.count, 0, "no word is kept for nobody")
+            // G1: a role of a team lampd runs keeps it, held, until its team's roles start.
+            let kept = CrewSuite.ask(c, .init(.give, project: "shop", role: "cto", text: "Anything"))
+            t.expect(kept?.ok == true && (kept?.words ?? "").contains("lampd team roles on"), kept?.words ?? "")
+            t.expectEqual(page(c, "cto")?.messages.count, 1, "kept for when roles start")
         },
         with("a wake asked under STOP waits, and says why it waits") { t, c in
             try RegistroSwitches(paths: c.paths).setStopped(project: "shop", true)

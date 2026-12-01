@@ -17,10 +17,10 @@ extension TeamCommand {
     }
 
     /// Whether lampd's own executor runs this role: the directors of its `teams`, and the
-    /// other roles when lane C's word for it is on.
+    /// other roles of a team whose roles the person let run (D404).
     static func executorRuns(_ paths: LampDPaths, _ scope: WakeDesk.Scope) -> Bool {
         let config = LampDConfig.load(paths.configFile).config
-        return config.executor && config.teams.contains(scope.project) && (WakeDesk.isDirector(paths, scope) || TeamWaker.runsRoles(paths))
+        return config.executor && config.teams.contains(scope.project) && (WakeDesk.isDirector(paths, scope) || TeamWaker.runsRoles(paths, project: scope.project))
     }
 
     /// `lampd team wake`: a wake written, and whether it goes now. For a role that
@@ -46,8 +46,18 @@ extension TeamCommand {
         let team = teams.projects[project] ?? .init(mode: .flat, director: nil)
         let ours = executorRuns(paths, scope)
         var known = TeamWaker.role(paths, scope, team: team, now: now)
-        if !ours, !TeamWaker.runsRoles(paths), LampDConfig.load(paths.configFile).config.teams.contains(project), !WakeDesk.isDirector(paths, scope) {
-            known.facts.notInvokable = "lampd runs a team's director alone"
+        // A role of a team lampd runs, whose roles do not start yet: the wake is kept, held, and
+        // goes when the person says so (G1: it was thrown away as a skip).
+        let config = LampDConfig.load(paths.configFile).config
+        if !ours, config.executor, config.teams.contains(project), !TeamWaker.runsRoles(paths, project: project), !WakeDesk.isDirector(paths, scope) {
+            guard let trigger else { return Output(text: "hold roles_off: \(RecoveryDesk.notRun)", code: 3) }
+            do {
+                try TaskLedger(paths: paths).transact(now: now) { tx in
+                    let (wake, _) = try WakeDesk.request(tx, WakeDesk.make(scope, asker.reason(trigger), source: trigger == .timer ? .timer : .onDemand, by: asker.actor(trigger), asker.name, at: now))
+                    if wake.state == .requested { try WakeDesk.hold(tx, wake, .rolesOff) }
+                }
+            } catch { return Output(text: "\(error)", code: 1) }
+            return Output(text: "hold roles_off: kept; \(RecoveryDesk.notRun(project))", code: 3)
         }
         // Whose it is says who asks, never what it is called (D232).
         let asked = trigger.map { trigger in

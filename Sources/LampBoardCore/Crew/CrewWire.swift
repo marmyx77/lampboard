@@ -29,13 +29,15 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         case duplicate, purge
         /// What to change of a role proposed.
         case revise
+        /// Whether the team's roles start by themselves (D404); a role's own clock (E-W21).
+        case roles, clock
         /// A role being set up (`lampd role draft`).
         case draftNew = "draft_new", draftSet = "draft_set", draftTest = "draft_test", draftFinish = "draft_finish", draftDrop = "draft_drop"
 
         public var isRead: Bool { [.team, .role, .log, .files, .file, .history].contains(self) }
         /// It is of the project, or names something else than a role.
         var needsRole: Bool {
-            ![.team, .log, .stop, .again, .quiet, .takeOut, .putBack, .save, .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop].contains(self)
+            ![.team, .log, .stop, .again, .quiet, .takeOut, .putBack, .save, .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop, .roles].contains(self)
         }
     }
 
@@ -111,6 +113,8 @@ public struct CrewAsk: Codable, Equatable, Sendable {
             guard let log else { return "which log" }
             return log.problem
         case .may: if on == nil || (text ?? "").isEmpty { return "which, on or off" }
+        case .roles: if on == nil { return "on or off" }
+        case .clock: if text.flatMap(CrewClock.Setting.read) == nil { return "a clock is minutes between 1 and a week, with runs and cents a day" }
         case .save: if change == nil { return "save has no change" }
         case .restore: if seq == nil { return "restore names a change" }
         case .revise:

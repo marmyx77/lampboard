@@ -544,6 +544,10 @@ case "team":
         }
         if let why = RoleGate.applyRefusal(paths: paths, folder: folder, files: change?.files, removing: change?.remove ?? [], caller: .current(environment: environment)) { fail(why, code: 1) }
         output = TeamCommand.apply(paths: paths, folder: folder, change: change, now: Date())
+    case "roles":
+        guard let project = option("project") else { fail("team roles needs --project") }
+        let word = rest.dropFirst().first { !$0.hasPrefix("--") && $0 != project }
+        output = TeamCommand.roles(paths: paths, project: project, word: word, by: "person", now: Date())
     case "live":
         output = TeamCommand.liveJSON(paths: paths, now: Date())
     case "files":
@@ -556,7 +560,7 @@ case "team":
             ?? TeamCommand.Output(text: "no such verb", code: 2)
     default:
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
-             + " | apply --folder f [--files -] | live | files --folder f | history|diff|restore --project p | account")
+             + " | apply --folder f [--files -] | roles --project p [on|off] | live | files --folder f | history|diff|restore --project p | account")
     }
     if output.code == 2 { fail(output.text) }
     print(output.text)

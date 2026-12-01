@@ -148,6 +148,37 @@ enum HubCrewE2ESuite {
                 _ = wish(["crew": ["refuse": ""]])
             },
 
+            // D404, E-W21: what wakes a role is the machine's clock and switch, drawn as it says them.
+            TestCase("a role's Wakes: its clock's next ring, its caps of the day, and why it does not start; the team's switch says what lampd does") { a in
+                guard ready() else { return a.fail("no instance") }
+                var (team, pages) = crew()
+                team.rolesRun = false
+                team.engineOn = true
+                var clock = CrewClock(setting: .init(every: 15, onlyWithWork: true, dailyRuns: 5, dailyCents: 100), next: now + 600, last: now - 300, runsToday: 2, centsToday: 12)
+                pages[0].clock = clock
+                pages[0].startsBy = "Only the director starts by itself: turn on «Roles start by themselves» on the team's page"
+                _ = wish(["crew": ["team": json(team), "pages": pages.map { json($0) }, "offline": false, "refuse": "", "silent": [String]()] as [String: Any]])
+                // The team's page reads the team, and its switch.
+                _ = wish(["projectPage": ["root": shop]])
+                Thread.sleep(forTimeInterval: 1.5)
+                page("coder")
+                a.expect(wait(8) { (shown()["wakes"] as? [String: String])?["clock"]?.hasPrefix("Every 15 min · only with work of its own · next ") == true }, "\(shown()["wakes"] ?? "")")
+                a.expectEqual((shown()["wakes"] as? [String: String])?["today"], "2 of 5 runs, 12 of 100 cents")
+                a.expect((shown()["wakes"] as? [String: String])?["startsBy"]?.contains("Roles start by themselves") == true, "\(shown()["wakes"] ?? "")")
+                a.expect(wait(8) { shown()["rolesRun"] as? String == "Only the director starts by itself; the other roles' wakes wait." }, "\(shown()["rolesRun"] ?? "")")
+                clock.cappedUntil = now + 3600
+                pages[0].clock = clock
+                _ = wish(["crew": ["pages": pages.map { json($0) }] as [String: Any]])
+                page("coder")
+                a.expect(wait(8) { (shown()["wakes"] as? [String: String])?["today"]?.contains("nothing starts it before") == true }, "\(shown()["wakes"] ?? "")")
+                // A pause for a picture of the page, when one is asked for.
+                if let seconds = ProcessInfo.processInfo.environment["LAMPBOARD_E2E_PICTURE_PAUSE"].flatMap(Double.init) {
+                    _ = wish(["projectPage": ["root": shop]]); Thread.sleep(forTimeInterval: seconds / 2)
+                    page("coder"); Thread.sleep(forTimeInterval: seconds / 2)
+                }
+                give()
+            },
+
             // Clicks of real events, not wishes: what the person presses is what goes (verifier five).
             TestCase("clicked: the Log's Tools, Errors and Load earlier ask what they say; a proposal's «Add it to the team» sends its yes") { a in
                 guard ready() else { return a.fail("no instance") }

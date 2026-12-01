@@ -20,6 +20,7 @@ public enum PersonOnly {
         case ("v1-stdio", _) where option("role", arguments) == "action": what = "act as a device"
         case ("devices", "add"), ("devices", "revoke"): what = "give or take away a device's key"
         case ("resume", _): what = "lift a STOP"
+        case ("team", "roles") where arguments.contains("on") || arguments.contains("off"): what = "say whether a team's roles start by themselves"
         case ("item", "step"): what = "run a card's step"
         case ("item", "drop"): what = "drop a card's task"
         case ("away", _): what = "say where they are"
