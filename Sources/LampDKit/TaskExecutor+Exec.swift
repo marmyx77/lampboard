@@ -77,15 +77,23 @@ extension TaskExecutor {
         spec = RoleEngines.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
         // Its model, the person's word kept by lampd (E-N6): over its team's.
         spec = RoleModels.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
-        let (told, scratch) = told(TokenedProcess(inner: placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), token: token),
+        // Its project's setup, the person's word (E-K7, D411): made ready before it, under its grant.
+        var barredCause = Self.notAllowed
+        let surround = barred == nil ? surroundings(record, spec: spec, run: n, home: home, bundle: bundle, now: now) : Surroundings()
+        if let held = surround.barred { (barred, barredCause) = (held.why, held.cause) }
+        if !surround.words.isEmpty { spec.instructions += "\n\n" + surround.words.joined(separator: "\n\n") }
+        let (told, scratch) = told(SurroundedProcess(inner: TokenedProcess(inner: placed(watched(process.tapped(by: recorder), run: Engine.Run.id(id, n)), run), token: token),
+                                                     variables: surround.environment),
                                    record: record, run: n, home: home, bundle: bundle, now: startedAt)
-        var result = barred.map { TaskRunner.unrun(spec, $0, cause: Self.notAllowed, started: startedAt, now: now()) }
+        var result = barred.map { TaskRunner.unrun(spec, $0, cause: barredCause, started: startedAt, now: now()) }
             ?? TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
                               checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
                               mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history,
                               agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
         // Nothing of it lives: its supervision saw to it, or says what it left.
         scratch?.clean()
+        // Its services stopped and its ports given back, proven, before its end is written (D411).
+        let (red, homeSaid) = undo(surround, folder: spec.folder, now: now)
         // Closed before anything says the run ended: its last words are in it.
         recorder.finish()
         var evidence = result.run ?? RunEvidence()
@@ -94,6 +102,9 @@ extension TaskExecutor {
         if !bundle.skills.isEmpty { (evidence.skills, evidence.bundle) = (bundle.skills, bundle.key) }
         if !(bundle.missing + unbundled).isEmpty { evidence.skillsMissing = bundle.missing + unbundled }
         evidence.granted = grant(record)?.line
+        if let workspace = surround.workspace { evidence.note("its project's setup ran around it: \(workspace.setup.provision.count) provision, \(workspace.setup.services.count) service(s), \(workspace.setup.teardown.count) teardown") }
+        red.forEach { evidence.note("✗ setup: " + $0) }
+        homeSaid.forEach { evidence.note($0) }
         fallback.map { evidence.note($0.note) }
         if mask.bwrap() == nil {
             if steered { evidence.note("lampd's secrets cannot be hidden from its run here: it could not be spoken to") }

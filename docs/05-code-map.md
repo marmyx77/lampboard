@@ -1,12 +1,12 @@
 # Code map
 
-~321,400 lines of Swift across fourteen targets. For each file: what it contains, why
+~323,700 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  91,140 lines · 629 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    55,638 lines · 282 files   shell: AppKit, network, windows
+  LampBoardCore/  91,210 lines · 630 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,716 lines · 283 files   shell: AppKit, network, windows
   LampBoardTests/  52,358 lines · 278 files   3511 cases, instantaneous
   LampBoardE2E/    9,981 lines · 39 files   333 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         50,931 lines · 398 files   lampd: the Linux machine's service
-  LampD/              1,057 lines · 6 files   lampd's command line
-  LampDTests/         51,570 lines · 202 files   lampd's suite, on Linux
+  LampDKit/         52,410 lines · 409 files   lampd: the Linux machine's service
+  LampD/              1,058 lines · 6 files   lampd's command line
+  LampDTests/         52,199 lines · 205 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3227,6 +3227,11 @@ own command, Codex only where it is installed. Nothing runs a role by it yet (D2
 What a team page of the Hub asks a machine (`CrewAsk`), strictly read, and what comes
 back (`CrewAnswer`); a change of a team's files with what it was made from.
 
+### `CrewSetupWire.swift`
+A project's setup as its team page shows it (E-K7, D411): what `.lampboard/workspace.json`
+declares, whether the person let it, the last operations of its runs and the faults among them,
+red, and the ports held now.
+
 ### `CrewModel.swift`
 A role as its page reads it: its life and holds, its run, its cap, what is in line, its
 messages, its last runs, why it did not run; a role being set up; a change kept.
@@ -3948,6 +3953,11 @@ What an item made, a card each under its page's boxes, folded and opened by itse
 What wakes a role, as its machine says it: whether it starts by itself, its clock's next and
 last ring, its caps of the day, its last wake; the clock's editor in Settings; the team page's
 «Roles start by themselves», the person's word for the team (D404).
+
+### `HubTeamSetup.swift`
+The team page's «Setup and services» (E-K7, D411): what the project declares, on, off or
+changed, its commands and services, the ports held, what went wrong in red; «Let it run» and
+«Turn off», the person's act.
 
 ### `HubUsagePage.swift` · `HubCapCard.swift`
 Usage: overview, caps, accounts, not counted; a cap's card, its raise and its change,
@@ -4751,6 +4761,9 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Roles/RoleTrial.swift` · `Roles/RoleDrafts.swift` · `Roles/RolePurge.swift` · `RoleCommand+Draft.swift` · `RoleVerb.swift` | a role tested before it is saved, set up, taken off the books (D274); the words of `lampd role` |
 | `RoleGate.swift` · `Caller.swift` | whether a role may be started: STOP and the project's stop from their own files before the store, then its holds; the budgets' hold, in their own transaction (`RoleGate.budget`); who runs a command, the person or an agent (D232) |
 | `RecoveryDesk.swift` · `RecoveryDesk+Facts.swift` · `RecoveryDesk+Sweep.swift` · `RecoveryDesk+Ends.swift` · `RecoveryDesk+Questions.swift` · `RecoveryDesk+Handoff.swift` · `RecoveryDesk+Graph.swift` · `RecoveryDesk+Stranded.swift` | work that has no one to take it on: what is known of each item, the sweep and its claim, what a run's end asks for, the handoff after a run that ended well and left its work open and its repair ladder, work blocked behind a leaf nobody moves, stranded work taken up by the class of its last end (E-R20), the run nobody can prove and the continuation nobody needs. Nothing it asks for starts while retries are off |
+| `Workspace/WorkspaceSetup.swift` · `Workspace/WorkspaceSetups.swift` · `Workspace/WorkspaceCommand.swift` · `Store/StoreMigrations+Workspace.swift` | a project's setup (E-K7, D411): the file read whole or refused, its digest, its templates, what lampd's environment gives it; the person's word sealed in the store, compared with the file at every run; `lampd workspace show\|allow\|off\|log\|sweep`; the steps 90–92 |
+| `Workspace/WorkspaceRun.swift` · `Workspace/WorkspaceProcess.swift` · `Workspace/WorkspaceLog.swift` · `Workspace/WorkspaceSweep.swift` · `TaskExecutor+Workspace.swift` | around a role's run: the provision, each service on a leased loopback port until it answers, the run told where; after, each stopped and proven gone, the teardown, every port given back and proven free; each command and service a line, the faults red; after a crash, the sweep. Every command started through the run's own wrappers |
+| `Workspace/AgentHome.swift` · `Workspace/AgentHomeBusy.swift` | a role's home (E-K6): `$AGENT_HOME`, a working copy of `agents/<role>/` for each run under a lock, saved back through `TeamDesk` at its end, a conflict kept aside; a busy home (E-T17): a queued run put off 5–15 s at most thirty times, uncharged, a claimed one waiting up to 30 s |
 | `TaskExecutor+Fold.swift` · `TaskExecutor+Monitors.swift` · `WakeDesk+Recovery.swift` · `WorkCommand+Disposition.swift` · `RetriesCommand.swift` · `WatchdogDesk.swift` · `WatchdogScope.swift` | a quiet run whose own role closed its work, folded (E-M3); the monitors swept at every look (E-M4); what a run that goes on reads (A-M04, A-M17, A-M18); no review without a path, before the hand-over (A-M07); the person's word on retries (D410); a watchdog that is woken once for each stop of the work it watches (A-M11, A-M12), its writes kept inside that work (A-M13) |
 | `WorkCloser.swift` | who says a piece of work is done with `lampd item resolve`: the run that has it, proved by its parents or its token (G2), as Paperclip's assignee sets its issue done; another role's run and a run about other work refused; a question to the person they did not hand over stays theirs (`RegistroSettle.swift`); `WorkCloseSuite` runs it with the real `lampd` |
 | `TeamWaker+Director.swift` · `TeamWaker+Instructions.swift` · `TeamWaker+Absences.swift` | a director's wake, its words, the assigned-work invariant |
@@ -4907,6 +4920,7 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/run-remote.sh` | the same gate on the test Mac: pushes the branch to a bare repository there, runs `test.sh` in a worktree of its own under a lock and a time limit; where that Mac is lives in the git-ignored `.env.machines` |
 | `Scripts/check-contract.sh` | the assumptions about Claude Code, static or `--live`; `--record` re-records the golden baseline; `--node` on a Linux machine, from lampd's copy, without running Claude Code for its version |
 | `Scripts/probe-tidy-live.sh` | D420's live probe: a real lampd in a home and port of its own, a role that puts a card away under the person's policy and is refused under theirs, an agent that may not set it, a proposal chosen card by card, and one whose card moved; PASS/FAIL a line |
+| `Scripts/probe-workspace-live.sh` | the workspace lane's live probe on a machine with a real `systemd --user` (D411): off as it comes, an agent's allow refused and red, a role's run that reaches its service and leaves nothing (process, port, lease), its home's copy saved back, a crash swept and red, a changed setup red and not run |
 | `Scripts/probe-recover-live.sh` | P4's live probe on a machine with a real `systemd --user`: the person's word on retries, a run the machine's shutdown cuts (E-R12), a quiet run folded (E-M3), a monitor swept (E-M4); a home of its own under /tmp, PASS/FAIL a line |
 | `Scripts/lampd-build.sh` | `lampd` as one static Linux binary, with the Static Linux SDK in the `swift` image pinned by digest (D178). Exits 3 without docker |
 | `Scripts/lampd-install.sh` | installs `lampd` for this account from this checkout: the binary and its link, the contract's runner, the units and `deploy/tmux/lampboard.conf` (as `~/.config/lampd/tmux.conf`, read by a line of the person's own `~/.tmux.conf`, never written) marked with their commit; refuses a unit it did not write; the ACP bridge, or says how to run Claude on the command line; `--uninstall` |

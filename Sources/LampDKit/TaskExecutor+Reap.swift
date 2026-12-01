@@ -49,6 +49,9 @@ extension TaskExecutor {
         }) ?? []
         let ended = live.compactMap { settle(live: $0, now: now) ? $0.execution : nil }
         sweepScratch(now: now)
+        // What a crash left of a project's setup: stopped, its ports given back, each said red (D411).
+        let going = Set(live.filter { $0.state.isLive && !ended.contains($0.execution) }.map(\.id))
+        WorkspaceSweep.sweep(paths, live: { going.contains($0) }, now: now)
         return ended
     }
 

@@ -242,6 +242,11 @@ let suites: [TestSuite] = [
     AcpRunSuite.suite,
     AcpChoiceSuite.suite,
     AcpCircuitSuite.suite,
+    WorkspaceSuite.chain,
+    WorkspacePartsSuite.pieces,
+    WorkspacePartsSuite.faultsSuite,
+    AgentHomeSuite.busy,
+    AgentHomeSuite.home,
     V1Conformance.suite(against: NodeMemoryTarget(mode: .live)),
     V1Conformance.suite(against: NodeMemoryTarget(mode: .files)),
 ]

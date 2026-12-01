@@ -9478,6 +9478,10 @@ time (E-T17). What makes and unmakes a dev server is the project's own (E-K7).
 
 **Signal to revisit.** The person asking for worktrees twice.
 
+**Superseded in part by D411 (1 December 2026, the owner).** What this entry said of a role's home (E-K6),
+of what waits for it (E-T17) and of a dev server being the project's own (E-K7) no longer holds: they
+are built as Paperclip has them, off until a project configures them. The rest of D344 stands.
+
 ## D262 · An agent is one entry of the registry, and what it does not take is refused
 
 **Decided.** The executor runs the agents of one list (`AgentRegistry`, `Agents.builtIn`):
@@ -11173,4 +11177,55 @@ It takes the place of D368, whose text stays.
 **Why.** Cards of problems an agent already solved stay in front of the person until the person
 clears them one by one. A card put away is not decided and not closed: it says who and why, has its
 way back, and returns when it changes, so the Inbox stays the person's to trust.
+
+## D411 · A project's setup and services, and a role's home, as Paperclip has them, off until the person lets them
+
+Decided by the owner, 1 December 2026, for the alpha. It supersedes the part of D344 that left E-K6,
+E-K7 and E-T17 out; written by the workspace lane.
+
+**Decided.**
+- A project declares in its folder, `.lampboard/workspace.json`, the commands that make it ready
+  (`provision`), those that undo it (`teardown`), the services a run reaches (a command, a port lampd
+  gives or one it names, a health check: HTTP, TCP or none), and whether its roles have a home
+  (`agentHome`). Nothing of it runs until the person lets that very file: `lampd workspace allow
+  --project <p>`, or the team page's Setup box. The person's word is a row of lampd's store sealed by
+  lampd, as a grant is (D262, D395); `lampd workspace off` takes it back. An agent's `allow` or `off`
+  is refused, and the try is itself a fault.
+- **These commands are code.** They run only as the person let them: the file is compared with what
+  was let at every run, and a file changed since (by an agent or anybody), gone, or a row without its
+  seal, runs nothing, and neither does the run: it ends unstarted with its cause, and the fault is red.
+  They run under the role's grant and confinement: each is started as the run's own process would be,
+  through the same wrappers (its folder, bubblewrap when it confines, lampd's secrets out of sight),
+  with lampd's own variables and the parent's credentials taken out. A granted role where bubblewrap
+  cannot be used is not started, and nothing of its setup runs: never unconfined.
+- Around a role's run: the provision commands, then each service on a loopback port leased in lampd's
+  store, checked until it answers (30 s, 90 s for a dev server, or what it says); the run is told
+  where each is (`LAMPBOARD_SERVICE_<NAME>_URL`) and its words say so. At its end, before its end is
+  written: every service stopped whole (its group and every process that carries its mark), proven
+  gone, the teardown commands, every port given back and proven free. **Nothing is left running**:
+  Paperclip's shared and reused services are not taken.
+- Every command and service is a line of `workspaceOps`, with its output's tail, secrets out first.
+  After a crash, the sweep of every look stops what a run that is gone left, gives its ports back,
+  and says each. lampd stops only what is provably the run's: its process groups, what carries its
+  mark, what is in its own systemd unit. A service that slipped out of all three (its own session, no
+  mark, outside a unit) is said red and never killed. **Red**, on `lampd workspace show` and the team page: an agent changing the setup, a
+  setup that failed or did not come up, a service left running after its run, a port that leaked.
+- A role's home (E-K6), when the setup gives one: `$AGENT_HOME`, a folder of lampd's own with a
+  working copy of `agents/<role>/` for each run, under a lock; what the run changes there is saved
+  back at its end as a revision of the team's files (`TeamDesk`, by the role, from its run). A file
+  somebody changed meanwhile is never written over: the copy is kept aside, and that is red. A copy a
+  crashed run left is saved back by the next, first.
+- A home another run still holds (E-T17): a queued run is put off 5 to 15 seconds, at most thirty
+  times, uncharged, then ended with `agent_directory_busy`; a run that has its claim waits in its own
+  process for up to thirty seconds.
+- Not taken: Paperclip's login handoff (a signed ticket into a Paperclip instance that is itself a
+  workspace's dev server): LampBoard has no sign-in of its own to hand over. The URL of each service
+  is what the person and the run are given.
+
+**Why.** The owner wants the alpha with every Paperclip feature agreed; a team that builds a product needs
+its dev server up while it works, and gone after. The owner was told these commands are code: hence the
+person's word, the run's own confinement, and nothing left behind.
+
+**Signal to revisit.** A service a run needs between runs (a database that takes minutes to come up),
+asked for twice: then Paperclip's shared services, with their idle stop, are the next step.
 
