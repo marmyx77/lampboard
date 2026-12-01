@@ -63,9 +63,11 @@ for id in c1 c2 c3 c4 c5 c6; do "$L" item new --project demo --kind question --t
 out=$(as_agent item tidy policy --mode disabled 2>&1); rc=$?
 [ $rc -ne 0 ] && echo "$out" | grep -q "only the person may" && pass "1 an agent's word on the policy is refused: ${out#lampd: }" || fail "1 an agent set the policy: rc=$rc $out"
 "$L" item tidy policy | grep -q '"mode":"open"' && pass "1 and nothing changed" || fail "1 the policy changed: $("$L" item tidy policy)"
-line=$(python3 -c 'import json,datetime; print(json.dumps({"tidy":{"mode":"allowlist","allowed":["demo/qa"]},"at":datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")}))')
-beat=$( (echo "$line"; sleep 3) | timeout 8 "$L" mac-link 2>"$H/maclink.err" | grep -m1 '"inbox"')
-"$L" item tidy policy | grep -q '"allowed":\["demo/qa"\],"mode":"allowlist"' && pass "1 the Mac's line is kept" || fail "1 the Mac's line: $("$L" item tidy policy) $(cat "$H/maclink.err")"
+line=$(python3 -c 'import json,time; print(json.dumps({"tidy":{"mode":"allowlist","allowed":["demo/qa"]},"at":time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}))')
+(echo "$line"; sleep 3) | timeout 8 "$L" mac-link > "$H/maclink.out" 2>"$H/maclink.err"
+beat=$(grep '"inbox"' "$H/maclink.out" | tail -1)
+policy() { "$L" item tidy policy | tail -1 | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["mode"], ",".join(d["allowed"]))'; }
+[ "$(policy)" = "allowlist demo/qa" ] && pass "1 the Mac's line is kept: $(policy)" || fail "1 the Mac's line: $(policy) $(cat "$H/maclink.err")"
 echo "$beat" | grep -q '"tidy":{"allowed":\["demo\\\?/qa"\],"mode":"allowlist"}' && pass "1 the Mac reads it back on its Inbox" || fail "1 the Inbox the Mac is sent: $(echo "$beat" | grep -o '"tidy":{[^}]*}' | head -1)"
 
 # 2. By an agent's own hand.
