@@ -134,16 +134,52 @@ struct HubGoalCard: View {
 struct HubChatRow: View {
     let ref: HubProjectRef
     let host: String
+    /// What the chief suggested in the chat, still open: each can become a task, by the person.
+    var suggestions: [RegistroInboxJSON.RowPayload] = []
     @State private var said: String?
     @State private var asking = false
+    @State private var made: [String: String] = [:]
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button(asking ? "Opening…" : "Talk to the chief") { Task { await open() } }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
-                .disabled(asking).accessibilityIdentifier("hub.project.talk")
-            if let said { Text(said).css(12).foregroundStyle(HubPalette.muted).lineLimit(2).accessibilityIdentifier("hub.project.talkSaid") }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button(asking ? "Opening…" : "Talk to the chief") { Task { await open() } }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
+                    .disabled(asking).accessibilityIdentifier("hub.project.talk")
+                if let said { Text(said).css(12).foregroundStyle(HubPalette.muted).lineLimit(2).accessibilityIdentifier("hub.project.talkSaid") }
+            }
+            if !suggestions.isEmpty {
+                RecBox(most: 640) {
+                    Text("Suggested in the chat").css(12.5, .semibold).padding(.horizontal, 12).padding(.vertical, 8)
+                    ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, row in
+                        RecRule()
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(row.title).css(13).lineLimit(2)
+                                Text(made[row.id] ?? "A suggestion is not work until you make it one.").css(12).foregroundStyle(HubPalette.muted).lineLimit(2)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Button("Make it a task") { Task { await task(row.id) } }.buttonStyle(RecButtonStyle(kind: .primary, size: .small))
+                                .disabled(made[row.id] != nil).accessibilityIdentifier("hub.project.makeTask.\(row.id)")
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                    }
+                }
+            }
         }
-        .onReceive(HubStartTest.shared.$wish) { wish in if wish["talk"] != nil { Task { await open() } } }
+        .onReceive(HubStartTest.shared.$wish) { wish in
+            if wish["talk"] != nil { Task { await open() } }
+            if let id = wish["makeTask"] { Task { await task(id) } }
+        }
+    }
+
+    /// `lampd team chat --task` there, as the person: the suggestion given to the primary as work, once.
+    private func task(_ id: String) async {
+        let script = NewSession.posix("exec \"$HOME/.local/bin/lampd\" team chat --project \(NewSession.shellQuoted(ref.name)) --task \(NewSession.shellQuoted(id)) 2>&1")
+        guard let out = await ProjectSource.ssh(host, script) else { made[id] = "\(host) did not answer: nothing was made."; return }
+        let last = out.split(separator: "\n").last.map(String.init) ?? ""
+        let line = out.split(separator: "\n").map(String.init).last { $0.contains(" accepted: ") }
+        made[id] = line.map { "Made a task: " + ($0.components(separatedBy: " accepted: ").last ?? $0) + "." } ?? (last.isEmpty ? "No answer from lampd." : last)
+        said = made[id]
     }
 
     private func open() async {
