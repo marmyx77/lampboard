@@ -202,6 +202,46 @@ enum WorkspaceSuite {
             }
         },
 
+        TestCase("a role with a grant where bubblewrap cannot be used: the run is not started, and nothing of its setup runs") { t in
+            WorkF.with(t) { p in
+                declare(p, web)
+                _ = allow(p)
+                try RunGrants(paths: p).set(project: "shop", role: "ceo", RunGrant(confine: .folder), by: "check", now: t0)
+                let m = woken(p)
+                m.executor.mask = RunMask(bwrap: { nil })
+                let a = agent()
+                run(m, a, at: t0 + 70)
+                t.expectEqual(a.read, nil, "not started")
+                t.expect(failure(m)?.detail.contains("bubblewrap cannot be used") == true, failure(m)?.detail ?? "-")
+                t.expect(!FileManager.default.fileExists(atPath: ExecutorSuite.folder(p) + "/provisioned.txt"), "nothing of the setup ran")
+                t.expectEqual(WorkspaceLog(paths: p).ops(project: "shop").filter { $0.kind != "fault" }.count, 0)
+            }
+        },
+
+        TestCase("the setup is started inside the run's bubblewrap, never bare; a confining grant with no bubblewrap of its own refuses it") { t in
+            WorkF.with(t) { p in
+                declare(p, #"{"provision": ["echo made > provisioned.txt"]}"#)
+                _ = allow(p)
+                let fake = TaskRunnerSuite.script(in: p.home, "bwrap", "printf '%s\\n' \"$@\" >> '\(p.home)/bwrap-args'; exit 0")
+                let m = woken(p)
+                m.executor.mask = RunMask(bwrap: { fake })
+                run(m, agent(), at: t0 + 70)
+                let args = (try? String(contentsOfFile: p.home + "/bwrap-args", encoding: .utf8)) ?? ""
+                t.expect(args.contains("echo made > provisioned.txt"), "the command was given to bubblewrap: \(args.prefix(300))")
+                t.expect(!FileManager.default.fileExists(atPath: ExecutorSuite.folder(p) + "/provisioned.txt"), "and never started bare")
+                // A grant that confines to the folder, where its own bubblewrap is not on this machine.
+                guard RunGrantedSuite.GrantedProcessLook.bwrap == nil else { return }
+                try RunGrants(paths: p).set(project: "shop", role: "ceo", RunGrant(confine: .folder), by: "check", now: t0)
+                WorkF.item(p, "b9", at: t0 + 100)
+                m.look(t0 + 130); m.look(t0 + 200)
+                let before = WorkspaceLog(paths: p).ops(project: "shop").filter { $0.kind == "provision" && $0.state == "ok" }.count
+                run(m, agent(), at: t0 + 210)
+                let ops = WorkspaceLog(paths: p).ops(project: "shop")
+                t.expectEqual(ops.filter { $0.kind == "provision" && $0.state == "ok" }.count, before, "nothing more ran")
+                t.expect(ops.contains { $0.kind == "provision" && $0.state == "failed" && ($0.detail ?? "").contains("bubblewrap") }, "\(ops.map { "\($0.kind) \($0.state) \($0.detail ?? "")" })")
+            }
+        },
+
         TestCase("a setup row written into lampd's store by hand carries no seal: it is red and runs nothing") { t in
             WorkF.with(t) { p in
                 declare(p, web)

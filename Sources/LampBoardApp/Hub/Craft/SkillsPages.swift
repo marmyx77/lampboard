@@ -331,8 +331,7 @@ struct HubSkillPage: View {
         case .text: text(m, s)
         case .who: who(m, s)
         case .versions: versions(m, s)
-        case .tryIt:
-            RecNote(tone: .plain, icon: .know, title: "Not here yet", text: "lampd on \(host) does not try a skill yet. When it does, it is tried in a hidden folder.") { EmptyView() }
+        case .tryIt: HubSkillTry(skills: skills, host: host, machine: m, skill: s, roles: roles)
         }
     }
 

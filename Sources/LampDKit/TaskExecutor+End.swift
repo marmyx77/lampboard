@@ -39,6 +39,9 @@ extension TaskExecutor {
         if let by = settling.stopBy, evidence.stoppedBy == nil { evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: result.failure?.code, stopBy: by) }
         if !evidence.isEmpty { _ = try? Store.open(paths, now: { now }).write { try $0.save(evidence, run: run.id) } }
         let cancellation = event == .cancel || event == .interrupt ? Self.cancellation(settling, result, interrupted: event == .interrupt, now: now) : nil
+        if SkillTrials.trial(paths, task: record.id) != nil {
+            SkillTrials(paths: paths, executor: { nil }, now: { now }).ended(task: record.id, result: result, stopped: event == .cancel)
+        }
         if capped != nil { _ = try? Store.open(paths, now: { now }).write { try BudgetBook($0).carriedByWakes(run.id) } }
         let outcome = end(settling, seen: .settling, event: event, by: by, record: after, result: result, registro: registro, now: now) { row in
             row.outcome = result.outcome
@@ -74,6 +77,8 @@ extension TaskExecutor {
                 row.cause = cancellation.expected ? "asked" : "unexpected"
             }
         }
+        // The role, as Paperclip settles its agent after a run: in error, or idle again (T-L20).
+        if outcome?.won != nil, let team = record.team, SkillTrials.trial(paths, task: record.id) == nil { settleRole(team, result, event: event, now: now) }
         return outcome?.won != nil
     }
 
@@ -124,7 +129,9 @@ extension TaskExecutor {
     func effects(of result: TaskResult, record: TaskRecord, run: Engine.Run, now: Date) -> Effects {
         let teams = TeamsConfig.load(paths.teamsFile)
         var state = RegistroStore(paths: paths).state()
-        var events = Self.items(result, record: record, run: run.n, teams: teams).map { RegistroEvent(at: now, .created($0)) }
+        // A try of a skill (T-S14) writes nothing in the Registro: what it said is the try's own.
+        let hidden = SkillTrials.trial(paths, task: record.id) != nil
+        var events = hidden ? [] : Self.items(result, record: record, run: run.n, teams: teams).map { RegistroEvent(at: now, .created($0)) }
         if let team = record.team, teams.projects[team.project]?.director == team.role {
             events += Self.directorNotes(result.text, project: team.project, state: state).map { RegistroEvent(at: now, $0) }
         }

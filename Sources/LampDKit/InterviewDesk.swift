@@ -144,7 +144,25 @@ public struct InterviewDesk {
             trial.plan = p.plan
             guard FirstTaskGate.decision(trial) == outcome else { throw Problem("that is no message of the person's, on this task, after it was asked") }
         }
-        return try save(task, p)
+        let saved = try save(task, p)
+        try woken(i, saved)
+        return saved
+    }
+
+    // theirs: server/src/services/decision-wakeup.ts#createDecisionWakeOriginAgent at dadbc495
+    /// What the person decided wakes the role whose first task it is, with the decision: its
+    /// next run carries the accepted scope out, or stops (T-O14). Once a proposal.
+    func woken(_ i: Interview, _ p: FirstTaskProposal) throws {
+        guard let d = p.decision else { return }
+        let chosen = p.approved.map(\.label).joined(separator: ", ")
+        let text = d.outcome == .accepted
+            ? "The person accepted proposal \(p.n), «\(p.title)»" + (chosen.isEmpty ? "" : ": \(chosen)") + ". Carry out the accepted scope now: make the work it names "
+                + "(lampd item new, then lampd work assign), and make this first task wait for it (lampd work depends --item \(i.task) --on <child>)."
+            : "The person refused proposal \(p.n), «\(p.title)»" + (d.reason.map { ": \($0)" } ?? "") + ". Make nothing of it; revise it only as they asked."
+        let wake = WakeDesk.make(.init(project: i.project, role: i.role), .interactionResolved, source: .onDemand, item: i.task,
+                                 payload: .object(["text": .string(text), "decision": .string(d.outcome.rawValue), "proposal": .string(String(p.n))]),
+                                 by: .person, "you", key: "interview-decision:\(i.task):\(p.n)", at: now())
+        _ = try TaskLedger(paths: paths).transact(now: now()) { try WakeDesk.request($0, wake) }
     }
 
     /// Put away without an answer: it can still be accepted.

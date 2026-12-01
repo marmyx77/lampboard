@@ -40,12 +40,14 @@ public enum SkillCommand {
         .init(path: ["skill", "scan"], values: ["import", "conflict"], repeated: ["import"], words: 1...1,
               usage: "skill scan <folder> [--import path]… [--conflict skip|rename|replace]"),
         .init(path: ["skill", "assign"], values: ["role", "mode"], words: 0...40, usage: "skill assign --role project/role --mode add|remove|replace <skill[@version]>…"),
+        .init(path: ["skill", "try"], values: ["skill", "version", "role", "cancel", "delete", "again"], flags: ["json", "list"],
+              usage: "skill try --skill ref --role project/role [--version n]   (what to ask on standard input) | skill try --skill ref --list [--json] | skill try --cancel|--delete|--again <try>   (the person's alone)"),
     ]
 
     /// The options and the words of a verb already checked.
     struct Given {
         /// Said or not: they take no value.
-        static let flags: Set<String> = ["json", "no-schedule", "live", "apply", "no-projects", "paused", "external", "unpinned", "installed", "plan", "accept", "reject", "welcome"]
+        static let flags: Set<String> = ["json", "list", "no-schedule", "live", "apply", "no-projects", "paused", "external", "unpinned", "installed", "plan", "accept", "reject", "welcome"]
         var options: [String: [String]] = [:]
         var words: [String] = []
         init(_ arguments: [String]) {
@@ -99,6 +101,7 @@ public enum SkillCommand {
                 let lines = ["\(role): \(change.skills.isEmpty ? "no skills" : change.skills.joined(separator: ", "))"]
                     + change.missing.map { "· \($0) is no skill any more: remove it, or keep it again" }
                 return Output(text: (lines + ["· its next run on Claude Code has them; an agent that takes no skills is said to lack them"]).joined(separator: "\n"), code: 0)
+            case "try": return try tried(g, paths: paths, input: input)
             default: return Output(text: "no such verb", code: 2)
             }
         } catch let usage as Usage {
@@ -109,6 +112,37 @@ public enum SkillCommand {
     }
 
     struct Usage: Error { let text: String }
+
+    /// `skill try` (T-S14): a skill tried by a role's agent in a hidden task, and its tries.
+    static func tried(_ g: Given, paths: LampDPaths, input: () -> Data) throws -> Output {
+        let trials = SkillTrials(paths: paths)
+        var shown: [SkillTrial]
+        // A list is anybody's, and does nothing else whatever else is said with it.
+        if g.options["list"] != nil { shown = try trials.list(skill: try need(g, "skill")) }
+        else if let id = g.one("cancel") { shown = [try trials.cancel(id)] }
+        else if let id = g.one("delete") { try trials.delete(id); return Output(text: "deleted \(id)", code: 0) }
+        else if let id = g.one("again") { shown = [try trials.again(id)] }
+        else {
+            let version = try g.one("version").map { try Int($0) ?? { throw Usage(text: "--version is a number") }() }
+            shown = [try trials.start(skill: try need(g, "skill"), version: version, role: try need(g, "role"), input: String(decoding: input(), as: UTF8.self))]
+        }
+        guard g.options["json"] == nil else {
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            return Output(text: String(decoding: try encoder.encode(shown), as: UTF8.self), code: 0)
+        }
+        return Output(text: shown.isEmpty ? "no tries" : shown.map(line).joined(separator: "\n"), code: 0)
+    }
+
+    static func line(_ t: SkillTrial) -> String {
+        var out = "\(t.id)  \(t.slug) v\(t.version)  \(t.role)  \(t.state.rawValue)"
+        if let tokens = t.tokens { out += "  \(tokens.total) tokens" }
+        if let cost = t.costUsd { out += String(format: "  $%.4f", cost) }
+        if let error = t.error { out += "\n    " + error }
+        if let output = t.output, !output.isEmpty { out += "\n    " + output.replacingOccurrences(of: "\n", with: "\n    ") }
+        return out
+    }
 
     static func need(_ g: Given, _ name: String) throws -> String {
         guard let value = g.one(name), !value.isEmpty else { throw Usage(text: "--\(name) is needed") }

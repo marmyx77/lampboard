@@ -52,7 +52,7 @@ public enum ItemLog {
             return was?.isOpen == true && !now.isOpen ? ("Withdrawn by \(by)", nil) : nil
         case .given(_, let to):
             return was?.isOpen == true ? ("Given to \(GiveTarget.name(of: to))", nil) : nil
-        case .handed(_, _, let outcome, let detail):
+        case .handed(_, _, let outcome, let detail, _):
             switch outcome {
             case .sending: return nil
             case .delivered: return ("The agent's conversation has it", "good")

@@ -35,14 +35,14 @@ public enum TaskRunner {
             arguments += RunMail.arguments
             input = RunMail.line(spec.instructions, id: UUID().uuidString.lowercased())
         }
-        return TaskInvocation(tool: claude, arguments: arguments, directory: spec.folder, environment: environment, input: input, limits: limits)
+        return TaskInvocation(tool: claude, arguments: arguments, directory: spec.folder, environment: environment, input: input, limits: limits, adapter: .claude)
     }
 
     /// The `command` adapter's command line: the executable alone, no words, the
     /// spec's JSON on standard input.
     public static func commandInvocation(_ spec: TaskSpec, command: String, limits: RunLimits = RunLimits()) -> TaskInvocation {
         let input = (try? TaskContract.encoder.encode(spec)) ?? Data()
-        return TaskInvocation(tool: command, arguments: [], directory: spec.folder, environment: [:], input: input, limits: limits)
+        return TaskInvocation(tool: command, arguments: [], directory: spec.folder, environment: [:], input: input, limits: limits, adapter: .command)
     }
 
     /// Where `claude` is: the `PATH`, then `~/.local/bin`.

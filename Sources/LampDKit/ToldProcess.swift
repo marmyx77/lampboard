@@ -21,7 +21,8 @@ struct BundledProcess: TaskProcess {
     let folder: String
 
     func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
-        guard invocation.arguments.contains("stream-json") else { return try inner.run(invocation, deadline: deadline, line: line) }
+        // Claude Code's alone, by what made the run (Paperclip gives Gemini no word for it either).
+        guard invocation.adapter == .claude else { return try inner.run(invocation, deadline: deadline, line: line) }
         var told = invocation
         told.arguments += ["--add-dir", folder]
         return try inner.run(told, deadline: deadline, line: line)

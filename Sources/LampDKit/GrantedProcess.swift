@@ -31,13 +31,43 @@ struct GrantedProcess: TaskProcess {
         }
     }
 
-    static func locate() -> String? {
-        ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].first { FileManager.default.isExecutableFile(atPath: $0) }
+    /// What a confined Gemini run reads and keeps (T-L10): its account folder, where it keeps its
+    /// conversations and its sign-in, writable as Claude Code's is; what decides what it may do
+    /// there (`settings.json`, `.env`, its policies) read only; its program's whole package and
+    /// the `node` that runs it, read only.
+    static func geminiPaths(tool: String, home: String, environment: [String: String]) -> [RunConfinement.Path] {
+        let account = environment["GEMINI_CLI_HOME"].map { $0 + "/.gemini" } ?? home + "/.gemini"
+        var out: [RunConfinement.Path] = [.init(account, writable: true)]
+        out += ["settings.json", ".env", "policies", "trustedFolders.json", "extensions"].map { .init(account + "/" + $0, writable: false) }
+        func package(_ path: String) -> String {
+            var at = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            while at != "/" {
+                if (at as NSString).lastPathComponent == "node_modules" { return at }
+                at = (at as NSString).deletingLastPathComponent
+            }
+            return (URL(fileURLWithPath: path).resolvingSymlinksInPath().path as NSString).deletingLastPathComponent
+        }
+        out.append(.init(package(tool), writable: false))
+        if let node = TaskRunner.locate("node", environment: environment) {
+            out.append(.init((node as NSString).deletingLastPathComponent, writable: false))
+            out.append(.init((URL(fileURLWithPath: node).resolvingSymlinksInPath().path as NSString).deletingLastPathComponent, writable: false))
+        }
+        out.append(.init(home + "/.gitconfig", writable: false))
+        return out
+    }
+
+    static func locate() -> String? { locate(in: ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"]) }
+
+    /// The first that can be read and run: one that cannot is none.
+    static func locate(in candidates: [String]) -> String? {
+        candidates.first { FileManager.default.isExecutableFile(atPath: $0) && FileManager.default.isReadableFile(atPath: $0) }
     }
 
     func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
         var granted = invocation, notes: [String] = []
-        let isClaude = invocation.arguments.contains("stream-json")
+        // Whose words a grant is said in: what made the run says (Gemini's stream is stream-json too).
+        let isGemini = invocation.adapter == .gemini
+        let isClaude = invocation.adapter == .claude
         var mcpFile: String?
         defer { if let mcpFile { try? FileManager.default.removeItem(atPath: mcpFile) } }
         if isClaude {
@@ -50,13 +80,15 @@ struct GrantedProcess: TaskProcess {
                 notes += missing.map { "the MCP server «\($0)» is not one its account has: the run goes on without" }
             }
         }
-        if grant.confine == .folder { granted = try confined(granted, isClaude: isClaude, mcpFile: mcpFile) }
+        if isGemini { granted.arguments = GeminiInvocation.granted(granted.arguments, grant) }
+        // Confined by bubblewrap, whichever the agent; one that cannot be is not started (fail closed).
+        if grant.confine == .folder { granted = try confined(granted, isClaude: isClaude, isGemini: isGemini, mcpFile: mcpFile) }
         var output = try inner.run(granted, deadline: deadline, line: line)
         output.notes = notes + output.notes
         return output
     }
 
-    private func confined(_ invocation: TaskInvocation, isClaude: Bool, mcpFile: String?) throws -> TaskInvocation {
+    private func confined(_ invocation: TaskInvocation, isClaude: Bool, isGemini: Bool = false, mcpFile: String?) throws -> TaskInvocation {
         #if os(Linux)
         guard let bwrap = bwrap() else { throw RunConfinement.Problem.notHere("its role writes only in its folder, and bubblewrap is not on this machine: it is not started") }
         var paths = grant.folders.map { RunConfinement.Path($0, writable: true) }
@@ -67,6 +99,7 @@ struct GrantedProcess: TaskProcess {
             }
             paths += [.init(home + "/.local/share/claude", writable: false), .init(home + "/.local/bin", writable: false), .init(home + "/.gitconfig", writable: false)]
         }
+        if isGemini { paths += Self.geminiPaths(tool: invocation.tool, home: home, environment: ProcessInfo.processInfo.environment) }
         if let mcpFile { paths.append(.init(mcpFile, writable: false)) }
         if let lampd { paths += lampd.paths }
         // On ACP (E-E33): lampd, which speaks for the run, the bridge's package and node, read

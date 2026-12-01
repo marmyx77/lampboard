@@ -90,6 +90,8 @@ enum SpendSuite {
                 let acts: [SpendAsk] = [
                     .init(.set, cap: ["scope": "project:shop", "metric": "tokens", "window": "lifetime", "amount": "999999"]), .init(.raise, incident: incident, amount: "999999"),
                     .init(.keep, incident: incident), .init(.fee, account: "claude:default", amount: "1"), .init(.countAgain),
+                    // The Mac's receipt of a LampMaster round (T-K16): the person's road, an agent's word is no receipt.
+                    .init(.lampmaster, receipt: LampMasterReceipt(round: "forged", model: "claude-sonnet-5", input: 1_000_000, output: 1, costUSD: 99, at: Date())),
                 ]
                 t.expectEqual(Set(acts.map(\.verb)), Set(SpendAsk.Verb.allCases.filter { !$0.isRead }))
                 for act in acts {
@@ -99,6 +101,17 @@ enum SpendSuite {
                 t.expectEqual(desk.answer(SpendAsk(.caps)).caps?.cards.first?.policy.amount, 100)
                 t.expectEqual(BudgetCircuitSuite.incident(c)?.state, .open)
                 t.expectEqual(desk.answer(SpendAsk(.gaps)).ok, true)
+                // The same receipt said down the binary's own Mac link from an agent's shell: the link itself is refused.
+                let forged = SpendAsk(.lampmaster, receipt: LampMasterReceipt(round: "forged-link", model: "claude-sonnet-5", input: 1_000_000, output: 1, costUSD: 99, at: Date()))
+                guard let line = MacNodeLink.encode(MacToNode(spend: forged, at: Date())) else { return t.fail("no line") }
+                let agent = c.lampd(["mac-link"], environment: ["CLAUDECODE": "1"], input: Data((line + "\n").utf8))
+                t.expect(agent.code == 1 && agent.err.contains("only the person may"), "\(agent.code) \(agent.err)")
+                t.expect(!agent.out.contains(forged.id), "no answer: it never reached the desk")
+                t.expectEqual(try Store.open(c.paths).read { try $0.query("SELECT count(*) AS n FROM costDetails WHERE kind = 'lampmaster'").first?["n"]?.int }, 0, "nothing of it is kept")
+                // The person's own road, the same binary: kept once.
+                let mine = ask(c, SpendAsk(.lampmaster, receipt: LampMasterReceipt(round: "the-mac", model: "claude-sonnet-5", input: 10, output: 1, costUSD: nil, at: Date())))
+                t.expectEqual(mine?.words, "kept", "the receipt crosses the link whole: \(mine?.words ?? "no answer")")
+                t.expectEqual(try Store.open(c.paths).read { try $0.query("SELECT count(*) AS n FROM costDetails WHERE kind = 'lampmaster'").first?["n"]?.int }, 1)
             }
         },
 

@@ -146,6 +146,21 @@ enum GoalSuite {
     ]
 
     static let byWake: [TestCase] = [
+        TestCase("T-G06 the nearest goal wins: a run whose execution names no piece of work reads the goal of the one its wake is about, before its project's") { t in
+            WorkWakesSuite.with(t) { s in
+                s.m.executor.goal = { GoalStore(paths: s.p).goal($0)?.line }
+                s.m.executor.itemGoal = { GoalStore(paths: s.p).taskGoal($0) }
+                _ = GoalCommand.set(paths: s.p, project: "shop", edit: .init(text: "50 orders a day by June"), caller: .person, now: now)
+                t.expectEqual(try GoalStore(paths: s.p).setTask("a", project: "shop", text: "The order page takes orders by noon", now: now), [])
+                t.expectEqual(s.person(["assign", "--item", "a", "--to", "qa"]).text, "a is qa's")
+                s.look(1)
+                // As the box saw it: the execution of the woken run carries no item; only its wake does.
+                try Store.open(s.p).write { try $0.query("UPDATE executions SET item = NULL") }
+                let read = s.m.run(s.now + 5) ?? ""
+                t.expect(read.contains("The goal, the person's: The order page takes orders by noon (this task's own goal; the project's: 50 orders a day by June)"), read)
+                t.expect(!read.contains("The goal, the person's: 50 orders a day by June"), "not the project's alone")
+            }
+        },
         TestCase("T-G06 by the wake: a role given a piece of work with a goal of its own reads that goal first, its project's beside it; another piece reads the project's") { t in
             WorkWakesSuite.with(t) { s in
                 // As the live executor's circuit gives them.

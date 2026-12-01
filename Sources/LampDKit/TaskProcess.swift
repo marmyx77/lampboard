@@ -15,9 +15,13 @@ public struct TaskInvocation: Equatable, Sendable {
     public var limits: RunLimits
     /// What its stream does not say of its budget, looked at while it runs (R3).
     var budgetProbe: RunBudgetProbe?
+    /// The agent it is a run of, said by whoever made it: what a wrapper gives it is that
+    /// agent's words alone, never guessed from its own (two agents say `stream-json`).
+    public var adapter: TaskAdapter?
 
     public init(tool: String, arguments: [String], directory: String, environment: [String: String?], input: Data,
-                limits: RunLimits = RunLimits()) {
+                limits: RunLimits = RunLimits(), adapter: TaskAdapter? = nil) {
+        self.adapter = adapter
         self.tool = tool
         self.arguments = arguments
         self.directory = directory

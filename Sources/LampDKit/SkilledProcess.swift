@@ -71,7 +71,8 @@ public struct SkilledProcess: TaskProcess, WrappingTaskProcess {
         return out
     }
 
-    static func isClaude(_ invocation: TaskInvocation) -> Bool { invocation.arguments.contains("stream-json") }
+    /// Claude Code's run, by what made it: never by its words (Gemini says `stream-json` too).
+    static func isClaude(_ invocation: TaskInvocation) -> Bool { invocation.adapter == .claude }
 
     static func session(_ arguments: [String]) -> String? {
         guard let at = arguments.firstIndex(of: "--resume"), at + 1 < arguments.count else { return nil }

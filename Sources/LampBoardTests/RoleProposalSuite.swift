@@ -76,7 +76,7 @@ enum RoleProposalSuite {
         // theirs: server/src/__tests__/agent-skills-routes.test.ts › agent skill routes › creates nothing for rejected Biff payloads and exactly one approval-gated hire after correction
         TestCase("agent-skills-routes.test.ts :1306 a payload that is wrong creates nothing, and says each thing wrong") { t in
             for (more, want) in [(#""title":3"#, "title is text"), (#""skills":"seo""#, "skills is a list of texts"), (#""skills":[1]"#, "skills is a list of texts"),
-                                 (#""agent":"gpt""#, "agent is one of claude, codex, consult, antigravity, opencode, command"),
+                                 (#""agent":"gpt""#, "agent is one of claude, codex, gemini, consult, antigravity, opencode, command"),
                                  (#""wake":"cron""#, "wake is one of task, timer"), (#""runs":"x""#, "runs is one of task, tmux, terminal"),
                                  (#""permissions":"all""#, "permissions is one of skip, deny, ask"), (#""host":"x""#, "host is one of node, mac"),
                                  (#""every":1.5"#, "every is a whole number"), (#""every":true"#, "every is a whole number"), (#""icon":"crown""#, "icon is not a field of a role"),

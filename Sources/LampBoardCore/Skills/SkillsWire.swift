@@ -69,7 +69,7 @@ public struct SkillWire: Codable, Equatable, Sendable, Identifiable {
 public struct SkillAsk: Codable, Equatable, Sendable {
     public enum Verb: String, Codable, Sendable, CaseIterable {
         case list, text, standing, look, add, update, reset, new, edit, rename, fork, remove, scan, take, assign, restore, pin
-        // Asked by the screen; no machine does it yet.
+        /// Try it (T-S14): `mode` says what of it, `SkillAsk.tries`; a try is named by `name`.
         case `try`
     }
     public var ask: String
@@ -91,6 +91,9 @@ public struct SkillAsk: Codable, Equatable, Sendable {
         self.about = about; self.text = text; self.role = role; self.mode = mode; self.paths = paths
     }
 
+    /// What a try may be asked: started, listed, cancelled while it goes, deleted once over, run again as it was.
+    public static let tries = ["start", "list", "cancel", "delete", "again"]
+
     /// Why it cannot be taken, or nil: nothing in it may read as an option of a command.
     public var problem: String? {
         if ask.isEmpty || ask.utf8.count > 64 { return "a question about skills has a name of its own" }
@@ -111,6 +114,11 @@ public struct SkillAsk: Codable, Equatable, Sendable {
             return ["add", "remove"].contains(mode ?? "") ? nil : "add or remove"
         case .pin: return skill == nil || role == nil ? "a skill and a role are needed" : nil
         case .restore: return skill == nil || version == nil ? "a skill and its version are needed" : nil
+        case .try:
+            guard skill != nil, let mode, Self.tries.contains(mode) else { return "a try names its skill, and \(Self.tries.joined(separator: ", "))" }
+            if mode == "start", role == nil || (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "a try needs a role and what to ask" }
+            if (text ?? "").count > SkillTrial.inputLimit { return "what to ask is too long" }
+            return ["cancel", "delete", "again"].contains(mode) && (name ?? "").isEmpty ? "which try?" : nil
         default: return skill == nil ? "a question about a skill names it" : nil
         }
     }
@@ -144,6 +152,8 @@ public struct SkillAnswer: Codable, Equatable, Sendable {
     /// Its origin has another version; nil, it cannot be read now.
     public var update: Bool?
     public var gone: Bool?
+    /// A skill's tries, newest first (T-S14).
+    public var trials: [SkillTrial]?
 
     public init(ask: String, why: String? = nil) {
         self.ask = ask

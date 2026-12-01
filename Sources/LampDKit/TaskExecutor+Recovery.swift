@@ -54,7 +54,7 @@ extension TaskExecutor {
             desk.sweep(project: project, team: team, executor: self, stopped: stopped || RegistroSwitches(paths: paths).projectStopped(project), on: on, now: now)
             if on { desk.drive(project: project, team: team, executor: self, now: now) }
             // Blocked behind a leaf nobody will move (E-R13, E-R14).
-            desk.graph(project: project, team: team, on: on, now: now)
+            desk.graph(project: project, team: team, now: now)
         }
         desk.settleClaims(now: now)
     }

@@ -183,7 +183,7 @@ struct DeliveryDesk {
                 $0.leaseUntil = nil
             }).won != nil, let way = Self.way(row, state), !way.delivered else { return }
             // Written and killed before it was said.
-            try tx.post(RegistroEvent(at: at, Self.event(row, session: row.targetSession ?? "?", .delivered, nil)))
+            try tx.post(RegistroEvent(at: at, Self.event(row, session: row.targetSession ?? "?", .delivered, nil, work: tx.get(Engine.Work.self, row.item) != nil)))
         }
         _ = try? store.flush([.registro])
     }
@@ -201,12 +201,18 @@ struct DeliveryDesk {
         _ = try? store.flush([.registro])
     }
 
-    static func event(_ row: Engine.AnswerDelivery, session: String, _ outcome: DeliveryOutcome, _ detail: String?) -> RegistroEvent.Change {
+    /// - Parameter work: the item is a piece of work: its gift carried, the work goes on (E-R16).
+    static func event(_ row: Engine.AnswerDelivery, session: String, _ outcome: DeliveryOutcome, _ detail: String?, work: Bool = false) -> RegistroEvent.Change {
         switch row.kind {
         case .answer, .undo: return .delivery(item: row.item, session: session, outcome: outcome, detail: detail)
         case .message: return .carried(item: row.item, message: messageId(row), session: session, outcome: outcome, detail: detail)
-        case .gift: return .handed(item: row.item, session: session, outcome: outcome, detail: detail)
+        case .gift: return .handed(item: row.item, session: session, outcome: outcome, detail: detail, work: work ? true : nil)
         }
+    }
+
+    /// Whether an item is a piece of work: a gift of it carried does not end it (G3, E-R16).
+    func isWork(_ item: String) -> Bool {
+        Store.exists(paths) && ((try? Store.open(paths).read { try $0.get(Engine.Work.self, item) }) ?? nil) != nil
     }
 
     static func messageId(_ row: Engine.AnswerDelivery) -> String { row.subject.split(separator: "@", maxSplits: 1).first.map(String.init) ?? row.subject }

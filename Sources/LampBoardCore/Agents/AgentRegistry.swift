@@ -59,7 +59,7 @@ public struct AgentRegistry: Equatable, Sendable {
         switch agent {
         case .claude, .consult: return find(.claude)
         case .command: return find(.command)
-        case .codex, .antigravity, .opencode: return find(TaskAdapter(rawValue: agent.rawValue))
+        case .codex, .gemini, .antigravity, .opencode: return find(TaskAdapter(rawValue: agent.rawValue))
         }
     }
 
@@ -80,5 +80,10 @@ public struct AgentRegistry: Equatable, Sendable {
         models: CodexModels.known, efforts: CodexModels.allEfforts, session: .uuid,
         sessionManagement: .init(resumes: true, compacts: true), manual: .prompt, test: .hello, streams: true)
 
-    public static let builtIn = [claude, command, process, http, codex]
+    /// Gemini CLI (T-L10): the prompt as its last word, Paperclip's approvals and sandbox.
+    static let gemini = AgentDescriptor(.gemini, "Gemini CLI", program: "gemini",
+        capabilities: [.resume, .model, .tokenBudget, .systemPrompt], settings: GeminiInvocation.settings,
+        models: GeminiInvocation.known, session: .uuid, sessionManagement: .init(resumes: true), manual: .prompt, test: .hello, streams: true)
+
+    public static let builtIn = [claude, command, process, http, codex, gemini]
 }

@@ -99,7 +99,7 @@ enum SkillLinkSuite {
             t.expectNotNil(ask(p, .assign, skill: "a", role: "shop/x", mode: "replace").why)
             t.expectNotNil(ask(p, .scan, source: "/tmp/../etc").why)
             t.expectNotNil(ask(p, .remove).why)
-            t.expectEqual(ask(p, .try, skill: "a").why, "lampd on this machine does not do this yet")
+            t.expectEqual(ask(p, .try, skill: "a").why, "a try names its skill, and start, list, cancel, delete, again", "T-S14: a try says what of it")
             t.expect(!FileManager.default.fileExists(atPath: p.stateDirectory + "/skills"), "nothing was written")
         },
         TestCase("A shelf that cannot be read is said, and is not an empty one") { t in

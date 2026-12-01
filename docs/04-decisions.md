@@ -11153,7 +11153,8 @@ E-K7 and E-T17 out; written by the workspace lane.
   seal, runs nothing, and neither does the run: it ends unstarted with its cause, and the fault is red.
   They run under the role's grant and confinement: each is started as the run's own process would be,
   through the same wrappers (its folder, bubblewrap when it confines, lampd's secrets out of sight),
-  with lampd's own variables and the parent's credentials taken out.
+  with lampd's own variables and the parent's credentials taken out. A granted role where bubblewrap
+  cannot be used is not started, and nothing of its setup runs: never unconfined.
 - Around a role's run: the provision commands, then each service on a loopback port leased in lampd's
   store, checked until it answers (30 s, 90 s for a dev server, or what it says); the run is told
   where each is (`LAMPBOARD_SERVICE_<NAME>_URL`) and its words say so. At its end, before its end is
@@ -11162,7 +11163,9 @@ E-K7 and E-T17 out; written by the workspace lane.
   Paperclip's shared and reused services are not taken.
 - Every command and service is a line of `workspaceOps`, with its output's tail, secrets out first.
   After a crash, the sweep of every look stops what a run that is gone left, gives its ports back,
-  and says each. **Red**, on `lampd workspace show` and the team page: an agent changing the setup, a
+  and says each. lampd stops only what is provably the run's: its process groups, what carries its
+  mark, what is in its own systemd unit. A service that slipped out of all three (its own session, no
+  mark, outside a unit) is said red and never killed. **Red**, on `lampd workspace show` and the team page: an agent changing the setup, a
   setup that failed or did not come up, a service left running after its run, a port that leaked.
 - A role's home (E-K6), when the setup gives one: `$AGENT_HOME`, a folder of lampd's own with a
   working copy of `agents/<role>/` for each run, under a lock; what the run changes there is saved

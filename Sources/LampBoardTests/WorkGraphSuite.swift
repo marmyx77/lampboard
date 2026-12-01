@@ -114,6 +114,13 @@ enum WorkGraphSuite {
             t.expectEqual(f.first?.candidates, [.init("manager", .assigneeChain)])
         },
 
+        TestCase("E-R14: its role paused and its manager paused: the next up the chain, then the one at the top, then anybody; a paused one never") { t in
+            let roles = [G.Role("b", .paused, reportsTo: "manager"), G.Role("manager", .paused, reportsTo: "boss"), G.Role("boss"), G.Role("coder", reportsTo: "manager")]
+            let f = find([source(), blocker(.todo, role: "b")], roles: roles)
+            t.expectEqual(f.map(\.state), [.uninvokable])
+            t.expectEqual(f.first?.candidates, [.init("boss", .assigneeChain), .init("coder", .fallback)])
+        },
+
         // theirs: server/src/__tests__/issue-liveness.test.ts › issue graph liveness classifier › does not flag healthy in_review issues with an explicit action path
         TestCase("E-R13: a review with a reviewer, a person, a run, a wake, a question, an approval, a recovery, a check to come") { t in
             let paths: [(inout G.Node) -> Void] = [{ $0.reviewer = .role("coder") }, { $0.reviewer = .person }, { $0.person = true; $0.role = nil }, { $0.running = 1 }, { $0.wakes = 1 }, { $0.questions = 1 },

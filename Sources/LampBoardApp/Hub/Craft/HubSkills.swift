@@ -39,6 +39,13 @@ final class HubSkills: ObservableObject {
     /// «Saved as you tick», or why not: not retried by itself.
     @Published var notSaved: String?
     @Published var toast: RecToast?
+    /// Try it (T-S14): what to give it, as which role, on which version; its tries as the machine said them.
+    @Published var tryInput = ""
+    @Published var tryRole = ""
+    @Published var tryVersion = 0
+    @Published var trials: [SkillTrial] = []
+    /// The skill whose tries are shown, on its machine: a late answer of another is not shown.
+    var trialsOf: (host: String, id: String)?
     private(set) var asked: [(host: String, ask: SkillAsk)] = []
 
     private var wires: [String: SkillsWire] = [:]
@@ -48,7 +55,7 @@ final class HubSkills: ObservableObject {
     private var cancellables: Set<AnyCancellable> = []
     private var toastEnd: DispatchWorkItem?
     /// An address takes the time it takes; the rest is at once.
-    static func within(_ verb: SkillAsk.Verb) -> TimeInterval { [.look, .add, .update, .reset, .standing].contains(verb) ? 60 : 8 }
+    static func within(_ verb: SkillAsk.Verb) -> TimeInterval { [.look, .add, .update, .reset, .standing].contains(verb) ? 60 : verb == .try ? 30 : 8 }
 
     init(wires: AnyPublisher<[String: SkillsWire], Never>, answers: AnyPublisher<(host: String, answer: SkillAnswer), Never>,
          healthy: AnyPublisher<Set<String>, Never>, send: @escaping (MacToNode, String) -> Bool) {
@@ -109,8 +116,12 @@ final class HubSkills: ObservableObject {
         self.tab = tab
         text = ""
         saved = ""
+        trials = []
+        trialsOf = (host, id)
+        tryVersion = skill(host, id)?.version ?? 0
         read(host, id)
         if let s = skill(host, id), ["carried", "folder", "zip"].contains(s.source) { stand(host, id) }
+        if tab == .tryIt { listTrials(host, id) }
     }
 
     func read(_ host: String, _ id: String) {
@@ -293,18 +304,21 @@ extension HubSkills {
     }
 
     /// A test's hand: `{"page": "skills"|"gallery"|"team"|"plan"|"skill", "id", "root"}`, `{"adding"}`, `{"address"}`,
-    /// `{"look"}`, `{"tab"}`, `{"text"}`, `{"ask": {verb, skill, name, role, mode, paths, source}}`, `{"save": id}`, `{"offline"}`, `{"refuse"}`.
+    /// `{"look"}`, `{"tab"}`, `{"text"}`, `{"ask": {verb, skill, name, role, mode, paths, source}}`, `{"save": id}`, `{"offline"}`, `{"refuse"}`,
+    /// `{"host"}` (the tests' own machine), `{"try": {skill, input, role, version, press}}`.
     func applyTest(_ wish: [String: Any], open: @escaping (HubTeamPage) -> Void) -> Bool {
         let test = HubSkillsTestMachine.shared
         let ref = (wish["root"] as? String).map { HubProjectRef(root: $0, host: nil) }
         if let offline = wish["offline"] as? Bool { test.healthy.value = offline ? [] : ["test"] }
         if let why = wish["refuse"] as? String { test.refuses = why }
         if let q = wish["query"] as? String { query = q }
+        // A machine of the tests' own (`HubTestNode`) by its name; else the in-app one.
+        let host = (wish["host"] as? String).flatMap { HubTestNode.isTestHost($0) ? $0 : nil } ?? "test"
         if let page = wish["page"] as? String {
             let id = wish["id"] as? String ?? ""
             switch page {
-            case "skills": opened(list: true); open(.craft(.skills("test", ref)))
-            case "skill": self.open("test", id, tab: (wish["tab"] as? String).flatMap(Tab.init(rawValue:)) ?? .text); open(.craft(.skill("test", id, ref)))
+            case "skills": opened(list: true); open(.craft(.skills(host, ref)))
+            case "skill": self.open(host, id, tab: (wish["tab"] as? String).flatMap(Tab.init(rawValue:)) ?? .text); open(.craft(.skill(host, id, ref)))
             case "gallery": open(.craft(.gallery(ref)))
             case "team": open(.craft(.team(id, ref)))
             default: open(.craft(.plan(id, ref)))
@@ -321,6 +335,13 @@ extension HubSkills {
         if let o = wish["restore"] as? [String: Any], let s = skill("test", o["skill"] as? String ?? "") { restore("test", s, o["version"] as? Int ?? 1) }
         if let id = wish["delete"] as? String, let s = skill("test", id) { delete("test", s) {} }
         if let o = wish["assign"] as? [String: Any], let s = skill("test", o["skill"] as? String ?? "") { assign("test", s, role: o["role"] as? String ?? "", on: o["on"] as? Bool ?? true) }
+        // Try it, as the person fills it in and presses it (T-S14).
+        if let o = wish["try"] as? [String: Any], let s = skill(host, o["skill"] as? String ?? "") {
+            tryInput = o["input"] as? String ?? tryInput
+            tryRole = o["role"] as? String ?? tryRole
+            tryVersion = o["version"] as? Int ?? tryVersion
+            if o["press"] as? Bool ?? true { tryIt(host, s) }
+        }
         if let o = wish["ask"] as? [String: Any], let verb = (o["verb"] as? String).flatMap(SkillAsk.Verb.init(rawValue:)) {
             does("test", SkillAsk(verb: verb, skill: o["skill"] as? String, source: o["source"] as? String, name: o["name"] as? String, paths: o["paths"] as? [String]), "Not done")
         }
