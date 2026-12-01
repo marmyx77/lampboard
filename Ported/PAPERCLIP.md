@@ -118,6 +118,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampBoardCore/Registro/InboxClose.swift` | ui/src/lib/attention-close.ts (attentionCanWithdraw, planStaleWithdraw) and ui/src/lib/attention-views.ts (attentionWhyMe) | one person; agents where theirs are people; what cannot be withdrawn says what to do instead | A-A07, A-A10, A-A28 |
 | `Sources/LampBoardCore/Registro/InboxDesk.swift` | ui/src/lib/attention.ts (groupAttentionItems, sortAttentionItems, filterAttentionItems, attentionDateBucket, planAttentionRenderRows) | rows of the Inbox, the person's own days, groups by agent and by what it asks | A-A12, A-A17, A-U11 |
 | `Sources/LampBoardCore/Registro/InboxHides.swift` | ui/src/lib/inboxArchiveCache.ts (beginLocalInboxArchive, confirmLocalInboxArchive, clearLocalInboxArchive) | one value with its clock passed in, in place of timers and a query cache; what is put away waits five seconds here before it leaves, so that Undo sends nothing | A-U15 |
+| `Sources/LampBoardCore/Registro/InboxLink.swift` | ui/src/lib/attention-views.ts `parseAttentionView` (a view named by its link; the default when it names one this person cannot open) and the `/inbox/<view>` routes of ui/src/App.tsx | LampBoard's views (To do, Waiting, Done and Done's places), a URL scheme of the Mac's in place of a route, and an item opened by its id | A-U08 |
 | `Sources/LampBoardCore/Registro/ItemAudit.swift` | `server/src/services/issue-thread-interactions.ts`, `interactionCreatedDimensions` and `interactionResolvedDimensions` |  | A-I36 |
 | `Sources/LampBoardCore/Registro/ItemHide.swift` | server/src/services/attention.ts (resolveAttentionStale) and packages/shared/src/attention-audience.ts (attentionStaleReasonText) | one person; the fingerprint is worked out from the events when they are read, and stored nowhere | A-A05, A-A28 |
 | `Sources/LampBoardCore/Registro/OrderPin.swift` | ui/src/lib/inboxOrderPin.ts and ui/src/hooks/useInboxSortAttention.ts | keys instead of rows, no children of a row (the Inbox has none), the timers as a pure clock | A-U09 |
@@ -321,7 +322,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WorkCommand+Disposition.swift` | server/src/routes/issues.ts (`assertAgentInReviewDisposition`, the valid review paths) | lampd's paths — a review the person must give, a question or request this run asked, the person's own work, a check set on it | A-M07 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 138, later 187, not-taken 18, ours 3, ported 178, rewritten 37; delivered or engine only 356. Of their cases: adapted 1534, later 2254, not-ported 3437, same 1649, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 139, later 186, not-taken 18, ours 3, ported 178, rewritten 37; delivered or engine only 357. Of their cases: adapted 1536, later 2252, not-ported 3437, same 1649, unknown 52.
 
 <!-- end of what is generated -->
 

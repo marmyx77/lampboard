@@ -2323,6 +2323,10 @@ A note whose line breaks came written out.
 ### `ResolverPolicy.swift`
 Who may answer a request: the rule (A-I20), which `lampd item reply` asks.
 
+### `InboxLink.swift`
+A link to a view of the Inbox, or to one item (A-U08), read and made: what it does not know is To do,
+as Paperclip's `parseAttentionView`. Ported from Paperclip.
+
 ### `AudienceWords.swift`
 «Who may answer» a request, in words, from the rule lampd keeps of it (A-U05): on its row and its page, never guessed by an app. Ported from Paperclip.
 
@@ -3752,6 +3756,11 @@ conversation opened from it, and what is told of a line typed there; the tests' 
 ### `HubInboxList.swift` · `HubInboxPage.swift` · `HubInboxAsk.swift` · `HubInboxTrip.swift`
 The page as the approved mock draws it: the views and rows; an item's header and words; what
 it asks, its buttons and their sheets; the boxes with their rail.
+
+### `HubInboxLinks.swift`
+`lampboard://inbox/<view>` and `lampboard://inbox/item/<host>/<id>` (A-U08): the app's URL handler
+opens the Hub on that view of the Inbox (and Done's place), or on that item; a link before the Hub is
+made waits for it. The words are `InboxLink`'s.
 
 ### `HubInboxToasts.swift`
 The Inbox's notifications (A-U19): `InboxToasts` asked at each Inbox, a system notification for each,
