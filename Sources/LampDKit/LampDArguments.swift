@@ -304,6 +304,7 @@ public enum LampDArguments {
         Verb(path: ["guard"], refusal: 1, usage: "guard   (Claude Code's PreToolUse hook: the call on standard input)"),
         Verb(path: ["stop"], values: ["project"], usage: "stop [--project p]   (every agent, or one project's team; a turn already running is not interrupted)"),
         Verb(path: ["resume"], values: ["project"], usage: "resume [--project p]"),
+        Verb(path: ["retries"], words: 0...1, known: ["on", "off", "status"], usage: "retries [on|off]   (lampd tries failed and lost work again by itself, within its brakes; the person's word)"),
         Verb(path: ["away"], words: 1...1, known: ["on", "off"], usage: "away on|off"),
         Verb(path: ["agents"], flags: ["runs", "json"], usage: "agents [--runs [--json]]"),
         Verb(path: ["agents", "allow"], values: ["agent", "project", "role"],

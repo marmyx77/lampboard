@@ -47,6 +47,8 @@ public struct TaskExecutor {
     /// is alive, or that nobody can tell, is never called gone, whatever systemd says. Gone
     /// is no proof that the run is over: its own exec outlives it to write the end.
     public var spawned: (Engine.Run) -> RunIdentity.Verdict? = { _ in nil }
+    /// Ends the process of a run that is over in fact (E-M3); another only in a check.
+    public var cleanup = RunProcessCleanup.live()
     /// lampd is closing: what is queued stays queued (E-Q12).
     public var draining: () -> Bool = { EngineDrain.isOn }
     /// Why a role may not run now, as its life says (lane 3: `RoleGate`); nil when it may.

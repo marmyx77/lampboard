@@ -10,7 +10,10 @@ extension TaskExecutor {
         // Its folder is not one to run in: the same start is refused the same way (lane D).
         if event == .launchRefused, folderRefused(run) { return .never("its folder is refused") }
         let never = run.startedAt == nil || run.workStarted == false
-        return RetryPlan.after(Self.ending(event, result, workNeverStarted: never, now: now), chain: chain, now: now, sample: dice(), notBefore: result?.failure?.resetsAt)
+        // A run that ended only because its machine did spends no try of its own; one whose
+        // process died on this same boot did fail (E-R12).
+        let restart = ProcessLoss.endedByRestart(state: event == .interrupt ? .interrupted : .failed, code: "process_lost", diagnostic: [:], runBoot: run.bootId, boot: bootId)
+        return RetryPlan.after(Self.ending(event, result, workNeverStarted: never, restart: restart, now: now), chain: chain, now: now, sample: dice(), notBefore: result?.failure?.resetsAt)
     }
 
     /// Called in the end's own write, once it has won: what was decided, and the successor
@@ -196,10 +199,13 @@ extension TaskExecutor {
     static let noUse = ["ENOSPC", "No space left on device", "E2BIG", "Argument list too long", "EROFS", "EDQUOT"]
 
     /// How a run ended, for the plan of its retry.
-    static func ending(_ event: RunState.Event, _ result: TaskResult?, workNeverStarted: Bool = false, now: Date = Date()) -> RetryPlan.Ending {
+    /// - Parameter restart: the machine was started again under it (`ProcessLoss.endedByRestart`):
+    ///   its continuation is the restart lane's; else a process lost is a failure, and charged.
+    static func ending(_ event: RunState.Event, _ result: TaskResult?, workNeverStarted: Bool = false, restart: Bool = true, now: Date = Date()) -> RetryPlan.Ending {
         switch event {
         case .launchRefused: return .neverStarted
-        case .provenDead, .interrupt: return .processLost
+        case .interrupt: return .processLost
+        case .provenDead: return restart ? .processLost : .transient
         case .cancel: return .stopped
         default: break
         }

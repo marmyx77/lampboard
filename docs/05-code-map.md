@@ -1,13 +1,13 @@
 # Code map
 
-~309,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~310,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  88,245 lines · 606 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    54,897 lines · 277 files   shell: AppKit, network, windows
-  LampBoardTests/  51,351 lines · 271 files   3428 cases, instantaneous
+  LampBoardCore/  88,284 lines · 607 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    54,901 lines · 277 files   shell: AppKit, network, windows
+  LampBoardTests/  51,353 lines · 271 files   3428 cases, instantaneous
   LampBoardE2E/    9,935 lines · 39 files   331 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         47,455 lines · 370 files   lampd: the Linux machine's service
+  LampDKit/         47,950 lines · 376 files   lampd: the Linux machine's service
   LampD/              1,037 lines · 6 files   lampd's command line
-  LampDTests/         47,807 lines · 186 files   lampd's suite, on Linux
+  LampDTests/         48,303 lines · 187 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3209,6 +3209,9 @@ next and last ring, today's runs and cents, why it does not ring.
 What a role says: the lamp, the words, the holds as a list, the cap's line; a failed
 test as one of its causes (`CrewFailure`), from the engine's fixed words alone.
 
+### `CrewWords+Retry.swift`
+A retry that counts down, on a role's line: when, why in a person's words, which try (E-T14).
+
 ### `CrewCauses.swift`
 The engine's reasons in a person's words: who woke, why it waits, why it did not run.
 
@@ -4679,7 +4682,8 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Roles/RoleCaps.swift` · `Roles/RoleHiredHook.swift` · `Roles/TeamAccount.swift` | the cap a role was hired with or its team's settings change; the person's program told of a new role; an account's folder (D273) |
 | `Roles/RoleTrial.swift` · `Roles/RoleDrafts.swift` · `Roles/RolePurge.swift` · `RoleCommand+Draft.swift` · `RoleVerb.swift` | a role tested before it is saved, set up, taken off the books (D274); the words of `lampd role` |
 | `RoleGate.swift` · `Caller.swift` | whether a role may be started: STOP and the project's stop from their own files before the store, then its holds; the budgets' hold, in their own transaction (`RoleGate.budget`); who runs a command, the person or an agent (D232) |
-| `RecoveryDesk.swift` · `RecoveryDesk+Facts.swift` · `RecoveryDesk+Sweep.swift` · `RecoveryDesk+Ends.swift` · `RecoveryDesk+Questions.swift` | work that has no one to take it on: what is known of each item, the sweep and its claim, what a run's end asks for, the run nobody can prove and the continuation nobody needs. Nothing it asks for starts while retries are off |
+| `RecoveryDesk.swift` · `RecoveryDesk+Facts.swift` · `RecoveryDesk+Sweep.swift` · `RecoveryDesk+Ends.swift` · `RecoveryDesk+Questions.swift` · `RecoveryDesk+Handoff.swift` · `RecoveryDesk+Graph.swift` | work that has no one to take it on: what is known of each item, the sweep and its claim, what a run's end asks for, the handoff after a run that ended well and left its work open and its repair ladder, work blocked behind a leaf nobody moves, the run nobody can prove and the continuation nobody needs. Nothing it asks for starts while retries are off |
+| `TaskExecutor+Fold.swift` · `TaskExecutor+Monitors.swift` · `WakeDesk+Recovery.swift` · `RetriesCommand.swift` | a quiet run whose own role closed its work, folded (E-M3); the monitors swept at every look (E-M4); what a run that goes on reads (A-M04, A-M17, A-M18); the person's word on retries (D410) |
 | `TeamWaker+Director.swift` · `TeamWaker+Instructions.swift` · `TeamWaker+Absences.swift` | a director's wake, its words, the assigned-work invariant |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the run's own deadline (`timeoutSeconds`); the result in the contract, exit 0 pass, 1 fail, 3 can't tell |

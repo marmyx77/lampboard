@@ -168,7 +168,8 @@ enum WorkCrashSuite {
                 if retries {
                     let after = try store.read { try $0.query("SELECT predecessor, count(*) AS n FROM runs WHERE predecessor IS NOT NULL GROUP BY predecessor HAVING count(*) > 1") }
                     t.expectEqual(after.count, 0, "one successor each")
-                    t.expect(try store.read { try !$0.query("SELECT 1 FROM runs WHERE lane = 'restart'").isEmpty }, "and some were followed")
+                    // Killed on this same boot: a failure, followed in the transient lane (E-R12); another boot's is the restart's.
+                    t.expect(try store.read { try !$0.query("SELECT 1 FROM runs WHERE lane IN ('restart', 'transient')").isEmpty }, "and some were followed")
                 }
                 let told = Dictionary(grouping: notes, by: { $0 })
                 t.expect(told.allSatisfy { $0.value.count == 1 }, "told twice: \(told.filter { $0.value.count > 1 }.keys.sorted().prefix(5))")

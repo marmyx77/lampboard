@@ -131,7 +131,7 @@ public enum WakePrompt {
 
     /// Reasons that start work, or start it again: a conversation taken up may not have
     /// seen the brief.
-    static let assigning: Set<String> = ["issue_assigned", "issue_reopened_via_comment", "issue_recovery_action_restored", "issue_tree_restored"]
+    public static let assigning: Set<String> = ["issue_assigned", "issue_reopened_via_comment", "issue_recovery_action_restored", "issue_tree_restored"]
 
     public static func join(_ parts: [String?]) -> String {
         parts.compactMap { $0?.trimmed.nilIfEmpty }.joined(separator: "\n\n")

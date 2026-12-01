@@ -2,8 +2,8 @@ import Foundation
 import LampBoardCore
 
 /// `lampd item monitor`: «look at this again at T» on an item (E-M4, E-M5). An agent's verb:
-/// a role's run sets it on its own role's items, the person on any. Nothing sweeps the monitors
-/// until the brakes are in (T9, R19, Q3, B1): it is kept, and said, and no more.
+/// a role's run sets it on its own role's items, the person on any. The engine's look sweeps
+/// them (`TaskExecutor.watch`): its role is woken then, as by anything lampd asks by itself.
 public enum MonitorCommand {
 
     /// Whose run asks: the role its unit's task is, from lampd's own store; nil for none.
@@ -35,7 +35,8 @@ public enum MonitorCommand {
             let monitor = ItemMonitor(item: item, project: entry.item.owner.project, role: entry.item.owner.role, nextAt: at, note: option("note") ?? "",
                                       service: option("service"), maxAttempts: option("max").flatMap(Int.init), setBy: person ? "you" : role.map { "\($0.project)/\($0.role)" } ?? "?")
             if let problem = try desk.set(monitor, now: now) { return (problem, 2) }
-            return ("\(item): looked at again at \(ISO8601DateFormatter().string(from: at)); nothing looks at monitors yet", 0)
+            let held = ((try? Store.open(paths).read { RetrySwitch.isOn(word: try $0.setting(RetrySwitch.name)) }) ?? false) ? "" : "; its wake is kept, held, unless its team's work starts by itself"
+            return ("\(item): \(entry.item.owner.role ?? "its role") is woken about it at \(ISO8601DateFormatter().string(from: at))\(held)", 0)
         } catch {
             return ("not kept: \(error)", 1)
         }

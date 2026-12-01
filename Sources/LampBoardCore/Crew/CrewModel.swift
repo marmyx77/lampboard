@@ -174,8 +174,10 @@ public struct CrewLine: Codable, Equatable, Sendable {
     /// A run's task, to take it out; nil for a wake.
     public var task: String?
     public var wake: String?
-    public init(title: String, why: String, task: String? = nil, wake: String? = nil) {
-        self.title = title; self.why = why; self.task = task; self.wake = wake
+    /// A retry that counts down: when it goes by itself; the person may start it now (E-T14).
+    public var retryAt: Date?
+    public init(title: String, why: String, task: String? = nil, wake: String? = nil, retryAt: Date? = nil) {
+        self.title = title; self.why = why; self.task = task; self.wake = wake; self.retryAt = retryAt
     }
 }
 

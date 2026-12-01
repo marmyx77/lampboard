@@ -299,11 +299,12 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/RunLog/RunLogWriter.swift` | server/src/services/run-log-store.ts and server/src/services/heartbeat/run-output.ts | a file of its own per attempt, held while it is written; whole lines, cleaned before anything is kept; the wait for a store that does not write is bounded, and what was lost in it is in the log | E-E19 |
 | `Sources/LampDKit/RunProcessTable.swift` | packages/adapters/codex-local/src/server/process-activity-monitor.ts | the run's mark beside its group, one sample a caller asks for | E-C6 |
 | `Sources/LampDKit/RunScratch.swift` | server/src/services/run-scratch.ts | whose it is said by the store, the task and the run; the sweep's place is its caller's | E-E32 |
+| `Sources/LampDKit/TaskExecutor+Monitors.swift` | server/src/services/heartbeat/scheduling.ts (`tickDueIssueMonitors`) | a monitor's check is a wake of its role's, asked as any other that lampd makes by itself (held while nothing starts by itself), and its end is the owner woken or a card to the person | A-M23, E-M4, E-M5 |
 | `Sources/LampDKit/TeamInstallCommand.swift` | cli/src/commands/client/teams.ts and server/src/services/teams-catalog.ts, `previewCatalogTeamImport` and `installCatalogTeam` | a folder in place of a company; applied only when the person says so | T-F19, T-F21, T-F31 |
 | `Sources/LampDKit/WakeDesk+Messages.swift` | : the rules of server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of server/src/modules/wake-queue/domain/policy.ts (292-372) | a message is a wake of its own, so there is no batch to rewrite; the person is the one author; what is steered into a running turn is not (no such road here) | E-W23 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 106, later 216, not-taken 18, ours 3, ported 181, rewritten 37; delivered or engine only 327. Of their cases: adapted 1465, later 2288, not-ported 3434, same 1652, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 106, later 216, not-taken 18, ours 3, ported 181, rewritten 37; delivered or engine only 327. Of their cases: adapted 1470, later 2286, not-ported 3434, same 1649, unknown 52.
 
 <!-- end of what is generated -->
 

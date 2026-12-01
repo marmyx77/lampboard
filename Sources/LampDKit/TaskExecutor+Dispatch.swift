@@ -65,6 +65,7 @@ extension TaskExecutor {
     func dispatchDue(now: Date, enabled: Set<String>) -> [String: Outcome] {
         guard Store.exists(paths), let store = try? Store.open(paths) else { return [:] }
         dueRetries(store, now: now)
+        foldSilent(store, now: now)
         let queued = (try? store.read { tx in try line(tx, now: now) }) ?? []
         var out: [String: Outcome] = [:]
         for one in queued where one.place.byPerson || one.explicit || (one.run.project.map(enabled.contains) ?? true) {
