@@ -227,6 +227,9 @@ public struct RegistroInbox: Sendable {
         // Work handed over for a look waits on the one person who looks: To do, at once (A-A18).
         if entry.isOpen, entry.archive == nil, entry.snoozedUntil.map({ $0 <= context.now }) ?? true, row.facts?.review?.awaitsVerdict == true {
             row.place = ItemPlace(.decide, .todo, .decide)
+            // And in its section too, where the text Inbox and the Mac read it: what waits for the
+            // person, not news (Paperclip's stalled review is with what waits for the board).
+            if row.section == .fyi { row.section = .needsYou; row.mark = .amber }
         }
     }
 

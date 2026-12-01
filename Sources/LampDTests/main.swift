@@ -139,6 +139,7 @@ let suites: [TestSuite] = [
     RecoverLaneSuite.watchdog,
     RecoverLaneSuite.finish,
     RecoverLaneSuite.drop,
+    RecoverLaneSuite.verdictRound,
     AttentionDeskSuite.suite,
     InboxCountsSuite.suite,
     LimitSuite.suite,
