@@ -59,6 +59,14 @@ enum CrewWordsSuite {
             t.expectEqual(text(working), "stopping…")
             t.expectEqual(CrewWords.state(role(), needs: "7 product photos").text, "needs you · 7 product photos")
             t.expectEqual(CrewWords.state(role(), needs: "7 product photos").lamp, .awaiting)
+            // T-L20: a ready role whose last run failed is in error, with the engine's fixed words.
+            var failed = role()
+            failed.error = "its last run failed (unclassified)"
+            t.expectEqual(CrewWords.state(failed).lamp, .stopped)
+            t.expectEqual(CrewWords.state(failed).text, "error · its last run failed (unclassified)")
+            t.expectEqual(CrewWords.state(failed).tone, .failed)
+            failed.run = run()
+            t.expectEqual(CrewWords.state(failed).lamp, .working, "a new run takes it out of error, as there")
         },
 
         TestCase("a state the engine adds is seen here, not by a person") { t in

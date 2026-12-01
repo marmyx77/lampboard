@@ -109,6 +109,8 @@ public enum CrewWords {
             guard let quiet = CrewWords.quiet(run) else { return State(.working, "working · " + run.title, .working) }
             return State(quiet.red ? .stopped : .working, "quiet for \(quiet.minutes) min · \(run.title)", quiet.red ? .failed : .plain)
         }
+        // T-L20: its last run failed, in the engine's fixed words; a run that starts takes it out.
+        if role.state == .ready, let error = role.error { return State(.stopped, "error · " + error, .failed) }
         if let needs { return State(.awaiting, "needs you · " + needs, .awaiting) }
         if let waiting { return State(.waiting, "waiting · " + waiting) }
         return State(.idle, resting)
