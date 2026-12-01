@@ -105,9 +105,11 @@ public struct RunScope: Sendable, Equatable {
     static let byProduct: Set<String> = ["product"]
     /// Another's request, of any project: whether it may is the request's own rule (A-I20).
     static let byRequest: Set<String> = ["reply"]
+    /// A product bug a watchdog found: whether this run may file it is the watchdog's own rule.
+    static let byWatchdog: Set<String> = ["bug"]
     /// The one list: what a run is refused, what its program may call without asking, and what
     /// docs/09 says are read from here.
-    public static let itemVerbs: [String] = byItem.union(byProject).union(byProduct).union(byRequest).sorted()
+    public static let itemVerbs: [String] = byItem.union(byProject).union(byProduct).union(byRequest).union(byWatchdog).sorted()
 
     /// Why this command is not the run's, or nil. Looks at nothing it does not have to.
     /// - Parameters:
@@ -140,7 +142,7 @@ public struct RunScope: Sendable, Equatable {
         // A product bug a watchdog found: whether this run may file it is the watchdog's own rule
         // (WatchdogCommand.bug: its run's wake is the watch of that work), as Paperclip's
         // resolveTaskWatchdogProductBugFollowUp asks the run's watchdog scope.
-        if what == "bug" { return nil }
+        if Self.byWatchdog.contains(what) { return nil }
         // The requests of every project it may answer: only those are listed.
         if what == "list", o.flag("answerable") { return nil }
         if Self.byProject.contains(what) { return refusal(project: o.value("project"), name, o, state) }

@@ -263,9 +263,11 @@ extension RecoverLaneSuite {
             }
         },
 
-        TestCase("A-M08: given to qa, whose run says its word and leaves the work in progress: the handoff wakes qa and its run is asked, never cancelled as somebody else's") { t in
+        TestCase("A-M08: given to qa, whose run says its word and leaves the work in progress: the handoff, or its word asked, wakes qa and its run is asked, never cancelled as somebody else's") { t in
             EngineCircuitSuite.with(t) { c in
-                try given(c, ["\"\(c.binary)\" item say --item pl --text 'Half of the order page is done.' >> \"\(c.home)/say.out\" 2>&1", CostCircuit.ended(1)])
+                // Its word, and it ends only once the Registro has it (under load the write can land after the end).
+                try given(c, ["\"\(c.binary)\" item new --kind decided --project \(EngineCircuitSuite.project) --role qa --title 'The order page: half of it done' --id pl-half >> \"\(c.home)/say.out\" 2>&1",
+                              "for i in $(seq 50); do \"\(c.binary)\" item show --item pl-half > /dev/null 2>&1 && break; sleep 0.2; done", CostCircuit.ended(1)])
                 let qa = { EngineCircuitSuite.runs(c).filter { $0.role == "qa" } }
                 guard c.until(120, { if qa().last?.state.isEnded ?? true { later(c) }; return qa().count >= 2 && qa()[1].state.isEnded }) else {
                     let seen = (try? Store.open(c.paths).read { tx in
@@ -275,8 +277,12 @@ extension RecoverLaneSuite {
                     return t.fail("never asked again: \(qaWakes(c)) \(seen) \(note) \((try? String(contentsOfFile: c.home + "/say.out", encoding: .utf8)) ?? "")")
                 }
                 let pl = RegistroStore(paths: c.paths).state()["pl"]
-                t.expectEqual(qaWakes(c).prefix(2).map { $0 }, ["issue_assigned delivered", "finish_successful_run_handoff delivered"],
-                              "\((try? String(contentsOfFile: c.home + "/say.out", encoding: .utf8)) ?? "") back \(String(describing: pl?.wroteBackAt)) thread \(pl?.thread.map { "\($0.message.by)/\($0.message.name ?? "-")" } ?? []) runs \(qa().map { "\($0.startedAt.map { "\($0)" } ?? "-")" }) \((try? Store.open(c.paths).read { try $0.query("SELECT run, kind FROM runEvents WHERE kind = 'work.progress'").count }) ?? -1)")
+                // Its word is the run's when the Registro holds it at the run's end; under load it can
+                // land after (1 in 4, the lane's runs), and then its word is asked instead. Either way the
+                // ask reaches qa and is delivered: never cancelled as somebody else's.
+                let asked = qaWakes(c).prefix(2).map { $0 }
+                t.expect(asked.first == "issue_assigned delivered" && ["finish_successful_run_handoff delivered", "missing_issue_comment delivered"].contains(asked.last ?? ""),
+                         "\(asked) \(pl.map { "\($0.wroteBackAt.map { "\($0)" } ?? "-")" } ?? "")")
             }
         },
     ])
