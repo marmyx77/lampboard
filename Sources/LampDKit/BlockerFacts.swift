@@ -9,6 +9,21 @@ enum BlockerFacts {
 
     static let tables = ["workLinks", "workWaits"]
 
+    /// What each piece of work waits for, both ways it is kept: `lampd work depends` (`workLinks`,
+    /// blocked_by) and a lane request's waits (`workWaits`). Read wherever «what it waits for» is
+    /// asked: one of the two alone misses the other's (E-R14).
+    static func waits(_ tx: StoreTransaction, item: String? = nil) throws -> [(item: String, waitsFor: String)] {
+        let one = item.map { [SQLValue.text($0)] } ?? []
+        let links = try tx.query("SELECT item, other AS waitsFor FROM workLinks WHERE kind = 'blocked_by'" + (item == nil ? "" : " AND item = ?"), one)
+        let lanes = try tx.query("SELECT item, waitsFor FROM workWaits" + (item == nil ? "" : " WHERE item = ?"), one)
+        var seen = Set<String>(), out: [(item: String, waitsFor: String)] = []
+        for row in links + lanes {
+            guard let it = row["item"]?.text, let waited = row["waitsFor"]?.text, seen.insert(it + "\u{1}" + waited).inserted else { continue }
+            out.append((it, waited))
+        }
+        return out.sorted { ($0.item, $0.waitsFor) < ($1.item, $1.waitsFor) }
+    }
+
     static func read(_ tx: StoreTransaction, _ state: RegistroState) throws -> (facts: BlockerAttention.Facts, blocked: [String], notRead: [String]) {
         var f = BlockerAttention.Facts()
         let present = Set(try tx.query("SELECT name FROM sqlite_schema WHERE type = 'table'").compactMap { $0["name"]?.text })
