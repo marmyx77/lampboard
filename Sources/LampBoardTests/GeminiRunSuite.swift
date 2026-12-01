@@ -204,14 +204,14 @@ enum GeminiRunSuite {
             t.expectEqual(result([], stderr: "Error: unknown session 'x'", exit: 1, spec: spec(session: "3f0c1c5e-0000-4000-8000-000000000001")).failure?.code, .unknownSession)
             t.expectEqual(result([#"{"type":"result","status":"success"}"#]).failure?.code, .emptyResult, "nothing said is no answer")
         },
-        TestCase("what a run may do is the person's grant: yolo only with skip, edits with edits, Gemini's asking otherwise; its sandbox when confined") { t in
+        TestCase("what a run may do is the person's grant: yolo only with skip, edits with edits, Gemini's asking otherwise; confined by bubblewrap, never its own sandbox") { t in
             let words = GeminiInvocation.arguments(spec(settings: ["approvalMode": .string("default")]), prompt: "P", resume: nil)
             func with(_ g: RunGrant) -> [String] { GeminiInvocation.granted(words, g) }
             t.expectEqual(with(RunGrant(permissions: .skip)), ["--output-format", "stream-json", "--approval-mode", "yolo", "--sandbox=none", "--prompt", "P"])
             t.expectEqual(with(RunGrant()), ["--output-format", "stream-json", "--approval-mode", "auto_edit", "--sandbox=none", "--prompt", "P"])
             for p in [RunGrant.Permissions.plan, .auto] { t.expectEqual(with(RunGrant(permissions: p)).dropFirst(3).first, "default", p.rawValue) }
             t.expectEqual(with(RunGrant(permissions: .list, tools: ["Read"])).dropFirst(3).first, "default")
-            t.expectEqual(with(RunGrant(permissions: .skip, confine: .folder)), ["--output-format", "stream-json", "--approval-mode", "yolo", "--sandbox", "--prompt", "P"])
+            t.expectEqual(with(RunGrant(permissions: .skip, confine: .folder)), ["--output-format", "stream-json", "--approval-mode", "yolo", "--sandbox=none", "--prompt", "P"])
             t.expect(!with(RunGrant(permissions: .edits)).contains("yolo"), "never yolo without skip")
             t.expect(GeminiInvocation.isRun(tool: "/x/gemini", arguments: []) && !GeminiInvocation.isRun(tool: "/x/claude", arguments: ["-p", "--output-format", "stream-json"]))
         },

@@ -48,8 +48,9 @@ public enum GeminiInvocation {
     }
 
     /// A run's words with what the person granted its role (`lampd grant`): `yolo` only with
-    /// skip, edits accepted with edits, Gemini's own asking otherwise; its sandbox whenever the
-    /// grant confines it. What the spec said of either is replaced.
+    /// skip, edits accepted with edits, Gemini's own asking otherwise. A confined run is confined
+    /// by lampd's bubblewrap, as every agent's (`GrantedProcess`), never by Gemini's own sandbox,
+    /// which needs docker or podman. What the spec said of either is replaced.
     public static func granted(_ arguments: [String], _ grant: RunGrant) -> [String] {
         guard let prompt = arguments.lastIndex(of: "--prompt") else { return arguments }
         var head: [String] = [], i = 0
@@ -69,8 +70,7 @@ public enum GeminiInvocation {
         case .edits: approval = "auto_edit"
         case .plan, .auto, .list: approval = "default"
         }
-        let sandbox = grant.confine == .folder || arguments.contains("--sandbox")
-        return head + ["--approval-mode", approval, sandbox ? "--sandbox" : "--sandbox=none"] + Array(arguments[prompt...])
+        return head + ["--approval-mode", approval, arguments.contains("--sandbox") ? "--sandbox" : "--sandbox=none"] + Array(arguments[prompt...])
     }
 
     // theirs: packages/adapters/gemini-local/src/server/execute.ts#buildGeminiHeadlessEnv at dadbc495

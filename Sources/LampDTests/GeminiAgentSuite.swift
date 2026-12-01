@@ -87,7 +87,7 @@ enum GeminiAgentSuite {
     }
 
     static let granted = TestSuite("lampd: Gemini CLI's run, as its role was granted", [
-        TestCase("the person's grant, said in Gemini's words: yolo only with skip; edits with edits; its own asking for the rest; confined, its own sandbox, never Claude Code's words") { t in
+        TestCase("the person's grant, said in Gemini's words: yolo only with skip; edits with edits; its own asking for the rest; confined by bubblewrap, failing closed; never Claude Code's words") { t in
             let home = NSTemporaryDirectory() + "gemini-grant-\(UUID().uuidString)"
             defer { try? FileManager.default.removeItem(atPath: home) }
             let call = AgentCall(spec: TaskSpec(id: "g", adapter: .gemini, folder: home + "/work", instructions: "x"), process: LiveTaskProcess(), environment: ["HOME": home])
@@ -102,12 +102,30 @@ enum GeminiAgentSuite {
             t.expectEqual(mode(run(RunGrant(permissions: .edits))), "auto_edit")
             t.expectEqual(mode(run(RunGrant(permissions: .plan))), "default")
             t.expectEqual(mode(run(RunGrant(permissions: .list, tools: ["Read"]))), "default")
+            // Confined by bubblewrap, as every agent: its account writable, what decides what it may do read only.
+            try? FileManager.default.createDirectory(atPath: home + "/.gemini", withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: home + "/.gemini/settings.json", contents: Data("{}".utf8))
             let confined = run(RunGrant(permissions: .edits, confine: .folder))
-            t.expect(confined.args.contains("--sandbox") && !confined.args.contains("--sandbox=none"), confined.args.joined(separator: " "))
-            t.expectEqual(confined.tool, home + "/bin/gemini", "Gemini's own sandbox, not bubblewrap around it")
+            let words = confined.args.joined(separator: " ")
+            t.expectEqual(confined.tool, "/usr/bin/bwrap")
+            t.expect(words.contains("--bind \(home)/.gemini \(home)/.gemini") && words.contains("--ro-bind \(home)/.gemini/settings.json \(home)/.gemini/settings.json"), words)
+            t.expect(words.contains("-- \(home)/bin/gemini --output-format stream-json --approval-mode auto_edit"), words)
+            t.expect(!confined.args.contains("--sandbox"), "never Gemini's own sandbox")
             for s in [run(RunGrant(permissions: .skip)), run(RunGrant(permissions: .edits))] {
                 t.expect(!s.args.contains { $0.hasPrefix("--permission-mode") || $0 == "--dangerously-skip-permissions" || $0 == "--allowedTools" }, "Claude Code's words: \(s.args)")
             }
+            // Fail closed: what cannot be confined is not started, never started unconfined.
+            let none = Seen()
+            var refused: Error?
+            do { _ = try GrantedProcess(inner: none, grant: RunGrant(confine: .folder), home: home, privateFolder: home + "/private", bwrap: { nil }).run(invocation, deadline: 5) { _ in false } }
+            catch { refused = error }
+            t.expect(refused != nil && none.tool.isEmpty, "no bubblewrap: not started (\(String(describing: refused)))")
+            var astray = invocation
+            astray.directory = "work"
+            refused = nil
+            do { _ = try GrantedProcess(inner: none, grant: RunGrant(confine: .folder), home: home, privateFolder: home + "/private", bwrap: { "/usr/bin/bwrap" }).run(astray, deadline: 5) { _ in false } }
+            catch { refused = error }
+            t.expect(refused != nil && none.tool.isEmpty, "a profile that cannot be made: not started")
             let bare = Seen()
             _ = try? bare.run(invocation, deadline: 5) { _ in false }
             t.expectEqual(mode(bare), "auto_edit", "with no grant: edits, never yolo")
