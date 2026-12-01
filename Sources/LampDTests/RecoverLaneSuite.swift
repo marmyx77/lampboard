@@ -751,5 +751,65 @@ enum RecoverLaneSuite {
         },
     ])
 
+    // MARK: the person's verdict after a round of changes (A-I27)
+
+    static let verdictRound = TestSuite("lampd: recover by itself — the person's verdict after a round of changes (A-I27)", [
+
+        TestCase("A-I27: review required, delivered, changes asked, delivered again: the person's approve is taken, or refused saying what is missing, never «moved a moment ago»") { t in
+            guard let task = RequiredReviewCircuitSuite.Task(t) else { return }
+            let lampd = task.lampd
+            func inReview() {
+                try? RequestCircuitSuite.store(lampd)?.write { tx in
+                    _ = try tx.query("UPDATE work SET state = 'in_review', version = version + 1 WHERE item = 'w'")
+                    try WorkReviewDesk.handedOver(tx, "w", by: "shop/ceo")
+                }
+            }
+            // Delivered: both deliverables approved by the person, on this revision.
+            task.approve("copy", as: "c1"); task.approve("visual", as: "c2")
+            inReview()
+            try? RequestCircuitSuite.store(lampd)?.write { try WorkReviewDesk.set($0, "w", .notCreator, by: "you") }
+            let changes = lampd.run(["work", "verdict", "--item", "w", "--changes", "--note", "Tighter copy, please."])
+            t.expectEqual(changes.code, 0, changes.out + changes.err)
+            // Delivered again by its role's run, which read the person's note: the copy changed, so its approval is of what was before.
+            DecisionCircuitSuite.sql(lampd, "UPDATE wakes SET state = 'delivered' WHERE item = 'w' AND state IN ('requested', 'queued', 'held')")
+            RequestTargetSuite.write("copy 2", task.folder + "/copy.md")
+            inReview()
+            let refused = lampd.run(["work", "verdict", "--item", "w", "--approve"])
+            t.expect(!(refused.out + refused.err).contains("moved a moment ago"), refused.out + refused.err)
+            t.expectEqual(refused.code == 0, task.missing().isEmpty, "\(refused.code) \(refused.out)\(refused.err) missing: \(task.missing())")
+            // Approved again on what it is now: the verdict is taken.
+            task.approve("copy", as: "c3")
+            let approved = lampd.run(["work", "verdict", "--item", "w", "--approve"])
+            t.expectEqual(approved.code, 0, approved.out + approved.err)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .done)
+        },
+
+        TestCase("A-A18: a stalled review is in front of the person: section «needs you», amber, To do in the decide group; covered, it is not") { t in
+            guard let lampd = AgentAnswerSuite.home(t) else { return }
+            // A decided item, as the live sweep had it: news by its kind.
+            lampd.run(["item", "new", "--project", "shop", "--kind", "decided", "--title", "The w", "--id", "w"])
+            let now = Date()
+            try? RequestCircuitSuite.store(lampd)?.write { tx in
+                try tx.insert(Engine.Work(item: "w", project: "shop", role: "engineer", state: .inReview, at: now))
+                let spec = TaskSpec(id: "e1", adapter: .claude, folder: "/w/shop", instructions: "x")
+                try tx.insert(Engine.Execution(id: "e1", item: "w", origin: "auto", status: "ready", spec: spec, createdAt: now, updatedAt: now))
+                var run = Engine.Run(execution: "e1", n: 1, state: .succeeded, unit: "u", account: "a", at: now)
+                run.endedAt = now
+                try tx.insert(run)
+                try WorkReviewDesk.handedOver(tx, "w", by: "shop/engineer")
+            }
+            let paths = RequestCircuitSuite.desk(lampd).paths
+            func row() -> RegistroInbox.Row? {
+                let state = RegistroStore(paths: paths).state(), now = Date()
+                return RegistroInbox(state: state, context: ItemReach.context(paths: paths, state: state, now: now, heartbeat: now)).rows.first { $0.id == "w" }
+            }
+            t.expectEqual(row()?.section, .needsYou, "stalled")
+            t.expectEqual(row()?.mark, .amber)
+            t.expectEqual(row()?.place?.kind, ItemAsk.decide.rawValue)
+            t.expectEqual(ReviewRuleSuite.card(lampd, "c1", to: "shop/qa").code, 0)
+            t.expectEqual(row()?.section, .fyi, "a request looks after it: not the person's yet")
+        },
+    ])
+
     static func sql(_ p: LampDPaths, _ text: String) { _ = try? Store.open(p).write { try $0.query(text) } }
 }
