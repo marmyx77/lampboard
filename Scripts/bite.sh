@@ -4062,13 +4062,22 @@ s = open(p).read()
 open(p, "w").write(s.replace('var events = [message(ItemMessage.withdrawn, action.text?.trimmed ?? "")]', 'var events: [RegistroEvent] = []', 1))
 PY
 
-# Only the person puts away (D350).
-protect Sources/LampDKit/RegistroCommand+Action.swift
+# Only the person puts away (D350). Three refusals stand on a conversation's road, one after
+# another: PersonVerbs (A-D07), the door's «--device is the person's» (D267), and the command's
+# own; each alone hid the others' removal, so the three are taken out together.
+protect Sources/LampDKit/RegistroCommand+Action.swift Sources/LampDKit/PersonVerbs.swift Sources/LampDKit/Costs/PersonOnly.swift
 suites "lampd: put away, taken back, and back again"
 attack_platform Scripts/test-lampd.sh "a conversation that puts away" "a conversation does not put away" <<'PY'
 p = "Sources/LampDKit/RegistroCommand+Action.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('case .archive, .withdraw: guard o.value("device") != nil, !inSession else { return nil }', 'case .archive, .withdraw: guard o.value("device") != nil else { return nil }', 1))
+p = "Sources/LampDKit/PersonVerbs.swift"
+s = open(p).read()
+s = s.replace('"archive", "restore", "keep", "unread"]', '"restore", "keep", "unread"]', 1)
+open(p, "w").write(s.replace('if ["say", "spoke", "withdraw", "decide-by"]', 'if ["say", "spoke", "decide-by"]', 1))
+p = "Sources/LampDKit/Costs/PersonOnly.swift"
+s = open(p).read()
+open(p, "w").write(s.replace('if case .agent(let why) = caller() { return "--device is the person', 'if case .agent(let why) = caller(), !["archive", "withdraw"].contains(verb) { return "--device is the person', 1))
 PY
 
 # The first gift stands (D352).
