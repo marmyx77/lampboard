@@ -349,6 +349,15 @@ final class HubRecurring: ObservableObject {
 
     var allPaused: Bool { RecurringList.toPause(machines, now: now).isEmpty && !RecurringList.toResume(machines, paused: pausedByAll, now: now).isEmpty }
 
+    /// The routine clock of a machine, turned by the person from here (D300: the Mac comes in
+    /// by their login; the machine refuses anybody else).
+    func clock(_ host: String, on: Bool) {
+        ask(host, RoutineAction(verb: .clock, yes: on)) { [weak self] answer in
+            guard let self else { return }
+            self.say(answer.why.map { Self.sentence($0, host) } ?? (on ? "The clock is on: due times start by themselves" : "The clock is off: nothing starts by itself"))
+        }
+    }
+
     func pauseAll() {
         let refs = RecurringList.toPause(machines, now: now)
         each(refs, .pauseAll, one: .pause) { [weak self] done in
@@ -426,6 +435,7 @@ final class HubRecurring: ObservableObject {
             "toast": toast?.text ?? NSNull(), "refused": refused.map { "\($0.note.title) | \($0.note.text)" } ?? NSNull(), "tab": tab.rawValue,
             "problems": form?.problems(now: now) ?? [], "cron": form?.cron ?? NSNull(), "allPaused": allPaused,
             "stopping": stopping.map(\.id), "live": machines.flatMap { $0.wire?.routines.filter { $0.live != nil }.map(\.id) ?? [] },
+            "clocks": RecurringList.clocks(machines).map { "\($0.host) | \($0.on ? "on" : "off") | \($0.words) | \($0.button)" + ($0.can ? "" : " | off here") },
             // Each call from outside as its Edit tab says it: the address, who can reach it, and the warning over one that needs nothing (R08).
             "hooks": machines.flatMap { m in (m.wire?.routines ?? []).compactMap { r in r.hook.map { h in
                 [RecurringWords.callAddress(h.address, road: m.wire?.calls), RecurringWords.callReach(road: m.wire?.calls, machine: m.host)]
