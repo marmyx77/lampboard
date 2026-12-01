@@ -74,6 +74,23 @@ enum ReviewStallSuite {
             t.expectEqual(lampd.run(["work", "verdict", "--item", "w", "--approve"]).code, 0)
             t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .done)
         },
+        // theirs: server/src/__tests__/issue-dependency-wakeups-routes.test.ts › issue dependency wakeups in issue routes › wakes dependents when the final blocker transitions to done
+        TestCase("A-A18, E-W16: the person's approve completes the work as resolve does: its moment of done is written, and what waits on it is woken") { t in
+            guard let lampd = A.home(t) else { return }
+            DecisionCircuitSuite.piece(lampd, "p")
+            ReviewRuleSuite.reviewing(lampd)
+            let depends = lampd.run(["work", "depends", "--item", "p", "--on", "w"])
+            t.expectEqual(depends.code, 0, depends.out + depends.err)
+            let approve = lampd.run(["work", "verdict", "--item", "w", "--approve"])
+            t.expectEqual(approve.code, 0, approve.out + approve.err)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .done)
+            let doneAt = try? Q.store(lampd)?.read { try $0.fact("w")["doneAt"]?.text }
+            t.expect(doneAt != nil, "no doneAt for w")
+            // The engine's own look at what waited (E-W16), as its clock runs it between two rounds.
+            _ = try? TaskLedger(paths: Q.desk(lampd).paths).transact(now: Date()) { tx in try WakeRound.dependencies(tx, enabled: ["shop"], automatic: false) }
+            let woken = R.wakes(lampd, "ceo").filter { $0.reason == WakeReason.blockersResolved.rawValue && $0.item == "p" }
+            t.expectEqual(woken.count, 1, "\(R.wakes(lampd, "ceo").map { "\($0.reason) \($0.item ?? "-")" })")
+        },
         // theirs: server/src/services/issue-thread-interactions.ts#rejectRequestConfirmation (shouldResumeReviewedIssue: in_review, wake_assignee -> todo) at dadbc495
         TestCase("A-I27, a no that says go on: the work in review is its role's to do again; it takes it and hands it over again") { t in
             guard let lampd = A.home(t) else { return }
