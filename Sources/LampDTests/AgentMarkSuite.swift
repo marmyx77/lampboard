@@ -29,5 +29,21 @@ enum AgentMarkSuite {
             let why = ExecutorSuite.task(p, "later")?.reason ?? "no reason"
             t.expect(why.contains("is no registered project's folder"), why)
         },
+        // The same rule when the task is handed in (D370): the folder rule alone, where nothing else
+        // stops it first; an agent's `task run` is refused whatever its folder (p-hire).
+        TestCase("an agent's task handed in for a folder of no project, and no protected place, is refused when it is handed in") { t in
+            let p = ExecutorSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            for sub in ["/work/sub", "/other"] { try? FileManager.default.createDirectory(atPath: p.home + sub, withIntermediateDirectories: true) }
+            _ = try? ProjectsStore(paths: p).attach(p.home + "/work")
+            func handed(_ folder: String) -> Result<TaskSpec, LampDError> {
+                SpecGate.checked(TaskSpec(id: "h", adapter: .codex, folder: p.home + folder, instructions: "x"), caller: .agent("a run of shop"), paths: p)
+            }
+            if case .success = handed("/work/sub") {} else { t.fail("a project's folder is an agent's to be given") }
+            switch handed("/other") {
+            case .success: t.fail("an agent's task handed in outside every project: let through")
+            case .failure(let why): t.expect("\(why)".contains("is no registered project's folder"), "\(why)")
+            }
+        },
     ])
 }
