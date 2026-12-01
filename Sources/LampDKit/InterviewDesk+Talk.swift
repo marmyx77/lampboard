@@ -95,6 +95,11 @@ extension InterviewDesk {
     private func said(_ task: String, _ text: String, what: String?) throws {
         let message = ItemMessage(id: "m-" + UUID().uuidString.lowercased().prefix(12), by: "you", text: text, at: now(), what: what)
         try RegistroStore(paths: paths).append(RegistroEvent(at: now(), .said(item: task, message: message, back: nil)))
+        // Their word on the first task wakes its role, as a comment on a piece of work does (E-W2 issue_commented).
+        guard let i = try interview(task), i.closedAt == nil else { return }
+        let wake = WakeDesk.make(.init(project: i.project, role: i.role), .commented, source: .onDemand, item: task,
+                                 payload: .object(["message": .string(message.id), "text": .string(text)]), by: .person, "you", key: "comment:\(message.id)", at: now())
+        _ = try TaskLedger(paths: paths).transact(now: now()) { try WakeDesk.request($0, wake) }
     }
 
     /// A yes, a no, a change or later is for the latest proposal: a yes to another is none.
