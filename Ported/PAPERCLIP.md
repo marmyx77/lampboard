@@ -243,6 +243,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/Decisions/DecisionEffects.swift` | see the file |  | A-D02, A-D07 |
 | `Sources/LampDKit/Decisions/DecisionSigning.swift` | server/src/services/decision-signing.ts | the key is in lampd's own state folder | A-D04 |
 | `Sources/LampDKit/DeliveryDesk.swift` | server/src/services/question-response-delivery.ts | the row is derived from the Registro's own event, which is the durable cause; a conversation's transcript and its process are the proof in place of a provider's receipt | A-I24 |
+| `Sources/LampDKit/HookTee+Inbox.swift` | see the file | the runtime waits on the hooks' port, and its answer is the mod's own signed choice | A-I40 |
 | `Sources/LampDKit/LiveTaskProcess.swift` | packages/adapter-utils/src/server-utils.ts, `runChildProcess`: the group signalled, the grace, the cleanup after the terminal result | a run whose own process is gone ends with it and what it left is stopped, the run's mark beside its group, the inactivity monitor for every adapter | E-E14, E-E15, E-E16, E-E18, E-E2 |
 | `Sources/LampDKit/PoisonedSession.swift` | packages/adapters/claude-local/src/server/execute.ts, the poisoned session's file | moved aside and never deleted, and only a plain file | E-E25 |
 | `Sources/LampDKit/Products/ProductDeliver.swift` | see the file | there is no upload, a file of the run's own folder is summed, kept and written in one transaction | A-W12 |
@@ -294,7 +295,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WakeDesk+Messages.swift` | : the rules of server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of server/src/modules/wake-queue/domain/policy.ts (292-372) | a message is a wake of its own, so there is no batch to rewrite; the person is the one author; what is steered into a running turn is not (no such road here) | E-W23 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 97, later 227, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 316. Of their cases: adapted 1440, later 2795, not-ported 2956, same 1648, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 98, later 226, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 317. Of their cases: adapted 1440, later 2795, not-ported 2956, same 1648, unknown 52.
 
 <!-- end of what is generated -->
 

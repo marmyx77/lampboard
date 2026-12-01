@@ -33,6 +33,82 @@ enum RuntimeQuestionTeeSuite {
         return inbox.section(.needsYou).contains { $0.id == id } || inbox.rows.contains { $0.id == id && $0.place?.view == ItemPlace.View.waiting.rawValue }
     }
 
+    nonisolated(unsafe) static var lastSaid = ""
+    static let key = String(repeating: "7c", count: 32)
+    static let nonce = String(repeating: "a1", count: 16)
+
+    /// The mod's question with its nonce and proof, as it sends it: made with the key, or not.
+    static func proven(_ port: UInt16, key: String = key) -> TeeSuite.Reply? {
+        let proof = PermissionGate.mac(key: key, message: QuestionGate.askMessage(nonce: nonce, session: F.a, call: "toolu_0123456789abcdef"))
+        return E.send(port, "POST", AppConfig.questionPath, headers: ["X-LampBoard-Nonce": nonce, "X-LampBoard-Proof": proof], body: question)
+    }
+
+    /// The node's permission key, as the Mac's install writes it.
+    static func keyed(_ paths: LampDPaths) {
+        _ = FileManager.default.createFile(atPath: (paths.hookTokenFile as NSString).deletingLastPathComponent + "/check-key", contents: Data((key + "\n").utf8))
+    }
+
+    /// Asked in a thread of its own; answered in the Inbox after `after` seconds, or not.
+    static func race(_ rig: (paths: LampDPaths, tee: HookTee, port: UInt16, mac: E.StubMac), proofKey: String = key, answer: String? = "o2",
+                     after: TimeInterval = 0.8) -> (reply: TeeSuite.Reply?, seconds: TimeInterval) {
+        final class Box: @unchecked Sendable { var reply: TeeSuite.Reply? }
+        let box = Box(), done = DispatchSemaphore(value: 0), start = Date()
+        var said: RequestDesk.Answered?
+        Thread.detachNewThread { box.reply = proven(rig.port, key: proofKey); done.signal() }
+        Thread.sleep(forTimeInterval: after)
+        // Answered once it is in the Inbox.
+        let filed = Date().addingTimeInterval(8)
+        while entry(rig.paths) == nil, Date() < filed { Thread.sleep(forTimeInterval: 0.1) }
+        Thread.sleep(forTimeInterval: 0.3)
+        if let answer {
+            said = try? RequestDesk(paths: rig.paths) { _ in nil }.respond(id, .object(["answers": .array([.object(["questionId": .string("q"), "optionIds": .array([.string(answer)])])])]),
+                                                                       device: "iphone", now: Date())
+        }
+        _ = done.wait(timeout: .now() + 20)
+        if answer != nil, case .taken? = said {} else if answer != nil { lastSaid = "not answered: \(String(describing: said))" }
+        return (box.reply, Date().timeIntervalSince(start))
+    }
+
+    static let held = TestSuite("lampd: a session's held question answered from the Inbox", [
+        // theirs: server/src/__tests__/native-interaction-bridge.test.ts › P6-19 native interaction bridge › projects supported typed responses through the authorized interaction service
+        TestCase("A-I40: answered in the Inbox while the Mac still holds it, the held dialog gets the person's choice, signed as a choice, before the Mac; settled, not carried") { t in
+            let rig = rig()
+            defer { rig.tee.stop(); rig.mac.stop(); F.remove(rig.paths) }
+            keyed(rig.paths)
+            lastSaid = ""
+            rig.mac.delay = 15
+            rig.mac.body = "ask.from-the-mac"
+            let (reply, seconds) = race(rig)
+            t.expectEqual(reply?.body, QuestionGate.signed(choice: 1, key: key, nonce: nonce), "Green, the second, as the mod checks it")
+            t.expect(reply?.body.hasPrefix("choose 1 ") == true && !reply!.body.hasPrefix(PermissionGate.Verdict.allow.rawValue), "a choice, never a permission's verdict")
+            t.expect(seconds < 14, "before the Mac's answer: \(seconds) \(lastSaid)")
+            t.expectEqual(lastSaid, "", "the person answered in the Inbox")
+            t.expect(entry(rig.paths)?.settledAt != nil, "settled by the session's own gate: nothing carries it again")
+        },
+        TestCase("nobody answered in the Inbox: the Mac's own answer goes back untouched, and nothing is signed here") { t in
+            let rig = rig()
+            defer { rig.tee.stop(); rig.mac.stop(); F.remove(rig.paths) }
+            keyed(rig.paths)
+            rig.mac.delay = 1.5
+            rig.mac.body = "ask.from-the-mac"
+            let (reply, _) = race(rig, answer: nil)
+            t.expectEqual(reply?.body, "ask.from-the-mac")
+        },
+        TestCase("a question the mod did not prove with the key gets nothing signed here: answered in the Inbox, it is still the Mac's") { t in
+            let rig = rig()
+            defer { rig.tee.stop(); rig.mac.stop(); F.remove(rig.paths) }
+            keyed(rig.paths)
+            rig.mac.delay = 1.5
+            rig.mac.body = "ask.from-the-mac"
+            lastSaid = ""
+            let (reply, _) = race(rig, proofKey: String(repeating: "0f", count: 32))
+            t.expectEqual(reply?.body, "ask.from-the-mac")
+            t.expectEqual(lastSaid, "", "the person answered in the Inbox")
+            t.expectEqual(entry(rig.paths)?.closed?.reason, .answered, "the person's answer is kept, to be carried")
+            t.expectNil(entry(rig.paths)?.settledAt)
+        },
+    ])
+
     static let suite = TestSuite("lampd: a session's question in the Inbox", [
 
         // theirs: server/src/__tests__/native-interaction-bridge.test.ts › P6-19 native interaction bridge › projects supported typed responses through the authorized interaction service

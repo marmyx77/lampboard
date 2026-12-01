@@ -49,6 +49,12 @@ public final class HookTee: @unchecked Sendable {
     public var asked: ((PermissionGate.Request, String?) -> Void)?
     /// A session gone on past what it asked: its questions leave the queue; set once.
     public var moved: ((String) -> Void)?
+    /// The person's choice in the Inbox for a question held here, by its place (A-I40); set once.
+    public var inboxChoice: ((PermissionGate.Request) -> Int?)?
+    /// The question was answered here, from the Inbox: it is settled; set once.
+    public var answeredHere: ((PermissionGate.Request) -> Void)?
+    /// The permission key the node's mod checks answers with, read at each question; set once.
+    public var checkKey: (() -> String?)?
 
     /// The events after which a session no longer waits on a question of its own.
     static let goneOn: Set<HookEventKind> = [.postToolUse, .postToolUseFailure, .userPromptSubmit, .stop, .stopFailure, .sessionEnd]
@@ -261,6 +267,8 @@ public final class HookTee: @unchecked Sendable {
                 changed(Date())
             }
         }
+        // The person may answer it in the Inbox while the Mac holds it (A-I40).
+        if route.path == AppConfig.questionPath, let decoded, let sign = inboxSigner(request, decoded) { return held(request, wait: route.wait, decoded, sign) }
         if pass(request, wait: route.wait, on: fd) { return nil }
         return HTTPRequestParser.response(status: 200, reason: "OK", body: PermissionGate.Verdict.ask.rawValue)
     }
@@ -287,8 +295,9 @@ public final class HookTee: @unchecked Sendable {
 
     /// Sends `bytes` to the Mac's port; with `answerTo`, copies the answer
     /// there, else reads it and drops it.
+    /// - Parameter captured: where the answer is kept, when it goes to nobody's connection.
     @discardableResult
-    func deliver(_ bytes: [UInt8], wait: TimeInterval, to answerTo: Int32?) -> Bool {
+    func deliver(_ bytes: [UInt8], wait: TimeInterval, to answerTo: Int32?, captured: Captured? = nil) -> Bool {
         guard let mac = LoopbackTCP.connect(port: macPort, timeout: 1) else {
             locked {
                 statsValue.undelivered += 1
@@ -311,6 +320,8 @@ public final class HookTee: @unchecked Sendable {
             while let piece = UnixSocket.readSome(mac) {
                 if !UnixSocket.sendAll(answerTo, piece) { break }
             }
+        } else if let captured {
+            captured.keep(LoopbackTCP.readAll(mac, limit: 1 << 20))
         } else {
             _ = LoopbackTCP.readAll(mac, limit: 1 << 20)
         }
