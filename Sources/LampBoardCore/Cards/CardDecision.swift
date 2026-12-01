@@ -84,6 +84,13 @@ extension RequestCard {
 
     public var isDecision: Bool { if case .decision = body { return true }; return false }
 
+    /// An agent's proposal to put the person's cards away, still asked (D420): it is drawn as mock 2
+    /// draws it, «Put away N» and «None of them» under its cards, and nothing else of a decision's.
+    public var isTidy: Bool {
+        guard isPending, case .decision(let decision) = body else { return false }
+        return decision.effects.contains { $0.kind == .archive }
+    }
+
     /// Beside the head's own: who chooses, and when it ends by itself.
     public var chips: [String] { isDecision && isPending ? ["Only you"] + [ends].compactMap { $0 } : [] }
 

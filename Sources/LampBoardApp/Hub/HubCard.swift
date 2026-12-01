@@ -77,7 +77,12 @@ struct HubCard: View {
 
     // MARK: who answers, and what else can be done
 
-    private func acts(_ card: RequestCard) -> some View {
+    @ViewBuilder private func acts(_ card: RequestCard) -> some View {
+        // A proposal to put cards away has its two buttons and no others (D420, mock 2).
+        if !card.isTidy { actsDrawn(card) }
+    }
+
+    private func actsDrawn(_ card: RequestCard) -> some View {
         MockFlow(spacing: 6) {
             if !card.isDecision {
                 HStack(spacing: 5) {

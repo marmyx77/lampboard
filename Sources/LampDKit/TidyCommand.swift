@@ -101,11 +101,13 @@ public enum TidyCommand {
         // What the person left out before starts left out (theirs: --unselect, «Declined in a previous pass»).
         let declined = desk.declined(project: project)
         cards = cards.map { var card = $0; card.ticked = card.ticked && !declined.contains(card.item); return card }
-        let (made, problems) = ItemRequest.read(TidyDesk.request(cards, project: project, run: who.scope?.run, state: state))
+        let role = who.scope?.role ?? who.actor.role?.split(separator: "/").last.map(String.init)
+        let (made, problems) = ItemRequest.read(TidyDesk.request(cards, project: project, run: who.scope?.run, by: role ?? "An agent"))
         guard var asked = made else { return Output(text: "not written:\n  " + problems.map(\.description).joined(separator: "\n  "), code: 1) }
         asked.sourceRun = who.scope?.run
-        var words = RequestCommand.words(asked, ["--project", project])
-        if let role = who.scope?.role ?? who.actor.role?.split(separator: "/").last.map(String.init) { words += ["--role", role] }
+        // Left as they are, they stay (mock 2): said here, where the words beside a request are lampd's own.
+        var words = RequestCommand.words(asked, ["--project", project, "--if-nothing", "They stay."])
+        if let role { words += ["--role", role] }
         else if let session = who.session { words += ["--session", session] }
         let config = LampDConfig.load(paths.configFile).config
         switch RegistroCommand.voce(words, now: now, teams: TeamsConfig.load(paths.teamsFile), inSession: true, state: state, format: config.itemFormat, language: LanguageFile.sentence(paths)) {

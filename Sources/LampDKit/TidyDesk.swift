@@ -108,16 +108,18 @@ public struct TidyDesk {
     // theirs: server/src/routes/decisions.ts (archive-proposals) at dadbc495
     /// The request a proposal files: «Put away N cards?», all the cards in one signed effect, the
     /// person's choice of which, and its agent told how it ended.
-    public static func request(_ cards: [DecisionEffect.Card], project: String, run: String?, state: RegistroState) -> Engine.JSON {
-        let lines = cards.map { card in "- \(state[card.item]?.item.title ?? card.item) (\(card.item)): \(card.reason)" + (card.ticked ? "" : " — starts left out") }
+    /// - Parameter by: who proposes it, as the person reads it: its role, or «An agent».
+    public static func request(_ cards: [DecisionEffect.Card], project: String, run: String?, by: String = "An agent") -> Engine.JSON {
         let effect: Engine.JSON = .object([
             "type": .string(DecisionEffect.Kind.archive.rawValue), "item": .string(cards.first?.item ?? ""), "staleness": .string("strict"),
             "cards": .array(cards.map { .object(["item": .string($0.item), "reason": .string($0.reason), "ticked": .bool($0.ticked)]) }),
         ])
-        let title = "Put away \(cards.count) card\(cards.count == 1 ? "" : "s")?"
+        // As mock 2 says it.
+        let title = "\(by) proposes to put \(cards.count) item\(cards.count == 1 ? "" : "s") away"
         let payload: Engine.JSON = .object([
             "version": .number(1), "title": .string(title), "ruleKey": .string(InboxTidy.ruleKey), "tellsOrigin": .bool(true),
-            "body": .string("Each with its reason. Exactly these, as they are now: if one changes before you choose, nothing is put away.\n\n" + lines.joined(separator: "\n")),
+            // As mock 2 says it: the cards and their reasons are the effect's own, drawn one by one.
+            "body": .string("Each with its reason. Exactly these, as they are now."),
             "inputs": .array([.object(["id": .string(InboxTidy.leftOut), "label": .string("Left out"), "placeholder": .string("the ids to keep, separated by commas")])]),
             "options": .array([
                 .object(["id": .string(InboxTidy.archiveOption), "label": .string("Put them away"), "style": .string("destructive"), "effects": .array([effect])]),

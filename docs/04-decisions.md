@@ -11135,8 +11135,8 @@ failing run more than six times in an hour.
 
 ## D420 · Agents may put away the person's cards, under the person's word
 
-Decided by the owner himself, in his own words, on 1 December 2026: agents must be able to archive,
-or he ends up buried under cards of problems already solved. Not proposed by an agent: his word.
+Decided by the owner, in the owner's own words, on 1 December 2026: agents must be able to archive,
+or the owner ends up buried under cards of problems already solved. Not proposed by an agent.
 It takes the place of D368, whose text stays.
 
 **Decided.**
@@ -11160,6 +11160,8 @@ It takes the place of D368, whose text stays.
   card of the set moved, none (`archive_proposal_stale`, naming which). The proposer's authority is
   read again at that moment (its role still in its team), and what came of it is told to the agent.
   Cards the person left out of an earlier proposal start unticked.
+  A proposal is allowed under every policy, «Never» included: it puts nothing away by itself, and
+  the person decides (the coordinator's word, 1 December 2026).
 - `lampd item tidy candidates` is the gardening scan of the agents' skill: each open card in one
   bucket. A (its task is closed, its problem fixed) and B (nothing for sixty days) start ticked; C
   (quiet, with tasks waiting on it) is offered unticked; D is kept: what only the person can do, a

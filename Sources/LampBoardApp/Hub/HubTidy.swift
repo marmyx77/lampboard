@@ -143,8 +143,9 @@ struct HubTidyCard: View {
             }
             VStack(spacing: 0) {
                 ForEach(effect.cards, id: \.item) { one in
-                    CardPickRow(id: "tidy.\(one.item)", title: card.title(one.item), detail: one.ticked ? nil : "Left out before; starts unticked.",
-                                beside: one.reason, on: on.contains(one.item)) { feed.tidyTick(one.item, on: card, effect) }
+                    // Its reason under it, as mock 2 draws it.
+                    CardPickRow(id: "tidy.\(one.item)", title: card.title(one.item), detail: one.ticked ? one.reason : one.reason + " · left out before, so it starts unticked",
+                                on: on.contains(one.item)) { feed.tidyTick(one.item, on: card, effect) }
                 }
             }
             .padding(4)
