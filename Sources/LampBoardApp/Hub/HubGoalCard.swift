@@ -7,8 +7,8 @@ import SwiftUI
 /// agents read; the goal the Hub shows and changes is lampd's.
 enum HubGoal {
     static func ask(_ ask: GoalAsk, host: String) async -> (answer: GoalAnswer?, said: String?) {
-        guard let data = TeamWire.data(TeamAsk.goal(ask)) else { return (nil, "the ask cannot be written") }
-        let script = NewSession.posix("printf %s \(data.base64EncodedString()) | base64 -d | \"$HOME/.local/bin/lampd\" ask 2>&1")
+        // lampd's refusal is its answer: only a machine not reached is «did not answer».
+        guard let script = TeamWire.askScript(.goal(ask)) else { return (nil, "the ask cannot be written") }
         guard let out = await ProjectSource.sshData(host, script) else { return (nil, "\(host) did not answer") }
         guard case .goal(let answer)? = TeamWire.read(TeamAnswer.self, out) else {
             return (nil, String(decoding: out, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? "no answer from lampd")
@@ -41,6 +41,12 @@ struct HubGoalCard: View {
     @State private var target = ""
     @State private var current = ""
     @State private var by = ""
+    @State private var status = ProjectGoal.Status.active.rawValue
+    @State private var owner = ""
+    @State private var parent = ""
+    /// The project's roles and the other goals of its machine, as lampd lists them.
+    @State private var roles: [String] = []
+    @State private var others: [(name: String, line: String)] = []
     @State private var saving = false
 
     var body: some View {
@@ -62,9 +68,16 @@ struct HubGoalCard: View {
                 }
             }
             if editing { form }
-            if let problem { RecWrong(text: problem) }
+            if let problem { RecWrong(text: problem).accessibilityIdentifier("hub.project.goalProblem") }
         }
         .task(id: ref) { await load() }
+        .onReceive(HubStartTest.shared.$wish) { wish in
+            if wish["goalEdit"] != nil, hasTeam { begin() }
+            if let value = wish["goalStatus"] { status = value }
+            if let value = wish["goalOwner"] { owner = value }
+            if let value = wish["goalParent"] { parent = value }
+            if wish["goalSave"] != nil, editing { Task { await save() } }
+        }
     }
 
     private var shown: String {
@@ -77,6 +90,7 @@ struct HubGoalCard: View {
     private func facts(_ g: ProjectGoal) -> String {
         var out = [g.status.rawValue]
         if let owner = g.owner { out.append("answered for by \(owner)") }
+        if let parent = g.parent { out.append("under \(parent)'s goal") }
         out.append("revision \(g.revision), \(g.updatedAt.formatted(date: .abbreviated, time: .shortened))")
         out.append("kept by lampd on \(host)")
         return out.joined(separator: " · ")
@@ -91,6 +105,18 @@ struct HubGoalCard: View {
                 RecInput(placeholder: "Target", text: $target, width: 70)
                 RecInput(placeholder: "By yyyy-MM-dd", text: $by, width: 120)
             }
+            // Paperclip's goal properties: status, owner, parent goal; each written through lampd.
+            HStack(alignment: .top, spacing: 8) {
+                RecField(label: "Status") {
+                    RecSelect(options: ProjectGoal.Status.allCases.map { (value: $0.rawValue, title: $0.rawValue.capitalized) }, value: $status, id: "hub.project.goalStatus")
+                }
+                RecField(label: "Owner") {
+                    RecSelect(options: ownerOptions, value: $owner, id: "hub.project.goalOwner")
+                }
+                RecField(label: "Parent goal") {
+                    RecSelect(options: parentOptions, value: $parent, id: "hub.project.goalParent")
+                }
+            }
             HStack(spacing: 6) {
                 Button("Save") { Task { await save() } }.buttonStyle(RecButtonStyle(kind: .primary, size: .small)).disabled(saving).accessibilityIdentifier("hub.project.goalSave")
                 Button("Cancel") { editing = false; problem = nil }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
@@ -100,7 +126,23 @@ struct HubGoalCard: View {
         .frame(maxWidth: 640, alignment: .leading)
     }
 
+    /// The roles to pick from, with the one chosen even when lampd no longer lists it.
+    private var ownerOptions: [(value: String, title: String)] {
+        let all = owner.isEmpty || roles.contains(owner) ? roles : roles + [owner]
+        return [(value: "", title: "None")] + all.map { (value: $0, title: $0) }
+    }
+
+    /// The machine's other goals, each as its project and its line.
+    private var parentOptions: [(value: String, title: String)] {
+        var all = others.map { (value: $0.name, title: $0.name + " · " + $0.line) }
+        if !parent.isEmpty, !others.contains(where: { $0.name == parent }) { all.append((value: parent, title: parent)) }
+        return [(value: "", title: "No parent")] + all
+    }
+
     private func begin() {
+        status = goal?.status.rawValue ?? ProjectGoal.Status.active.rawValue
+        owner = goal?.owner ?? ""
+        parent = goal?.parent ?? ""
         text = goal?.text ?? line ?? ""
         measure = goal?.measure ?? ""
         current = goal?.current.map { String($0) } ?? ""
@@ -115,17 +157,26 @@ struct HubGoalCard: View {
         read = true
         goal = answer?.goal
         problem = answer == nil ? "The goal could not be read from \(host): \(said ?? "no answer")" : nil
+        // Who may own it and what it may serve: the project's roles, the machine's other goals.
+        guard hasTeam, let projects = await HubGoal.ask(GoalAsk(.list), host: host).answer?.projects else { return }
+        roles = projects.first { $0.name == ref.name }?.roles ?? []
+        others = projects.compactMap { project -> (name: String, line: String)? in
+            guard project.name != ref.name, let goal = project.goal else { return nil }
+            return (name: project.name, line: goal.line.count > 48 ? String(goal.line.prefix(47)) + "…" : goal.line)
+        }
     }
 
     private func save() async {
         saving = true
         defer { saving = false }
-        let edit = GoalAsk.Edit(text: text, measure: measure, target: target, current: current, by: by, expect: goal?.revision ?? 0)
+        let sent = goal?.revision ?? 0
+        let edit = GoalAsk.Edit(text: text, measure: measure, target: target, current: current, by: by,
+                                status: status, owner: owner, parent: parent, expect: sent)
         let (answer, said) = await HubGoal.ask(GoalAsk(.set, project: ref.name, edit: edit), host: host)
-        guard let answer, answer.ok else { problem = answer?.words ?? said ?? "not saved"; return }
-        goal = answer.goal
-        editing = false
-        problem = nil
+        let outcome = GoalSave.outcome(answer, said: said, sent: sent, host: host, before: goal)
+        goal = outcome.goal
+        editing = outcome.editing
+        problem = outcome.problem
     }
 }
 
