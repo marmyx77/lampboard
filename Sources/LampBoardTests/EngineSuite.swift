@@ -70,7 +70,7 @@ enum EngineSuite {
                 "backlog": "plan>todo checkout>in_progress cancel>cancelled",
                 "todo": "plan= checkout>in_progress release= block>blocked finish>done cancel>cancelled",
                 "in_progress": "checkout= release>todo review>in_review block>blocked finish>done cancel>cancelled",
-                "in_review": "checkout>in_progress review= block>blocked finish>done cancel>cancelled",
+                "in_review": "checkout>in_progress release>todo review= block>blocked finish>done cancel>cancelled",
                 "blocked": "checkout>in_progress block= finish>done cancel>cancelled",
                 "done": "finish= reopen>todo", "cancelled": "cancel= reopen>todo",
             ])

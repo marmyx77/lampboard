@@ -223,6 +223,8 @@ public struct RegistroState: Sendable {
     private var byIdentity: [String: String] = [:]
     /// Lines skipped: unreadable, or about an item nobody wrote.
     public private(set) var skipped = 0
+    /// How many events were folded: on one machine it only grows, so a read with fewer is older (A-U17).
+    public private(set) var folded = 0
 
     /// How long after closing the same identity reopens the old item.
     public static let reopenWindow: TimeInterval = 7 * 24 * 3600
@@ -260,6 +262,7 @@ public struct RegistroState: Sendable {
     public var all: [Entry] { order.compactMap { entries[$0] } }
 
     public mutating func apply(_ event: RegistroEvent) {
+        folded += 1
         let ids = touched(by: event)
         let before = ids.map { entries[$0] }
         change(event)
@@ -281,7 +284,7 @@ public struct RegistroState: Sendable {
             if let key = item.idempotencyKey, byIdempotency[key] != nil { return [] }
             return [item.identityKey.flatMap { byIdentity[$0] } ?? item.id, item.id]
                 .reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
-        case .probe(let key, _): return byIdentity[key].map { [$0] } ?? []
+        case .probe(let key, _, _): return byIdentity[key].map { [$0] } ?? []
         case .answered(let id, _, _, _, _, _), .resolved(let id, _, _), .withdrawn(let id, _), .snoozed(let id, _), .given(let id, _),
              .seen(let id, _), .deadline(let id, _), .closed(let id, _, _), .directorNote(let id, _), .rescheduled(let id, _),
              .delivery(let id, _, _, _), .handed(let id, _, _, _), .did(let id, _), .checked(let id, _), .ran(let id, _, _, _),
@@ -300,7 +303,7 @@ public struct RegistroState: Sendable {
         switch event.change {
         case .created(let item):
             create(item, at: at)
-        case .probe(let key, let ok):
+        case .probe(let key, let ok, let confirmed):
             guard let id = byIdentity[key], var entry = entries[id], entry.item.kind == .problem else { skipped += 1; return }
             if let into = joined(entry) {
                 // The same cause: the item it was joined to is the one that is open.
@@ -320,7 +323,7 @@ public struct RegistroState: Sendable {
                 entry.givenAt = nil
                 entry.gift = AnswerDelivery()
             }
-            Self.probed(&entry, ok: ok, at: at)
+            Self.probed(&entry, ok: ok, at: at, confirmed: confirmed == true)
             entries[id] = entry
         case .answered(let item, let option, let text, let seq, let device, let version):
             update(item) { entry in
@@ -633,8 +636,8 @@ public struct RegistroState: Sendable {
     }
 
     /// One answer of a problem's check, from its probe or from «I did it».
-    private static func probed(_ entry: inout Entry, ok: Bool?, at: Date) {
-        entry.probe.record(ok: ok, at: at)
+    private static func probed(_ entry: inout Entry, ok: Bool?, at: Date, confirmed: Bool = false) {
+        entry.probe.record(ok: ok, at: at, confirmed: confirmed)
         checkAnswered(&entry, ok: ok)
         if ok == true, entry.probe.recovered(grace: ProbeTrack.grace) {
             entry.closed = (.recovered, at)

@@ -94,6 +94,7 @@ extension DecisionDesk {
                 try tx.post(RegistroEvent(at: now, .said(item: item, message: ItemMessage(id: "m-" + UUID().uuidString.lowercased(), by: "rule", name: "lampd", text: RequestDesk.carried(words, item: item),
                                                                                          at: now, what: RequestDesk.outcomeWord), back: nil)))
             }
+            try RequestWakes.decided(tx, request, entry: entry, outcome: .decided, words: words, by: row.decidedBy ?? "lampd")
             done = Done(state: moved.state, runs: runs, words: words)
         }
         _ = try? store.flush([.registro])

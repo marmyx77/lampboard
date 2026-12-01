@@ -258,9 +258,10 @@ public struct TeamLive: Codable, Sendable, Equatable {
         return out
     }
 
-    /// «every 2 hours · per task, then ends».
+    /// «suggested every 2 hours · per task, then ends»: the file's timer is a suggestion; the
+    /// clock that rings is lampd's, and a machine that runs the team says it instead (G4, D404).
     public static func how(_ s: RoleSettings) -> String {
-        "\(TeamChange.wake(s)) · \(TeamChange.runs(s.runs))" + (s.host == .mac ? " · on the Mac" : "")
+        (s.wake == .timer ? "suggested " : "") + "\(TeamChange.wake(s)) · \(TeamChange.runs(s.runs))" + (s.host == .mac ? " · on the Mac" : "")
     }
 
     static func clock(_ date: Date) -> String {

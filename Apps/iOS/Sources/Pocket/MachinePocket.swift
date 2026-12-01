@@ -107,10 +107,18 @@ final class MachinePocket: PocketSource {
 
     func usage(_ period: Pocket.Period) async -> PocketRead<Pocket.Usage> {
         guard let id = lists.keys.sorted().first, let source = store?.source(id: id) else { return .failed }
-        guard case .spend(let answer)? = await source.teamRead(.spend(SpendAsk(.usage, period: period.rawValue))), answer.ok, let spent = answer.usage else { return .failed }
+        guard case .spend(let answer)? = await source.teamRead(.spend(SpendAsk(.usage, period: period.rawValue))), answer.ok, var spent = answer.usage else { return .failed }
+        // lampd groups a usage by what is asked (`by`); its `split` is a row opened by model,
+        // whatever `by` says (SpendDesk.split): asked as a split, every grouping was the models.
         var split: [Pocket.Grouping: [CostReport.Row]] = [:]
         for (grouping, by) in [(Pocket.Grouping.role, CostGrouping.role), (.project, .project), (.model, .model)] {
-            if case .spend(let rows)? = await source.teamRead(.spend(SpendAsk(.split, period: period.rawValue, by: by))) { split[grouping] = rows.split ?? [] }
+            if case .spend(let rows)? = await source.teamRead(.spend(SpendAsk(.usage, period: period.rawValue, by: by))), let report = rows.usage?.report {
+                split[grouping] = report.rows
+            }
+        }
+        // Its tasks come with a usage by item alone.
+        if case .spend(let items)? = await source.teamRead(.spend(SpendAsk(.usage, period: period.rawValue, by: .item))), let tasks = items.usage?.tasks {
+            spent.tasks = tasks
         }
         var accounts: [SpendAccount] = []
         if case .spend(let read)? = await source.teamRead(.spend(SpendAsk(.accounts))) { accounts = read.accounts ?? [] }

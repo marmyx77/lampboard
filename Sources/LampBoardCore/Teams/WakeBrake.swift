@@ -171,10 +171,13 @@ public enum WakeBrake {
         guard !asking.isEmpty else { return .nothing }
         if s.stopped { return .hold(.stopped, until: nil) }
         if let person = asking.first(where: { $0.isPerson }) { return .run(person.reason, wakes: pending.map(\.id)) }
-        if s.gathers, let first = asking.map(\.at).min(), s.now < first.addingTimeInterval(gather) {
+        // A routine's moment is the person's word, to the minute: it is neither gathered nor
+        // spaced (R03); what one of it does while another works is its own policy's (R05).
+        let timed = asking.contains { $0.reason == .routine }
+        if s.gathers, !timed, let first = asking.map(\.at).min(), s.now < first.addingTimeInterval(gather) {
             return .hold(.gathering, until: first.addingTimeInterval(gather))
         }
-        if let last = s.lastStart, s.now < last.addingTimeInterval(minInterval) {
+        if !timed, let last = s.lastStart, s.now < last.addingTimeInterval(minInterval) {
             return .hold(.minInterval, until: last.addingTimeInterval(minInterval))
         }
         // One that brings something takes the slow ones with it.

@@ -15,7 +15,8 @@ public enum CrewCauses {
         case .itemGiven, .assigned: return "an item given to it"
         case .itemDelivered: return "an answer delivered"
         case .deadlineFell: return "a deadline that passed"
-        case .personAnswered, .decisionResolved: return "your answer"
+        case .personAnswered, .decisionResolved, .interactionResolved: return "your answer"
+        case .interactionPending: return "a request to it"
         case .personMessage: return "your message"
         case .roleAsked: return "its own ask"
         case .digest: return "the digest"
@@ -35,6 +36,7 @@ public enum CrewCauses {
         case .transientRetry, .maxTurnsRetry, .providerLimitRetry, .workspaceBusyRetry, .processLostRetry: return "another try"
         case .missingComment: return "a run that said nothing"
         case .monitorDue: return "a check"
+        case .routine: return "a routine"
         }
     }
 
@@ -64,10 +66,10 @@ public enum CrewCauses {
         case .startLost?: return "Waits: it could not start, too many times"
         case .behind?: return "After what you asked before it"
         case .itemHeld?: return "Waits: its work is in another run's hands"
-        case .automaticOff?: return "Waits: lampd starts nothing by itself yet"
+        case .automaticOff?: return "Waits: this team's roles do not start by themselves"
         case .interrupted?: return "Told with your next message"
         case .dependency?: return "Waits: its work waits for others"
-        case .rolesOff?: return "Waits: lampd runs only the director yet"
+        case .rolesOff?: return "Waits: this team's roles do not start by themselves"
         }
     }
 

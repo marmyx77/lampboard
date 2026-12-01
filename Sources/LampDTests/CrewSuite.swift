@@ -140,6 +140,7 @@ enum CrewSuite {
                 .init(.draftNew, project: "shop", text: "Returns", draft: "d1"), .init(.draftSet, project: "shop", text: "{}", draft: "d1"), .init(.draftTest, project: "shop", draft: "d1"),
                 .init(.draftFinish, project: "shop", draft: "d1"), .init(.draftDrop, project: "shop", draft: "d1"),
                 .init(.remove, project: "shop", role: "ceo", path: "notes.md"), .init(.save, project: "shop", change: .init(files: ["agents/ceo/AGENTS.md": "x"], was: [:])),
+                .init(.roles, project: "shop", on: true), .init(.clock, project: "shop", role: "ceo", text: CrewClock.Setting(every: 1).text),
             ]
             t.expectEqual(Set(acts.map(\.verb)), Set(CrewAsk.Verb.allCases.filter { !$0.isRead }), "every act there is")
             let files = TeamFolder.read(folder: c.folder).files
@@ -281,8 +282,10 @@ enum CrewSuite {
             t.expectEqual(CrewSuite.ask(c, .init(.discard, project: "shop", role: "ceo", wake: message.wake))?.ok, true)
             t.expectEqual(page(c, "ceo")?.messages.count, 0)
             t.expectEqual(CrewSuite.ask(c, .init(.discard, project: "shop", role: "ceo", wake: message.wake))?.ok, false, "once")
-            t.expectEqual(CrewSuite.ask(c, .init(.give, project: "shop", role: "cto", text: "Anything"))?.ok, false)
-            t.expectEqual(page(c, "cto")?.messages.count, 0, "no word is kept for nobody")
+            // G1: a role of a team lampd runs keeps it, held, until its team's roles start.
+            let kept = CrewSuite.ask(c, .init(.give, project: "shop", role: "cto", text: "Anything"))
+            t.expect(kept?.ok == true && (kept?.words ?? "").contains("lampd team roles on"), kept?.words ?? "")
+            t.expectEqual(page(c, "cto")?.messages.count, 1, "kept for when roles start")
         },
         with("a wake asked under STOP waits, and says why it waits") { t, c in
             try RegistroSwitches(paths: c.paths).setStopped(project: "shop", true)

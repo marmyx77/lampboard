@@ -13,7 +13,7 @@ import LampBoardCore
 ///                  [--why <why only the person>] [--step <command>] [--check <command, exit 0 when done>]
 ///                  [--link <https…>]… [--link-title t]… [--if-nothing <what happens>]
 ///                  (no --session: the conversation it is written from, when that is the project's)
-///   lampd item probe --identity k --ok|--fail|--error
+///   lampd item probe --identity k --ok|--fail [--confirmed]|--error
 ///   lampd item answer --item id [--option o] [--text t] [--seq n] --device d
 ///   lampd item seen|resolve|withdraw --item id [--by who] [--device d]
 ///   lampd item snooze --item id --until <ISO-8601>|+<n>m
@@ -57,7 +57,9 @@ public enum RegistroCommand {
             let key = "\(project):\(identity)"
             let ok: Bool? = o.flag("ok") ? true : (o.flag("fail") ? false : nil)
             guard o.flag("ok") || o.flag("fail") || o.flag("error") else { return .failed("item probe needs --ok, --fail or --error") }
-            return .wrote([RegistroEvent(at: now, .probe(identityKey: key, ok: ok))], echo: key)
+            // A check that waited past its own threshold before it said so: broken now, with no grace on top (G5).
+            if o.flag("confirmed"), ok != false { return .failed("item probe: --confirmed goes with --fail, a failure its check already held") }
+            return .wrote([RegistroEvent(at: now, .probe(identityKey: key, ok: ok, confirmed: o.flag("confirmed") ? true : nil))], echo: key)
 
         case "answer":
             guard let item = need("item"), let device = need("device") else { return .failed("item answer needs --item and --device") }

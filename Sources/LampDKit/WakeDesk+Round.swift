@@ -6,11 +6,12 @@ import LampBoardCore
 /// that are not directors.
 extension TeamWaker {
 
-    /// Whether lampd runs the roles of a team, and not its director alone. Off, as it has
-    /// always been: no verb, no socket and no configuration writes the word (D333).
-    static func runsRoles(_ paths: LampDPaths) -> Bool {
+    /// Whether lampd runs the roles of a team, and not its director alone: the person's word
+    /// for that team (`lampd team roles on`, the team page's switch), or the old word for all
+    /// (D333, D404). No configuration and no agent writes it.
+    static func runsRoles(_ paths: LampDPaths, project: String) -> Bool {
         guard Store.exists(paths), let store = try? Store.open(paths) else { return false }
-        return (try? store.read { try $0.runsRoles() }) ?? false
+        return (try? store.read { try $0.runsRoles(project) }) ?? false
     }
 
     func roles(now: Date, enabled: Set<String>, teams: TeamsConfig, stopped: Bool, projectStopped: (String) -> Bool) -> [String: Wake] {
@@ -21,21 +22,22 @@ extension TeamWaker {
         let gifts = WakeRound.gifts(paths, state, enabled: enabled)
         let due = (try? store.read { try !gifts.isEmpty || WakeRound.isNeeded($0, state, automatic: automatic, now: now) }) ?? false
         if due {
+            // What a role's clock carries in: its standing checks (T-R18), read before the write.
+            let standing = WakeRound.standing(paths, store)
             _ = try? TaskLedger(paths: paths).transact(now: now) { tx in
                 try WakeRound.given(tx, gifts, state, automatic: automatic)
-                try WakeRound.causes(tx, state, teams: teams, enabled: enabled, automatic: automatic)
+                try WakeRound.causes(tx, state, teams: teams, enabled: enabled, automatic: automatic, standing: standing)
             }
         }
         let scopes = (try? store.read { try WakeRound.waiting($0) }) ?? []
         let others = Set(scopes.filter { !WakeDesk.isDirector(paths, $0) && enabled.contains($0.project) })
-        guard Self.runsRoles(paths) else {
-            if !others.isEmpty { _ = try? TaskLedger(paths: paths).transact(now: now) { tx in for scope in others { try WakeRound.keep(tx, scope) } } }
-            return [:]
-        }
+        let running = Set(enabled.filter { Self.runsRoles(paths, project: $0) })
+        let kept = others.filter { !running.contains($0.project) }
+        if !kept.isEmpty { _ = try? TaskLedger(paths: paths).transact(now: now) { tx in for scope in kept { try WakeRound.keep(tx, scope) } } }
         // What is a role's own to hear — the answer to its question, to its proposal — is found by its look.
-        let all = Set(teams.projects.filter { enabled.contains($0.key) }.flatMap { project, team in (team.roles ?? []).filter { $0 != team.director }.map { WakeDesk.Scope(project: project, role: $0) } })
+        let all = Set(teams.projects.filter { running.contains($0.key) }.flatMap { project, team in (team.roles ?? []).filter { $0 != team.director }.map { WakeDesk.Scope(project: project, role: $0) } })
         var out: [String: Wake] = [:]
-        for scope in others.union(all) {
+        for scope in others.filter({ running.contains($0.project) }).union(all) {
             guard let team = teams.projects[scope.project], team.roles?.contains(scope.role) == true else { continue }
             out["\(scope.project)/\(scope.role)"] = wake(project: scope.project, team: team, director: scope.role, now: now)
         }
@@ -44,7 +46,22 @@ extension TeamWaker {
 }
 
 extension StoreTransaction {
-    func runsRoles() throws -> Bool { try RoleSwitch.isOn(word: setting(RoleSwitch.name)) }
+    /// The person's word for the team, or the old one for all (D404).
+    func runsRoles(_ project: String) throws -> Bool {
+        try RoleSwitch.isOn(all: setting(RoleSwitch.name), team: setting(RoleSwitch.name(project: project)))
+    }
+
+    /// The teams whose roles lampd runs.
+    func teamsRunning() throws -> Set<String> {
+        if try RoleSwitch.isOn(word: setting(RoleSwitch.name)) { return ["*"] }
+        let rows = try query("SELECT name FROM engineSettings WHERE name LIKE ? AND value = ?", [.text(RoleSwitch.name + ":%"), .text(RoleSwitch.on)])
+        return Set(rows.compactMap { $0["name"]?.text.map { String($0.dropFirst(RoleSwitch.name.count + 1)) } })
+    }
+
+    /// Whether lampd runs this role by itself: a director, or a role of a team whose roles run.
+    func runsByItself(_ paths: LampDPaths, _ scope: WakeDesk.Scope) throws -> Bool {
+        try WakeDesk.isDirector(paths, scope) || runsRoles(scope.project)
+    }
 }
 
 /// The causes of a look, each written once.
@@ -53,8 +70,9 @@ enum WakeRound {
     /// Something stands that a look may have to write about.
     static func isNeeded(_ tx: StoreTransaction, _ state: RegistroState, automatic: Bool, now: Date) throws -> Bool {
         if try !tx.query("SELECT 1 FROM work LIMIT 1").isEmpty { return true }
-        if automatic, try !tx.query("SELECT 1 FROM roleTimers LIMIT 1").isEmpty { return true }
-        return try automatic && !(tx.query("SELECT 1 FROM wakes WHERE state = 'held' AND holdReason = ? LIMIT 1", [.text(WakeAdmission.Hold.automaticOff.rawValue)]).isEmpty)
+        if try !tx.query("SELECT 1 FROM roleTimers LIMIT 1").isEmpty { return true }
+        let going = try automatic || !tx.teamsRunning().isEmpty
+        return try going && !(tx.query("SELECT 1 FROM wakes WHERE state = 'held' AND holdReason = ? LIMIT 1", [.text(WakeAdmission.Hold.automaticOff.rawValue)]).isEmpty)
     }
 
     struct Gift { var entry: RegistroState.Entry; var role: String; var key: String }
@@ -81,13 +99,26 @@ enum WakeRound {
         }
     }
 
-    static func causes(_ tx: StoreTransaction, _ state: RegistroState, teams: TeamsConfig, enabled: Set<String>, automatic: Bool) throws {
+    static func causes(_ tx: StoreTransaction, _ state: RegistroState, teams: TeamsConfig, enabled: Set<String>, automatic: Bool,
+                       standing: [String: String] = [:]) throws {
         try CheckoutDesk.follow(tx, state)
-        if automatic { try letGo(tx) }
+        try letGo(tx, all: automatic)
         try dependencies(tx, enabled: enabled, automatic: automatic)
         try parents(tx, enabled: enabled, automatic: automatic)
         try stalls(tx, enabled: enabled, automatic: automatic)
-        if automatic { try timers(tx, teams: teams, enabled: enabled) }
+        try comments(tx, state, enabled: enabled)
+        try timers(tx, teams: teams, enabled: enabled, standing: standing)
+    }
+
+    /// The standing checks of each role with a clock, as its timer wake carries them (T-R18).
+    static func standing(_ paths: LampDPaths, _ store: Store) -> [String: String] {
+        guard let timers = try? store.read({ try $0.roleTimers() }), !timers.isEmpty, let desk = try? RoutineDesk(paths: paths) else { return [:] }
+        var out: [String: String] = [:]
+        for timer in timers {
+            let checks = (try? desk.standing(project: timer.scope.project, role: timer.scope.role)) ?? []
+            if let words = StandingCheck.guidance(checks, stamp: EngineRowCodec.stamp) { out["\(timer.scope.project)/\(timer.scope.role)"] = words }
+        }
+        return out
     }
 
     /// The roles with a wake that waits.
@@ -105,15 +136,44 @@ enum WakeRound {
 
     /// The wakes lampd makes by itself are born kept while nothing starts by itself (D242):
     /// what stands ready stays written, and goes when the word is on.
+    /// - Parameter automatic: retries are on. A team whose roles the person let run lets its
+    ///   own go too (D404): what follows from its work is not a retry.
     static func ask(_ tx: StoreTransaction, _ wake: Engine.Wake, automatic: Bool) throws -> Bool {
         let (known, made) = try WakeDesk.request(tx, wake)
-        if made, !automatic, known.state == .requested { try WakeDesk.hold(tx, known, .automaticOff) }
+        let goes = try automatic || tx.runsRoles(wake.project)
+        if made, !goes, known.state == .requested { try WakeDesk.hold(tx, known, .automaticOff) }
         return made
     }
 
-    private static func letGo(_ tx: StoreTransaction) throws {
-        for wake in try tx.all(Engine.Wake.self, where: "state = 'held' AND holdReason = ?", [.text(WakeAdmission.Hold.automaticOff.rawValue)], order: "requestedAt") {
+    /// What was kept for the word goes once it is said: every team's with retries on, else
+    /// those of the teams whose roles run.
+    private static func letGo(_ tx: StoreTransaction, all: Bool) throws {
+        let teams = try tx.teamsRunning()
+        guard all || !teams.isEmpty else { return }
+        for wake in try tx.all(Engine.Wake.self, where: "state = 'held' AND holdReason = ?", [.text(WakeAdmission.Hold.automaticOff.rawValue)], order: "requestedAt")
+        where all || teams.contains("*") || teams.contains(wake.project) {
             try WakeDesk.hold(tx, wake, .gathering)
+        }
+    }
+
+    // MARK: E-W2 issue_commented
+
+    /// The person's words on a piece of work a role has: its role woken for them, once each,
+    /// with them (theirs: an issue comment wakes its assignee).
+    // theirs: server/src/services/issue-assignment-wakeup.ts at dadbc495
+    static func comments(_ tx: StoreTransaction, _ state: RegistroState, enabled: Set<String>) throws {
+        let rows = try tx.all(Engine.Work.self, where: "role IS NOT NULL AND state NOT IN ('done', 'cancelled', 'backlog')", order: "item")
+        for row in rows where enabled.contains(row.project) {
+            guard let role = row.role, let entry = state[row.item] else { continue }
+            for word in entry.thread where word.message.by == "you" && word.message.what == nil && !word.way.delivered && !word.way.unknown {
+                guard tx.at.timeIntervalSince(word.message.at) <= RegistroState.answerWindow, word.message.at >= row.createdAt else { continue }
+                let text = word.message.text.trimmed
+                guard !text.isEmpty else { continue }
+                let wake = WakeDesk.make(.init(project: row.project, role: role), .commented, source: .onDemand, item: row.item,
+                                         payload: .object(["text": .string(text), "message": .string(word.message.id)]),
+                                         by: .person, "you", key: "commented:\(row.item):\(word.message.id)", at: tx.at)
+                _ = try WakeDesk.request(tx, wake)
+            }
         }
     }
 
@@ -198,20 +258,33 @@ enum WakeRound {
     // MARK: E-W21
 
     /// The roles whose time came: claimed and asked for in one write, so that two looks, or
-    /// one that is undone, never lose or double an interval.
-    static func timers(_ tx: StoreTransaction, teams: TeamsConfig, enabled: Set<String>) throws {
+    /// one that is undone, never lose or double an interval. A role lampd does not run by
+    /// itself has its clock left where it is. One whose clock rings only with work, and has
+    /// none, writes why once and is then disarmed, its baseline left, until it has some (D404;
+    /// theirs writes nothing and disarms at once: the one receipt is ours, so that the role's
+    /// page says why it did not run).
+    static func timers(_ tx: StoreTransaction, teams: TeamsConfig, enabled: Set<String>, standing: [String: String] = [:]) throws {
         for timer in try tx.roleTimers() where enabled.contains(timer.scope.project) {
-            guard let due = try tx.due(timer, now: tx.at), due <= tx.at else { continue }
-            guard teams.projects[timer.scope.project].map({ $0.director == timer.scope.role || $0.roles?.contains(timer.scope.role) == true }) == true else { continue }
+            guard let team = teams.projects[timer.scope.project], team.director == timer.scope.role || team.roles?.contains(timer.scope.role) == true else { continue }
+            let director = team.mode == .org && team.director == timer.scope.role
+            guard try director || tx.runsRoles(timer.scope.project) else { continue }
+            guard let due = try tx.due(timer, now: tx.at, ignoringWork: !tx.idleSaid(timer.scope)), due <= tx.at else { continue }
             if try tx.pause(of: timer.scope) != nil { continue }
             if try tx.notInvokable(timer.scope) != nil { continue }
             guard try tx.claim(timer, at: tx.at) else { continue }
-            let key = WakeKey.monitor("timer:\(timer.scope.project)/\(timer.scope.role)", due: due)
+            let name = "\(timer.scope.project)/\(timer.scope.role)"
+            let key = WakeKey.monitor("timer:\(name)", due: due)
             let item = try tx.query("SELECT item FROM work WHERE project = ? AND role = ? AND run IS NULL AND state IN ('in_progress', 'todo') ORDER BY state, createdAt, item LIMIT 1",
                                     [.text(timer.scope.project), .text(timer.scope.role)]).first?["item"]?.text
-            _ = try ask(tx, WakeDesk.make(timer.scope, .timer, source: .timer, item: item, by: .lampd, "timer", key: key, at: tx.at), automatic: true)
+            let payload: Engine.JSON? = standing[name].map { .object(["why": .string($0), "standing": .bool(true)]) }
+            let (wake, made) = try WakeDesk.request(tx, WakeDesk.make(timer.scope, .timer, source: .timer, item: item, payload: payload, by: .lampd, Self.clock, key: key, at: tx.at))
+            // theirs: server/src/services/heartbeat/queue.ts#enqueueWakeup heartbeat.timer.no_actionable_work at dadbc495
+            if made, timer.policy.onlyWithWork, try !tx.hasWork(timer.scope) { try WakeDesk.skip(tx, wake, .noWork) }
         }
     }
+
+    /// Who rings a role's clock.
+    static let clock = "timer"
 }
 
 extension WakeState {
@@ -256,14 +329,30 @@ extension StoreTransaction {
     }
 
     /// When a role's clock is next due; nil for never as things stand.
-    func due(_ timer: RoleTimer, now: Date) throws -> Date? {
+    /// - Parameter ignoringWork: when it rings, whatever there is to do: a clock that rings with
+    ///   nothing to do writes why it did not run.
+    func due(_ timer: RoleTimer, now: Date, ignoringWork: Bool = false) throws -> Date? {
         guard !timer.policy.isQuiet else { return nil }
-        let scope: [SQLValue] = [.text(timer.scope.project), .text(timer.scope.role)]
         let ended = try lastEnd(timer.scope)
         let last = [timer.last.flatMap(EngineRowCodec.date), ended, timer.createdAt].compactMap { $0 }.max() ?? now
-        let work = try timer.policy.onlyWithWork ? !query("SELECT 1 FROM work WHERE project = ? AND role = ? AND state IN ('todo', 'in_progress') LIMIT 1", scope).isEmpty : true
+        let work = try ignoringWork || !timer.policy.onlyWithWork || hasWork(timer.scope)
         return timer.policy.due(last: last, hasWork: work, cap: try cap(timer, now: now), now: now)
     }
+
+    /// Work of its own to be done or in progress (theirs: an assigned todo or in_progress issue).
+    func hasWork(_ scope: WakeDesk.Scope) throws -> Bool {
+        try !query("SELECT 1 FROM work WHERE project = ? AND role = ? AND state IN ('todo', 'in_progress') LIMIT 1", [.text(scope.project), .text(scope.role)]).isEmpty
+    }
+
+    /// Its clock rang with no work, and said so, and it has had no work since: disarmed.
+    func idleSaid(_ scope: WakeDesk.Scope) throws -> Bool {
+        let last = try all(Engine.Wake.self, where: "project = ? AND role = ? AND reason = ? AND actor = ?",
+                           [.text(scope.project), .text(scope.role), .text(WakeReason.timer.rawValue), .text(WakeRound.clock)], order: "requestedAt DESC, rowid DESC LIMIT 1").first
+        return last?.state == .skipped && last?.error == WakeAdmission.Skip.noWork.rawValue
+    }
+
+    /// A role's clock, when it has one.
+    func roleTimer(_ scope: WakeDesk.Scope) throws -> RoleTimer? { try roleTimers().first { $0.scope == scope } }
 
     func cap(_ timer: RoleTimer, now: Date) throws -> TimerPolicy.Cap? {
         let day = TimerPolicy.day(now)
@@ -286,9 +375,10 @@ extension StoreTransaction {
 
 extension WakeDesk {
     /// The next moment a timer of a role is due (E-W21).
-    static func nextTimer(_ tx: StoreTransaction, after: Date) throws -> Date? {
-        // Off, a role's clock is nobody's deadline (D242).
-        guard RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name)) else { return nil }
-        return try tx.roleTimers().compactMap { try tx.due($0, now: after) }.filter { $0 > after }.min()
+    /// Armed, not polled; a role lampd does not run by itself is nobody's deadline (D404).
+    static func nextTimer(_ tx: StoreTransaction, after: Date, paths: LampDPaths? = nil) throws -> Date? {
+        try tx.roleTimers().filter { timer in
+            try tx.runsRoles(timer.scope.project) || paths.map { isDirector($0, timer.scope) } ?? false
+        }.compactMap { try tx.due($0, now: after, ignoringWork: !tx.idleSaid($0.scope)) }.filter { $0 > after }.min()
     }
 }

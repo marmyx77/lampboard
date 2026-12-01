@@ -95,6 +95,9 @@ public struct RoleHireDesk {
         if entry.item.source.via == TeamEdits.via {
             return (answers + ["withdraw"]).contains(verb) ? "a change of the team's files is the person's to answer for (\(why))" : nil
         }
+        if entry.item.source.via == TeamRegistration.via {
+            return (answers + ["withdraw"]).contains(verb) ? "a new team is the person's to register (\(why))" : nil
+        }
         guard entry.item.proposal != nil || entry.item.kind == .roleProposal else { return nil }
         // Another's is another's to take back; put off or marked read, it is the person who has not seen it.
         if verb == "withdraw", actor.isAgent, !Self.wrote(entry, actor: actor, session: session) { return "\(item) was proposed by another: its proposer takes it back (\(why))" }

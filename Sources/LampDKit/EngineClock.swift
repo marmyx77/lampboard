@@ -19,10 +19,18 @@ public struct EngineClock {
     /// moment is found by the write that made it.
     public func next(after: Date) -> Date? {
         guard Store.exists(paths), let store = try? Store.open(paths) else { return nil }
-        return (try? store.read { tx in try Self.next(tx, after: after) }) ?? nil
+        let engine = (try? store.read { tx in try Self.next(tx, after: after, paths: paths) }) ?? nil
+        return [engine, Self.routineDue(paths, after: after)].compactMap { $0 }.min()
     }
 
-    static func next(_ tx: StoreTransaction, after: Date, built: Set<RetrySwitch.Brake> = RetrySwitch.built) throws -> Date? {
+    /// A routine's next moment, when the person turned the routines on (R03): the
+    /// round is the backstop, this is its exact time.
+    static func routineDue(_ paths: LampDPaths, after: Date) -> Date? {
+        guard let desk = try? RoutineDesk(paths: paths), (try? desk.switchState().isOn) == true else { return nil }
+        return (try? desk.nextDue()).flatMap { $0 }.flatMap { $0 > after ? $0 : nil }
+    }
+
+    static func next(_ tx: StoreTransaction, after: Date, built: Set<RetrySwitch.Brake> = RetrySwitch.built, paths: LampDPaths? = nil) throws -> Date? {
         var out: [Date] = []
         func earliest(_ sql: String) throws {
             if let at = try tx.query(sql, [.text(EngineRowCodec.stamp(after))]).first?["at"]?.text.flatMap(EngineRowCodec.date) { out.append(at) }
@@ -32,7 +40,7 @@ public struct EngineClock {
         if RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: built) { try earliest("SELECT min(notBefore) AS at FROM runs WHERE state = 'scheduled' AND notBefore > ?") }
         out += try TaskExecutor.recoveryMoments(tx, after: after)
         if let at = try RetryDesk.next(tx, after: after) { out.append(at) }
-        if let at = try WakeDesk.nextTimer(tx, after: after) { out.append(at) }
+        if let at = try WakeDesk.nextTimer(tx, after: after, paths: paths) { out.append(at) }
         return out.min()
     }
 
@@ -61,6 +69,8 @@ public struct EngineClock {
         let config = LampDConfig.load(paths.configFile).config
         guard config.executor, let waker = waker ?? TeamWaker.live(paths: paths, config: config) else { return }
         let switches = RegistroSwitches(paths: paths)
+        // A routine due now is received, and its wake given to a run in the same look.
+        _ = try? RoutineRound.live(paths: paths, config: config, now: { now }).run(now: { now })
         waker.start(now: now, enabled: config.teams, teams: TeamsConfig.load(paths.teamsFile), stopped: switches.stopped,
                     projectStopped: { switches.projectStopped($0) })
     }
@@ -73,7 +83,7 @@ extension LampDService {
         while waited < RegistroRound.every && !state.synchronized({ stopping }) {
             Thread.sleep(forTimeInterval: 1)
             waited += 1
-            if config.registro, clock.isDue(now: Date()) { EngineClock.tick(paths, now: Date()) }
+            if clock.isDue(now: Date()), LampDConfig.load(paths.configFile).config.registro { EngineClock.tick(paths, now: Date()) }
         }
     }
 }

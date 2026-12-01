@@ -83,7 +83,8 @@ struct HubRoleSettings: View {
                     }
                 }
                 GridRow {
-                    CrewLabelled(label: "Wakes") { fixed(TeamChange.wake(role.settings).capitalizedFirst) }
+                    // lampd's clock, not the file's: what is shown is what rings (E-W21).
+                    CrewLabelled(label: "Wakes") { fixed(HubRoleWakes.clockLine(context.page?.clock)) }
                     CrewLabelled(label: "Runs") { fixed(TeamPickers.runs.first { $0.value == role.settings.runs }?.label ?? role.settings.runs.rawValue) }
                 }
                 GridRow {
@@ -99,6 +100,7 @@ struct HubRoleSettings: View {
             Text(TeamStanding.roles(teams.place(context.ref))).crewWords(12).foregroundStyle(HubPalette.muted).frame(maxWidth: 640, alignment: .leading).padding(.top, 8)
             Text(CrewOff.settings).crewWords(12).foregroundStyle(HubPalette.muted).frame(maxWidth: 640, alignment: .leading).padding(.top, 4)
             switches
+            if context.host != nil { HubRoleClockEditor(crew: crew, context: context) }
             if let problem { Text(problem).crewWords(12.5).foregroundStyle(CrewInk.redInk).padding(.top, 10).accessibilityIdentifier("hub.role.settings.problem") }
             if look.testing { hint("Testing these settings, nothing is saved…") }
             else if let test = look.test, test.agent == AgentChoice(role.settings.agent).rawValue {

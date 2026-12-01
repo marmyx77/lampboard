@@ -14,8 +14,9 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
     public enum Change: Codable, Sendable, Hashable {
         /// A new item (or, with a known identity key, the same one again).
         case created(RegistroItem)
-        /// A probe of a problem ran. `ok` nil means the probe itself erred.
-        case probe(identityKey: String, ok: Bool?)
+        /// A probe of a problem ran. `ok` nil means the probe itself erred. `confirmed`: a failure
+        /// its check already held past a threshold of its own, broken at once with no grace (G5).
+        case probe(identityKey: String, ok: Bool?, confirmed: Bool? = nil)
         /// An answer bound to the item's id: an option, the item's Reply…, the
         /// marker. `seq` is the conversation's position the person read.
         /// `version` is the one of what it asks the person read (D200).

@@ -368,6 +368,20 @@ enum RecurringSuite {
             t.expectEqual(wire?.routines.first?.busy, .join)
             t.expectEqual(wire?.timer, false, "what is not said is not so")
             t.expectEqual(wire?.can, [])
+            t.expectNil(wire?.calls, "nor a road for calls")
+        },
+        TestCase("A call's address: whole where its machine hears calls from outside, its path alone where only the machine can call it; who can reach it, said (R08)") { t in
+            t.expectEqual(RecurringWords.callAddress("/r/abc", road: nil), "/r/abc")
+            t.expectEqual(RecurringWords.callAddress("/r/abc", road: "192.0.2.7:31010"), "http://192.0.2.7:31010/r/abc")
+            t.expectEqual(RecurringWords.callReach(road: nil, machine: "demo-node"), "Only demo-node itself can call it: calls from outside are off there (routineCalls in lampd's configuration).")
+            t.expectEqual(RecurringWords.callReach(road: "192.0.2.7:31010", machine: "demo-node"), "Heard on 192.0.2.7 only.")
+            t.expectEqual(RecurringWords.callReach(road: "0.0.0.0:31010", machine: "demo-node"), "Heard on every network demo-node is on, port 31010.")
+            t.expect(RecurringWords.anyoneCalls(road: nil).hasPrefix("Anything on its machine"), "nobody outside")
+            t.expect(RecurringWords.anyoneCalls(road: "0.0.0.0:31010").hasPrefix("Anyone who can reach"), "anyone who reaches it")
+            var wire = RoutinesWire(at: Date(timeIntervalSince1970: 0), carries: true)
+            wire.calls = "192.0.2.7:31010"
+            let read = (try? JSONEncoder().encode(wire)).flatMap { try? JSONDecoder().decode(RoutinesWire.self, from: $0) }
+            t.expectEqual([read?.calls, read?.carries == true ? "carries" : "waits"], ["192.0.2.7:31010", "carries"])
         },
     ])
 }

@@ -25,9 +25,19 @@ public struct RequestFacts: Codable, Sendable, Hashable {
     public var bundle: Engine.JSON?
     /// Of a decision, the items that moved since it was proposed: what is strict about them is not done.
     public var changed: [String]?
+    /// The task whose run asked it: what one obligation of an approval and a review is about (A-A22).
+    public var task: String?
+    /// The role it is addressed to, as `project/role` (A-A07).
+    public var addressee: String?
+    /// Who may answer it, in words: lampd's, never guessed by an app (A-U05).
+    public var mayAnswer: AudienceWords.Said?
 
     public init(v: Int = RequestFacts.version, kind: String, state: String, title: String? = nil, summary: String? = nil, payload: Engine.JSON? = nil,
-                result: Engine.JSON? = nil, cut: Bool? = nil, bound: Engine.JSON? = nil, preparing: Bool? = nil, bundle: Engine.JSON? = nil, changed: [String]? = nil) {
+                result: Engine.JSON? = nil, cut: Bool? = nil, bound: Engine.JSON? = nil, preparing: Bool? = nil, bundle: Engine.JSON? = nil, changed: [String]? = nil,
+                task: String? = nil, addressee: String? = nil, mayAnswer: AudienceWords.Said? = nil) {
+        self.task = task
+        self.addressee = addressee
+        self.mayAnswer = mayAnswer
         self.v = v
         self.kind = kind
         self.state = state
@@ -53,12 +63,16 @@ public struct RequestFacts: Codable, Sendable, Hashable {
 
     /// The whole of a stored row (`RequestDesk`).
     /// - Parameter preparing: the run that asks is still at work.
-    public static func whole(_ row: Engine.Request, preparing: Bool = false, changed: [String]? = nil) -> RequestFacts {
+    /// - Parameter creator: who asked it, by the name the person knows it by.
+    public static func whole(_ row: Engine.Request, preparing: Bool = false, changed: [String]? = nil, creator: String? = nil) -> RequestFacts {
         guard case .object(let fields) = row.payload else { return RequestFacts(kind: row.kind.rawValue, state: row.state.rawValue) }
         func text(_ name: String) -> String? { if case .string(let value)? = fields[name] { return value }; return nil }
         return RequestFacts(kind: row.kind.rawValue, state: row.state.rawValue, title: text("title"), summary: text("summary"),
                             payload: fields["payload"], result: row.result, bound: row.bound,
-                            preparing: preparing && row.state == .pending ? true : nil, bundle: fields["bundle"], changed: row.state == .pending ? changed : nil)
+                            preparing: preparing && row.state == .pending ? true : nil, bundle: fields["bundle"], changed: row.state == .pending ? changed : nil,
+                            task: row.sourceRun.flatMap { $0.split(separator: "#").first.map(String.init) },
+                            addressee: row.addressee,
+                            mayAnswer: AudienceWords.said(ResolverPolicy.snapshot(column: row.resolver), creator: creator, addressee: row.addressee))
     }
 
     /// What travels beside a row.

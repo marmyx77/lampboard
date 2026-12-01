@@ -112,7 +112,7 @@ enum WorkWakesSuite {
 
         TestCase("D333: lampd runs no role but a director until its own word is on: receipts wait, and a fresh machine has it off") { t in
             with(t, roles: false) { s in
-                t.expect(!TeamWaker.runsRoles(s.p), "off, as it has always been")
+                t.expect(!TeamWaker.runsRoles(s.p, project: "shop"), "off, as it has always been")
                 _ = s.person(["assign", "--item", "a", "--to", "qa"])
                 _ = TeamCommand.queueWake(paths: s.p, project: "shop", role: "qa", text: "Look.", now: s.now)
                 let before = s.units.count
@@ -132,8 +132,8 @@ enum WorkWakesSuite {
             }
         },
 
-        TestCase("D335, D332: given by a director from its run while nothing starts by itself: kept, then once; by nobody of another team; a role that takes its own wakes nobody") { t in
-            with(t, automatic: false) { s in
+        TestCase("D335, D332, D404: given by a director from its run while the team's roles do not start: kept, then once on the person's word, retries off; by nobody of another team; a role that takes its own wakes nobody") { t in
+            with(t, roles: false, automatic: false) { s in
                 _ = s.person(["assign", "--item", "a", "--to", "ceo", "--backlog"])
                 t.expectEqual(s.by("ceo", ["assign", "--item", "a", "--to", "qa"]).code, 0)
                 t.expectEqual(s.by("ceo", ["assign", "--item", "b", "--to", "ceo"]).code, 0)
@@ -141,8 +141,8 @@ enum WorkWakesSuite {
                 t.expectEqual(s.wakes(), ["qa issue_assigned:a held(automatic_off)"])
                 s.put(RetrySwitch.name)
                 s.settle(3)
-                t.expectEqual(s.wakes(), ["qa issue_assigned:a held(automatic_off)"], "the word alone, with no brakes, is off")
-                s.m.executor.brakes = Set(RetrySwitch.Brake.allCases)
+                t.expectEqual(s.wakes(), ["qa issue_assigned:a held(automatic_off)"], "the word of retries, with no brakes, is not the team's")
+                s.put(RoleSwitch.name(project: "shop"))
                 s.settle(5)
                 t.expectEqual(s.wakes(), ["qa issue_assigned:a delivered"])
                 t.expectEqual(WorkCommand.run(["assign", "--item", "c", "--to", "qa"], paths: s.p, caller: .run(id: "x#1", project: "other", role: "ceo"), now: s.now).code, 2)
@@ -154,8 +154,8 @@ enum WorkWakesSuite {
             }
         },
 
-        TestCase("T-C12: an item given to a role on the Mac or the phone is its work, once for each gift; kept while nothing starts by itself; whatever the person says after stands") { t in
-            with(t, automatic: false) { s in
+        TestCase("T-C12: an item given to a role on the Mac or the phone is its work, once for each gift; kept while its team's roles do not start; whatever the person says after stands") { t in
+            with(t, roles: false, automatic: false) { s in
                 try RegistroStore(paths: s.p).append([RegistroEvent(at: s.now, .given(item: "a", to: "shop/qa"))])
                 s.settle(3)
                 t.expectEqual(s.wakes("qa"), ["qa issue_assigned:a held(automatic_off)"])

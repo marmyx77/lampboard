@@ -10118,7 +10118,45 @@ stay in the Inbox as waiting.
 
 **Signal to revisit.** A question answered in the Inbox while the session's own dialog still asks it.
 
-## D404 · Claude Code runs on ACP by default; the command line is said
+## D404 · A team's roles start by themselves on the person's word for that team; a role's clock is theirs
+
+Proposed by the wake lane (agent), 1 December 2026, for the alpha; the owner ratifies. It takes up
+D333's and D335's «signal to revisit» (the owner's yes) and leaves D242 as it is.
+
+**Decided.**
+- `RoleSwitch` is a word for each team (`rolesRun:<project>`), written by the person alone:
+  `lampd team roles --project p on|off` (refused to an agent, `PersonOnly`) and the team page's
+  «Roles start by themselves». No update, configuration or agent writes it. On, it also turns
+  lampd's engine on for that project: `registro`, `executor` and the project in `teams`, the rest
+  of the configuration as it was. The Registro's loop reads the configuration at each round, so
+  no restart is needed.
+- With the word on, every role of the team is woken by what is its own: work given to it, by the
+  person or by another role; a comment of the person's on its work (`issue_commented`, new here);
+  an answer to its question or its proposal; what it waited for, done; its parts, done; a stall of
+  what it waits for; its clock. What follows from the team's work is not a retry: retries stay
+  behind `RetrySwitch` and its brakes (D242).
+- A role's clock (E-W21, T-R28) is kept in lampd's store, never in the team's folder, so that no
+  role gives itself more: `lampd work timer` and the role's Settings («Wakes»). Its knobs are
+  Paperclip's and each acts: every, only with work of its own (a ring with none is a skip with its
+  receipt, and no model is asked), woken by anything else, runs and cents a UTC day (held until
+  the next UTC midnight, whatever woke it; zero is never). The interval is claimed once. The
+  clock is the engine's deadline, armed, not polled. A director's clock rings with the word off.
+- What a timer wake carries: the role's standing checks (T-R18), as their guidance.
+- `maxConcurrentRuns` is not a knob: a role has one run at a time here (E-Q3's).
+- `wake`/`every` in the team's sidecar are what a team suggests, and change nothing by themselves;
+  `lampd team live` says the clock lampd runs («every 15 min», «no clock»), the file's as «suggested».
+- A role's wake while its team's roles do not start is kept, held `roles_off`, never skipped, and
+  goes on the word (G1); the card of open work nobody will pick up names that cause and the
+  command (G12). `lampd agents allow` lets any role of the team, not its director alone.
+- A run whose share does not fit in what is left of its cap gets the held card («Raise it to … /
+  Keep it waiting»), kept while it does not fit (G7).
+
+**Why.** The owner wants a team that really runs (1 December). In 3.0 only the director ever
+started, and no role's clock ever rang, director included (audit of 3.0.0, facts 2 and 3).
+
+**Signal to revisit.** A team that spends more in a night than its caps say: then the brakes of
+D242 come first.
+## D405 · Claude Code runs on ACP by default; the command line is said
 
 **Decided.** By the owner, 1 December 2026 (E-E33, option B): every Claude run starts on the Agent
 Client Protocol, through the bridge `claude-agent-acp` pinned at 0.107.3, unless the person sets a

@@ -51,6 +51,12 @@ extension TeamWaker {
         facts.limitUntil = LimitDesk(paths: paths).until(spec("-", team: team, agent: agent), scope: scope, asked: asked, now: now)
         facts.budget = TaskExecutor.budgetBlocks(paths, project: scope.project, role: scope.role, account: TaskExecutor.accountKey(spec("-", team: team, agent: agent)))
         facts.notInvokable = (try? Store.open(paths).read { try $0.notInvokable(scope) }) ?? nil
+        // The role's own clock and caps (E-W4, E-W21): what it says of the wakes that are not it.
+        if let clock = (try? Store.open(paths).read { try $0.clockFacts(scope, now: now) }) ?? nil {
+            facts.timerOff = clock.timerOff
+            facts.onDemandOff = clock.onDemandOff
+            facts.dailyCapUntil = clock.capUntil
+        }
         let last = ((try? Store.open(paths).read { try $0.lastEnd(scope) }) ?? nil)
         let seen = (try? Store.open(paths).read { try WakeDesk.lastRead($0, scope) }) ?? nil
         let entries = desk.entries(state, scope, since: seen, now: now)
@@ -88,6 +94,21 @@ extension TeamWaker {
 }
 
 extension StoreTransaction {
+
+    struct ClockFacts: Equatable { var timerOff: Bool; var onDemandOff: Bool; var capUntil: Date? }
+
+    /// What a role's clock says of its wakes now: off, deaf to anything but its clock, or at
+    /// its cap of the day until the next UTC midnight (theirs: the daily cap is checked before
+    /// any run of the agent is queued, whatever woke it).
+    // theirs: server/src/services/heartbeat/queue.ts#enqueueWakeup (getHeartbeatDailyCapBlock) at dadbc495
+    func clockFacts(_ scope: WakeDesk.Scope, now: Date) throws -> ClockFacts? {
+        guard scope.task == nil, let timer = try roleTimer(scope) else { return nil }
+        let cap = try cap(timer, now: now)
+        // theirs: server/src/services/heartbeat/timer-policy.ts zero cap = never at dadbc495
+        let never = timer.policy.dailyRuns == 0 || timer.policy.dailyMicroUsd == 0
+        return ClockFacts(timerOff: !timer.policy.enabled || timer.policy.every <= 0, onDemandOff: !timer.policy.onDemand,
+                          capUntil: cap != nil || never ? (never ? Date.distantFuture : TimerPolicy.day(now).end) : nil)
+    }
 
     /// A role with a run that can be neither proven dead nor finished: the person is asked.
     func unproven(_ scope: WakeDesk.Scope) throws -> Bool {

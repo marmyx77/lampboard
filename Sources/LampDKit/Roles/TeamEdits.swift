@@ -27,6 +27,7 @@ public struct TeamEdits {
             }
         }
         TeamEdits(paths: paths, now: { now }).settle()
+        TeamRegistration(paths: paths, now: { now }).settle()
     }
 
     /// The change since the last look, kept; every change made while a run was going in the
@@ -92,14 +93,16 @@ public struct TeamEdits {
         let runs = (save.run ?? "").components(separatedBy: ",").map { ($0, Self.role(of: $0, project: save.project, in: paths)) }
         let roles = Set(runs.compactMap(\.1)).sorted(), others = runs.filter { $0.1 == nil }.map { "\($0.0) (a run of no role of the team)" }.sorted()
         let who = runs.isEmpty || save.run == nil ? "somebody" : roles.count == 1 && others.isEmpty ? roles[0] : roles.isEmpty && others.count == 1 ? "a run of no role of the team" : "a run of \((roles + others).joined(separator: " or "))"
-        let own = roles.count == 1 && others.isEmpty && mine.allSatisfy { $0.path.hasPrefix("agents/\(roles[0])/") }
+        // The runs were going since the last look, but none when the files were written: nobody's run (G10).
+        let byNoRun = save.run != nil && Self.noRunWent(at: Self.written(mine, folder: TeamsConfig.load(paths.teamsFile).projects[save.project]?.folder), of: runs.map(\.0), paths: paths)
+        let own = !byNoRun && roles.count == 1 && others.isEmpty && mine.allSatisfy { $0.path.hasPrefix("agents/\(roles[0])/") }
         let team = TeamsConfig.load(paths.teamsFile).projects[save.project]
         let detail = mine.map(Self.lines).joined(separator: "\n\n")
         // Its name said first, and one nobody can guess: an item written under it is this one.
         let id = save.item ?? "team-files-\(save.project)-\(save.seq)-" + UUID().uuidString.prefix(8).lowercased()
         try name(id)
         var item = RegistroItem(
-            id: id, kind: .question, title: own ? "\(who) changed its own instructions" : "\(who) changed the team's files",
+            id: id, kind: .question, title: byNoRun ? "The team's files changed on the disk, not by a run" : own ? "\(who) changed its own instructions" : "\(who) changed the team's files",
             detail: TeamRevision.summary(changes: save.changes, files: mine.map(\.path), restored: false) + ".\n\n" + detail,
             owner: ItemOwner(project: save.project), account: team?.account ?? "default", author: RoleProposal.maker,
             source: ItemSource(text: "\(save.project), change \(save.seq)", via: Self.via), createdAt: now(),
@@ -107,6 +110,27 @@ public struct TeamEdits {
             why: "A role's words, its permissions and its cap are yours. The change is on the disk: it holds until you say.")
         item.edition = 1
         try RegistroStore(paths: paths).append(RegistroEvent(at: now(), .created(item)))
+    }
+
+    /// When the files a change names were last written, as the disk says: those still as the change left them.
+    static func written(_ files: [TeamSaveFile], folder: String?) -> [Date] {
+        guard let folder else { return [] }
+        return files.compactMap { file in
+            let path = folder + "/" + file.path
+            guard file.afterSha != nil, let text = file.afterText, (try? String(contentsOfFile: path, encoding: .utf8)) == text else { return nil }
+            return (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+        }
+    }
+
+    /// Every file it could read was written after each of these runs had ended (G10). False when
+    /// no time could be read, or a run goes on or its end is not known: then the runs since the
+    /// last look are named, as before.
+    static func noRunWent(at times: [Date], of runs: [String], paths: LampDPaths) -> Bool {
+        guard !times.isEmpty, !runs.isEmpty, Store.exists(paths), let store = try? Store.open(paths) else { return false }
+        let ends: [Date] = runs.compactMap { id in ((try? store.read({ try $0.get(Engine.Run.self, id) })) ?? nil)?.endedAt }
+        guard ends.count == runs.count, let last = ends.max() else { return false }
+        // Two seconds for a clock that writes a file's time coarser than a run's.
+        return times.allSatisfy { $0 > last.addingTimeInterval(2) }
     }
 
     /// What cannot be read, in words.

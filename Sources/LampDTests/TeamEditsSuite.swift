@@ -91,6 +91,26 @@ enum TeamEditsSuite {
             t.expectEqual(TeamDeskSuite.rows(b).last?.item, TeamEdits.nothing, "and is not looked at again")
             t.expectEqual(TeamDeskSuite.rows(b)[1].run, "core-cto-2#1,core-qa-1#1")
         },
+        bench("G10: written on the disk after the run had ended, before the next look: changed on the disk, not by a run; asked all the same, and the run is still named in its history") { t, b in
+            round(b)
+            b.start("qa")
+            round(b)
+            try ended(b, "qa")
+            b.later(30)
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "Another agent wrote this."))
+            // The disk's own time of it: after the run's end, as the ledger's clock says it.
+            try FileManager.default.setAttributes([.modificationDate: b.now], ofItemAtPath: b.folder + "/" + entry)
+            round(b)
+            t.expectEqual(items(b).map(\.item.title), ["The team's files changed on the disk, not by a run"])
+            t.expectEqual(TeamDeskSuite.rows(b).last?.run, "core-qa-1#1", "the runs since the last look are kept")
+            t.expectEqual(items(b).first?.item.options.map(\.id), ["keep", "restore"], "still the person's to keep")
+            // Written while it went: its own.
+            b.start("qa")
+            TeamDeskSuite.put(b, entry, TeamDeskSuite.words(b, "The run wrote this."))
+            try FileManager.default.setAttributes([.modificationDate: b.now], ofItemAtPath: b.folder + "/" + entry)
+            round(b)
+            t.expectEqual(items(b).last?.item.title, "qa changed its own instructions")
+        },
         bench("a change of a run's that a save found before the round did is asked about all the same, once") { t, b in
             round(b)
             b.start("qa")

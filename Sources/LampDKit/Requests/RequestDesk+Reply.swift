@@ -140,17 +140,19 @@ extension RequestDesk {
         var cancelled: [String] = []
         // Only a team this machine reads says that one of its roles is gone: a file not read says nothing.
         let teams = TeamsConfig.load(paths.teamsFile).projects
+        let state = RegistroStore(paths: paths).state()
         for row in pending {
             guard let addressee = row.addressee, let project = addressee.split(separator: "/").first, teams[String(project)] != nil,
                   standing(addressee) == .gone else { continue }
             let result = Self.closing(over: row.result, ["outcome": .string(Self.goneOutcome), "reason": .string("Cancelled because the addressed agent was removed")])
             let won = try store.write { tx -> Bool in
-                guard try tx.move(Engine.Request.self, row.item, seen: .pending, version: row.version, event: .cancel, by: "addressee gone", change: {
+                guard let moved = try tx.move(Engine.Request.self, row.item, seen: .pending, version: row.version, event: .cancel, by: "addressee gone", change: {
                     $0.result = result
                     $0.resolvedBy = "lampd"
                     $0.resolvedAt = now
-                }).won != nil else { return false }
+                }).won else { return false }
                 try tx.post(RegistroEvent(at: now, .withdrawn(item: row.item, by: "lampd")))
+                try RequestWakes.settled(tx, moved, entry: state[row.item], by: "lampd")
                 return true
             }
             if won { cancelled.append(row.item) }

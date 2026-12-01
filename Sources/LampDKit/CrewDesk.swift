@@ -138,6 +138,8 @@ public struct CrewDesk {
         case .purge: return said(ask, RolePurge.run(paths: paths, project: ask.project, role: ask.role ?? "", caller: caller), fine: [0])
         case .revise: return said(ask, RoleHireDesk.live(paths, environment: environment).answer(project: ask.project, role: ask.role ?? "", yes: false, note: ask.text, caller: caller), fine: [0])
         case .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop: return draft(ask)
+        case .roles: return said(ask, TeamCommand.roles(paths: paths, project: ask.project, word: ask.on == true ? RoleSwitch.on : RoleSwitch.off, by: Self.by, now: now()), fine: [0])
+        case .clock: return clock(ask)
         case .team, .role, .log, .files, .file, .history: return no(ask, "not done")
         }
     }
@@ -193,8 +195,27 @@ public struct CrewDesk {
             return no(ask, "\(scope.role) is not a role of \(ask.project)")
         }
         // Nothing here would ever pick it up: no word is kept for nobody.
-        guard TeamCommand.executorRuns(paths, scope) else { return no(ask, "lampd wakes \(scope.role) on its own trigger only") }
+        let config = LampDConfig.load(paths.configFile).config
+        guard TeamCommand.executorRuns(paths, scope) else {
+            guard config.executor, config.teams.contains(ask.project) else { return no(ask, "lampd wakes \(scope.role) on its own trigger only") }
+            // Kept for when the team's roles start (G1): the round holds it as roles_off, and says why.
+            let out = TeamCommand.queueWake(paths: paths, project: ask.project, role: ask.role, text: text, now: now())
+            let stoppedToo = out.code == 3 && out.text.contains("is kept")
+            guard out.code == 0 || stoppedToo else { return said(ask, out) }
+            return yes(ask, (stoppedToo ? out.text + ". " : "") + "Kept: \(scope.role) waits: \(RecoveryDesk.notRun(ask.project))")
+        }
         return said(ask, TeamCommand.queueWake(paths: paths, project: ask.project, role: ask.role, text: text, now: now()))
+    }
+
+    /// A role's clock, the person's word (E-W21): kept by lampd, never in the team's folder.
+    private func clock(_ ask: CrewAsk) -> CrewAnswer {
+        let scope = WakeDesk.Scope(project: ask.project, role: ask.role ?? "")
+        guard let team = TeamsConfig.load(paths.teamsFile).projects[ask.project], team.director == scope.role || team.roles?.contains(scope.role) == true else {
+            return no(ask, "\(scope.role) is not a role of \(ask.project)")
+        }
+        guard let setting = ask.text.flatMap(CrewClock.Setting.read) else { return no(ask, "not a clock") }
+        do { return yes(ask, try WorkCommand.setClock(paths, scope, TimerPolicy(setting), by: Self.by, now: now())) }
+        catch let refused as CheckoutDesk.Refused { return no(ask, refused.description) } catch { return no(ask, "\(error)") }
     }
 
     private func may(_ ask: CrewAsk) -> CrewAnswer {

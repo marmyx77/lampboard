@@ -30,13 +30,14 @@ extension RequestDesk {
                 try tx.post(Self.said(item, words, what: nil, device: device, now: now))
                 return true
             }
-            guard try tx.move(Engine.Request.self, item, seen: .pending, version: row.version, event: .cancel, by: "item \(how)", change: {
+            guard let moved = try tx.move(Engine.Request.self, item, seen: .pending, version: row.version, event: .cancel, by: "item \(how)", change: {
                 $0.result = result
                 $0.resolvedBy = device
                 $0.resolvedAt = now
-            }).won != nil else { return false }
+            }).won else { return false }
             // Told as an answer is, so that it arrives, and is not asked again.
             try tx.post(RegistroEvent(at: now, .answered(item: item, option: nil, text: words, seq: nil, device: device)))
+            try RequestWakes.settled(tx, moved, entry: RegistroStore(paths: paths).state()[item], by: device)
             return true
         }
         _ = try? store.flush([.registro])
@@ -92,11 +93,14 @@ extension RequestDesk {
                         guard try desk.chosen(row.item, choice, device: entry.closedBy ?? "lampd", tx, now: now) else { throw DecisionDesk.Lost() }
                     } else { try desk.cancelled(row.item, reason: closed.reason.rawValue, tx, now: now) }
                 }
-                return try tx.move(Engine.Request.self, row.item, seen: .pending, version: row.version, event: event, by: "reconcile", change: {
+                guard let moved = try tx.move(Engine.Request.self, row.item, seen: .pending, version: row.version, event: event, by: "reconcile", change: {
                     $0.result = result
                     $0.resolvedBy = entry.closedBy ?? entry.settledBy
                     $0.resolvedAt = closed.at
-                }).won != nil
+                }).won else { return false }
+                // Closed by the person on a plain page: their answer; its own agent's road wakes nobody.
+                if let by = entry.closedBy { try RequestWakes.settled(tx, moved, entry: entry, by: by) }
+                return true
             }
             if moved == true {
                 out.append(row.item)

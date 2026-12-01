@@ -23,7 +23,7 @@ extension TaskExecutor {
         }
         // A card of tries that were enough closes at the first that goes well (E-T8).
         let back = out.compactMap { event -> String? in
-            if case .probe(let key, true?) = event.change, key.hasPrefix("executor:failed:") { return key }
+            if case .probe(let key, true?, _) = event.change, key.hasPrefix("executor:failed:") { return key }
             return nil
         }
         if !back.isEmpty {

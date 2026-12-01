@@ -11,6 +11,7 @@ import LampBoardCore
 ///   lampd team log --project p [--role r]   the skips and holds, newest first
 ///   lampd team apply --folder f [--files -] the team's files written (JSON on stdin), checked, and
 ///                                           registered in teams.json; a role that left passes its items on
+///   lampd team roles --project p [on|off]   whether the team's roles start by themselves (the person's word, D404)
 ///   lampd team live                         every team in teams.json as it runs, as JSON
 ///   lampd team files --folder f             the folder's team files, as JSON
 ///
@@ -54,7 +55,8 @@ public enum TeamCommand {
                              + (role.settings.tokens.map { ", \($0) tokens a week" } ?? ""))
             }
             lines.append("  Checked and kept, not active yet: agent, wake, every, runs, permissions, tokens, host, account and budget. "
-                         + "lampd wakes an org chart's director only, where `executor` is on and `teams` names the project.")
+                         + "A role's clock is the person's (lampd work timer, or the role's Settings): wake and every here are what the team suggests. "
+                         + "lampd wakes an org chart's director, and every role once the person says so (lampd team roles on --project <p>).")
             return Output(text: lines.joined(separator: "\n"), code: 0)
         }
         lines.append("\(problems.count) problem\(problems.count == 1 ? "" : "s") in \(trimmed)")
@@ -289,6 +291,8 @@ extension TeamCommand {
                     role.trouble = troubles[role.slug]
                     role.weekTokens = role.measure.flatMap { $0.calls > 0 || $0.tokens > 0 ? $0.tokens : nil }
                     role.session = role.slug == team.director ? team.directorSession ?? sessions[role.slug] : sessions[role.slug]
+                    // What wakes it is lampd's clock, not the file's (G4): what is shown is what rings.
+                    role.how = ([clockWords(paths, .init(project: project, role: role.slug))] + role.how.components(separatedBy: " · ").dropFirst()).joined(separator: " · ")
                     return role
                 }
                 live.directorSession = live.directorSession ?? (team.director.flatMap { sessions[$0] })
@@ -351,6 +355,15 @@ extension TeamCommand {
         } catch {
             return Output(text: "\(error)", code: 1)
         }
+    }
+
+    /// «every 15 min», «no clock», «clock kept: roles do not start»: the role's clock as lampd runs it.
+    static func clockWords(_ paths: LampDPaths, _ scope: WakeDesk.Scope) -> String {
+        guard Store.exists(paths), let store = try? Store.open(paths),
+              let (timer, runs) = (try? store.read { tx in try tx.roleTimer(scope).map { ($0, try tx.runsByItself(paths, scope)) } }) ?? nil,
+              timer.policy.enabled, timer.policy.every > 0 else { return "no clock" }
+        let every = CrewClock.every(max(1, timer.policy.every / 60))
+        return runs ? every : "\(every), kept: its team's roles do not start"
     }
 
     public static func liveJSON(paths: LampDPaths, now: Date) -> Output {

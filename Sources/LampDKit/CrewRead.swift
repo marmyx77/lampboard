@@ -43,7 +43,11 @@ public struct CrewRead {
             }
             let drafts = try RoleDrafts(paths: paths).all(project).filter { $0.state == .open }
                 .map { CrewDraft(id: $0.id, revision: $0.revision, fields: $0.draft, savedAt: $0.updatedAt) }
-            return CrewTeam(project: project, at: now, roles: roles, stopped: files.stopped, projectStopped: files.projectStopped(project), drafts: drafts)
+            var out = CrewTeam(project: project, at: now, roles: roles, stopped: files.stopped, projectStopped: files.projectStopped(project), drafts: drafts)
+            let config = LampDConfig.load(paths.configFile).config
+            out.engineOn = config.registro && config.executor && config.teams.contains(project)
+            out.rolesRun = TeamWaker.runsRoles(paths, project: project)
+            return out
         } catch {
             return CrewTeam(project: project, at: now, roles: [], stopped: files.stopped, projectStopped: files.projectStopped(project),
                             problem: "the roles' life cannot be read: \(error)")
@@ -157,8 +161,44 @@ public struct CrewRead {
             try past(&page, project, slug, tx)
             try skips(&page, project, slug, tx)
             page.hasCosts = try tx.query("SELECT 1 AS one FROM costEvents WHERE project = ? AND role = ? LIMIT 1", [.text(project), .text(slug)]).first != nil
+            try clock(&page, WakeDesk.Scope(project: project, role: slug), team: found.team, tx)
         }
         return page
+    }
+
+    /// Its clock as it rings, its last wake, and whether lampd starts it by itself (E-W21, D404).
+    private func clock(_ page: inout CrewRolePage, _ scope: WakeDesk.Scope, team: TeamsConfig.Team, _ tx: StoreTransaction) throws {
+        let config = LampDConfig.load(paths.configFile).config
+        let director = team.mode == .org && team.director == scope.role
+        let byItself = try director || tx.runsRoles(scope.project)
+        if !(config.registro && config.executor && config.teams.contains(scope.project)) {
+            page.startsBy = "lampd's engine does not run this team: turn on «Roles start by themselves» on the team's page"
+        } else if !byItself {
+            page.startsBy = "Only the director starts by itself: turn on «Roles start by themselves» on the team's page"
+        }
+        if let last = try tx.all(Engine.Wake.self, where: "project = ? AND role = ?", [.text(scope.project), .text(scope.role)], order: "requestedAt DESC, rowid DESC LIMIT 1").first {
+            page.lastWakeAt = last.requestedAt
+            page.lastWakeWhy = "\(CrewCauses.reason(WakeDesk.reason(last))), by \(CrewCauses.actor(kind: last.actorKind, name: last.actor))"
+        }
+        guard let timer = try tx.roleTimer(scope) else { return }
+        var out = CrewClock(setting: timer.policy.setting, last: timer.last.flatMap(EngineRowCodec.date))
+        let day = TimerPolicy.day(now)
+        let window: [SQLValue] = [.text(scope.project), .text(scope.role), .text(EngineRowCodec.stamp(day.start)), .text(EngineRowCodec.stamp(day.end))]
+        out.runsToday = try tx.query("SELECT count(*) AS n FROM runs WHERE project = ? AND role = ? AND startedAt >= ? AND startedAt < ?", window).first?["n"]?.int ?? 0
+        out.centsToday = (try tx.query("""
+            SELECT coalesce(sum(microUsd), 0) AS n FROM costEvents WHERE project = ? AND role = ? AND occurredAt >= ? AND occurredAt < ?
+            AND id NOT IN (SELECT supersedes FROM costEvents WHERE supersedes IS NOT NULL)
+            """, window).first?["n"]?.int ?? 0) / 10_000
+        if let facts = try tx.clockFacts(scope, now: now), let until = facts.capUntil { out.cappedUntil = until }
+        if !timer.policy.enabled || timer.policy.every <= 0 { out.quiet = "No clock: it is woken by its work, a comment or an answer" }
+        else if let why = page.startsBy { out.quiet = why }
+        else if timer.policy.dailyRuns == 0 || timer.policy.dailyMicroUsd == 0 { out.quiet = "Its cap of a day is zero: it never starts" }
+        else {
+            out.next = try tx.due(timer, now: now, ignoringWork: !tx.idleSaid(scope))
+            if out.cappedUntil != nil { out.quiet = "Its cap of the day is reached: it rings again after midnight UTC" }
+            else if out.next == nil, timer.policy.onlyWithWork { out.quiet = "It has no work of its own: its clock rings again when it has some" }
+        }
+        page.clock = out
     }
 
     private func line(_ page: inout CrewRolePage, _ scope: WakeDesk.Scope, _ tx: StoreTransaction) throws {

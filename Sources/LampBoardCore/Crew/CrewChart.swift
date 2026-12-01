@@ -91,7 +91,7 @@ public enum CrewChart {
             let cost = CrewWords.cost(mine)
             out.append(Node(id: role.slug, slug: role.slug, kind: .role, level: team.mode == .org ? min(2, team.level(role)) : 1, name: role.name,
                             badge: (director ? "manager · " : "") + role.agentLabel, lamp: state.lamp, text: state.text, tone: state.tone,
-                            frame: frame(state), how: ProjectPage.how(role, in: team),
+                            frame: frame(state), how: ProjectPage.how(role, in: team, starts: crew?.rolesRun == true && crew?.engineOn == true),
                             cost: cost?.text ?? role.weekTokens.map { "\(TeamChange.tokens($0)) tokens this week" } ?? role.tokens.map { "cap \(TeamChange.tokens($0)) tokens a week" },
                             heat: cost?.heat ?? .plain, boss: CrewWords.bossPaused(mine, names: name), lost: CrewWords.lost(mine), session: role.session, isDirector: director,
                             isRunning: mine.run?.state.isLive == true || (mine.holds.isEmpty && awake[role.slug]?.lamp == .working), isHeld: !mine.holds.isEmpty, isBad: state.lamp == .stopped))

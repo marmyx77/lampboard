@@ -11,6 +11,12 @@ extension WakeDesk {
         return item
     }
 
+    /// Woken by its clock: what it checks at each such wake, and what it found last (R18).
+    static func standing(_ tx: StoreTransaction, _ scope: Scope, _ wakes: [Engine.Wake]) throws -> String? {
+        guard wakes.contains(where: { reason($0) == .timer }) else { return nil }
+        return StandingCheck.guidance(try RoutineDesk.standing(tx, project: scope.project, role: scope.role), stamp: EngineRowCodec.stamp)
+    }
+
     /// - Parameter item: the piece of work the run is about.
     static func words(_ tx: StoreTransaction, _ scope: Scope, run: Engine.Run, item: RegistroState.Entry?, wakes: [Engine.Wake], lines: [String],
                       footing: Footing, preamble: String?) throws -> String {
@@ -38,6 +44,7 @@ extension WakeDesk {
         let words = wakes.compactMap { wake in Self.words(wake).map { WakeWords.Message(id: wake.id, by: wake.actor, at: wake.requestedAt, text: $0) } }
         if !words.isEmpty { parts.append("Said to you:\n" + WakeWords.render(words, more: read).joined(separator: "\n")) }
         if !lines.isEmpty { parts.append(Untrusted.quoted(WakeWords.cut(lines.joined(separator: "\n"), WakeWords.descriptionChars, more: read))) }
+        if let checks = try standing(tx, scope, wakes) { parts.append(checks) }
         if let id = item?.item.id {
             parts.append("""
             When you stop, leave it where it stands: lampd item resolve --item \(id) --by \(scope.role) when it is done, lampd work review --item \(id) when somebody must look at it, \

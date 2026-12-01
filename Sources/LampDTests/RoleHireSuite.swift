@@ -93,7 +93,11 @@ enum RoleHireSuite {
             t.expect(RoleGate.applyRefusal(paths: b.paths, folder: b.folder, files: more, caller: agent)?.hasPrefix("growth: a new role is the person's to add") == true)
             t.expectNil(RoleGate.applyRefusal(paths: b.paths, folder: b.folder, files: more, caller: .person))
             t.expectNil(RoleGate.applyRefusal(paths: b.paths, folder: b.folder, files: files, caller: agent), "as it stands on the disk")
-            t.expectNil(RoleGate.applyRefusal(paths: b.paths, folder: b.folder + "-new", files: files, caller: agent), "a team made new")
+            // A team made new is proposed to the person as its folder holds it (G9): its files are not written by the apply.
+            t.expect(RoleGate.applyRefusal(paths: b.paths, folder: b.folder + "-new", files: files, caller: agent)?.contains("is not a team yet") == true, "a team made new, with files")
+            t.expectNil(RoleGate.applyRefusal(paths: b.paths, folder: b.folder + "-new", files: nil, caller: agent), "as its folder holds it: proposed")
+            t.expectEqual(RoleGate.isNew(paths: b.paths, folder: b.folder + "-new", caller: agent), "x")
+            t.expectNil(RoleGate.isNew(paths: b.paths, folder: b.folder + "-new", caller: .person))
             // Written by hand into the folder, and registered without files: the same.
             try TeamFolder.write(new, to: b.folder)
             t.expect(RoleGate.applyRefusal(paths: b.paths, folder: b.folder, files: nil, caller: agent) != nil)

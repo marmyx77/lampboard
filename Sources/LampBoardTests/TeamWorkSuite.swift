@@ -135,6 +135,15 @@ enum TeamWorkSuite {
             t.expectEqual(verdict(.question, [RegistroEvent(at: at(2), .directorNote(item: "b", text: "Use staging."))]), .violation(.unknownBlock), "answered: the role's move")
         },
 
+        TestCase("G6: a problem of the director's own, with no check of its time, is in its digest while lampd wakes it: no «Open work nobody will pick up»") { t in
+            func verdict(role: String, directed: Bool) -> AssignedWork.Verdict? {
+                AssignedWork.check(RegistroState(events: created(item("p", .problem, role: role))), project: "shop", facts: .init(now: at(10), director: "ceo", directed: directed)).first?.verdict
+            }
+            t.expectEqual(verdict(role: "ceo", directed: true), .waiting(.review))
+            t.expect(verdict(role: "ceo", directed: false)?.isViolation == true, "a director that does not run: nobody picks it up")
+            t.expect(verdict(role: "coder", directed: true)?.isViolation == true, "another role's: its own")
+        },
+
         TestCase("D207: a block that says nothing waits for a director that runs, and is answered by its note; with no director, or one whose last run failed, it is an absence") { t in
             func verdict(_ more: [RegistroEvent] = [], director: String? = "ceo", directed: Bool) -> AssignedWork.Verdict? {
                 let events = created(item("b", .blocked, role: "coder")) + more

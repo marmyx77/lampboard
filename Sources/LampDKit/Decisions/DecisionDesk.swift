@@ -137,6 +137,7 @@ public struct DecisionDesk {
             let told = ItemMessage(id: "m-" + UUID().uuidString.lowercased(), by: "rule", name: "lampd", text: words, at: now, device: device, what: RequestDesk.outcomeWord)
             try tx.post(RegistroEvent(at: now, .said(item: item, message: told, back: nil)))
             try tx.post(RegistroEvent(at: now, .closed(item: item, reason: .notNow, by: device)))
+            try RequestWakes.decided(tx, request, entry: RegistroStore(paths: paths).state()[item], outcome: .cancelled, words: words, by: device)
         } } catch is Lost { return .refused("\(item) was answered a moment ago from elsewhere") }
         _ = try? store.flush([.registro])
         return .taken(words: words, resolved: [], complete: true)
