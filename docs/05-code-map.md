@@ -15,7 +15,7 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         53,115 lines · 415 files   lampd: the Linux machine's service
+  LampDKit/         53,119 lines · 415 files   lampd: the Linux machine's service
   LampD/              1,063 lines · 6 files   lampd's command line
   LampDTests/         53,290 lines · 209 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions

@@ -28,7 +28,11 @@ extension TaskExecutor {
             try WakeDesk(paths: paths).read(tx, run, &rendered, footing: footing, state: state)
             // T-G06: every run is told the goal it carries, in its prompt: `claude -p` and ACP read the same words.
             // The piece of work it took up may be known only now, by the wake it read: its own goal comes first then.
+            // What the run took up, by its wakes' own items: the payload is a digest, and leaves out what is not
+            // this role's to answer (T-C15), so a role's own blocked piece of work is not in it.
+            let taken = Set(try WakeDesk.wakes(tx, of: runId, [.claimed]).compactMap(\.item))
             let worked = rendered.item ?? (rendered.spec.wake?.items.count == 1 ? rendered.spec.wake?.items.first?.id : nil)
+                ?? (taken.count == 1 ? taken.first : nil)
             var told = footing.goal
             if let worked, let own = itemGoal(worked), footing.goal?.hasPrefix(own.text) != true {
                 told = TaskGoal.told(own: own, project: record.team.flatMap { goal($0.project) })
