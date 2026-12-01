@@ -4707,7 +4707,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TeamCommand+Wakes.swift` | `lampd team wake` · `done` · `log`, «Run now» |
 | `TeamCommand+Roles.swift` · `RoleWake.swift` | `lampd team roles`: the person's word that a team's roles start by themselves, and lampd's engine on for it (D404); the door a routine's dispatch wakes a role's work by |
 | `TaskExecutor+Dispatch.swift` · `+Claim` · `+End` · `+Session` · `+Stop` | a queued run given to systemd, with every gate asked again; the unit's claim and what it reads; everything a run leaves, as one, and whether it is tried again; the session for the next; Stop |
-| `TaskExecutor+Retry.swift` · `RetryDesk.swift` | what was decided of a run's retry, in its end's own write; what is due; why a start waits: the caps, the limits, the brake (D315–D321). **Touching it** can start runs nobody asked for |
+| `TaskExecutor+Retry.swift` · `RetryDesk.swift` | what was decided of a run's retry, in its end's own write; what is due; why a start waits: the caps, the limits, the brake (D315–D321), and the hour of a piece of work its role failed on, whatever woke it (E-W19). **Touching it** can start runs nobody asked for |
 | `RetryDesk+Ask.swift` · `RetryCommand.swift` | `lampd task retry` and `task cap`: a run tried again at somebody's word, once (D322); how many go at once (D321) |
 | `AttentionRequests.swift` | the older ordinary confirmations of one asker and addressee, left out of the Inbox lampd builds (D364) |
 | `BlockerFacts.swift` | what the blocker walk reads from the store, and one card per terminal blocker, «holds N» (D363) |

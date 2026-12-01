@@ -194,6 +194,8 @@ let suites: [TestSuite] = [
     RunInvocationSuite.suite,
     CostLedgerSuite.suite,
     CostCircuitSuite.suite,
+    BrakesCircuitSuite.suite,
+    BrakesCircuitSuite.cap,
     BudgetBookSuite.suite,
     BudgetStopSuite.suite,
     BudgetCircuitSuite.suite,

@@ -210,6 +210,10 @@ public struct WakeDesk {
         if run.stopSource == RunCancellation.Source.queuedMessage.rawValue { return .interrupted }
         // Nothing read it: it goes again by itself, as what never happened.
         if run.stopRequestedAt != nil { return TaskExecutor.stoppedByPerson(run) ? .stoppedByPerson : .retryOff }
+        // Begun and failed, whatever its agent got to (one that could not start among them): what
+        // it carried goes again only by a retry, the person's word (E-W19, D410). Given back at once,
+        // the person's own assignment went again at every look (13 runs in two minutes).
+        if run.startedAt != nil, run.state == .failed || run.state == .timedOut { return .retryOff }
         return run.startedAt == nil || run.workStarted == false ? .gathering : .retryOff
     }
 }

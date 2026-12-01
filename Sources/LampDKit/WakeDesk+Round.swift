@@ -72,7 +72,8 @@ enum WakeRound {
         if try !tx.query("SELECT 1 FROM work LIMIT 1").isEmpty { return true }
         if try !tx.query("SELECT 1 FROM roleTimers LIMIT 1").isEmpty { return true }
         let going = try automatic || !tx.teamsRunning().isEmpty
-        return try going && !(tx.query("SELECT 1 FROM wakes WHERE state = 'held' AND holdReason = ? LIMIT 1", [.text(WakeAdmission.Hold.automaticOff.rawValue)]).isEmpty)
+        if try going && !(tx.query("SELECT 1 FROM wakes WHERE state = 'held' AND holdReason = ? LIMIT 1", [.text(WakeAdmission.Hold.automaticOff.rawValue)]).isEmpty) { return true }
+        return try automatic && !tx.heldForRetries().isEmpty
     }
 
     struct Gift { var entry: RegistroState.Entry; var role: String; var key: String }
@@ -148,6 +149,9 @@ enum WakeRound {
     /// What was kept for the word goes once it is said: every team's with retries on, else
     /// those of the teams whose roles run.
     private static func letGo(_ tx: StoreTransaction, all: Bool) throws {
+        // What a failed run left while retries were off, once the person says on: taken up at this
+        // look, once. What fails after the word waits for its own retry lane, as theirs (D410).
+        if all { for wake in try tx.heldForRetries() { try WakeDesk.hold(tx, wake, .gathering) } }
         let teams = try tx.teamsRunning()
         guard all || !teams.isEmpty else { return }
         for wake in try tx.all(Engine.Wake.self, where: "state = 'held' AND holdReason = ?", [.text(WakeAdmission.Hold.automaticOff.rawValue)], order: "requestedAt")
@@ -207,6 +211,9 @@ enum WakeRound {
             }
             let verdict = DependencyBreaker.decide(try tx.lastRuns(of: row.item, role: row.role ?? ""), changed: changed, now: tx.at)
             if case .backoff = verdict { continue }
+            // Retries off, a run of its role that failed since what it waits for last changed is not
+            // followed by another by itself: that is a retry, and the person's word (E-W19, D410).
+            if !automatic, verdict.failures > 0 { continue }
             let key = DependencyWake.key(row.item, blockers: blockers, blockedAt: blockedAt ?? changed)
             let failed = verdict.failures >= DependencyBreaker.reported ? " Its last \(verdict.failures) runs failed." : ""
             _ = try ask(tx, make(row, .blockersResolved, key: key, text: "What it waited for has ended: \(blockers.joined(separator: ", ")).\(failed)", at: tx.at), automatic: automatic)
@@ -295,6 +302,14 @@ extension WakeState {
 }
 
 extension StoreTransaction {
+
+    /// The wakes a failed run left held while retries were off, before the person's word on (D410).
+    func heldForRetries() throws -> [Engine.Wake] {
+        guard let said = try query("SELECT at FROM engineSettings WHERE name = ? AND value = ?", [.text(RetrySwitch.name), .text(RetrySwitch.on)])
+            .first?["at"]?.text else { return [] }
+        return try all(Engine.Wake.self, where: "state = 'held' AND holdReason = ? AND updatedAt <= ?",
+                       [.text(WakeAdmission.Hold.retryOff.rawValue), .text(said)], order: "requestedAt")
+    }
 
     /// The last moment anything it waits for changed: one ended, or what it waits for was edited.
     func blockersChanged(_ item: String) throws -> Date? {
