@@ -104,7 +104,7 @@ enum BudgetRoadsSuite {
                     let process = Process(), input = Pipe()
                     process.executableURL = URL(fileURLWithPath: c.binary)
                     process.arguments = ["mac-link"]
-                    process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"].merging(environment) { _, new in new }
+                    process.environment = ["HOME": c.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"].merging(environment) { _, new in new }
                     process.standardInput = input
                     process.standardOutput = FileHandle.nullDevice
                     process.standardError = FileHandle.nullDevice

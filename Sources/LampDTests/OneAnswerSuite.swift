@@ -45,7 +45,7 @@ enum OneAnswerSuite {
             let process = Process(), out = Pipe(), err = Pipe()
             process.executableURL = URL(fileURLWithPath: binary)
             process.arguments = args
-            process.environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "/nowhere"]
+            process.environment = ["HOME": home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": home, "PATH": "/nowhere"]
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = out
             process.standardError = err

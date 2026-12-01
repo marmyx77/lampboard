@@ -88,7 +88,7 @@ enum CrewSuite {
         let process = Process(), out = Pipe(), err = Pipe()
         process.executableURL = URL(fileURLWithPath: c.binary)
         process.arguments = args
-        process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "TZ": "UTC"]
+        process.environment = ["HOME": c.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "TZ": "UTC"]
         process.standardInput = FileHandle(forReadingAtPath: file)
         process.standardOutput = out
         process.standardError = err

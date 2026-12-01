@@ -244,7 +244,7 @@ enum TeamInstallLineSuite {
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", script.replacingOccurrences(of: TeamInstallLine.lampd, with: lampd)]
-        p.environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "/usr/bin:/bin"]
+        p.environment = ["HOME": home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": home, "PATH": "/usr/bin:/bin"]
         p.standardOutput = pipe
         p.standardError = pipe
         try? p.run()
