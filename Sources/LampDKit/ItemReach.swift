@@ -91,12 +91,15 @@ public struct ItemReach: Sendable {
         // The agents the pending requests are addressed to that can be woken now.
         let desk = RequestDesk(paths: paths)
         let awake = Set(Set(forms.values.filter { $0.state == .pending }.compactMap(\.addressee)).filter { desk.standing($0) == .active })
-        return RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
+        let reviews = ReviewFacts.read(paths)
+        var context = RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
                                      stopped: RegistroSwitches(paths: paths).stopped, language: LanguageFile.chosen(paths),
                                      route: { reach.route($0) }, targets: { reach.targets(project: $0) }, holds: { reach.holds[$0.item.id] ?? 0 },
                                      request: { entry in forms[entry.item.id].map { RequestFacts.whole(RequestDesk.settled($0, as: entry), preparing: preparing.contains(entry.item.id), changed: changed[entry.item.id]) } },
                                      proven: { [proof = CardProof(paths: paths)] in proof.holds($0) },
                                      withAgent: { entry in forms[entry.item.id].flatMap { $0.state == .pending ? $0.addressee : nil }.map { awake.contains($0) } ?? false })
+        context.review = { reviews[$0.item.id] }
+        return context
     }
 
     /// A page of the done items.

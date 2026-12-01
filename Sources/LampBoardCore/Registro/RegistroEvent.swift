@@ -150,6 +150,11 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case decideBy = "decide_by"
         /// The task of a card of `lampd`'s own, dropped on the person's word: «Drop it» (`CardStep.task`).
         case drop
+        /// The person's verdict on work in review and what it made (A-A18): approved, changes asked
+        /// with a note in `text`, or sent back to its role (`ReviewVerdict`).
+        case approve
+        case requestChanges = "request_changes"
+        case sendBack = "send_back"
     }
 
     public var item: String
@@ -222,6 +227,9 @@ public struct RegistroAction: Codable, Equatable, Sendable {
             if !ItemTriage.isWhen(to ?? "") { return "by when is today, this_week, whenever or a day (yyyy-MM-dd)" }
         case .skip, .dismiss, .withdraw:
             if let text, text.count > 4000 { return "a reason is at most 4000 characters" }
+        case .requestChanges:
+            if (text ?? "").trimmed.isEmpty { return "say what to change: a request for changes has a note" }
+            if let text, text.count > 4000 { return "a note is at most 4000 characters" }
         case .give:
             if (to ?? "").isEmpty { return "give says to whom" }
             if let text, text.count > ItemMessage.maxText { return "a message is at most \(ItemMessage.maxText) characters" }
@@ -260,6 +268,8 @@ public struct RegistroAction: Codable, Equatable, Sendable {
         case .respond, .skip, .dismiss: return nil
         // What it made is the run's own, or the role's.
         case .step, .drop: return nil
+        // The work, what it made and the note, in one write of the store (`ReviewVerdict`).
+        case .approve, .requestChanges, .sendBack: return nil
         case .archive: return RegistroEvent(at: now, .archived(item: item, by: device))
         case .restore: return RegistroEvent(at: now, .restored(item: item, by: device))
         case .keep: return RegistroEvent(at: now, .kept(item: item, by: device))

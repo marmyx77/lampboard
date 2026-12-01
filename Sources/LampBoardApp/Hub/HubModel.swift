@@ -401,6 +401,13 @@ final class HubModel: ObservableObject {
         showFiles(nil)
     }
 
+    /// «Made»: what the items made (A-W11).
+    func openMade() {
+        deps.teams?.page = .made
+        if selected != nil { selected = nil }
+        showFiles(nil)
+    }
+
     /// A role's cap, where it is raised.
     func openCaps(_ ref: HubProjectRef, incident: String?) { openUsage(.caps) }
 

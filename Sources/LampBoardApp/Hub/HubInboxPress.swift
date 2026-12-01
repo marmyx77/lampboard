@@ -80,6 +80,15 @@ extension HubInboxFeed {
         case .clear: act(id, .clear)
         case .putAway: act(id, .clear)
         case .accept: act(id, .acceptUnverified)
+        case .approve: act(id, .approve)
+        case .sendBack: act(id, .sendBack)
+        case .askChanges:
+            // The note is what the person wrote under the item: asked for when there is none.
+            guard let note = drafts.text[id]?.trimmed, !note.isEmpty else {
+                tell(InboxItem.changesNeedNote, bad: true)
+                return writeHere()
+            }
+            if act(id, .requestChanges, text: note) { change { $0.text[id] = nil } }
         case .split: act(id, .split)
         case .run: act(id, .run)
         case .join(let other):

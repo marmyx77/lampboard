@@ -183,6 +183,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var blocks: String?
     /// One obligation, one card (A-A22): on its lead, what comes with it; on the rest, the lead.
     public var obligation: ItemObligation?
+    /// Its work's state and role, and what it made (A-A18, A-W02, A-W13): docs/10.
+    public var review: ItemReview?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep
@@ -244,6 +246,8 @@ extension ItemFacts {
         facts.delivery = row.delivery
         facts.trip = trip
         facts.request = context.request(entry)?.carried()
+        facts.review = context.review(entry)
+        if facts.review?.awaitsVerdict == true { facts.verbs += ItemReview.verbs.map(\.rawValue) }
         if facts.request?.state == RequestState.pending.rawValue, open { facts.verbs += [RegistroAction.Verb.respond, .skip, .dismiss].map(\.rawValue) }
         facts.version = entry.version
         // Each said only where it says something a reader could not work out: a line of the

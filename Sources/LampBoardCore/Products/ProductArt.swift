@@ -132,7 +132,7 @@ public struct ProductArt: Sendable, Equatable {
         let isDocument = row.type == .document && file == nil
         let isLink = file == nil && [.previewUrl, .runtimeService, .pullRequest, .branch, .commit].contains(row.type)
         let kind: Kind = isDocument ? .document : isLink ? .link : Self.kind(ext, file?.type)
-        self.init(kind: kind, title: row.title, filename: isDocument || isLink ? nil : name, ext: isLink ? nil : ext, contentType: file?.type,
+        self.init(kind: kind, title: row.title, filename: isDocument || isLink ? nil : name, ext: isDocument || isLink ? nil : ext, contentType: file?.type,
                   picture: kind == .image ? sum : nil, video: kind == .video ? sum : nil, hasText: hasText, isDocument: isDocument)
     }
 }

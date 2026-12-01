@@ -70,6 +70,8 @@ public struct RegistroInbox: Sendable {
         /// A request addressed to an agent that can be woken (A-I21): it waits on that agent, and the
         /// person sees it in Waiting; one whose agent is paused or gone is the person's again.
         public var withAgent: @Sendable (RegistroState.Entry) -> Bool
+        /// Its work and what it made, as this machine's store has them (A-A18, A-W02).
+        public var review: @Sendable (RegistroState.Entry) -> ItemReview? = { _ in nil }
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
@@ -201,6 +203,10 @@ public struct RegistroInbox: Sendable {
         row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live, withAgent: entry.isOpen && context.withAgent(entry),
                                  historical: asked.map { RequestStanding.isHistorical(entry, kind: $0) } ?? false, now: context.now)
         row.facts = ItemFacts.of(entry, row: row, context, route: route, trip: trip)
+        // Work handed over for a look waits on the one person who looks: To do, at once (A-A18).
+        if entry.isOpen, entry.archive == nil, entry.snoozedUntil.map({ $0 <= context.now }) ?? true, row.facts?.review?.awaitsVerdict == true {
+            row.place = ItemPlace(.decide, .todo, .decide)
+        }
     }
 
     /// One entry as the new Inbox shows it, whatever its age: a page of the history.

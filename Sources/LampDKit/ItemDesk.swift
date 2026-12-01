@@ -150,6 +150,9 @@ public struct ItemDesk {
             }
         case .seen, .done, .clear, .acceptUnverified, .respond, .skip, .dismiss:
             break
+        // Judged with the store's rows, in its own write (`ItemDesk+Review`).
+        case .approve, .requestChanges, .sendBack:
+            break
         }
         return nil
     }
@@ -165,6 +168,7 @@ public struct ItemDesk {
     /// - Returns: why it was not taken; nil when it is written.
     public func take(_ action: RegistroAction, device: String, now: Date) throws -> ItemRefusal? {
         if Self.requestVerbs.contains(action.verb) { return try take(request: action, device: device, now: now).refused }
+        if Self.reviewVerbs[action.verb] != nil { return try review(action, device: device, now: now) }
         // Outside the desk's lock: what a step starts writes the Registro itself.
         if action.verb == .step { return step(action, now: now) }
         if action.verb == .drop { return drop(action, device: device, now: now) }
@@ -303,6 +307,9 @@ public struct ItemDesk {
                 return (try? store.append(event)) != nil ? [event] : []
             }) ?? []
         case .seen, .snooze, .done, .clear, .acceptUnverified, .split, .tick, .wake, .join, .close, .spoke, .archive, .restore, .keep, .unread, .decideBy:
+            return []
+        // Its role's wake is in the same write as the verdict.
+        case .approve, .requestChanges, .sendBack:
             return []
         }
     }

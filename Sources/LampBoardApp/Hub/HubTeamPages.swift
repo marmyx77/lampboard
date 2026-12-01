@@ -443,6 +443,11 @@ struct HubTeamPageSwitch<Content: View>: View {
                 .id("change" + ref.root)
         case .teamHow(let ref)?:
             HubTeamHowPage(model: model, teams: teams, ref: ref).id("how" + ref.root)
+        case .made?:
+            HubMadePage(inbox: model.deps.inbox ?? HubNoInbox.feed) { id in
+                model.deps.inbox?.open(id)
+                model.choose(HubModel.inboxId)
+            }
         case .usage?:
             if let spend = teams.spend { HubUsagePage(spend: spend, allowance: teams.allowance, reread: teams.readAllowance) } else { content() }
         case .role(let ref, let id)?:
