@@ -24,6 +24,8 @@ extension TaskExecutor {
             guard let role = monitor.role, let paused = ((try? store.read { try $0.pause(of: .init(project: monitor.project, role: role)) }) ?? nil) else { return nil }
             return MonitorHold(id: "pause:\(monitor.project)/\(role):\(paused)", since: .distantPast)
         }
+        // The watchdogs' stops (A-M12), at the same look.
+        defer { WatchdogDesk(paths: paths).tick(now: now, enabled: enabled, automatic: automatic) }
         return (try? desk.sweep(now: now, hold: hold) { monitor, due in
             // Held: parked until what holds it changes (E-M5).
             if let held = hold(monitor) { return .later("held: \(held.id)", held) }
