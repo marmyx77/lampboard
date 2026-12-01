@@ -256,6 +256,7 @@ final class RemoteTunnel {
     /// is free, then spawns ssh with the forward.
     private func launch() {
         guard wantsToRun, process == nil else { return }
+        if HubTestNode.isTestHost(host) { spawnTestLink(); return }
         state = .starting
         let host = self.host
         let expected = generation
@@ -307,6 +308,50 @@ final class RemoteTunnel {
                 }
             }
         }
+    }
+
+    /// The tests' machine (fake home only): `lampd mac-link` in its own home, read and
+    /// written as a link, with no port forward and no probe (`HubTestNode.linkScript`).
+    private func spawnTestLink() {
+        state = .starting
+        let host = self.host
+        Task { @MainActor [weak self] in
+            guard let script = await HubTestNode.prepared(HubTestNode.linkScript, to: host) else {
+                self?.state = .down(reason: "the tests' machine has no home of its own under /tmp", retryIn: 0)
+                return
+            }
+            self?.spawnTestLink(script)
+        }
+    }
+
+    private func spawnTestLink(_ script: String) {
+        guard wantsToRun, process == nil else { return }
+        let ssh = Process(), output = Pipe(), feed = Pipe()
+        ssh.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
+        ssh.arguments = SSHHardening.options + ["-T", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=30", "--", host, script]
+        (ssh.standardOutput, ssh.standardError, ssh.standardInput) = (output, FileHandle.nullDevice, feed)
+        _ = fcntl(feed.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        let reader = LinkReader { [weak self] line in Task { @MainActor [weak self] in self?.received(line) } }
+        output.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil } else { reader.consume(data) }
+        }
+        ssh.terminationHandler = { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.process = nil
+                self?.input = nil
+                self?.state = .down(reason: "the tests' link ended", retryIn: 3)
+                // Again in a moment, as a tunnel is.
+                try? await Task.sleep(for: .seconds(3))
+                self?.launch()
+            }
+        }
+        guard (try? ssh.run()) != nil else { state = .down(reason: "ssh did not start", retryIn: 0); return }
+        process = ssh
+        input = feed.fileHandleForWriting
+        linkedThisConnection = false
+        startedAt = Date()
+        state = .up(since: Date())
     }
 
     private func spawn(port: UInt16) {

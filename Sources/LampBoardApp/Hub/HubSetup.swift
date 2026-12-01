@@ -106,6 +106,7 @@ enum HubSetup {
                               sendTeam: { host, action in line(MacToNode(team: action, at: Date()), host) }) { host, action in
             line(MacToNode(item: action, at: Date()), host)
         }
+        if let made = deps.teams { HubAutoOpen.later(made) }
         deps.teams?.isConnected = isConnected
         let crew = HubCrew(answers: crewAnswers.merge(with: HubCrewTestMachine.shared.answers).eraseToAnyPublisher()) { line, host in
             // Under a fake home the machine «test» answers what the tests told it to.

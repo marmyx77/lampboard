@@ -115,3 +115,27 @@ final class HubStartTest: ObservableObject {
         wish = o.compactMapValues { ($0 as? String) ?? (($0 as? Bool) == true ? "1" : nil) }
     }
 }
+
+/// New project, opened by itself once where there is no project and no team at all
+/// (T-O15, the wizard's auto-open). Under a fake home only when a test asks for it.
+@MainActor
+enum HubAutoOpen {
+    static let key = "hub.newProjectOffered"
+    static var allowed: Bool { !AppConfig.isUsingHomeOverride || ProcessInfo.processInfo.environment["LAMPBOARD_TEST_AUTOOPEN"] == "1" }
+
+    /// Asked a few seconds after the Hub is made: the machines have said their teams by then.
+    static func later(_ teams: HubTeams) {
+        guard allowed else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            maybe(teams)
+        }
+    }
+
+    static func maybe(_ teams: HubTeams) {
+        guard allowed, !Preferences.sharedDefaults.bool(forKey: key), teams.page == nil, teams.projects.attached.isEmpty, teams.local.isEmpty,
+              teams.nodes.values.allSatisfy({ $0.teams.isEmpty }) else { return }
+        Preferences.sharedDefaults.set(true, forKey: key)
+        teams.page = .newProject
+    }
+}

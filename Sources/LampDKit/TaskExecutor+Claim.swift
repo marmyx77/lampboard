@@ -26,6 +26,8 @@ extension TaskExecutor {
             try tx.tell(run)
             try CheckoutDesk(paths: paths).claimed(tx, run, record)
             try WakeDesk(paths: paths).read(tx, run, &rendered, footing: footing, state: state)
+            // T-G06: every run is told the goal it carries, in its prompt: `claude -p` and ACP read the same words.
+            rendered.spec.instructions = Self.goalPrompted(rendered.spec.instructions, goal: footing.goal)
             // What was rendered is this run's alone: the task keeps its own words.
             record.status = .ready
             record.reason = nil
@@ -42,6 +44,14 @@ extension TaskExecutor {
             }
             return (run, rendered)
         } ?? nil
+    }
+
+    static let goalLead = "The goal, the person's: "
+
+    /// The instructions with the goal said first, once; as they are when it is said already or there is none.
+    static func goalPrompted(_ instructions: String, goal: String?) -> String {
+        guard let goal, !goal.isEmpty, !instructions.contains(goalLead) else { return instructions }
+        return goalLead + Untrusted.line(goal) + "\n\n" + instructions
     }
 
     /// The session a run starts on, or the note a fresh one starts from (E-E35): asked

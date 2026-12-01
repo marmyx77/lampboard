@@ -128,3 +128,32 @@ struct HubGoalCard: View {
         problem = nil
     }
 }
+
+/// «Talk to the chief» (T-O08, T-O09): the project's one chat with its primary agent,
+/// opened on its machine and its welcome asked once; the chat is its item in the Inbox.
+struct HubChatRow: View {
+    let ref: HubProjectRef
+    let host: String
+    @State private var said: String?
+    @State private var asking = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(asking ? "Opening…" : "Talk to the chief") { Task { await open() } }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
+                .disabled(asking).accessibilityIdentifier("hub.project.talk")
+            if let said { Text(said).css(12).foregroundStyle(HubPalette.muted).lineLimit(2).accessibilityIdentifier("hub.project.talkSaid") }
+        }
+        .onReceive(HubStartTest.shared.$wish) { wish in if wish["talk"] != nil { Task { await open() } } }
+    }
+
+    private func open() async {
+        asking = true
+        defer { asking = false }
+        let script = NewSession.posix("exec \"$HOME/.local/bin/lampd\" team chat --project \(NewSession.shellQuoted(ref.name)) --welcome 2>&1")
+        guard let out = await ProjectSource.ssh(host, script) else { said = "\(host) did not answer."; return }
+        let lines = out.split(separator: "\n").map(String.init)
+        guard let first = lines.first, first.hasPrefix("chat ") else { said = lines.first ?? "No answer from lampd."; return }
+        let with = first.components(separatedBy: " with ").last?.components(separatedBy: ":").first ?? "the chief"
+        said = "Its chat with \(with) is in the Inbox. " + (lines.last.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." } ?? "")
+    }
+}

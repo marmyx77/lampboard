@@ -111,6 +111,28 @@ enum InterviewSuite {
             let files = chief.files(slug: "bakery")
             t.expect(files["agents/chief/AGENTS.md"]?.contains("You are chief of staff for bakery.") == true, files.keys.sorted().joined(separator: ","))
             t.expect(TeamFormat.check(files: files, folder: "bakery").isValid, "a team that checks")
+            // T-O10: the chief's HEARTBEAT, SOUL and TOOLS beside its persona, in our words.
+            for name in ["HEARTBEAT.md", "SOUL.md", "TOOLS.md"] {
+                let text = files["agents/chief/" + name] ?? ""
+                t.expect(!text.isEmpty, name)
+                t.expect(!text.lowercased().contains("paperclip") && !text.contains("/api/") && !text.contains("$AGENT_HOME"), name)
+            }
+            t.expect(files["agents/chief/HEARTBEAT.md"]?.contains("lampd work show --project") == true, "its checklist on lampd's verbs")
+            t.expect(files["agents/chief/SOUL.md"]?.contains("Default to action.") == true, "the soul as it ships")
+            t.expect(files["agents/chief/AGENTS.md"]?.contains("run the checklist in HEARTBEAT.md") == true, "the persona points to them")
+        },
+        TestCase("T-O15 the wizard: the first agent's role fills its name unless the person wrote one, and the team is that agent's") { t in
+            t.expectEqual(FirstTaskBrief.roles.first?.key, "chief")
+            t.expectEqual(FirstTaskBrief.agentName("Chief of staff", role: "cto"), "CTO")
+            t.expectEqual(FirstTaskBrief.agentName("CTO", role: "engineer"), "Engineer", "a role's name is no one's own")
+            t.expectEqual(FirstTaskBrief.agentName("Ada", role: "cto"), "Ada", "the person's word stays")
+            t.expectEqual(FirstTaskBrief.agentName("CTO", role: "chief"), "Chief of staff")
+            t.expectEqual(FirstTaskBrief.agentName("Ada", role: "chief"), "Ada")
+            let team = TeamDraft.chief(name: "bakery", agent: "CTO")
+            t.expectEqual(team.roles.map { "\($0.slug) \($0.name)" }, ["cto CTO"])
+            t.expect(team.roles.first?.instructions.hasPrefix("You are CTO, chief of staff for bakery.") == true, team.roles.first?.instructions ?? "")
+            t.expect(team.files(slug: "bakery")["agents/cto/HEARTBEAT.md"] != nil, "its files under its own slug")
+            t.expect(TeamFormat.check(files: team.files(slug: "bakery"), folder: "bakery").isValid, "a team that checks")
         },
     ])
 }

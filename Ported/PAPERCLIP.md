@@ -69,6 +69,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampBoardCore/Folders/FolderPolicy.swift` | `server/src/services/execution-workspace-policy.ts` |  | E-K3, E-K4, E-K8 |
 | `Sources/LampBoardCore/Folders/FolderRules.swift` | `server/src/services/execution-workspace-policy.ts` |  | E-K3, E-K4 |
 | `Sources/LampBoardCore/Folders/FolderTurn.swift` | see the file |  | E-T13 |
+| `Sources/LampBoardCore/Interview/ChiefTemplates.swift` | server/src/onboarding-assets/ceo/HEARTBEAT.md, SOUL.md and TOOLS.md | HEARTBEAT is rewritten on lampd's verbs and LampBoard's names (no API, no company); SOUL and TOOLS are as they ship, the first line of SOUL said of a project's chief | T-O10 |
 | `Sources/LampBoardCore/Interview/FirstTask.swift` | server/src/services/onboarding-first-task-admission.ts and server/src/services/confirmation-decision.ts | values in place of rows; the plan is told by the hash of its words; a message is the person's by who wrote it | T-O05, T-O06, T-O14, T-O15 |
 | `Sources/LampBoardCore/Interview/FirstTaskSkill.swift` | server/src/onboarding-assets/first-task/skills/first-task/SKILL.md | LampBoard's name and its commands | T-O04 |
 | `Sources/LampBoardCore/Interview/InterviewText.swift` | server/src/services/onboarding-first-task-assets.ts and its texts in server/src/onboarding-assets/first-task/ | the texts are in the program, not read from disk; LampBoard's name and its own words; the persona without Paperclip's tools | T-O01, T-O02 |
@@ -307,7 +308,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WorkCommand+Disposition.swift` | server/src/routes/issues.ts (`assertAgentInReviewDisposition`, the valid review paths) | lampd's paths — a review the person must give, a question or request this run asked, the person's own work, a check set on it | A-M07 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 120, later 203, not-taken 18, ours 3, ported 180, rewritten 37; delivered or engine only 340. Of their cases: adapted 1474, later 2284, not-ported 3432, same 1649, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 125, later 199, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 344. Of their cases: adapted 1478, later 2281, not-ported 3431, same 1649, unknown 52.
 
 <!-- end of what is generated -->
 

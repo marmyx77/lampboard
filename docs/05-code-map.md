@@ -1,13 +1,13 @@
 # Code map
 
-~310,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~311,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  88,338 lines · 608 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    54,901 lines · 277 files   shell: AppKit, network, windows
-  LampBoardTests/  51,353 lines · 271 files   3428 cases, instantaneous
+  LampBoardCore/  88,544 lines · 609 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,056 lines · 277 files   shell: AppKit, network, windows
+  LampBoardTests/  51,375 lines · 271 files   3429 cases, instantaneous
   LampBoardE2E/    9,935 lines · 39 files   331 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         48,143 lines · 378 files   lampd: the Linux machine's service
+  LampDKit/         48,287 lines · 379 files   lampd: the Linux machine's service
   LampD/              1,037 lines · 6 files   lampd's command line
-  LampDTests/         48,394 lines · 187 files   lampd's suite, on Linux
+  LampDTests/         48,536 lines · 188 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2975,6 +2975,9 @@ the skill it follows (O03–O07, D305).
 ### `StandingChat.swift`
 The one conversation with a project's chief: what it is told, and that it is talk, not work.
 
+### `ChiefTemplates.swift`
+The chief's HEARTBEAT, SOUL and TOOLS beside its persona (T-O10), the checklist on lampd's verbs.
+
 ## `Teams/`
 
 The teams of a project (§4.7 and §9 of the plan "la cosa sola"): the folder that
@@ -3949,7 +3952,7 @@ project's folder, or `ssh -t` into it on another machine. One per project, kept
 while the Hub is open, so moving between sessions loses none. A shell and not the
 session: nothing typed here reaches the conversation.
 
-### `ProjectSource.swift` · 188
+### `ProjectSource.swift` · 224
 Where the Hub reads a project (D156): the disk here, or the panel's own ssh there,
 one shared connection per machine. Every call runs off the main actor, through
 `ProjectAccess`'s rules, and answers nothing rather than something outside the
@@ -4028,7 +4031,7 @@ palette is one for the whole app, so the Hub sets it when its window comes forwa
 | `SearchIndex.swift` | 438 | every conversation of this Mac, searchable (D88): SQLite FTS5 in `~/.lampboard/index.sqlite`, owner-only, the file itself never a link; each transcript read on from its last offset to its last complete line, 8 MB at most a pass, a shrunk one read again, a budgeted pass newest first within ninety days, only regular files in real project folders; a chunk kept whole or not at all, its offset read under the write lock, two writers waiting for each other; conversations whose transcript is gone pruned; excluded from backups, removable (`--reset`); the hits grouped after `bm25()`; the serial queue taken per file; the prompts since a date, only of conversations active since, for the week's summary (D90); the answers' times of the week, never their words, for the waiting (D109) |
 | `RemoteSessionReader.swift` | 113 | asks another machine over ssh; `nil` means no answer, `[]` means nothing running |
 | `RemoteCommand.swift` | 162 | runs a Python script on another machine over ssh: one shape, one set of timeouts, errors that name the fix; an answer longer than asked for stops ssh |
-| `RemoteTunnel.swift` | 457 | the reverse ssh tunnel per host, kept alive with backoff, on a connection of its own whatever the user's `ControlMaster` says (D83); `ExitOnForwardFailure` makes a taken port a reason, and `TunnelRefusal` says whether that reason is on this Mac; since W5 it runs `lampd mac-link` on the node, reads its heartbeats into `MacNodeLinkWatch`, moves to the next port while `lampd` holds the hooks' one and back when that is free, and writes the Mac's lines (`MacToNode`) down its standard input (D182) |
+| `RemoteTunnel.swift` | 526 | the reverse ssh tunnel per host, kept alive with backoff, on a connection of its own whatever the user's `ControlMaster` says (D83); `ExitOnForwardFailure` makes a taken port a reason, and `TunnelRefusal` says whether that reason is on this Mac; since W5 it runs `lampd mac-link` on the node, reads its heartbeats into `MacNodeLinkWatch`, moves to the next port while `lampd` holds the hooks' one and back when that is free, and writes the Mac's lines (`MacToNode`) down its standard input (D182) |
 | `RemoteFleet.swift` | 327 | every configured machine: its tunnel, its hooks, what it last said; follows the preference list live; every check repairs stale hooks over there, and a tunnel coming back up after a failed check asks again; the list read again on the remote poll's clock, since a host added from a terminal raises no notification here; a node's mod brought to this app's version at the check (D83); the nodes whose `lampd` answers on the link (`lampdHealthy`), the person's presence and the Mac's settings told to each at once and again at each new link, a node's choices handed to `NodeChoicesSync` (W5) |
 | `NodeChoicesSync.swift` | 131 | the person's choices about a node's rows kept in step with its `lampd` (W5, §2.12): the panel's renames, hides, mutes and reorders sent as commands by difference, the node's choices applied back without an echo, the panel's own copy merged once per node (`nodes.migrationsSent`); the language agents write in, told to each machine once it has said its own and taken from the one that chose last (D201) |
 | `NodeDeviceCarry.swift` | 66 | a phone's keys carried to a node at pairing and taken back at Forget (W5, §2.4): `lampd devices add` and `revoke` through Python's `subprocess` with an argument list over the Mac's ssh, and the node's address and host keys read from this Mac's own `ssh -G` and `known_hosts` |
@@ -4254,7 +4257,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3428 cases
+## `LampBoardTests/` — 3429 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4608,6 +4611,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `SessionMoveCommand.swift` | `move [--session <id>] -- <folder>`, `--back`: a session moved to another project by the person (D184), found among the command's ancestors when no id is given; a relative folder taken from where it runs, one that is not a folder here refused; the service asked to look at once |
 | `AgentRules.swift` · `AgentRulesCommand.swift` | `places` and `answers`: where an agent's files may come from besides its project's folder, and the cap of a project's requests, in one file of the person's, under a lock; read by anybody, changed by the person alone (D400, D401) |
 | `ProjectsStore.swift` | `projects list`, `attach`, `detach`: the folders kept in the list, in the Hub's own file shape (`ProjectList`), under a lock; a path that is not a folder here refused |
+| `ChatDesk.swift` | `lampd team chat` and `team primary`: the standing chat with the project's primary agent as one item, its welcome asked once and let go when the person wrote first, a suggestion made a task by the person once; who the primary is (T-O08, T-O09, T-O12) |
 | `FoldersCommand.swift` | `lampd folders [--in]`: one folder's folders and where projects go here, read only, the person's (the New project sheet on a machine) |
 | `LampDCompare.swift` | `compare`: the service's lamps against the phone's own look at the same files, on the machine itself |
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |

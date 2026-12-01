@@ -101,6 +101,8 @@ final class RemoteFleet: ObservableObject {
             startTunnel(host)
             run(.check, on: host)
         }
+        // The tests' machine (fake home only): its link alone, no check.
+        if let test = HubTestNode.host, !hosts.contains(test) { startTunnel(test) }
         preferenceWatcher = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
