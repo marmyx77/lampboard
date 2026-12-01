@@ -132,6 +132,13 @@ public struct InboxItem: Sendable {
     public var title: String { row.title }
     public var say: String { row.detail ?? "" }
 
+    /// Whether the agent's words carry markdown: drawn as markdown then, as the Hub draws
+    /// the agents' replies; plain words keep their plain line (A-A26).
+    public static func isMarkdown(_ words: String) -> Bool {
+        let plain = words.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        return AttentionExcerpt.strip(words) != plain
+    }
+
     /// «If you leave it»: the agent's own words, and what the deadline would do.
     public var leave: String? {
         guard view != .done else { return nil }

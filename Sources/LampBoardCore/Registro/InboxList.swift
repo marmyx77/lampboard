@@ -570,7 +570,7 @@ extension InboxList {
             let signals = row.facts?.signals?.count ?? 0
             if signals > 0 { under += " · \(signals + 1) signals, one cause" }
             else if row.count > 1 { under += " · ×\(row.count)" }
-            if let pictures = row.facts?.images?.count { under += " · \(pictures) picture\(pictures == 1 ? "" : "s")" }
+            if let pictures = row.facts?.pictureCount ?? row.facts?.pictures?.count ?? row.facts?.images?.count { under += " · \(pictures) picture\(pictures == 1 ? "" : "s")" }
             let right = right(row, words)
             var line = Line(icon: row.goesOn && looking.view == .waiting ? .wait : icon(row), said: nil, under: under, right: fresh ? "new reply" : right.text,
                             tone: fresh ? .good : right.tone, gone: false, new: row.isNew(now: now, calendar: calendar),

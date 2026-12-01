@@ -42,6 +42,8 @@ extension HubInboxFeed {
         out["chips"] = item.chips
         out["title"] = item.title
         out["say"] = item.say
+        out["sayMarkdown"] = InboxItem.isMarkdown(card?.say ?? item.say)
+        out["itemPictures"] = (item.row.facts?.pictures ?? []).map { $0.name + (files.shown[$0.id] == nil ? " (not yet here)" : " (drawn)") }
         out["leave"] = item.leave ?? NSNull()
         out["who"] = [item.who.name, item.who.sub]
         out["conversation"] = item.conversation?.title ?? NSNull()

@@ -113,6 +113,7 @@ public struct ItemReach: Sendable {
         context.taskClosed = { [closed = reach.tasksClosed] in closed.contains($0.item.id) }
         context.task = { [waited = reach.waitedBy] in waited[$0.item.id] }
         context.review = { reviews[$0.item.id] }
+        context.files = { [files = ItemFiles(paths: paths)] in files.kept(item: $0.item.id) }
         return context
     }
 

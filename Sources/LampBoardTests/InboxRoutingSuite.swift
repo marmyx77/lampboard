@@ -16,6 +16,11 @@ enum InboxRoutingSuite {
         return payload.rows + (payload.more ?? [])
     }
 
+    /// A picture as its machine keeps it: named by what it holds.
+    @Sendable static func file(_ n: Int) -> ItemFile {
+        ItemFile(id: String(repeating: "\(n)", count: 32) + ".png", name: String(repeating: "\(n)", count: 32) + ".png", type: "image/png", bytes: 10)
+    }
+
     static let suite = TestSuite("The Inbox's routing (P7)", [
         // theirs: server/src/services/attention-audience.test.ts › resolveAttentionAudience — precedence › an explicit addressee beats every chain signal
         // theirs: server/src/services/attention-audience.test.ts › resolveAttentionAudience — precedence › the conversation user beats a reviewer, assignee, and instigator
@@ -117,17 +122,46 @@ enum InboxRoutingSuite {
         TestCase("A-A26 the card's detail: its excerpt on the row, markdown away, snake_case kept; its pictures counted; a title said twice is said once") { t in
             var item = R.item("d", .question)
             item.detail = "## Plan\n**in-review** (#2) snake_case and `code` and [a link](https://example.com)"
-            item.slots = ["front.png", "notes.txt", "back.JPG"]
-            let row = rows([R.ev(0, .created(item))]).first
+            let row = rows([R.ev(0, .created(item))]) { $0.files = { _ in [ItemFile(id: "a.png", name: "front.png", type: "image/png", bytes: 1), ItemFile(id: "b.jpg", name: "back.JPG", type: "image/jpeg", bytes: 1)] } }.first
             t.expectEqual(row?.facts?.excerpt, "Plan in-review (#2) snake_case and code and a link")
             t.expectEqual(row?.facts?.images, ["front.png", "back.JPG"])
             let list = InboxList(rows: row.map { [$0] } ?? [], looking: .init(), now: R.at(1))
             t.expectEqual(row.map { list.line($0).excerpt }, "Plan in-review (#2) snake_case and code and a link")
             t.expect(row.map { list.line($0).under.contains("2 pictures") } == true)
+            // Its page draws the words as the agent wrote them, markdown and all; a plain sentence stays plain.
+            t.expect(row.map { InboxItem.isMarkdown($0.detail ?? "") } == true)
+            t.expect(!InboxItem.isMarkdown("Two drafts, 12 and 9 names."))
+            t.expect(!InboxItem.isMarkdown("use snake_case_name and 3 * 4 = 12 (#2)"))
+            t.expect(InboxItem.isMarkdown("- one\n- two"))
             var same = R.item("s", .question)
             same.detail = "s"
             let plain = rows([R.ev(0, .created(same))]).first
             t.expectNil(plain.map { InboxList(rows: [$0], looking: .init(), now: R.at(1)).line($0).excerpt } ?? nil)
+        },
+        // theirs: server/src/services/attention.ts#issueImageMap at dadbc495 (the issue's attachments whose type is image/*, oldest first, at most DETAIL_IMAGE_LIMIT)
+        TestCase("A-A26 the pictures on a card are the ones kept on its machine, at most three, named as their message named them; names only asked of the person are none") { t in
+            var item = R.item("d", .question)
+            item.slots = ["front.png", "notes.txt", "back.JPG"]
+            let asked = rows([R.ev(0, .created(item))]).first
+            t.expectNil(asked?.facts?.pictures, "asked of the person, not attached")
+            t.expectNil(asked?.facts?.images)
+            t.expect(asked.map { !InboxList(rows: [$0], looking: .init(), now: R.at(1)).line($0).under.contains("picture") } == true,
+                     asked.map { InboxList(rows: [$0], looking: .init(), now: R.at(1)).line($0).under } ?? "")
+            let said = ItemMessage(id: "m", by: "you", text: "", at: R.at(1), device: "mac", files: [ItemFile(id: file(2).id, name: "counter.png", type: "image/png", bytes: 10)], what: "files")
+            let events = [R.ev(0, .created(R.item("d", .question))), R.ev(1, .said(item: "d", message: said, back: nil))]
+            let kept = rows(events) { $0.files = { _ in [file(1), file(2), file(3), file(4)] } }.first
+            t.expectEqual(kept?.facts?.pictures?.map(\.id), [file(1).id, file(2).id, file(3).id])
+            t.expectEqual(kept?.facts?.pictures?.map(\.name), [file(1).name, "counter.png", file(3).name])
+            t.expectEqual(kept?.facts?.images, [file(1).name, "counter.png", file(3).name])
+            t.expectEqual(kept?.facts?.pictureCount, 4)
+            t.expect(kept.map { InboxList(rows: [$0], looking: .init(), now: R.at(2)).line($0).under.contains("4 pictures") } == true,
+                     kept.map { InboxList(rows: [$0], looking: .init(), now: R.at(2)).line($0).under } ?? "")
+            let two = rows(events) { $0.files = { _ in [file(1), file(2)] } }.first
+            t.expectNil(two?.facts?.pictureCount, "said only past what is drawn")
+            t.expect(two.map { InboxList(rows: [$0], looking: .init(), now: R.at(2)).line($0).under.contains("2 pictures") } == true)
+            // A machine that says nothing of its files: the conversation's own pictures.
+            let thread = rows(events).first
+            t.expectEqual(thread?.facts?.pictures?.map(\.name), ["counter.png"])
         },
         TestCase("A-U11 one group a task while any of what it asks is open, «N left», gone with the last; receipts a day old are faint, not gone") { t in
             func row(_ id: String, task: String?) -> RegistroInboxJSON.RowPayload {

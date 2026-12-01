@@ -104,6 +104,22 @@ public struct ItemFiles: Sendable {
 
     public func read(item: String, file: String) -> Data? { path(item: item, file: file).flatMap(FileManager.default.contents) }
 
+    // theirs: server/src/services/attention.ts#issueImageMap at dadbc495 (oldest first)
+    /// The pictures kept with an item, oldest first, each told by its first bytes (A-A26).
+    public func kept(item: String) -> [ItemFile] {
+        guard V1Validation.isSessionId(item), let names = try? FileManager.default.contentsOfDirectory(atPath: root + "/" + item) else { return [] }
+        let found = names.filter(ItemFile.isId).compactMap { id -> (ItemFile, Date)? in
+            let path = root + "/" + item + "/" + id
+            guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+            defer { try? handle.close() }
+            let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+            guard let kind = ItemFile.kind(handle.readData(ofLength: 16)) else { return nil }
+            return (ItemFile(id: id, name: id, type: kind.type, bytes: (attributes?[.size] as? NSNumber)?.intValue ?? 0),
+                    attributes?[.modificationDate] as? Date ?? .distantPast)
+        }
+        return found.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.id < $1.0.id }.map(\.0)
+    }
+
     /// A file as a message carries it, when it is here.
     func file(item: String, id: String) -> ItemFile? {
         guard let data = read(item: item, file: id), let kind = ItemFile.kind(data) else { return nil }
