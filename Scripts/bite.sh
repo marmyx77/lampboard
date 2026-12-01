@@ -1695,7 +1695,7 @@ PY
 
 protect Sources/LampDKit/WakeDesk+Messages.swift
 suites "lampd: what the person said, waiting behind a run"
-attack_platform Scripts/test-lampd.sh "a message changed from an older reading" "changed until a run reads it" <<'PY'
+attack_platform Scripts/test-lampd.sh "a message changed from an older reading" "a discard from an older reading is told and takes nothing back" <<'PY'
 p = "Sources/LampDKit/WakeDesk+Messages.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('if let version, version != wake.version { throw MessageFault.changed(version: wake.version) }', '', 1))
@@ -5450,10 +5450,13 @@ PY
 
 protect Sources/LampDKit/Budgets/BudgetedProcess.swift
 suites "VERIFY4 hire"
-attack_platform Scripts/test-lampd.sh "a cap that cannot be looked at let pass" "the store cannot be written" <<'PY'
+attack_platform Scripts/test-lampd.sh "a cap that cannot be looked at let pass" "fails open:" <<'PY'
 p = "Sources/LampDKit/Budgets/BudgetedProcess.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("} catch { return \"the caps cannot be looked at: \\(error)\" }", "} catch { return nil }", 1))
+# The background write fails closed as well, and alone held H8's run (510 of 1000): both are
+# taken out, and the run under a cap reads on past it.
+s = s.replace("} catch { return \"the caps cannot be looked at: \\(error)\" }", "} catch { return nil }", 1)
+open(p, "w").write(s.replace('said = capped ? "the caps cannot be looked at: \\(error)" : nil', 'said = capped && false ? "the caps cannot be looked at: \\(error)" : nil', 1))
 PY
 
 protect Sources/LampDKit/Budgets/BudgetBook+Slices.swift
