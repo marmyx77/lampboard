@@ -199,8 +199,9 @@ public struct CrewDesk {
             guard config.executor, config.teams.contains(ask.project) else { return no(ask, "lampd wakes \(scope.role) on its own trigger only") }
             // Kept for when the team's roles start (G1): the round holds it as roles_off, and says why.
             let out = TeamCommand.queueWake(paths: paths, project: ask.project, role: ask.role, text: text, now: now())
-            guard out.code == 0 else { return said(ask, out) }
-            return yes(ask, "Kept: \(scope.role) waits: \(RecoveryDesk.notRun(ask.project))")
+            let stoppedToo = out.code == 3 && out.text.contains("is kept")
+            guard out.code == 0 || stoppedToo else { return said(ask, out) }
+            return yes(ask, (stoppedToo ? out.text + ". " : "") + "Kept: \(scope.role) waits: \(RecoveryDesk.notRun(ask.project))")
         }
         return said(ask, TeamCommand.queueWake(paths: paths, project: ask.project, role: ask.role, text: text, now: now()))
     }

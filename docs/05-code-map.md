@@ -3176,6 +3176,11 @@ back (`CrewAnswer`); a change of a team's files with what it was made from.
 A role as its page reads it: its life and holds, its run, its cap, what is in line, its
 messages, its last runs, why it did not run; a role being set up; a change kept.
 
+### `CrewClock.swift`
+A role's own clock as lampd keeps and runs it (E-W21, D404): what the person sets — every,
+only with work, woken by anything else, runs and cents a UTC day — and what comes of it now:
+next and last ring, today's runs and cents, why it does not ring.
+
 ### `CrewWords.swift`
 What a role says: the lamp, the words, the holds as a list, the cap's line; a failed
 test as one of its causes (`CrewFailure`), from the engine's fixed words alone.
@@ -3831,6 +3836,11 @@ proposed and the unfinished; filters, several chosen, the project's pause.
 A role's page: its header, menu, keys and the question before a pause; what holds it,
 its test, its run, what is in line; its log followed; its settings and instructions,
 saved from what was read; its changes; a role proposed and one being set up.
+
+### `HubRoleClock.swift` · `HubRolesRun.swift`
+What wakes a role, as its machine says it: whether it starts by itself, its clock's next and
+last ring, its caps of the day, its last wake; the clock's editor in Settings; the team page's
+«Roles start by themselves», the person's word for the team (D404).
 
 ### `HubUsagePage.swift` · `HubCapCard.swift`
 Usage: overview, caps, accounts, not counted; a cap's card, its raise and its change,
@@ -4598,10 +4608,11 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `CheckoutDesk+Queue.swift` | a queued run about a piece of work: its place in the line (E-Q4), whether it is still wanted (E-Q8, E-Q9), what a stop in line leaves (E-X4), what a reassignment ends (D338) |
 | `WakeDesk+Messages.swift` · `WorkCommand+Messages.swift` | what the person said and no run has read: edit, discard, order, now (D337) |
 | `WorkCommand.swift` · `+Role` | `lampd work`: session, timer, show, take, release, review, block, assign, depends, part; who may say each |
-| `WakeDesk+Words.swift` · `+Round` | what a role reads when it is woken for its own work; the causes of a look — what waited, parents, stalls, clocks — born kept while nothing starts by itself (D335), and the roles that are not directors |
+| `WakeDesk+Words.swift` · `+Round` | what a role reads when it is woken for its own work; the causes of a look — what waited, parents, stalls, comments, clocks — kept while its team's roles do not start (D335, D404), and the roles that are not directors |
 | `WakeDesk.swift` · `+Pass` · `+Read` · `+Shown` | the wakes of this machine: a cause written once, what holds it, the run that has it, what the run reads of it; the pass over a role's wakes; how they are shown, and `team-wakes.json` taken over |
 | `DeliveryDesk.swift` | the trip of each of the person's words (D246): the row, its lease and its fence, the proof that an agent has it, the wake that carries it. **Touching it** can say one answer twice to an agent at work, or lose it |
 | `TeamCommand+Wakes.swift` | `lampd team wake` · `done` · `log`, «Run now» |
+| `TeamCommand+Roles.swift` · `RoleWake.swift` | `lampd team roles`: the person's word that a team's roles start by themselves, and lampd's engine on for it (D404); the door a routine's dispatch wakes a role's work by |
 | `TaskExecutor+Dispatch.swift` · `+Claim` · `+End` · `+Session` · `+Stop` | a queued run given to systemd, with every gate asked again; the unit's claim and what it reads; everything a run leaves, as one, and whether it is tried again; the session for the next; Stop |
 | `TaskExecutor+Retry.swift` · `RetryDesk.swift` | what was decided of a run's retry, in its end's own write; what is due; why a start waits: the caps, the limits, the brake (D315–D321). **Touching it** can start runs nobody asked for |
 | `RetryDesk+Ask.swift` · `RetryCommand.swift` | `lampd task retry` and `task cap`: a run tried again at somebody's word, once (D322); how many go at once (D321) |

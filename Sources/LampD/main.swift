@@ -544,16 +544,12 @@ case "team":
         }
         if let why = RoleGate.applyRefusal(paths: paths, folder: folder, files: change?.files, removing: change?.remove ?? [], caller: .current(environment: environment)) { fail(why, code: 1) }
         output = TeamCommand.apply(paths: paths, folder: folder, change: change, now: Date())
-    case "roles":
-        guard let project = option("project") else { fail("team roles needs --project") }
-        let word = rest.dropFirst().first { !$0.hasPrefix("--") && $0 != project }
-        output = TeamCommand.roles(paths: paths, project: project, word: word, by: "person", now: Date())
     case "live":
         output = TeamCommand.liveJSON(paths: paths, now: Date())
     case "files":
         guard let folder = option("folder") else { fail("team files needs --folder") }
         output = TeamCommand.files(paths: paths, folder: folder, token: arguments.contains("--token"))
-    case "history", "diff", "restore", "account": output = TeamCommand.said(arguments, paths: paths, environment: environment)
+    case "history", "diff", "restore", "account", "roles": output = TeamCommand.said(arguments, paths: paths, environment: environment)
     case "inputs", "export", "install", "preview", "catalog", "inspect", "chat":
         if let why = RoutineAsker.current(paths: paths).refusal(arguments) { fail(why, code: 1) }
         output = TeamFolderCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths))

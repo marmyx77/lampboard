@@ -89,7 +89,7 @@ enum WakeLaneSuite {
             }
         },
 
-        // theirs: server/src/__tests__/approval-routes-idempotency.test.ts (the requester is woken with approval_approved when the board decides) at dadbc495
+        // Theirs wakes the requester when the board decides (approval_approved); ours, the proposer of a role.
         TestCase("T-H09: who proposed a role is woken once by the person's answer, on the team's word, retries off") { t in
             with(t, []) { s in
                 on(s)
@@ -170,7 +170,7 @@ enum WakeLaneSuite {
 
     static let comments = TestSuite("lampd: a comment wakes the role that has the work", [
 
-        // theirs: server/src/__tests__/heartbeat-comment-wake-batching.test.ts (an issue comment wakes the assignee, its words in the run) at dadbc495
+        // Theirs wakes an issue's assignee for a comment (issue_commented), its words in the run.
         TestCase("E-W2 issue_commented: the person's words on a piece of work wake its role once, the run reads them, and they are carried") { t in
             with(t) { s in
                 on(s)
@@ -211,7 +211,7 @@ enum WakeLaneSuite {
             }
         },
 
-        // theirs: server/src/__tests__/heartbeat-stale-queue-invalidation.test.ts › heartbeat stale queued-run invalidation › leaves ineligible timers disarmed without writing skipped wakes or moving their baseline
+        // theirs (adapted): server/src/__tests__/heartbeat-stale-queue-invalidation.test.ts › heartbeat stale queued-run invalidation › leaves ineligible timers disarmed without writing skipped wakes or moving their baseline
         // theirs: server/src/__tests__/heartbeat-stale-queue-invalidation.test.ts › heartbeat stale queued-run invalidation › skips generic timer wakes with no actionable assigned work before adapter execution
         // theirs: server/src/__tests__/heartbeat-stale-queue-invalidation.test.ts › heartbeat stale queued-run invalidation › allows generic timer wakes when the agent has assigned todo work
         TestCase("E-W21: only with work, and none: one receipt, no model asked, then disarmed with its baseline left; given work, it runs") { t in
@@ -234,7 +234,7 @@ enum WakeLaneSuite {
             }
         },
 
-        // theirs: server/src/__tests__/heartbeat-stale-queue-invalidation.test.ts › heartbeat stale queued-run invalidation › skips wakes before queueing when per-agent daily run cap is reached
+        // theirs (adapted): server/src/__tests__/heartbeat-stale-queue-invalidation.test.ts › heartbeat stale queued-run invalidation › skips wakes before queueing when per-agent daily run cap is reached
         // theirs: server/src/__tests__/heartbeat-stale-queue-invalidation.test.ts › heartbeat stale queued-run invalidation › treats zero daily run cap as a hard stop
         // theirs: server/src/__tests__/heartbeat-stale-queue-invalidation.test.ts › heartbeat stale queued-run invalidation › counts started cancelled runs toward the per-agent daily run cap
         TestCase("E-W4 daily cap: one run a UTC day holds the next wake, whatever woke it, until midnight; zero is never") { t in

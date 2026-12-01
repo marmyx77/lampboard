@@ -139,6 +139,7 @@ enum CrewSuite {
                 .init(.draftNew, project: "shop", text: "Returns", draft: "d1"), .init(.draftSet, project: "shop", text: "{}", draft: "d1"), .init(.draftTest, project: "shop", draft: "d1"),
                 .init(.draftFinish, project: "shop", draft: "d1"), .init(.draftDrop, project: "shop", draft: "d1"),
                 .init(.remove, project: "shop", role: "ceo", path: "notes.md"), .init(.save, project: "shop", change: .init(files: ["agents/ceo/AGENTS.md": "x"], was: [:])),
+                .init(.roles, project: "shop", on: true), .init(.clock, project: "shop", role: "ceo", text: CrewClock.Setting(every: 1).text),
             ]
             t.expectEqual(Set(acts.map(\.verb)), Set(CrewAsk.Verb.allCases.filter { !$0.isRead }), "every act there is")
             let files = TeamFolder.read(folder: c.folder).files

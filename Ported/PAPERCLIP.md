@@ -282,7 +282,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WakeDesk+Messages.swift` | : the rules of server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of server/src/modules/wake-queue/domain/policy.ts (292-372) | a message is a wake of its own, so there is no batch to rewrite; the person is the one author; what is steered into a running turn is not (no such road here) | E-W23 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 90, later 239, not-taken 18, ours 1, ported 176, rewritten 37; delivered or engine only 304. Of their cases: adapted 1402, later 2828, not-ported 2957, same 1646, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 90, later 239, not-taken 18, ours 1, ported 176, rewritten 37; delivered or engine only 304. Of their cases: adapted 1405, later 2825, not-ported 2957, same 1646, unknown 52.
 
 <!-- end of what is generated -->
 
