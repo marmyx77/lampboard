@@ -32,7 +32,8 @@ public enum TeamStanding {
         public func reason(_ place: Place) -> String {
             switch (self, place) {
             case (.fallback, _): return "nothing changes account when one runs out."
-            case (.when, _): return "no timer starts a role."
+            case (.when, .thisMac): return "nothing runs a team of this Mac."
+            case (.when, .lampd): return "a role's clock is its page's Wakes, kept by lampd and never in the team's file: the file's timer is what the team suggests."
             case (.cap, _), (.budget, .thisMac): return "nothing compares it with what was spent."
             case (.host, _): return "nothing starts a role on the Mac."
             case (.account, .thisMac): return "nothing runs a team of this Mac. The name is kept in the team's file."
@@ -80,8 +81,9 @@ public enum TeamStanding {
     /// Under a team's roles, in the sheets.
     public static func roles(_ place: Place) -> String {
         guard place == .lampd else { return ThisMac.roles.sentence }
-        return "\(notActive): a role's agent, when it wakes, how it runs, its permissions and its cap. "
-            + "They are kept in the team's file. No role starts by itself; in an org chart lampd wakes the manager, \(wakesWhere)."
+        return "\(notActive): a role's agent, how it runs, its permissions and its cap, as the team's file says them. "
+            + "When a role wakes is its page's Wakes, kept by lampd. Every role starts by itself once «Roles start by themselves» is on, on the team's page; "
+            + "until then, in an org chart lampd wakes the manager, \(wakesWhere)."
     }
 
     /// Under *Shape*.
@@ -89,7 +91,7 @@ public enum TeamStanding {
         guard place == .lampd else { return ThisMac.shape.sentence }
         return mode == .org
             ? "A role's questions and the steps only you can take go to the manager first. lampd wakes the manager when its digest changes of class, \(wakesWhere)."
-            : "No manager: a role's questions come straight to you. lampd starts no role of a flat team."
+            : "No manager: a role's questions come straight to you. Its roles start by themselves once «Roles start by themselves» is on, on the team's page."
     }
 
     /// Under the choice of the manager's conversation.
@@ -101,6 +103,8 @@ public enum TeamStanding {
 
     /// Beside a role nothing starts.
     public static let notStarted = "nothing starts it by itself yet"
+    /// Its team's roles start by themselves (D404).
+    public static let startsByItself = "starts by itself: its work, a comment, an answer, its clock"
     /// Beside the manager of an org chart a lampd holds, and of one read from its files.
     public static func manager(_ place: Place) -> String {
         place == .lampd ? "lampd wakes it on a class change, if set to" : "no lampd holds this team: nothing wakes it"

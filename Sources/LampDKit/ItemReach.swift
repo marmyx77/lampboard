@@ -76,12 +76,12 @@ public struct ItemReach: Sendable {
         self.waitedBy = waitedBy
         tasksClosed = Set(waited.filter { !$0.value.isEmpty && $0.value.allSatisfy { [.done, .dropped].contains($0) } }.keys)
         self.awaited = config.executor ? awaited : []
-        // And, when the person lets lampd run the roles, each of them: its next run reads what waits (G8).
-        let roles = config.executor && TeamWaker.runsRoles(paths)
+        // And, when the person lets lampd run a team's roles, each of them: its next run reads what
+        // waits (G8). The switch is the team's own, or everybody's (p-wake's roles --project).
         woken = config.executor ? Set(teams.projects.flatMap { project, team -> [String] in
             guard config.teams.contains(project) else { return [] }
             let director = team.mode == .org ? team.director.map { ["\(project)/\($0)"] } ?? [] : []
-            return director + (roles ? (team.roles ?? []).map { "\(project)/\($0)" } : [])
+            return director + (TeamWaker.runsRoles(paths, project: project) ? (team.roles ?? []).map { "\(project)/\($0)" } : [])
         }) : []
     }
 

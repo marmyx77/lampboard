@@ -185,6 +185,11 @@ extension WakeDesk {
                 return RegistroEvent(at: now, .delivery(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             case .itemGiven where !entry.gift.delivered, .assigned where !entry.gift.delivered && [scope.role, "\(scope.project)/\(scope.role)"].contains(entry.givenTo):
                 return RegistroEvent(at: now, .handed(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
+            // The person's comment on it: read by this run, and so carried (E-W2 issue_commented).
+            case .commented:
+                guard case .object(let fields)? = wake.payload, case .string(let message)? = fields["message"],
+                      entry.thread.contains(where: { $0.message.id == message && !$0.way.delivered }) else { return nil }
+                return RegistroEvent(at: now, .carried(item: item, message: message, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             default: return nil
             }
         }

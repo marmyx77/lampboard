@@ -129,9 +129,9 @@ struct CheckoutDesk {
     /// others. Asked in the launch's own transaction.
     func held(_ tx: StoreTransaction, _ run: Engine.Run, _ record: TaskRecord) throws -> String? {
         guard let team = record.team else { return nil }
-        // A role lampd does not run by itself (D333): what somebody starts by hand is theirs.
-        if try !tx.runsRoles(), !WakeDesk.isDirector(paths, .init(project: team.project, role: team.role)), try !WakeDesk.wakes(tx, of: run.id, [.queued]).isEmpty {
-            return "lampd runs no role but a team's director"
+        // A role lampd does not run by itself (D333, D404): what somebody starts by hand is theirs.
+        if try !tx.runsRoles(team.project), !WakeDesk.isDirector(paths, .init(project: team.project, role: team.role)), try !WakeDesk.wakes(tx, of: run.id, [.queued]).isEmpty {
+            return RecoveryDesk.notRun
         }
         for (item, _) in try Self.about(tx, run) {
             guard let row = try tx.get(Engine.Work.self, item), case .live(let other) = try Self.holder(tx, row, asking: run.id) else { continue }

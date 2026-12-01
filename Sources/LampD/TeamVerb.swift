@@ -48,14 +48,14 @@ func teamVerb() -> Never {
     case "files":
         guard let folder = option("folder") else { fail("team files needs --folder") }
         output = TeamCommand.files(paths: paths, folder: folder, token: arguments.contains("--token"))
-    case "history", "diff", "restore", "account": output = TeamCommand.said(arguments, paths: paths, environment: environment)
+    case "history", "diff", "restore", "account", "roles": output = TeamCommand.said(arguments, paths: paths, environment: environment)
     case "inputs", "export", "install", "preview", "catalog", "inspect", "chat":
         if let why = RoutineAsker.current(paths: paths).refusal(arguments) { fail(why, code: 1) }
         output = TeamFolderCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: .current(paths: paths))
             ?? TeamCommand.Output(text: "no such verb", code: 2)
     default:
         fail("team check <folder> | wake --project p [--trigger t] [--role r] | done --project p | log --project p"
-             + " | apply --folder f [--files -] | live | files --folder f | history|diff|restore --project p | account")
+             + " | apply --folder f [--files -] | roles --project p [on|off] | live | files --folder f | history|diff|restore --project p | account")
     }
     if output.code == 2 { fail(output.text) }
     print(output.text)
