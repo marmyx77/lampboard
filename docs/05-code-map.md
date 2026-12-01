@@ -2760,6 +2760,10 @@ Pure: the name's addresses are handed in. Break it and a spec reaches the machin
 Codex (D263), in `Agents/Codex/`, with `CodexQuota.swift` (what its account has left, as its app-server says it): its models and their efforts, `codex exec`'s words and its sandbox,
 its events read line by line, why it failed, its run in the contract, and `CodexFallback.swift`: how a retry after a passing failure goes down its ladder (E-T10). Ported from Paperclip.
 
+### `GeminiStreamReader.swift`, `GeminiTaskRun.swift`
+Gemini CLI as an agent (T-L10), in `Agents/Gemini/`: its stream-json read line by line (its words, session, usage and price), what its failures are
+(a sign-in, its quota, a session it cannot go on from, its turns spent, the network), its words for a run and its run in the contract. Ported from Paperclip.
+
 ### `ClaudeModels.swift`
 Claude's models in the order they are shown. Ported from Paperclip.
 
@@ -2845,6 +2849,10 @@ TestFlight upload, reading mail — goes on.
 
 ### `SkillsWire.swift`, `SkillsScreen.swift`
 A machine's skills as they travel, what is asked of them, and what the Skills pages say (D296).
+
+### `SkillTrial.swift`
+A skill tried (T-S14): one try, pinned to its version, its task and folder, what it came to; the words it is given around its input,
+with the placeholders Paperclip allows; what its box says. Ported from Paperclip.
 
 ### `TeamInstallLine.swift`
 A ready-made team put into a project of a machine by its own `lampd team preview|install`: the script, its words, what came back.
@@ -3271,6 +3279,12 @@ is refused named.
 
 ### `OpenCodeEnvironmentTest.swift`
 opencode's: the models it lists, then the hello.
+
+### `GeminiEnvironmentTest.swift`
+Gemini CLI's: the names of the variables it signs in with, the hello asked with its own approvals, quota before a timeout, then sign-in.
+
+### `AntigravityEnvironmentTest.swift`
+Antigravity's (T-L10): its pinned ACP server's inventory, whose digest is Paperclip's pin, and one ACP turn's answer read as a hello.
 
 ### `CommandHello.swift`
 A command of the person's own that says in its first lines it answers a hello (`lampboard-hello: --hello`, T-L09): its word, and its answer's verdict. One that says nothing is never started.
@@ -3837,6 +3851,9 @@ The list and the project's part; a routine's page and Now; History, Changes, Edi
 
 ### `HubSkills.swift`, `SkillsPages.swift`
 The skills in the Hub (D296): what each machine keeps, what is asked of it; the list and one skill.
+
+### `HubSkillTry.swift`
+Try it (T-S14, mock 7): what to give it, as which role, on which version; each try as the machine says it, stopped while it goes, deleted once over, again.
 
 ### `TeamGalleryPages.swift`
 The ready-made teams: the gallery, one team with its files, what joins before it is written; the person's own, in `~/.lampboard/catalog`.
@@ -4688,6 +4705,9 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Agents/CodexHomes.swift` | a role's own CODEX_HOME (E-C7): the person's sign-in linked, their settings copied once, the role's skills in `skills/`; a newer sign-in of the same account Codex wrote over the link put back, 0600, when the run ends |
 | `Acp/AcpRun.swift` · `Acp/AcpDriver.swift` · `Acp/AcpChannel.swift` | `lampd task acp` (E-E33): a run's Claude Code over ACP behind the CLI's own stream-json, the bridge in the run's group; steered, cancelled, its mode held, confined as the CLI is |
 | `Acp/AcpLaunch.swift` · `Acp/RoleEngines.swift` | where the ACP engine's parts are, and why it cannot start; a role's engine, the person's word (`lampd role engine`) |
+| `Agents/GeminiAgent.swift` | Gemini CLI run (T-L10): its prompt as its last word, a headless terminal, one fresh start when its session is gone; a role's skills not given to it, and said |
+| `Agents/AntigravityHello.swift` | Antigravity's pinned ACP server found where the installer puts it and checked file by file against its inventory; its hello, one ACP turn, a permission it asks refused |
+| `SkillTrials.swift` | Try it (T-S14): a hidden task of the executor with no team, given the one skill on its version, in a folder of the project's own; its end kept, nothing in the Registro; stopped while it goes, deleted once over, again; `lampd skill try` and the Mac's link |
 | `Agents/LoginSessions.swift` | `claude /login` on a terminal of its own (`script`), held by the Mac's link: its first questions answered with their default, the page sent, the person's code typed in, Claude Code writing its own credentials; ended after ten minutes or with the link (E-N3) |
 | `Roles/RoleModels.swift` · `Roles/RoleClear.swift` | a role's model, the person's word, over its team's (`lampd role model`, E-N6); a role in error back to idle, its history kept, refused where Paperclip refuses it (`lampd role clear`, T-L20) |
 | `Agents/AgentFolders.swift` · `Agents/AgentsCommand.swift` | the person's own agents, read from their folders; `lampd agents --runs` (what the executor can run here, installed or not); no sandbox is not an agent's to ask |

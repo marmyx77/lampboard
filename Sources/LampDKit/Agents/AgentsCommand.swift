@@ -134,6 +134,7 @@ extension ProbeConfig {
         switch adapter {
         case .claude: agent = .claude
         case .codex: agent = .codex
+        case .gemini: agent = .gemini
         default: agent = .command
         }
     }
