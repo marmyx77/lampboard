@@ -355,7 +355,13 @@ struct HubRoleTest: View {
     private func box(failure: CrewFailure?, test: EnvironmentTest?, going: Bool) -> some View {
         let title = going ? "Testing it, as it would run" : failure == nil ? "Passed" + (test.map { " at \(CrewWords.Clock().hm($0.testedAt))" } ?? "") : "The test failed"
         return CrewBox {
-            CrewBoxHead(title: title) { if !going { Button("Test again") { again() }.crew(.plain, .small).disabled(!context.canAct) } }
+            CrewBoxHead(title: title) {
+                if !going {
+                    Button("Test again") { again() }.crew(.plain, .small).disabled(!context.canAct)
+                    // Its error back to idle without a test (T-L20).
+                    if failure != nil, context.crew.error != nil { clearError }
+                }
+            }
             HubRoleSteps(steps: CrewFailure.steps.enumerated().map { index, name in
                 let mark: HubRoleSteps.Mark = going ? .going : failure.map { index < $0.step ? .done : index == $0.step ? .failed : .waiting } ?? .done
                 let hint = mark == .done ? (index == 0 ? ProjectPage.tilde(context.ref.root, home: nil) : index == 2 ? context.live.account : nil) : nil
