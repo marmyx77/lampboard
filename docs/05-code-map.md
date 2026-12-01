@@ -3306,6 +3306,9 @@ A command of the person's own that says in its first lines it answers a hello (`
 
 A role's life (D230): pure values, kept by a `RoleStore`.
 
+### `RoleRunSettle.swift`
+What a role's ended run makes of it (T-L20): in error, in fixed words, when it failed or ran out of time; idle again at any other end; a spent quota is no error of the role's. Ported from Paperclip.
+
 ### `RoleLifecycle.swift`
 What a person reads of a role, over the contract's table (`RoleState`); the fewest commands
 from one state to another.
@@ -4730,6 +4733,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Acp/AcpLaunch.swift` · `Acp/RoleEngines.swift` | where the ACP engine's parts are, and why it cannot start; a role's engine, the person's word (`lampd role engine`) |
 | `Agents/GeminiAgent.swift` | Gemini CLI run (T-L10): its prompt as its last word, a headless terminal, one fresh start when its session is gone; edits accepted unless the role's grant says more (`GrantedProcess`: yolo only with skip; confined by bubblewrap with its account, never its own sandbox, and never started unconfined); a role's skills not given to it, and said |
 | `Agents/AntigravityHello.swift` | Antigravity's pinned ACP server found where the installer puts it and checked file by file against its inventory; its hello, one ACP turn, a permission it asks refused |
+| `TaskExecutor+RoleSettle.swift` | a role's run, ended, settles the role (T-L20): error or idle, as its agent is settled in Paperclip; `lampd role clear` takes it out |
 | `SkillTrials.swift` | Try it (T-S14): a hidden task of the executor with no team, given the one skill on its version, in a folder of the project's own; its end kept, nothing in the Registro; stopped while it goes, deleted once over, again; `lampd skill try` and the Mac's link |
 | `Agents/LoginSessions.swift` | `claude /login` on a terminal of its own (`script`), held by the Mac's link: its first questions answered with their default, the page sent, the person's code typed in, Claude Code writing its own credentials; ended after ten minutes or with the link (E-N3) |
 | `Roles/RoleModels.swift` · `Roles/RoleClear.swift` | a role's model, the person's word, over its team's (`lampd role model`, E-N6); a role in error back to idle, its history kept, refused where Paperclip refuses it (`lampd role clear`, T-L20) |
