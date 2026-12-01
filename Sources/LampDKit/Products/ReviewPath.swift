@@ -42,7 +42,10 @@ enum ReviewPath {
         if let next = try tx.query("SELECT nextAt FROM itemMonitors WHERE item = ?", [.text(item)]).first?["nextAt"]?.text.flatMap(EngineRowCodec.date), next > now {
             return Found(kind: .monitor)
         }
-        if try !tx.query("SELECT 1 FROM recoveryActions WHERE item = ? AND state IN ('active', 'escalated') LIMIT 1", [.text(item)]).isEmpty {
+        // Recovery looks after it only when it will act: lampd tries work again by itself (D410); a
+        // wake of its own queued is a wake, above. Off, nobody mends it, and the review is stalled.
+        if try RetrySwitch.isOn(word: tx.setting(RetrySwitch.name)),
+           try !tx.query("SELECT 1 FROM recoveryActions WHERE item = ? AND state IN ('active', 'escalated') LIMIT 1", [.text(item)]).isEmpty {
             return Found(kind: .recovery)
         }
         return nil

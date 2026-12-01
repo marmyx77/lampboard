@@ -655,6 +655,37 @@ enum RecoverLaneSuite {
             }
         },
 
+        // The live sweep's two reds (p-alpha 4bcea82f): recovery met P3's review path (A-A18, A-I27).
+        TestCase("A-A18, A-I27: work in review is never recovery's leaf: no finding, no action; the person's verdict is not refused for a mend that is not there") { t in
+            WorkF.with(t) { p in
+                CheckoutSuite.team(p, items: ["a", "b"])
+                try Store.open(p, now: { t0 }).write { tx in
+                    try tx.insert(Engine.Work(item: "a", project: "shop", role: "cto", state: .blocked, at: t0))
+                    try tx.insert(Engine.Work(item: "b", project: "shop", role: "qa", state: .inReview, at: t0))
+                    try tx.query("INSERT INTO workWaits (item, waitsFor) VALUES ('a', 'b')")
+                }
+                let team = TeamsConfig.load(p.teamsFile).projects["shop"]!
+                let found = RecoveryDesk(paths: p).graph(project: "shop", team: team, on: false, now: t0 + 60)
+                t.expectEqual(found.map(\.state.rawValue), [], "a review waits on the person, not on recovery")
+                t.expectEqual(try Store.open(p).read { try RecoveryDesk.actions($0, "item = 'b'") }.count, 0)
+                t.expectNil(try Store.open(p).read { try ReviewPath.of($0, item: "b", now: t0 + 60) }, "stalled: the verdict is the person's")
+            }
+        },
+
+        TestCase("A-A18: a recovery covers a review only when it will act — retries on; off, the review is stalled and its card goes to the person") { t in
+            WorkF.with(t) { p in
+                CheckoutSuite.team(p, items: ["b"])
+                try Store.open(p, now: { t0 }).write { tx in
+                    try tx.insert(Engine.Work(item: "b", project: "shop", role: "qa", state: .inReview, at: t0))
+                    try RecoveryDesk.upsert(tx, RecoveryAction(id: "ra-1", project: "shop", item: "b", role: "qa", cause: .stranded, fingerprint: "f", owner: .role("qa"),
+                                                               nextAction: "mend it", maxAttempts: 1, at: t0))
+                }
+                t.expectNil(try Store.open(p).read { try ReviewPath.of($0, item: "b", now: t0 + 60) }, "off: nobody mends it")
+                WorkF.switchOn(p)
+                t.expectEqual(try Store.open(p).read { try ReviewPath.of($0, item: "b", now: t0 + 60)?.kind }, .recovery, "on: it is mended")
+            }
+        },
+
         // theirs (adapted): server/src/__tests__/issue-watchdogs-routes.test.ts › issue watchdog routes › creates, updates, reads, lists, and removes an issue watchdog with activity logs
         TestCase("A-M15: the Mac's watch: set from the role page as the person's act, refused to an agent, taken off") { t in
             WorkF.with(t) { p in

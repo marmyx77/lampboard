@@ -67,6 +67,10 @@ extension RecoveryDesk {
                                       [.text(row.item), .text(row.role ?? "")]).first?["n"]?.int ?? 0
             node.questions = state.all.filter { $0.isOpen && $0.item.related?.contains(row.item) == true && [ItemKind.question, .onlyYou].contains($0.item.kind) }.count
             if monitors.contains(row.item) { node.monitorAt = now.addingTimeInterval(60) }
+            // In review, the person is its reviewer: a review the person must give, a request asked
+            // from the work, or the person's own verdict on the stalled card (A-A18). It is never
+            // a leaf for recovery to mend: what nothing looks after is the person's card, not ours.
+            if row.state == .inReview { node.reviewer = .person }
             return node
         }
         let ids = Set(rows.map(\.item))
