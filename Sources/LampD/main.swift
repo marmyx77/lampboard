@@ -147,7 +147,7 @@ if let why = InterviewDesk.refusal(arguments, task: RoutineAsker.currentTask(), 
 if arguments.prefix(2) == ["task", "exec"], let why = RunScope.execRefusal(task: option("id")) { fail(why, code: 1) }
 let bound = arguments.prefix(2) == ["task", "exec"] ? nil : RunScope.current(arguments, environment: environment, paths: paths)
 if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }, answerable: { RequestDesk(paths: paths).mayAnswer($0, by: bound.scope) })
-    ?? bound.refusal { fail(why, code: 1) }
+    ?? bound.refusal ?? WatchdogScope.refusal(arguments, run: bound.scope?.run, paths: paths) { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
 proveRuns()
 if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) ?? RetriesCommand.output(arguments, paths: paths) ?? WatchdogCommand.output(arguments, paths: paths) { said(rules) }

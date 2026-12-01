@@ -46,4 +46,44 @@ extension WakeDesk {
         + "This is only for what you ask them; write the rest as you usually do."
 
     static func plain(_ paths: LampDPaths) -> String? { LampDConfig.load(paths.configFile).config.plainWords ? plainWords : nil }
+
+    // MARK: A-M05
+
+    /// What woke the run, rendered whole (A-M05): its reason and its work, the words on it in
+    /// order and whose, what is new since its last turn, its parts and what it waits for, and the
+    /// requests about it that were answered. Read only where the run is about a piece of work.
+    // theirs: packages/adapter-utils/src/server-utils.ts#renderPaperclipWakePrompt at dadbc495
+    static func rendered(_ tx: StoreTransaction, run: Engine.Run, entry: RegistroState.Entry, wakes: [Engine.Wake], state: RegistroState, resumed: Bool, since: Date?) throws -> String {
+        let id = entry.item.id
+        let stamp = { (d: Date) in EngineRowCodec.stamp(d) }
+        let words = entry.thread.map { word -> WakeContext.Word in
+            let m = word.message
+            return WakeContext.Word(id: m.id, body: m.text, by: m.by == "you" ? "person" : (m.name ?? m.by), at: stamp(m.at), revision: WakePrompt.revision(m.text))
+        }
+        let fresh = since.map { from in words.filter { word in entry.thread.first { $0.message.id == word.id }.map { $0.message.at >= from } ?? false } }
+        let work = try tx.get(Engine.Work.self, id)
+        let done = try tx.summary(id).map { [$0] } ?? []
+        let history = WakeContext.History(task: id, words: words, sinceLastTurn: fresh, objective: entry.item.detail.map { .init(text: $0, source: .description, id: id, revision: WakePrompt.revision($0)) }, done: done)
+        let reason = wakes.first?.reason ?? WakeReason.assigned.rawValue
+        let wake = WakeContext.Wake(reason: reason, task: id, name: entry.item.title, description: entry.item.detail, status: work?.state.rawValue, words: [],
+                                    history: history)
+        var out = [WakePrompt.render(wake, resumed: resumed, ownsBrief: true)]
+        // Its parts, and what it waits for, as they stand.
+        let parts = try tx.query("SELECT item FROM workLinks WHERE other = ? AND kind = 'child_of' ORDER BY item", [.text(id)]).compactMap { $0["item"]?.text }
+        if !parts.isEmpty {
+            out.append("Its parts:\n" + (try parts.map { part in "- \(part): \(try tx.get(Engine.Work.self, part)?.state.rawValue ?? (state[part]?.isOpen == false ? "done" : "open"))\(state[part].map { " — " + WakePrompt.line($0.item.title) } ?? "")" }).joined(separator: "\n"))
+        }
+        let blockers = try tx.query("SELECT waitsFor FROM workWaits WHERE item = ? ORDER BY waitsFor", [.text(id)]).compactMap { $0["waitsFor"]?.text }
+        if !blockers.isEmpty {
+            let open = blockers.filter { state[$0]?.isOpen ?? true }
+            out.append("It waits for: \(blockers.joined(separator: ", ")). " + (open.isEmpty ? "All of them are done: go on with it."
+                : "\(open.joined(separator: ", ")) \(open.count == 1 ? "is" : "are") still open: work on what does not need \(open.count == 1 ? "it" : "them"), or say on the item that it waits."))
+        }
+        // The requests about it that were answered, and how.
+        let answered = state.all.filter { !$0.isOpen && $0.item.related?.contains(id) == true && $0.answer != nil }.sorted { $0.askedAt < $1.askedAt }
+        if !answered.isEmpty {
+            out.append("Answered about it:\n" + answered.map { "- \($0.item.id) «\(WakePrompt.line($0.item.title))»: \(WakePrompt.line($0.answer ?? ""))" }.joined(separator: "\n"))
+        }
+        return out.joined(separator: "\n\n")
+    }
 }

@@ -140,6 +140,8 @@ public struct CrewDesk {
         case .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop: return draft(ask)
         case .roles: return said(ask, TeamCommand.roles(paths: paths, project: ask.project, word: ask.on == true ? RoleSwitch.on : RoleSwitch.off, by: Self.by, now: now()), fine: [0])
         case .clock: return clock(ask)
+        case .watchdog:
+            return said(ask, WatchdogCommand.run(paths: paths, item: ask.path, role: ask.role, instructions: ask.text, clear: ask.on == false, now: now()), fine: [0])
         case .team, .role, .log, .files, .file, .history: return no(ask, "not done")
         }
     }

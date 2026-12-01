@@ -22,6 +22,7 @@ struct HubRoleNow: View {
             HubRoleTest(look: look, context: context, again: testAgain)
             run
             line
+            HubRoleWatches(crew: crew, context: context)
             if let page = context.page {
                 messages(page)
                 if ![.terminating, .cleaningUp].contains(role.state) { past(page); skips(page) }

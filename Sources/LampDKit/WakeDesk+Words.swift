@@ -22,7 +22,7 @@ extension WakeDesk {
 
     /// - Parameter item: the piece of work the run is about.
     static func words(_ tx: StoreTransaction, _ scope: Scope, run: Engine.Run, item: RegistroState.Entry?, wakes: [Engine.Wake], lines: [String],
-                      footing: Footing, preamble: String?) throws -> String {
+                      footing: Footing, preamble: String?, registro: RegistroState? = nil) throws -> String {
         let read = "lampd item list --project \(scope.project) --open"
         var parts: [String] = []
         if let preamble { parts.append(preamble) }
@@ -40,6 +40,11 @@ extension WakeDesk {
             let detail = whole ? entry.item.detail.map { "\n" + $0 } ?? "" : ""
             parts.append(Untrusted.quoted(WakeWords.cut(entry.item.title + detail, WakeWords.descriptionChars, more: "lampd item show --item \(id)"))
                          + (whole || entry.item.detail == nil ? "" : "\n(Its description is in this conversation already: lampd item show --item \(id) to read it again.)"))
+        }
+        // What woke it, rendered whole: words in order and whose, parts, waits, answers (A-M05).
+        if let entry = item, let registro {
+            let since = run.predecessor.flatMap { try? tx.get(Engine.Run.self, $0) }?.startedAt
+            parts.append(try rendered(tx, run: run, entry: entry, wakes: wakes, state: registro, resumed: footing.session != nil, since: since))
         }
         // Going on after an end: the instruction of its cause, and the work first (A-M17).
         if let recovery = try recoveryWords(tx, run: run, wakes: wakes, role: scope.role) { parts.append(recovery) }
