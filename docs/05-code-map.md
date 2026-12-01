@@ -1,13 +1,13 @@
 # Code map
 
-~305,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~305,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  87,472 lines · 601 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  87,603 lines · 602 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    54,190 lines · 273 files   shell: AppKit, network, windows
-  LampBoardTests/  51,120 lines · 269 files   3413 cases, instantaneous
+  LampBoardTests/  51,238 lines · 270 files   3421 cases, instantaneous
   LampBoardE2E/    9,912 lines · 39 files   330 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         46,240 lines · 362 files   lampd: the Linux machine's service
+  LampDKit/         46,248 lines · 362 files   lampd: the Linux machine's service
   LampD/              1,022 lines · 6 files   lampd's command line
-  LampDTests/         46,839 lines · 180 files   lampd's suite, on Linux
+  LampDTests/         46,842 lines · 180 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2353,6 +2353,9 @@ The person's review a task needs (A-I41): its deliverables, what is required as 
 ### `MergeConfirmation.swift`
 A confirmation that asks only to merge pull requests (A-I29): the pull requests it names, by address or `owner/repo#n`, when every word it is trusted with is a merge's, and none otherwise. Ported from Paperclip.
 
+### `ProductGalleryPage.swift`
+«Made» a page at a time (A-W11): the query as Paperclip's validator reads it (thirty by default, one to a hundred, a cursor of this list), the cursor, the starred view by when the viewer starred, and whether something new was made on the item looked at, its card to open by itself (A-W13). Engine only until the apps call it. Ported from Paperclip.
+
 ### `WorkReviewRule.swift`
 Who may give the verdict on a piece of work in review (A-I27): `anyone`, `not_creator` (not the role that handed it over) or `human_only`, which request is a verdict, what it adds to a request's own rule, and who may loosen it. Kept and read again at every verdict by `WorkReviewDesk`. Ported from Paperclip.
 
@@ -4228,7 +4231,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3413 cases
+## `LampBoardTests/` — 3421 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

@@ -50,6 +50,9 @@ enum ProductEvidenceSuite {
             t.expectEqual(added.code, 0, added.err)
             let row: Engine.Product? = (try? Q.store(lampd)?.read { try $0.get(Engine.Product.self, added.out.trimmed) }) ?? nil
             t.expectEqual(row?.run, "e1#1")
+            // «Made» says whose run made it (A-W11's agent filter).
+            DecisionCircuitSuite.sql(lampd, "UPDATE runs SET role = 'engineer' WHERE id = 'e1#1'")
+            t.expectEqual(ReviewFacts.read(paths)["w"]?.products.first { $0.id == row?.id }?.by, "engineer")
             let person = lampd.run(["item", "product", "add", "--item", "w", "--type", "document", "--title", "Mine", "--url", "https://example.com/mine"])
             let mine: Engine.Product? = (try? Q.store(lampd)?.read { try $0.get(Engine.Product.self, person.out.trimmed) }) ?? nil
             t.expect(mine != nil && mine?.run == nil, "the person's is no run's")

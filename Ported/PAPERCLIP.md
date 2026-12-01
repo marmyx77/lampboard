@@ -95,6 +95,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampBoardCore/Products/MarkdownProduct.swift` | packages/shared/src/markdown-work-products.ts | the type of a file of this machine is its name's, unless its maker says one | A-W10 |
 | `Sources/LampBoardCore/Products/ProductArt.swift` | ui/src/components/artifacts/v1/kinds.ts, ArtifactPrint.tsx and geometry.ts | a product of this machine instead of a company's artifact, the system's symbols instead of lucide's, and the picture is a file that is kept here, never an address | A-W13 |
 | `Sources/LampBoardCore/Products/ProductDraft.swift` | see the file |  | A-W06 |
+| `Sources/LampBoardCore/Products/ProductGalleryPage.swift` | : packages/shared/src/validators/artifact.ts (`companyArtifactsQuerySchema`), the cursor and the starred view of server/src/services/company-artifacts.ts, and the arrival rule of ui/src/hooks/useTaskArtifactArrival.ts | «Made» pages groups of an item's products, starred by the viewer on their own device; an arrival is a product new on an item already looked at | A-W11, A-W13 |
 | `Sources/LampBoardCore/Products/ProductWords.swift` | ui/src/components/artifacts/v1/when.ts, ui/src/lib/artifact-card-data.ts and ui/src/lib/issue-artifacts.ts | a product's own file is named by its sum and not by a route of a server | A-W13 |
 | `Sources/LampBoardCore/Recovery/FreshContinuation.swift` | server/src/services/fresh-continuation-fallback.ts: `freshContinuationNote` and what it lists of a run that was cut off | what a run did is read from its own log, a call with no result being an outcome nobody knows; items of the Registro in place of subtasks and comments; one machine, one folder | E-R22, E-R23 |
 | `Sources/LampBoardCore/Recovery/ProcessLoss.swift` | : server/src/services/process-loss-diagnostics.ts (`buildProcessLossDiagnostic`, `readProcessLossDiagnostic`), server/src/services/server-replacement-interruption.ts `isServerReplacementInterruption`, server/src/services/recovery/owner-gone-attestation.ts (a confirmation bound to the record's version) | the machine's boot in place of a server's; a run's row in place of any kind of record | E-R10, E-R12, E-R25 |
@@ -296,7 +297,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WakeDesk+Messages.swift` | : the rules of server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of server/src/modules/wake-queue/domain/policy.ts (292-372) | a message is a wake of its own, so there is no batch to rewrite; the person is the one author; what is steered into a running turn is not (no such road here) | E-W23 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 99, later 225, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 318. Of their cases: adapted 1442, later 2793, not-ported 2956, same 1648, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 99, later 223, not-taken 18, ours 3, ported 181, rewritten 37; delivered or engine only 320. Of their cases: adapted 1445, later 2786, not-ported 2956, same 1652, unknown 52.
 
 <!-- end of what is generated -->
 

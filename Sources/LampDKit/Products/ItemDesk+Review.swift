@@ -39,9 +39,17 @@ enum ReviewFacts {
             for row in try tx.all(Engine.Work.self) { work[row.item] = row }
             var made: [String: [Engine.Product]] = [:]
             for row in try tx.all(Engine.Product.self, order: "createdAt, id") { made[row.item, default: []].append(row) }
+            // Whose run made each, for «Made»'s agent filter (A-W11).
+            var roles: [String: String] = [:]
+            for row in try tx.query("SELECT id, role FROM runs WHERE role IS NOT NULL AND id IN (SELECT run FROM products WHERE run IS NOT NULL)") {
+                if let id = row["id"]?.text, let role = row["role"]?.text { roles[id] = role }
+            }
             var out: [String: ItemReview] = [:]
             for item in Set(work.keys).union(made.keys) {
-                out[item] = try ReviewPath.review(tx, work[item], products: made[item] ?? [], now: now)
+                guard var review = try ReviewPath.review(tx, work[item], products: made[item] ?? [], now: now) else { continue }
+                let runs = Dictionary((made[item] ?? []).map { ($0.id, $0.run) }, uniquingKeysWith: { a, _ in a })
+                for i in review.products.indices { review.products[i].by = runs[review.products[i].id].flatMap { $0 }.flatMap { roles[$0] } }
+                out[item] = review
             }
             return out
         }
