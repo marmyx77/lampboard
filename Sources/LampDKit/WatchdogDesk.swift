@@ -152,4 +152,41 @@ public enum WatchdogCommand {
             return .init(text: "not kept: \(error)", code: 1)
         }
     }
+
+    // MARK: A-M14
+
+    /// `lampd item bug --from <item> --title <t> [--detail <d>] [--evidence <link>]…`: a fault of the
+    /// product a watchdog found, filed apart from the work it watches, with what shows it. Only the
+    /// run of the role that watches the work `--from` is part of.
+    // theirs: server/src/routes/issues.ts (TASK_WATCHDOG_PRODUCT_BUG_ORIGIN_KIND) at dadbc495
+    public static func bug(paths: LampDPaths, from: String?, title: String?, detail: String?, evidence: [String], role: TaskRecord.TeamRef?, now: Date) -> TeamCommand.Output {
+        guard let from, let title = title?.trimmed.nilIfEmpty else { return .init(text: "item bug --from <item> --title <words> [--detail <words>] [--evidence <link>]…", code: 2) }
+        guard let role else { return .init(text: "only a watchdog's run files a product bug this way", code: 1) }
+        guard let store = try? Store.open(paths), let watch = (try? store.read({ tx in try watcher(tx, of: from) })) ?? nil,
+              watch.project == role.project, watch.role == role.role else {
+            return .init(text: "\(role.role) watches no work that \(from) is part of: a product bug of yours goes with lampd item new", code: 1)
+        }
+        if evidence.isEmpty { return .init(text: "--evidence <link>: what shows the bug, once at least", code: 2) }
+        let body = [detail?.trimmed.nilIfEmpty, "Found by \(role.role), the watchdog of \(watch.item), while looking at \(from).", "Evidence:"].compactMap { $0 }
+            + evidence.map { "- " + $0 }
+        let id = "bug-\(from)-\(Int(now.timeIntervalSince1970))"
+        var card = RegistroItem(id: id, kind: .problem, title: title, detail: body.joined(separator: "\n"), owner: ItemOwner(project: watch.project, role: nil),
+                                account: "", author: role.role, source: ItemSource(text: evidence.joined(separator: " "), via: "watchdog"), createdAt: now,
+                                identityKey: "watchdog:bug:\(watch.item):\(title.lowercased())")
+        card.edition = 1
+        card.related = [from]
+        do { try RegistroStore(paths: paths).append([RegistroEvent(at: now, .created(card))]) } catch { return .init(text: "not kept: \(error)", code: 1) }
+        return .init(text: "\(id): filed apart from \(watch.item), for the person", code: 0)
+    }
+
+    /// The watch whose work an item is part of: itself, or up its parents.
+    static func watcher(_ tx: StoreTransaction, of item: String) throws -> WatchdogDesk.Watch? {
+        let watches = Dictionary(try WatchdogDesk.all(tx).map { ($0.item, $0) }, uniquingKeysWith: { a, _ in a })
+        var at: String? = item, seen: Set<String> = []
+        while let one = at, seen.insert(one).inserted, seen.count <= StopClassifier.maxDepth {
+            if let watch = watches[one] { return watch }
+            at = try tx.query("SELECT other FROM workLinks WHERE item = ? AND kind = 'child_of'", [.text(one)]).first?["other"]?.text
+        }
+        return nil
+    }
 }

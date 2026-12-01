@@ -299,7 +299,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WorkCommand+Disposition.swift` | server/src/routes/issues.ts (`assertAgentInReviewDisposition`, the valid review paths) | lampd's paths — a review the person must give, a question or request this run asked, the person's own work, a check set on it | A-M07 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 112, later 213, not-taken 18, ours 3, ported 178, rewritten 37; delivered or engine only 330. Of their cases: adapted 1449, later 2791, not-ported 2954, same 1645, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 113, later 212, not-taken 18, ours 3, ported 178, rewritten 37; delivered or engine only 331. Of their cases: adapted 1451, later 2790, not-ported 2953, same 1645, unknown 52.
 
 <!-- end of what is generated -->
 
