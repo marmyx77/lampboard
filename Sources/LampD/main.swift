@@ -314,9 +314,19 @@ case "item", "voce":
     // A run's item is its role's, said or not.
     if words.first == "new" || words.first?.hasPrefix("--") == true, option("role") == nil, let role = asker.scope?.role { words += ["--role", role] }
     var asked: ItemRequest?
+    // The run that has a piece of work says it is done; another's is refused (Paperclip's assignee, by its run).
+    var hold: WorkCloser.Hold?
+    if words.first == "resolve", let id = option("item") {
+        switch WorkCloser.verdict(id, scope: RunScope.proved(environment: environment, paths: paths), paths: paths) {
+        case .holder(let held): hold = held
+        case .refused(let why): fail("\(id): \(why)", code: 1)
+        case .unknown: break
+        }
+    }
     func made(_ words: [String]) -> RegistroCommand.Outcome {
         RegistroCommand.voce(words, now: Date(), teams: teams, inSession: inSession, state: store.state(),
-                             format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), filer: filer)
+                             format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), hold: hold,
+                             byPerson: !inSession && Caller.current(environment: environment) == .person, filer: filer)
     }
     if arguments.dropFirst().first == "new", option("bundle") != nil {
         switch BundleCommand.run(words, desk: RequestDesk(paths: paths), asker: asker, now: Date(), input: { FileHandle.standardInput.readDataToEndOfFile() }, item: made) {
@@ -377,6 +387,7 @@ case "item", "voce":
             try? store.append(event)
         }
         _ = try? RequestDesk(paths: paths).reconcile(store.state(), now: Date())
+        if hold != nil || words.first == "resolve" { WorkCloser.follow(paths: paths, now: Date()) }
     }
 
 case "language":

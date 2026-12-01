@@ -58,9 +58,14 @@ extension WakeDesk {
         if !words.isEmpty { parts.append("Said to you:\n" + WakeWords.render(words, more: read).joined(separator: "\n")) }
         if !lines.isEmpty { parts.append(Untrusted.quoted(WakeWords.cut(lines.joined(separator: "\n"), WakeWords.descriptionChars, more: read))) }
         if let checks = try standing(tx, scope, wakes, whySaid: true) { parts.append(checks) }
-        if let id = item?.item.id {
-            parts.append("""
-            When you stop, leave it where it stands: lampd item resolve --item \(id) --by \(scope.role) when it is done, lampd work review --item \(id) when somebody must look at it, \
+        if let entry = item {
+            let id = entry.item.id
+            // What asks the person, and was not handed over by them, is settled by their answer (WorkCloser).
+            let handed = try tx.fact(id)["assignedBy"]?.text == WorkCaller.person.name
+            let theirs = entry.isOpen && entry.asksThePerson && entry.settleRefusal(holder: true, handedOver: handed) != nil
+            parts.append((theirs ? "It asks the person: only their answer settles it. " : "") + """
+            When you stop, leave it where it stands: \(theirs ? "" : "lampd item resolve --item \(id) --by \(scope.role) --result \"<what came of it>\" when it is done, ")\
+            lampd work review --item \(id) when \(theirs ? "it waits for their answer" : "somebody must look at it"), \
             lampd work block --item \(id) --on <item> when it waits for another, lampd work release --item \(id) when it goes back to be done.
             """)
         }

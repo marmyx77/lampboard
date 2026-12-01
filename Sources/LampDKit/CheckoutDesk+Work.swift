@@ -105,6 +105,8 @@ extension CheckoutDesk {
                 event = .reopen
             } else {
                 guard !row.state.isOver else { continue }
+                // Given into its agent's conversation is out of the person's list, not done: its run's word ends it (E-R16).
+                if entry.closed?.reason == .given, entry.settledAt == nil { continue }
                 event = entry.closed.map({ dropped.contains($0.reason) }) == true ? .cancel : .finish
             }
             var row = row

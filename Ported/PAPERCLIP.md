@@ -334,10 +334,10 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WakeDesk+Messages.swift` | : the rules of server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of server/src/modules/wake-queue/domain/policy.ts (292-372) | a message is a wake of its own, so there is no batch to rewrite; the person is the one author; what is steered into a running turn is not (no such road here) | E-W23 |
 | `Sources/LampDKit/WatchdogDesk.swift` | server/src/services/task-watchdogs.ts (`upsertTaskWatchdog`, `tickTaskWatchdogs`) | a watch is a word in lampd's store, set by the person alone; a stop is a wake of the watching role's, once for each stop, in place of a review issue | A-M10, A-M11, A-M12 |
 | `Sources/LampDKit/WatchdogScope.swift` | server/src/services/task-watchdog-scope.ts | lampd's verbs and their items; the run is a watchdog's by the wake it read | A-M13 |
-| `Sources/LampDKit/WorkCommand+Disposition.swift` | server/src/routes/issues.ts (`assertAgentInReviewDisposition`, the valid review paths) | lampd's paths — a review the person must give, a question or request this run asked, the person's own work, a check set on it | A-M07 |
+| `Sources/LampDKit/WorkCommand+Disposition.swift` | server/src/routes/issues.ts (`assertAgentInReviewDisposition`, the valid review paths) | lampd's paths — a review the person must give, a question or request this run asked, the person's own work, a check set on it, the work itself a question to the person that they did not hand over (their pending interaction) | A-M07 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 149, later 176, not-taken 18, ours 3, ported 178, rewritten 37; delivered or engine only 367. Of their cases: adapted 1579, later 2194, not-ported 3439, same 1662, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 562. adapted 150, later 176, not-taken 18, ours 3, ported 178, rewritten 37; delivered or engine only 368. Of their cases: adapted 1580, later 2194, not-ported 3439, same 1662, unknown 52.
 
 <!-- end of what is generated -->
 

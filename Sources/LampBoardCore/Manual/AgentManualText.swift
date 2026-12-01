@@ -54,7 +54,12 @@ whose answer changes nothing you would do next, or one whose answer is in the fo
   longer matters, take it back with `lampd item withdraw`.
 - Only the person answers an item. No agent answers one for them, not the one that asked,
   not the director, not a check on somebody else's behalf; `lampd guard` refuses it. An
-  agent settles an item (`lampd item resolve`) only when the person's word is the last on it.
+  agent settles an item (`lampd item resolve`) only when the person's word is the last on it,
+  or when it is the run that has it as its work: that run says it is done with
+  `lampd item resolve --item <id> --by <role> --result "<what came of it>"`, and the work is
+  done. Another role's run, and a run about other work, are refused. A question or a step
+  only the person takes stays theirs even as work, unless they handed it over: their answer
+  settles it.
   The one exception is a request that says agents may answer it (*Another agent's request*).
 
 ## A request: the answer in a shape
@@ -221,7 +226,8 @@ then hand it over. Each answers their own card: the work is done when the last s
 waits, and comes back to you as to do on any no. A refusal by the rule ends with
 `review_policy_denied`. `lampd work review` refuses work nobody would look at
 (`invalid_issue_disposition`) and names what would: a review the person must give, a question or
-request of your run's, the person's own work, a check set on it.
+request of your run's, the person's own work, a check set on it, the work itself a question to
+the person.
 
 A `request_confirmation` whose words ask only to merge pull requests («Merge
 https://github.com/acme/shop/pull/12», «Ready to merge acme/shop#12») is said yes to by lampd
@@ -351,8 +357,8 @@ strong match is put beside the question by itself.
 The person's words on an item come as `Message from the person on <id>…`, with the path of
 each picture. Answer with `lampd item say --item <id> --text "…"`, and `--back` when it is
 their turn again. `lampd item resolve --item <id> --result "<what came of it>"` settles it:
-it is taken only after the person's words on that item, and refused once you asked
-something else. Written again with its `--identity` and other words, options or steps, an open
+it is taken only after the person's words on that item (or, on your own work, from the
+run that has it), and refused once you asked something else. Written again with its `--identity` and other words, options or steps, an open
 item asks the new thing: the person sees it, and an answer to the old one is refused. Time settles nothing: with no word you are reminded once, two
 hours after you took it up, and the person sees *no word back*. Reply in the language of
 their message; a new item is written in the language the command asks for.
