@@ -72,7 +72,7 @@ public enum RoleCommand {
             config.effort = team.effort ?? ""
             config.settings = team.settings
         }
-        if let configDir = team.configDir { config.environment[config.agent == .codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR"] = configDir }
+        if let configDir = team.configDir, let name = accountVariable(config.agent) { config.environment[name] = configDir }
         config.project = project
         config.role = slug
         return .success((slug, config))
@@ -81,9 +81,18 @@ public enum RoleCommand {
     /// What every role of a team runs with: its folder, its account, its turns.
     static func base(_ team: TeamsConfig.Team, agent: AgentChoice, folder: String, paths: LampDPaths) -> ProbeConfig {
         var config = ProbeConfig(agent: agent, folder: folder, maxTurns: team.maxTurns)
-        if let configDir = team.configDir { config.environment[agent == .codex ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR"] = configDir }
+        if let configDir = team.configDir, let name = accountVariable(agent) { config.environment[name] = configDir }
         config.command = team.command
         return config
+    }
+
+    /// The variable an agent's account folder is given by; none for one that takes no folder.
+    static func accountVariable(_ agent: AgentChoice) -> String? {
+        switch agent {
+        case .codex: return "CODEX_HOME"
+        case .claude: return "CLAUDE_CONFIG_DIR"
+        default: return nil
+        }
     }
 
     public static func test(paths: LampDPaths, project: String, role: String?, hello: Bool, json: Bool, probe: RoleProbe,

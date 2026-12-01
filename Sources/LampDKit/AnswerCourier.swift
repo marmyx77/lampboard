@@ -83,8 +83,9 @@ public struct AnswerCourier: Sendable {
         if desk != nil, row == nil { return [] }
         WorkFault.reach(.courierClaimed)
         let said = row ?? trip.word.row(at: now)
+        let work = said.kind == .gift && DeliveryDesk(paths: paths).isWork(said.item)
         func event(_ outcome: DeliveryOutcome, _ detail: String?) -> RegistroEvent {
-            RegistroEvent(at: now, DeliveryDesk.event(said, session: trip.session, outcome, detail))
+            RegistroEvent(at: now, DeliveryDesk.event(said, session: trip.session, outcome, detail, work: work))
         }
         let claim = event(.sending, nil)
         guard (try? store.append(claim)) != nil else {

@@ -392,7 +392,7 @@ enum RecoverLaneSuite {
     static let graph = TestSuite("lampd: recover by itself — work blocked behind a leaf nobody will move (E-R13, E-R14)", [
 
         // theirs (adapted): server/src/__tests__/issue-liveness.test.ts › issue graph liveness classifier › detects cancelled blockers and uninvokable blocker assignees deterministically
-        TestCase("E-R13, E-R14: a waits for b, whose role is gone: the person is told once, and the one above it is woken about b") { t in
+        TestCase("E-R13, E-R14: a waits for b, whose role is gone: the person is told once, the card names the one above it, and nobody is woken") { t in
             WorkWakesSuite.with(t) { s in
                 _ = s.person(["assign", "--item", "a", "--to", "qa"])
                 _ = s.person(["assign", "--item", "b", "--to", "cto"])
@@ -408,12 +408,35 @@ enum RecoverLaneSuite {
                 t.expectEqual(cards.count, 1, "\(s.m.registro().all.map { "\($0.item.title) \($0.isOpen)" }) a: \(s.work("a")) b: \(s.work("b")) \((try? Store.open(s.p).read { try RecoveryDesk.actions($0, "1 = 1").map { "\($0.state.rawValue) \($0.note ?? "")" } }) ?? [])")
                 t.expect(cards.first?.item.detail?.contains("whose role, cto") == true, cards.first?.item.detail ?? "")
                 t.expect(cards.first?.item.detail?.contains("ceo is the one to look at it") == true, cards.first?.item.detail ?? "")
-                let woken = s.m.wakes().filter { $0.reason == WakeReason.graphBackstop.rawValue }
-                t.expectEqual(woken.map { "\($0.role) \($0.item ?? "-")" }, ["ceo b"])
+                t.expectEqual(s.m.wakes().filter { $0.reason == WakeReason.graphBackstop.rawValue }.count, 0, "a finding wakes nobody: Paperclip names the owner and spends nothing")
                 // b given to a role that is there: a path again, the card goes.
                 sql(s.p, "UPDATE work SET role = 'qa' WHERE item = 'b'")
                 s.look(100)
                 t.expectEqual(s.m.registro().all.filter { $0.isOpen && $0.item.title == "Blocked with nobody to move it" }.count, 0, "closed once it has a path")
+            }
+        },
+
+        // theirs (adapted): server/src/__tests__/issue-liveness.test.ts › issue graph liveness classifier › skips paused stalled review assignees when choosing recovery owner candidates
+        TestCase("E-R13, E-R14: a waits (`work depends`) for b, put aside, whose role and its manager are paused: the card names the next who can, retries off or on, and nobody is woken") { t in
+            WorkWakesSuite.with(t) { s in
+                _ = s.person(["assign", "--item", "b", "--to", "cto", "--backlog"])
+                let depends = s.person(["depends", "--item", "a", "--on", "b"])
+                t.expectEqual(depends.code, 0, depends.text)
+                for role in ["cto", "ceo"] {
+                    sql(s.p, "INSERT INTO roles (id, project, role, state, version, holds, createdAt, updatedAt) VALUES ('shop/\(role)', 'shop', '\(role)', 'paused', 1, '[]', '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z') ON CONFLICT(id) DO UPDATE SET state = 'paused'")
+                }
+                _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                s.settle(1)
+                s.look(100); s.look(100)
+                let cards = s.m.registro().all.filter { $0.isOpen && $0.item.title == "Blocked with nobody to move it" }
+                t.expectEqual(cards.count, 1, "\(s.m.registro().all.map(\.item.title)) a: \(s.work("a")) b: \(s.work("b"))")
+                // cto, b's own, is paused; ceo, whom it answers to and the one at the top, is paused: the next is qa, the first who can.
+                t.expectEqual(cards.first?.item.owner.role, "qa", cards.first?.item.detail ?? "")
+                t.expect(cards.first?.item.detail?.contains("which is put aside") == true && cards.first?.item.detail?.contains("qa is the one to look at it (ordered_invokable_fallback)") == true, cards.first?.item.detail ?? "")
+                s.put(RetrySwitch.name, "off"); s.look(100)
+                s.put(RetrySwitch.name); s.look(100); s.look(100)
+                t.expectEqual(s.m.wakes().filter { $0.reason == WakeReason.graphBackstop.rawValue }.count, 0, "nobody is woken by a finding")
+                t.expectEqual(s.m.registro().all.filter { $0.isOpen && $0.item.title == "Blocked with nobody to move it" }.count, 1, "said once")
             }
         },
 
@@ -556,6 +579,26 @@ enum RecoverLaneSuite {
                 t.expectEqual(WatchdogCommand.bug(paths: p, from: "b", title: "X", detail: nil, evidence: ["https://example.com"], role: nil, now: t0).code, 1, "not a run")
             }
         },
+        TestCase("A-M14: the command line the watchdog's prompt teaches is the one the parser takes and the usage shows, with --evidence repeated; the real binary does not call it unknown") { t in
+            WorkF.with(t) { p in
+                try watched(p)
+                let prompt = WatchdogMandate.text(item: "a", title: "The shop", fingerprint: "f", leaves: [], instructions: nil)
+                guard let line = prompt.components(separatedBy: "\n").first(where: { $0.contains("lampd item bug") }), let at = line.range(of: "lampd item bug") else { return t.fail(prompt) }
+                let taught = String(line[at.lowerBound...])
+                let filled = taught.replacingOccurrences(of: "<item>", with: "b").replacingOccurrences(of: "<words>", with: "Checkout-drops-the-coupon")
+                    .replacingOccurrences(of: "<link>", with: "https://example.com/log/1").replacingOccurrences(of: ". It is not fixed inside this work.", with: "")
+                let words = Array(filled.split(separator: " ").map(String.init).dropFirst()) + ["--evidence", "https://example.com/log/2"]
+                t.expectEqual(LampDArguments.check(words), .run, words.joined(separator: " "))
+                let usage = LampDArguments.verbs.first { $0.path == ["item", "bug"] }?.usage ?? ""
+                t.expect(usage.contains("--evidence <link>…") && taught.contains("--evidence <link>"), usage)
+                let real = RecoverLaneSuite.binary(p, words)
+                t.expect(!real.out.contains("unknown option") && real.out.contains("only a watchdog's run"), real.out)
+                let filed = WatchdogCommand.bug(paths: p, from: "b", title: "Checkout drops the coupon", detail: nil, evidence: WatchdogCommand.evidence(words), role: .init(project: "shop", role: "ceo"), now: t0 + 60)
+                t.expectEqual(filed.code, 0, filed.text)
+                let bug = RegistroStore(paths: p).state().all.first { $0.item.title == "Checkout drops the coupon" }
+                t.expect(bug?.item.detail?.contains("- https://example.com/log/1\n- https://example.com/log/2") == true, bug?.item.detail ?? "none")
+            }
+        },
 
         // theirs (adapted): server/src/__tests__/issue-watchdogs-routes.test.ts › issue watchdog routes › enforces persisted watchdog scope for issue mutations and child creation
         TestCase("A-M13: a watchdog's run writes inside the work it watches alone; it reads anything; another run is not bound by it") { t in
@@ -671,7 +714,7 @@ enum RecoverLaneSuite {
                     try tx.query("INSERT INTO workWaits (item, waitsFor) VALUES ('a', 'b')")
                 }
                 let team = TeamsConfig.load(p.teamsFile).projects["shop"]!
-                let found = RecoveryDesk(paths: p).graph(project: "shop", team: team, on: false, now: t0 + 60)
+                let found = RecoveryDesk(paths: p).graph(project: "shop", team: team, now: t0 + 60)
                 t.expectEqual(found.map(\.state.rawValue), [], "a review waits on the person, not on recovery")
                 t.expectEqual(try Store.open(p).read { try RecoveryDesk.actions($0, "item = 'b'") }.count, 0)
                 t.expectNil(try Store.open(p).read { try ReviewPath.of($0, item: "b", now: t0 + 60) }, "stalled: the verdict is the person's")

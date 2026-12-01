@@ -59,8 +59,9 @@ public struct RegistroEvent: Codable, Sendable, Hashable {
         /// or failed. A claim left without its result is never sent again.
         case delivery(item: String, session: String, outcome: DeliveryOutcome, detail: String?)
         /// The same trip for an item the person gave to an agent: the item
-        /// leaves the list only when the agent's conversation has it.
-        case handed(item: String, session: String, outcome: DeliveryOutcome, detail: String?)
+        /// leaves the list only when the agent's conversation has it. A piece of
+        /// work (`work`) does not: carried, only its trip ends (G3, E-R16).
+        case handed(item: String, session: String, outcome: DeliveryOutcome, detail: String?, work: Bool? = nil)
         /// «I did it», the person's word: its check runs now, or its own probe
         /// is waited for, or with neither the word closes it.
         case did(item: String, by: String)

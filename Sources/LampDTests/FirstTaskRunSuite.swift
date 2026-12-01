@@ -39,7 +39,33 @@ enum FirstTaskRunSuite {
         RunTokenCircuitSuite.identify(p, RunName(execution: task, n: 1), own ? me : RunIdentity(pid: 4_000_002, start: "1", space: me.space))
     }
 
+    static func wakes(_ p: LampDPaths, _ task: String) -> [Engine.Wake] {
+        (try? Store.open(p).read { try $0.all(Engine.Wake.self, where: "item = ?", [.text(task)], order: "requestedAt, rowid") }) ?? []
+    }
+
     static let suite = TestSuite("lampd: a first task's run", [
+        // theirs (adapted): tests/runner-e2e/product-journeys/onboarding-first-task.test.ts › Cloud canonical onboarding first task › answers the opening and approves one child, including plan mode %s
+        TestCase("T-O14 the person's yes wakes the role whose first task it is, with the decision; a no too; their word on it wakes it as a comment; nothing of an agent's does") { t in
+            let p = Talk.home()
+            guard let (d, task, _) = Talk.started(t, p) else { return }
+            t.expectEqual(wakes(p, task).count, 0, "nothing before anything is said")
+            do { try d.say(task, "Smaller, please: one page.", asker: .person) } catch { return t.fail("not said: \(error)") }
+            let comment = wakes(p, task)
+            t.expectEqual(comment.map { "\($0.role) \($0.reason)" }, ["ceo issue_commented"], "their word on the first task wakes its role")
+            guard let p1 = Talk.propose(d, task, key: "k") else { return t.fail("not proposed") }
+            t.expectEqual(wakes(p, task).count, 1, "a proposal of the role's wakes nobody")
+            do { _ = try d.choose(task, version: p1.n, rows: ["t1"], asker: .person) } catch { return t.fail("not chosen: \(error)") }
+            let after = wakes(p, task)
+            t.expectEqual(after.count, 2)
+            let yes = after.last
+            t.expectEqual(yes.map { "\($0.role) \($0.reason) \($0.source.rawValue)" }, "ceo interaction_resolved on_demand")
+            guard case .object(let fields)? = yes?.payload, case .string(let text)? = fields["text"] else { return t.fail("no payload") }
+            t.expect(text.contains("accepted proposal 1") && text.contains("Order page") && text.contains("lampd work assign"), text)
+            t.expectEqual(fields["decision"], .string("accepted"))
+            // The same yes again wakes nobody twice.
+            _ = try? d.choose(task, version: p1.n, rows: ["t1"], asker: .person)
+            t.expectEqual(wakes(p, task).count, 2, "once")
+        },
         TestCase("the first task's run is its role's own agent: a role run by a command starts as one, never as claude") { t in
             let p = TeamSuite.home()
             TeamSuite.teams(p, #"{"shop": {"mode": "org", "folder": "\#(p.home)/shop", "director": "ceo", "roles": ["ceo"], "adapter": "command", "command": "/bin/true"}}"#)

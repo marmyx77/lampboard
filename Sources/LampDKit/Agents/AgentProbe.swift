@@ -15,7 +15,7 @@ extension RoleProbe {
     /// Nil for an agent that says hello.
     func own(_ adapter: TaskAdapter, _ config: ProbeConfig) -> EnvironmentTest? {
         switch adapter {
-        case .claude, .codex, .command: return nil
+        case .claude, .codex, .gemini, .command: return nil
         case .process: return ended(adapter, program(config))
         case .http: return ended(adapter, address(config))
         default: return ended(adapter, folderAgent(adapter, config))

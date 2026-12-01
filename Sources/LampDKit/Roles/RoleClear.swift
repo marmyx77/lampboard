@@ -40,8 +40,9 @@ public enum RoleClear {
                 switch error {
                 case .lifecycle(let words):
                     try EngineRoleStore(Store.open(paths, now: { now })).update("\(project)/\(role)") { standing in
-                        guard var out = standing, out.error != nil else { return nil }
+                        guard var out = standing, out.error != nil || out.work == .error else { return nil }
                         out.error = nil
+                        out.work = out.work == .error ? .idle : out.work
                         out.operation = out.operation.map { op in
                             var op = op
                             op.retryRequired = false
@@ -81,7 +82,9 @@ public enum RoleClear {
     static func errors(_ paths: LampDPaths, project: String, role: String) throws -> [Error] {
         try Store.open(paths).read { tx in
             var out: [Error] = []
-            if let standing = try EngineRoleStore.read(tx, "\(project)/\(role)"), let words = standing.error { out.append(.lifecycle(words)) }
+            if let standing = try EngineRoleStore.read(tx, "\(project)/\(role)"), standing.error != nil || standing.work == .error {
+                out.append(.lifecycle(standing.error ?? "its last run failed"))
+            }
             let last = try tx.all(Engine.Run.self, where: "project = ? AND role = ?", [.text(project), .text(role)], order: "createdAt DESC, n DESC").first
             if let last, [RunState.unknown, .launchUnsure].contains(last.state) { out.append(.unproven(last)) }
             return out

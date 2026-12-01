@@ -5,12 +5,13 @@ import Foundation
 /// is installed. A role's lamp reads working, waiting and ready only for the
 /// agents whose transcripts LampBoard reads; the others show open or closed.
 public enum AgentChoice: String, CaseIterable, Sendable, Codable {
-    case claude, antigravity, opencode, command, codex
+    case claude, antigravity, opencode, command, codex, gemini
 
     public init(_ agent: RoleSettings.Agent) {
         switch agent {
         case .claude, .consult: self = .claude
         case .codex: self = .codex
+        case .gemini: self = .gemini
         case .antigravity: self = .antigravity
         case .opencode: self = .opencode
         case .command: self = .command
@@ -25,6 +26,7 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         case .opencode: return .opencode
         case .command: return .command
         case .codex: return .codex
+        case .gemini: return .gemini
         }
     }
 
@@ -35,6 +37,7 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         case .opencode: return "opencode"
         case .command: return "Your command"
         case .codex: return "Codex"
+        case .gemini: return "Gemini CLI"
         }
     }
 
@@ -46,6 +49,7 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         case .opencode: return "opencode"
         case .command: return nil
         case .codex: return "codex"
+        case .gemini: return "gemini"
         }
     }
 
@@ -57,7 +61,8 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         case .antigravity: return .antigravity
         case .opencode: return .opencode
         case .codex: return .codex
-        case .command: return nil
+        // New session does not start it yet: a role does.
+        case .command, .gemini: return nil
         }
     }
 

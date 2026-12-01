@@ -157,6 +157,8 @@ extension HubInboxFeed {
             machine.refusals.send((HubInboxTestMachine.host, ItemRefusal(item: item, why: why)))
         }
         if let view = (wish["view"] as? String).flatMap(ItemPlace.View.init(rawValue:)) { show(view) }
+        // A link as macOS hands it to the app (A-U08): through the same door.
+        if let link = (wish["link"] as? String).flatMap(URL.init(string:)) { HubInboxLinks.take([link]) }
         if let id = wish["choose"] as? String { choose(id) }
         if let id = wish["openItem"] as? String { open(id) }
         if let only = wish["only"] as? String { showOnly(only.isEmpty ? nil : only) }

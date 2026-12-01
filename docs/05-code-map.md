@@ -1,23 +1,23 @@
 # Code map
 
-~313,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~316,700 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  88,831 lines · 612 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    55,284 lines · 279 files   shell: AppKit, network, windows
-  LampBoardTests/  51,383 lines · 271 files   3429 cases, instantaneous
-  LampBoardE2E/    9,935 lines · 39 files   331 cases, the real binary
+  LampBoardCore/  89,715 lines · 619 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,447 lines · 281 files   shell: AppKit, network, windows
+  LampBoardTests/  51,788 lines · 275 files   3459 cases, instantaneous
+  LampBoardE2E/    9,953 lines · 39 files   332 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         49,145 lines · 385 files   lampd: the Linux machine's service
+  LampDKit/         49,855 lines · 389 files   lampd: the Linux machine's service
   LampD/              1,044 lines · 6 files   lampd's command line
-  LampDTests/         49,447 lines · 194 files   lampd's suite, on Linux
+  LampDTests/         50,321 lines · 198 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2323,6 +2323,10 @@ A note whose line breaks came written out.
 ### `ResolverPolicy.swift`
 Who may answer a request: the rule (A-I20), which `lampd item reply` asks.
 
+### `InboxLink.swift`
+A link to a view of the Inbox, or to one item (A-U08), read and made: what it does not know is To do,
+as Paperclip's `parseAttentionView`. Ported from Paperclip.
+
 ### `AudienceWords.swift`
 «Who may answer» a request, in words, from the rule lampd keeps of it (A-U05): on its row and its page, never guessed by an app. Ported from Paperclip.
 
@@ -2763,6 +2767,10 @@ Pure: the name's addresses are handed in. Break it and a spec reaches the machin
 Codex (D263), in `Agents/Codex/`, with `CodexQuota.swift` (what its account has left, as its app-server says it): its models and their efforts, `codex exec`'s words and its sandbox,
 its events read line by line, why it failed, its run in the contract, and `CodexFallback.swift`: how a retry after a passing failure goes down its ladder (E-T10). Ported from Paperclip.
 
+### `GeminiStreamReader.swift`, `GeminiTaskRun.swift`
+Gemini CLI as an agent (T-L10), in `Agents/Gemini/`: its stream-json read line by line (its words, session, usage and price), what its failures are
+(a sign-in, its quota, a session it cannot go on from, its turns spent, the network), its words for a run and its run in the contract. Ported from Paperclip.
+
 ### `ClaudeModels.swift`
 Claude's models in the order they are shown. Ported from Paperclip.
 
@@ -2848,6 +2856,10 @@ TestFlight upload, reading mail — goes on.
 
 ### `SkillsWire.swift`, `SkillsScreen.swift`
 A machine's skills as they travel, what is asked of them, and what the Skills pages say (D296).
+
+### `SkillTrial.swift`
+A skill tried (T-S14): one try, pinned to its version, its task and folder, what it came to; the words it is given around its input,
+with the placeholders Paperclip allows; what its box says. Ported from Paperclip.
 
 ### `TeamInstallLine.swift`
 A ready-made team put into a project of a machine by its own `lampd team preview|install`: the script, its words, what came back.
@@ -3285,12 +3297,21 @@ is refused named.
 ### `OpenCodeEnvironmentTest.swift`
 opencode's: the models it lists, then the hello.
 
+### `GeminiEnvironmentTest.swift`
+Gemini CLI's: the names of the variables it signs in with, the hello asked with its own approvals, quota before a timeout, then sign-in.
+
+### `AntigravityEnvironmentTest.swift`
+Antigravity's (T-L10): its pinned ACP server's inventory, whose digest is Paperclip's pin, and one ACP turn's answer read as a hello.
+
 ### `CommandHello.swift`
 A command of the person's own that says in its first lines it answers a hello (`lampboard-hello: --hello`, T-L09): its word, and its answer's verdict. One that says nothing is never started.
 
 ## `Lifecycle/`
 
 A role's life (D230): pure values, kept by a `RoleStore`.
+
+### `RoleRunSettle.swift`
+What a role's ended run makes of it (T-L20): in error, in fixed words, when it failed or ran out of time; idle again at any other end; a spent quota is no error of the role's. Ported from Paperclip.
 
 ### `RoleLifecycle.swift`
 What a person reads of a role, over the contract's table (`RoleState`); the fewest commands
@@ -3740,6 +3761,11 @@ conversation opened from it, and what is told of a line typed there; the tests' 
 The page as the approved mock draws it: the views and rows; an item's header and words; what
 it asks, its buttons and their sheets; the boxes with their rail.
 
+### `HubInboxLinks.swift`
+`lampboard://inbox/<view>` and `lampboard://inbox/item/<host>/<id>` (A-U08): the app's URL handler
+opens the Hub on that view of the Inbox (and Done's place), or on that item; a link before the Hub is
+made waits for it. The words are `InboxLink`'s.
+
 ### `HubInboxToasts.swift`
 The Inbox's notifications (A-U19): `InboxToasts` asked at each Inbox, a system notification for each,
 its click opening the item; off with the panel's switch.
@@ -3857,6 +3883,9 @@ The list and the project's part; a routine's page and Now; History, Changes, Edi
 
 ### `HubSkills.swift`, `SkillsPages.swift`
 The skills in the Hub (D296): what each machine keeps, what is asked of it; the list and one skill.
+
+### `HubSkillTry.swift`
+Try it (T-S14, mock 7): what to give it, as which role, on which version; each try as the machine says it, stopped while it goes, deleted once over, again.
 
 ### `TeamGalleryPages.swift`
 The ready-made teams: the gallery, one team with its files, what joins before it is written; the person's own, in `~/.lampboard/catalog`.
@@ -4275,7 +4304,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3429 cases
+## `LampBoardTests/` — 3459 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4558,7 +4587,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 331 cases
+## `LampBoardE2E/` — 332 cases
 
 | Suite | Covers |
 |---|---|
@@ -4718,6 +4747,10 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Agents/CodexHomes.swift` | a role's own CODEX_HOME (E-C7): the person's sign-in linked, their settings copied once, the role's skills in `skills/`; a newer sign-in of the same account Codex wrote over the link put back, 0600, when the run ends |
 | `Acp/AcpRun.swift` · `Acp/AcpDriver.swift` · `Acp/AcpChannel.swift` | `lampd task acp` (E-E33): a run's Claude Code over ACP behind the CLI's own stream-json, the bridge in the run's group; steered, cancelled, its mode held, confined as the CLI is |
 | `Acp/AcpLaunch.swift` · `Acp/RoleEngines.swift` | where the ACP engine's parts are, and why it cannot start; a role's engine, the person's word (`lampd role engine`) |
+| `Agents/GeminiAgent.swift` | Gemini CLI run (T-L10): its prompt as its last word, a headless terminal, one fresh start when its session is gone; edits accepted unless the role's grant says more (`GrantedProcess`: yolo only with skip; confined by bubblewrap with its account, never its own sandbox, and never started unconfined); a role's skills not given to it, and said |
+| `Agents/AntigravityHello.swift` | Antigravity's pinned ACP server found where the installer puts it and checked file by file against its inventory; its hello, one ACP turn, a permission it asks refused |
+| `TaskExecutor+RoleSettle.swift` | a role's run, ended, settles the role (T-L20): error or idle, as its agent is settled in Paperclip; `lampd role clear` takes it out |
+| `SkillTrials.swift` | Try it (T-S14): a hidden task of the executor with no team, given the one skill on its version, in a folder of the project's own; its end kept, nothing in the Registro; stopped while it goes, deleted once over, again; `lampd skill try` and the Mac's link |
 | `Agents/LoginSessions.swift` | `claude /login` on a terminal of its own (`script`), held by the Mac's link: its first questions answered with their default, the page sent, the person's code typed in, Claude Code writing its own credentials; ended after ten minutes or with the link (E-N3) |
 | `Roles/RoleModels.swift` · `Roles/RoleClear.swift` | a role's model, the person's word, over its team's (`lampd role model`, E-N6); a role in error back to idle, its history kept, refused where Paperclip refuses it (`lampd role clear`, T-L20) |
 | `Agents/AgentFolders.swift` · `Agents/AgentsCommand.swift` | the person's own agents, read from their folders; `lampd agents --runs` (what the executor can run here, installed or not); no sandbox is not an agent's to ask |
@@ -4729,7 +4762,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskProcess.swift` · `TaskRunner+Command.swift` | the process a run starts, injected; the `command` adapter's run |
 | `LiveTaskProcess.swift` · `RunSupervision.swift` · `RunSpawn.swift` · `RunProcessTable.swift` · `RunSignals.swift` · `RunLock.swift` · `RunLimits.swift` · `RunEnvironment.swift` | the real process (D216): `posix_spawn` at the head of a group, its streams read as they come and not held, the reason first and then SIGTERM, the grace, SIGKILL to the group and to what carries the run's mark; the cleanup after the last record, the inactivity monitor from `/proc`; what of the environment a run gets; a stop kept from the start of `exec`; the lock by which a run whose process died is known dead |
 | `RunGuard.swift` · `RunScratch.swift` · `PoisonedSession.swift` | who stops a run whose `exec` was killed; a run's temporary folder; the conversation the provider refuses, put by (D216, D217) |
-| `RunGrants.swift` · `GrantCommand.swift` · `GrantedProcess.swift` · `RunBundle.swift` · `ToldProcess.swift` | the roles' grants in the store and their verb; a run's process with its grant, its skills, and who it is (D395) |
+| `RunGrants.swift` · `GrantCommand.swift` · `GrantedProcess.swift` · `RunBundle.swift` · `ToldProcess.swift` | the roles' grants in the store and their verb; a run's process with its grant, its skills, and who it is (D395). Each wrapper gives an agent's words by the agent the run says it is (`TaskInvocation.adapter`), never by its argv; a granted role where bubblewrap cannot be used is not started, never started with its grant dropped |
 | `RunBudgetProbe.swift` | a run's token budget held against what its stream does not say: its sub-agents' calls, written beside the conversation, looked at while it runs (the rehearsal's R3) |
 | `MonitorDesk.swift` | the monitors' rows and their sweep, which nothing calls yet (D397) |
 | `MonitorCommand.swift` | `lampd item monitor`: a monitor kept by a role's run on its own items, or by the person (D397) |

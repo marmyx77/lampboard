@@ -21,7 +21,7 @@ struct ProcessAgent: AgentAdapter {
         var limits = call.limits
         limits.grace = call.spec.number("graceSeconds") ?? PlainTaskRun.grace
         return TaskInvocation(tool: command, arguments: call.spec.list("args"), directory: call.spec.folder, environment: environment,
-                              input: Data(call.spec.instructions.utf8), limits: limits)
+                              input: Data(call.spec.instructions.utf8), limits: limits, adapter: .process)
     }
 
     // theirs: server/src/adapters/process/execute.ts#execute at dadbc495

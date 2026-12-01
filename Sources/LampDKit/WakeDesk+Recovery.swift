@@ -76,7 +76,7 @@ extension WakeDesk {
         if !parts.isEmpty {
             out.append("Its parts:\n" + (try parts.map { part in "- \(part): \(try tx.get(Engine.Work.self, part)?.state.rawValue ?? (state[part]?.isOpen == false ? "done" : "open"))\(state[part].map { " — " + WakePrompt.line($0.item.title) } ?? "")" }).joined(separator: "\n"))
         }
-        let blockers = try tx.query("SELECT waitsFor FROM workWaits WHERE item = ? ORDER BY waitsFor", [.text(id)]).compactMap { $0["waitsFor"]?.text }
+        let blockers = try BlockerFacts.waits(tx, item: id).map(\.waitsFor)
         if !blockers.isEmpty {
             let open = blockers.filter { state[$0]?.isOpen ?? true }
             out.append("It waits for: \(blockers.joined(separator: ", ")). " + (open.isEmpty ? "All of them are done: go on with it."

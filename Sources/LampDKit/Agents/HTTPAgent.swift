@@ -56,7 +56,7 @@ struct HTTPAgent: AgentAdapter {
         let invocation = TaskInvocation(tool: curl, arguments: Self.arguments(endpoint, approved: approved, method: HTTPTaskRun.method(spec),
                                                                               headers: scratch, timeout: timeout),
                                         directory: spec.folder, environment: [:],
-                                        input: HTTPTaskRun.body(spec, run: call.run, role: call.role), limits: call.limits)
+                                        input: HTTPTaskRun.body(spec, run: call.run, role: call.role), limits: call.limits, adapter: .http)
         let output: TaskProcessOutput
         do { output = try call.process.run(invocation, deadline: call.deadline) { _ in false } } catch {
             return unrun(call, "\(error)", cause: RunFailureCause.of(error))

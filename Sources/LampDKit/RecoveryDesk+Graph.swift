@@ -1,8 +1,8 @@
 // The caller of the issue-graph liveness walk ported from Paperclip
 // (github.com/paperclipai/paperclip), server/src/services/recovery/issue-graph-liveness.ts at dadbc495. MIT, Copyright
 // (c) 2025 Paperclip AI. Changed: the nodes are a project's pieces of work in lampd's store, the
-// edges what each waits for; a finding is a card to the person once, and its first candidate is
-// woken when lampd starts work by itself. See Ported/PAPERCLIP.md.
+// edges what each waits for; a finding is a card to the person once, naming its first candidate,
+// and wakes nobody. See Ported/PAPERCLIP.md.
 import Foundation
 import LampBoardCore
 
@@ -11,7 +11,7 @@ extension RecoveryDesk {
 
     /// What the walk found in a project, each finding once.
     @discardableResult
-    func graph(project: String, team: TeamsConfig.Team, on: Bool, now: Date) -> [WorkGraph.Finding] {
+    func graph(project: String, team: TeamsConfig.Team, now: Date) -> [WorkGraph.Finding] {
         guard let store = try? Store.open(paths) else { return [] }
         let state = RegistroStore(paths: paths).state()
         guard let (nodes, edges, roles) = try? store.read({ tx in try Self.graphFacts(tx, project: project, team: team, state: state, now: now) }) else { return [] }
@@ -29,8 +29,12 @@ extension RecoveryDesk {
                 let known = try Self.actions(tx, "project = ? AND item = ? AND fingerprint = ? AND state IN ('active', 'escalated')",
                                              [.text(project), .text(finding.item), .text(finding.key)])
                 guard known.isEmpty else { continue }
-                let owner = finding.candidates.first?.role
+                // A blocker that is nobody's is the person's to give (Paperclip's «Assign blocker»: no
+                // owner for blocked_by_unassigned_issue, server/src/services/issues.ts at dadbc495).
+                let owner = finding.state == .unassigned ? nil : finding.candidates.first?.role
                 let words = "\(finding.reason) \(owner.map { "\($0) is the one to look at it (\(finding.candidates.first!.why.rawValue))." } ?? "No role can look at it: it is yours.")"
+                // The card names who could move it, and nobody is woken by it: Paperclip names the owner
+                // in the inbox and wakes nobody from a liveness finding (issues.ts at dadbc495).
                 var card = RegistroItem(id: "graph-\(finding.item)-\(Int(tx.at.timeIntervalSince1970))", kind: .problem, title: "Blocked with nobody to move it",
                                         detail: words + " Path: " + finding.path.joined(separator: " → ") + ".",
                                         owner: ItemOwner(project: project, role: owner), account: "", author: "lampd",
@@ -41,12 +45,6 @@ extension RecoveryDesk {
                                             owner: owner.map { .role($0) } ?? .person, nextAction: words, maxAttempts: 1, at: tx.at)
                 action.card = card.id
                 try Self.upsert(tx, action)
-                // The first who can move it is woken about the leaf, when lampd starts work by itself.
-                if on, let owner, try Self.runs(tx, paths, .init(project: project, role: owner)) {
-                    let wake = WakeDesk.make(.init(project: project, role: owner), .graphBackstop, source: .automation, item: finding.leaf,
-                                             payload: .object(["text": .string(words), "blocked": .string(finding.item)]), by: .lampd, Self.actor, key: finding.key, at: tx.at)
-                    _ = try WakeDesk.request(tx, wake)
-                }
             }
         }
         return found
@@ -74,9 +72,8 @@ extension RecoveryDesk {
             return node
         }
         let ids = Set(rows.map(\.item))
-        let edges = try tx.query("SELECT item, waitsFor FROM workWaits").compactMap { r -> WorkGraph.Edge? in
-            guard let item = r["item"]?.text, let blocker = r["waitsFor"]?.text, ids.contains(item) else { return nil }
-            return WorkGraph.Edge(blocker, blocks: item)
+        let edges = try BlockerFacts.waits(tx).compactMap { w -> WorkGraph.Edge? in
+            ids.contains(w.item) ? WorkGraph.Edge(w.waitsFor, blocks: w.item) : nil
         }
         let all = Set((team.roles ?? []) + [team.director].compactMap { $0 })
         let roles = try all.sorted().map { role -> WorkGraph.Role in

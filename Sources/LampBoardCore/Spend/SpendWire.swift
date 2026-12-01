@@ -55,7 +55,7 @@ public struct SpendAsk: Codable, Equatable, Sendable {
         self.init(id: try c.decode(String.self, forKey: .id), try c.decode(Verb.self, forKey: .verb), period: try text(.period), from: try text(.from), to: try text(.to),
                   by: try c.decodeIfPresent(CostGrouping.self, forKey: .by), project: try text(.project), role: try text(.role), account: try text(.account),
                   zone: try text(.zone), cap: try c.decodeIfPresent([String: String].self, forKey: .cap), incident: try text(.incident), amount: try text(.amount),
-                  revision: try c.decodeIfPresent(Int.self, forKey: .revision))
+                  revision: try c.decodeIfPresent(Int.self, forKey: .revision), receipt: try c.decodeIfPresent(LampMasterReceipt.self, forKey: .receipt))
     }
 
     /// What of a cap may be said.

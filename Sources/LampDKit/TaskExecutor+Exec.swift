@@ -72,6 +72,7 @@ extension TaskExecutor {
             case .refused(let why): barred = why
             }
         }
+        if barred == nil { barred = ungranted(record) }
         // Its role's engine, the person's word kept by lampd (E-E33): after the grant is asked, being theirs.
         spec = RoleEngines.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
         // Its model, the person's word kept by lampd (E-N6): over its team's.
@@ -95,7 +96,6 @@ extension TaskExecutor {
         evidence.granted = grant(record)?.line
         fallback.map { evidence.note($0.note) }
         if mask.bwrap() == nil {
-            if record.team.flatMap({ RunGrants(paths: paths).of(project: $0.project, role: $0.role) }) != nil { evidence.note("lampd's secrets cannot be hidden from its run here: its grant was not given") }
             if steered { evidence.note("lampd's secrets cannot be hidden from its run here: it could not be spoken to") }
         }
         if let left {

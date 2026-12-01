@@ -619,7 +619,7 @@ budget: 3000000
 # kept, each of them
 roles:
   qa:
-    # claude, antigravity, opencode, command (your own), codex, consult
+    # claude, antigravity, opencode, command (your own), codex, gemini, consult
     agent: claude
     # timer, or task
     wake: timer

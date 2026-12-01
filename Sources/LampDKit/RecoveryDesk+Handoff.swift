@@ -64,7 +64,7 @@ extension RecoveryDesk {
         f.asking = state.all.contains { $0.isOpen && $0.item.author == scope.role && $0.item.owner.project == scope.project && $0.item.id != item
                                         && ($0.item.related?.contains(item) == true || $0.item.source.text.contains(item)) }
         f.monitor = try !tx.query("SELECT 1 FROM itemMonitors WHERE item = ?", [.text(item)]).isEmpty
-        f.blocker = try work.state == .blocked || !tx.query("SELECT 1 FROM workWaits WHERE item = ? LIMIT 1", [.text(item)]).isEmpty
+        f.blocker = try work.state == .blocked || !BlockerFacts.waits(tx, item: item).isEmpty
         f.recovering = try !Self.actions(tx, "item = ? AND state IN ('active', 'escalated') AND cause <> ?", [.text(item), .text(RecoveryAction.Cause.dispositionMissing.rawValue)]).isEmpty
         f.held = state[item].map { $0.snoozedUntil != nil } ?? false
         f.budgetStop = budget

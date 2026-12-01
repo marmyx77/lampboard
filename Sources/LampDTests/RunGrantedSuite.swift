@@ -283,12 +283,13 @@ enum RunGrantedSuite {
                 _ = role(p, ex, id: "k1d", body: look)
                 t.expectEqual(((try? String(contentsOfFile: p.home + "/keys", encoding: .utf8)) ?? "?").trimmingCharacters(in: .whitespacesAndNewlines), "", "no key is read whole")
             }
-            // Where nothing can hide them: no grant, and not to be spoken to, said.
+            // Where nothing can hide them: a granted role is not started at all (fail closed: never
+            // started with its grant dropped), and a run is not to be spoken to, said.
             ex.mask = RunMask(bwrap: { nil })
+            try? FileManager.default.removeItem(atPath: p.home + "/argv")
             let bare = role(p, ex, id: "k2")
-            t.expect(!argv(p).contains("--dangerously-skip-permissions"), "no grant")
-            t.expect(bare?.run?.notes?.contains("lampd's secrets cannot be hidden from its run here: its grant was not given") == true, "\(bare?.run?.notes ?? [])")
-            t.expectNil(bare?.run?.granted)
+            t.expect(!FileManager.default.fileExists(atPath: p.home + "/argv"), "not started")
+            t.expect(bare?.failure?.detail.contains("bubblewrap cannot be used on this machine: it is not started") == true, bare?.failure?.detail ?? "")
             var steered = TaskSpec(id: "k3", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x")
             steered.steer = true
             _ = ex.start(steered, origin: .person, now: Date())

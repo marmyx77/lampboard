@@ -237,13 +237,13 @@ enum AgentProbesSuite {
 
     static let others: [TestCase] = [
         // theirs: server/src/__tests__/gemini-local-adapter-environment.test.ts › gemini_local environment diagnostics › creates a missing working directory when cwd is absolute
-        bench("gemini-local-adapter-environment.test.ts :45 creates a missing working directory when cwd is absolute (here Antigravity, whose hello is skipped and said so)") { t, b in
+        bench("gemini-local-adapter-environment.test.ts :45 creates a missing working directory when cwd is absolute (here Antigravity, whose pinned server is not installed: said, nothing started)") { t, b in
             b.fake("agy")
             let test = b.test(.antigravity, model: "", folder: b.root + "/absent/workspace")
             t.expect(test.has("antigravity_cwd_valid") && test.has("antigravity_command_resolvable"))
             t.expect(FileManager.default.fileExists(atPath: b.root + "/absent/workspace"))
-            t.expectEqual(test.status, .warn, "not tested is not passed")
-            t.expect(test.has("antigravity_hello_probe_skipped") && !test.ran)
+            t.expectEqual(test.status, .fail, "a hello that cannot be asked is not passed")
+            t.expect(test.has("antigravity_acp_server_unavailable") && !test.ran)
             t.expectEqual(b.calls, [])
         },
         bench("the person's own command is looked for and never started") { t, b in

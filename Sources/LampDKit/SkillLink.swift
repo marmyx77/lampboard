@@ -6,12 +6,14 @@ import LampBoardCore
 /// they look (`SkillAudit`). An address is read at the person's asking alone.
 public struct SkillLink {
 
-    static let can: [SkillAsk.Verb] = [.list, .text, .standing, .look, .add, .update, .reset, .new, .edit, .rename, .fork, .remove, .scan, .take, .assign, .restore, .pin]
+    static let can: [SkillAsk.Verb] = [.list, .text, .standing, .look, .add, .update, .reset, .new, .edit, .rename, .fork, .remove, .scan, .take, .assign, .restore, .pin, .try]
 
     let paths: LampDPaths
     let git: GitSource
     let asker: RoutineAsker
     let now: () -> Date
+    /// Where a try is started (T-S14).
+    var trials: SkillTrials
     /// What anybody's link may ask: nothing is written, nothing is fetched.
     static let reads: Set<SkillAsk.Verb> = [.list, .text, .standing, .scan]
 
@@ -20,6 +22,7 @@ public struct SkillLink {
         self.asker = asker ?? .current(paths: paths)
         self.git = git
         self.now = now
+        trials = SkillTrials(paths: paths, now: now)
     }
 
     private var store: SkillStore { SkillStore(paths: paths) }
@@ -58,7 +61,7 @@ public struct SkillLink {
         var out = SkillAnswer(ask: a.ask)
         if let problem = a.problem { out.why = problem; return out }
         guard Self.can.contains(a.verb) else { out.why = "lampd on this machine does not do this yet"; return out }
-        guard Self.reads.contains(a.verb) || asker == .person else { out.why = "only the person does this from the Mac"; return out }
+        guard Self.reads.contains(a.verb) || (a.verb == .try && a.mode == "list") || asker == .person else { out.why = "only the person does this from the Mac"; return out }
         do { try act(a, &out) } catch { out.why = "\(error)" }
         return out
     }
@@ -93,8 +96,21 @@ public struct SkillLink {
             let now = try SkillCommand.kept(try store.load(), skill)
             run(["edit", "--skill", skill, "--version", "\(now.versions.last?.n ?? 0)"], old, &out)
         case .pin: run(["assign", "--role", a.role ?? "", "--mode", "add", a.version.map { "\(skill)@\($0)" } ?? skill], &out)
-        case .try: out.why = "lampd on this machine does not do this yet"
+        case .try: out.trials = try tried(a)
         }
+    }
+
+    /// Try it (T-S14): what was asked of a skill's tries, then its tries as they stand.
+    private func tried(_ a: SkillAsk) throws -> [SkillTrial] {
+        let skill = a.skill ?? ""
+        switch a.mode {
+        case "start": _ = try trials.start(skill: skill, version: a.version, role: a.role ?? "", input: a.text ?? "")
+        case "cancel": _ = try trials.cancel(a.name ?? "")
+        case "delete": try trials.delete(a.name ?? "")
+        case "again": _ = try trials.again(a.name ?? "")
+        default: break
+        }
+        return try trials.list(skill: skill)
     }
 
     /// The same verb `lampd skill` has, through the same check of its words.
