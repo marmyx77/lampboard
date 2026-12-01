@@ -85,11 +85,19 @@ public struct InboxList: Sendable {
     public static func comesLines(_ row: Row) -> [(title: String, detail: String)] {
         comes(row).map { evidence in
             guard evidence.label == Self.blockedByRun else {
-                return (evidence.title, [evidence.label, evidence.detail].compactMap { $0 }.joined(separator: ", "))
+                return (evidence.title, [evidence.label, evidence.detail.flatMap(Self.evidenceLine)].compactMap { $0 }.joined(separator: ", "))
             }
             let work = evidence.title.replacingOccurrences(of: #" holds \d+ pieces? of work$"#, with: "", options: .regularExpression)
             return (work + " waits for it", "Blocker, goes on when it passes")
         }
+    }
+
+    /// An evidence's detail as the mock's small line says it (A-A22): its first line, its bullet
+    /// away, never the terminal's instructions for a form the app draws; nil when nothing is left.
+    static func evidenceLine(_ detail: String) -> String? {
+        let first = RequestTerminal.without(detail).split(whereSeparator: \.isNewline).lazy
+            .map { $0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "·•☐☑-"))) }.first { !$0.isEmpty }
+        return first
     }
 
     /// lane 8's label for a blocker card under a failed run (`AttentionObligation.label`).
