@@ -200,7 +200,9 @@ extension WakeDesk {
             case .personAnswered where hears(scope, entry, reach):
                 return RegistroEvent(at: now, .delivery(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             case .itemGiven where !entry.gift.delivered, .assigned where !entry.gift.delivered && [scope.role, "\(scope.project)/\(scope.role)"].contains(entry.givenTo):
-                return RegistroEvent(at: now, .handed(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
+                // Work read by its run is carried, not done: it goes on until its role moves it (E-R16).
+                return RegistroEvent(at: now, .handed(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail,
+                                                      work: try? tx.get(Engine.Work.self, item) != nil ? true : nil))
             // The person's comment on it: read by this run, and so carried (E-W2 issue_commented).
             case .commented:
                 guard case .object(let fields)? = wake.payload, case .string(let message)? = fields["message"],

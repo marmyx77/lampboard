@@ -392,6 +392,56 @@ enum ReportLoopSuite {
             _ = AnswerCourier(paths: h.paths).run(now: Date())
             t.expectEqual(box.settle(1).count, 1)
             t.expect(Q.state(lampd)["job"]?.gift.delivered == true, "handed")
+            // Carried is not done: the item stays open and the work is still to do (E-R16).
+            t.expect(Q.state(lampd)["job"]?.isOpen == true, "closed as \(String(describing: Q.state(lampd)["job"]?.closed?.reason))")
+            // The role's own run takes it, hands it over, and settles it: that is what ends it.
+            let now = Date()
+            try? Q.store(lampd)?.write { tx in
+                let spec = TaskSpec(id: "q1", adapter: .claude, folder: "/w/shop", instructions: "x")
+                try tx.insert(Engine.Execution(id: "q1", item: "job", project: "shop", role: "qa", origin: "auto", status: "ready", spec: spec, createdAt: now, updatedAt: now))
+                // Its process is this check's own, above the lampd it calls: the run is the caller.
+                var run = Engine.Run(execution: "q1", n: 1, project: "shop", role: "qa", state: .running, unit: "u", account: "a", at: now)
+                run.pid = Int(getpid())
+                run.processStart = RunIdentity.of(getpid()).column
+                try tx.insert(run)
+            }
+            let take = A.asRun(lampd, project: "shop", role: "qa", run: "q1#1", ["work", "take", "--item", "job"])
+            t.expectEqual(take.code, 0, take.out)
+            t.expect(CheckoutSuite.said(h.paths, "job").hasPrefix("in_progress qa "), CheckoutSuite.said(h.paths, "job"))
+            t.expectEqual(A.asRun(lampd, project: "shop", role: "qa", run: "q1#1", ["work", "review", "--item", "job"]).code, 0)
+            t.expect(CheckoutSuite.said(h.paths, "job").hasPrefix("in_review qa"), CheckoutSuite.said(h.paths, "job"))
+            let resolved = A.asRun(lampd, project: "shop", role: "qa", run: "q1#1", ["item", "resolve", "--item", "job"])
+            t.expectEqual(resolved.code, 0, resolved.out + resolved.err)
+            t.expectEqual(Q.state(lampd)["job"]?.closed?.reason, .resolved)
+        },
+        TestCase("G3, E-R16: work carried into a role's known conversation by its run is not done by the carrying: the item stays open, the work in hand, the missing word asked") { t in
+            // What a run's end asks for is looked at at once, as lane A's brake lets it.
+            let brake = RecoveryDesk.allowance
+            RecoveryDesk.allowance = RecoverySuite.hourly
+            defer { RecoveryDesk.allowance = brake }
+            WorkWakesSuite.with(t) { s in
+                // qa ran once: its conversation is known.
+                _ = s.person(["assign", "--item", "b", "--to", "qa"])
+                s.settle(4)
+                t.expectEqual(s.m.registro()["b"]?.givenTo, nil, "not known yet: no gift")
+                _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                t.expectEqual(s.m.registro()["a"]?.givenTo, "shop/qa")
+                // Its run reads it and says only that it looked: no word anybody else can read.
+                let before = s.runs("qa").count
+                for _ in 0..<4 where s.runs("qa").filter({ $0 == "qa succeeded" }).count == before { s.settle(1) }
+                s.look(10)
+                let a = s.m.registro()["a"]
+                t.expect(a?.gift.delivered == true, "its run had it")
+                t.expect(a?.isOpen == true, "closed as \(String(describing: a?.closed?.reason))")
+                t.expect(!s.work("a").hasPrefix("done"), s.work("a"))
+                let asked = s.m.wakes().filter { $0.actor == RecoveryDesk.actor && $0.item == "a" }
+                t.expect(!asked.isEmpty && asked.allSatisfy { ![.cancelled, .skipped].contains($0.state) }, "\(s.m.said()) \(RecoverySuite.ends(s.m)) \(s.m.runs().map { "\($0.role ?? "-") \($0.state)" })")
+                t.expect(!s.m.runs().contains { $0.errorCode == "item_closed" }, "\(s.m.runs().map { "\($0.state) \($0.errorCode ?? "-")" })")
+                // Its role's own word ends it.
+                s.close("a")
+                s.look(10)
+                t.expect(s.work("a").hasPrefix("done"), s.work("a"))
+            }
         },
     ]
 }

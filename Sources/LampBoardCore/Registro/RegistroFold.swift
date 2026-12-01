@@ -287,7 +287,7 @@ public struct RegistroState: Sendable {
         case .probe(let key, _, _): return byIdentity[key].map { [$0] } ?? []
         case .answered(let id, _, _, _, _, _), .resolved(let id, _, _), .withdrawn(let id, _), .snoozed(let id, _), .given(let id, _),
              .seen(let id, _), .deadline(let id, _), .closed(let id, _, _), .directorNote(let id, _), .rescheduled(let id, _),
-             .delivery(let id, _, _, _), .handed(let id, _, _, _), .did(let id, _), .checked(let id, _), .ran(let id, _, _, _),
+             .delivery(let id, _, _, _), .handed(let id, _, _, _, _), .did(let id, _), .checked(let id, _), .ran(let id, _, _, _),
              .split(let id, _), .reopened(let id, _),
              .said(let id, _, _), .carried(let id, _, _, _, _), .picked(let id, _), .nudged(let id, _), .settled(let id, _), .ticked(let id, _, _, _), .woken(let id, _),
              .changed(let id, _), .retried(let id, _, _), .spoke(let id, _), .archived(let id, _), .restored(let id, _), .kept(let id, _),
@@ -444,12 +444,12 @@ public struct RegistroState: Sendable {
                     entry.delivery.take(outcome, detail, at: at, session: session)
                 }
             }
-        case .handed(let item, let session, let outcome, let detail):
+        case .handed(let item, let session, let outcome, let detail, let work):
             update(item) { entry in
                 entry.gift.take(outcome, detail, at: at, session: session)
-                // It leaves the list when the agent's conversation has it, not
-                // before. A problem stays: only its check takes it away (§3.3).
-                if outcome == .delivered, entry.isOpen, entry.item.kind != .problem {
+                // It leaves the list when the agent's conversation has it, not before. A problem
+                // stays: only its check takes it away (§3.3); work, until its role moves it (E-R16).
+                if outcome == .delivered, entry.isOpen, entry.item.kind != .problem, work != true {
                     entry.closed = (.given, at)
                     entry.closedBy = "you"
                 }
