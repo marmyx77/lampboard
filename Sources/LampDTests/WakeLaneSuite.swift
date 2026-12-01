@@ -120,14 +120,23 @@ enum WakeLaneSuite {
 
         TestCase("G12: open work nobody will pick up says why: its team's roles do not start, and the command that starts them") { t in
             with(t) { s in
-                try RegistroStore(paths: s.p).append([RegistroEvent(at: s.now, .given(item: "a", to: "shop/qa"))])
+                // A step given to qa, whose wake is kept roles_off: it is no path of its own.
+                TeamSuite.write(s.p, ["new", "--kind", "only_you", "--project", "shop", "--role", "qa", "--title", "Sign the form", "--id", "o1"], at: s.now)
+                try RegistroStore(paths: s.p).append([RegistroEvent(at: s.now + 1, .given(item: "o1", to: "shop/qa"))])
                 s.settle(2)
+                // A wake kept roles_off is no path of its own: it starts nothing until the person says so.
+                var kept = WakeDesk.make(.init(project: "shop", role: "qa"), .assigned, source: .assignment, item: "o1", by: .person, "you", at: s.now)
+                kept.state = .held
+                kept.holdReason = WakeAdmission.Hold.rolesOff.rawValue
+                t.expect(!RecoveryDesk.goes(kept, run: nil, roleOpen: false, now: s.now), "held roles_off is no path")
+                kept.holdReason = WakeAdmission.Hold.gathering.rawValue
+                t.expect(RecoveryDesk.goes(kept, run: nil, roleOpen: false, now: s.now), "held gathering goes")
                 var said: [String] = []
                 for step in [600.0, 1800, 3600] {
                     let events = s.m.waker.round(now: s.now + step, enabled: ["shop"], teams: TeamsConfig.load(s.p.teamsFile), stopped: false).events
                     for event in events { if case .created(let item) = event.change, item.title.hasPrefix("Open work") { said.append(item.detail ?? "") } }
                 }
-                t.expect(said.contains { $0.contains("lampd team roles on --project shop") }, "\(said)")
+                t.expect(said.contains { $0.contains("Sign the form") && $0.contains("lampd team roles on --project shop") }, "\(said)")
             }
         },
 
