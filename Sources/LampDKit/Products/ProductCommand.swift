@@ -4,11 +4,12 @@ import LampBoardCore
 /// `lampd item product add|update|move|remove|list`: the agent's verb for what it made.
 public enum ProductCommand {
 
-    public static func run(_ args: [String], desk: ProductDesk, now: Date) -> Result<String, LampDError> {
+    /// - Parameter run: the run that says it, `<task>#<n>`: what it adds is written as its own (A-W15).
+    public static func run(_ args: [String], desk: ProductDesk, run: String? = nil, now: Date) -> Result<String, LampDError> {
         let o = Options(Array(args.dropFirst()))
         do {
             switch args.first {
-            case "add": return try add(o, desk: desk, now: now)
+            case "add": return try add(o, desk: desk, run: run, now: now)
             case "update":
                 guard let id = o.value("product") else { return .failure(.invalid("item product update needs --product")) }
                 let read = ProductPatch.read(json(o, ["title": "title", "url": "url", "summary": "summary", "health": "healthStatus"], clears: ["url", "summary"]))
@@ -44,7 +45,7 @@ public enum ProductCommand {
 
     static func event(_ name: String) -> ProductState.Event? { events[name] }
 
-    private static func add(_ o: Options, desk: ProductDesk, now: Date) throws -> Result<String, LampDError> {
+    private static func add(_ o: Options, desk: ProductDesk, run: String?, now: Date) throws -> Result<String, LampDError> {
         guard let item = o.value("item") else { return .failure(.invalid("item product add needs --item")) }
         var fields = json(o, ["type": "type", "provider": "provider", "external": "externalId", "title": "title", "url": "url", "summary": "summary",
                               "status": "status", "health": "healthStatus"], clears: [])
@@ -67,7 +68,7 @@ public enum ProductCommand {
         if draft.type == .commit, let sha = draft.externalId, let totals = DiffReader.totals(of: sha, in: o.value("folder") ?? FileManager.default.currentDirectoryPath) {
             draft.metadata = totals.enriched(draft.metadata)
         }
-        return said(try desk.add(draft, item: item, now: now))
+        return said(try desk.add(draft, item: item, run: run, now: now))
     }
 
     private static func json(_ o: Options, _ names: [String: String], clears: [String]) -> Engine.JSON {

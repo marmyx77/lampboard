@@ -210,7 +210,7 @@ case "item", "voce":
         exit(0)
     }
     if arguments.dropFirst().first == "product" {
-        switch ProductCommand.run(Array(arguments.dropFirst(2)), desk: ProductDesk(paths: paths), now: Date()) {
+        switch ProductCommand.run(Array(arguments.dropFirst(2)), desk: ProductDesk(paths: paths), run: bound?.scope?.run, now: Date()) {
         case .success(let text): print(text)
         case .failure(let error): fail("\(error)", code: 1)
         }

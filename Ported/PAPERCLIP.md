@@ -246,7 +246,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/LiveTaskProcess.swift` | packages/adapter-utils/src/server-utils.ts, `runChildProcess`: the group signalled, the grace, the cleanup after the terminal result | a run whose own process is gone ends with it and what it left is stopped, the run's mark beside its group, the inactivity monitor for every adapter | E-E14, E-E15, E-E16, E-E18, E-E2 |
 | `Sources/LampDKit/PoisonedSession.swift` | packages/adapters/claude-local/src/server/execute.ts, the poisoned session's file | moved aside and never deleted, and only a plain file | E-E25 |
 | `Sources/LampDKit/Products/ProductDeliver.swift` | see the file | there is no upload, a file of the run's own folder is summed, kept and written in one transaction | A-W12 |
-| `Sources/LampDKit/Products/ProductDesk.swift` | `server/src/services/work-products.ts` |  | A-W01 |
+| `Sources/LampDKit/Products/ProductDesk.swift` | `server/src/services/work-products.ts` |  | A-W01, A-W15 |
 | `Sources/LampDKit/Products/ProductReview.swift` | see the file | a revision is a file's bytes kept by their sum; a comment is the person's word on the item, with the passage it is about | A-W10 |
 | `Sources/LampDKit/Products/ReviewVerdict.swift` | : server/src/services/stalled-review-decisions.ts, `stalledReviewDecisionService.decide`, with the review state of a work product (packages/shared/src/types/work-product.ts) | the person's word is on the piece of work and on what it made at once; changes wake its role with the note | A-A18, A-W02 |
 | `Sources/LampDKit/RecoveryDesk+Ends.swift` | : server/src/modules/wake-queue, the release of a run with nothing promoted behind it (`decideReleaseRecovery`, `ReleasePolicy` here); server/src/services/recovery/ run-liveness-continuations.ts and the missing-comment retry of server/src/services/ heartbeat/run-lifecycle.ts, their callers | looked at once after the end, in a transaction of its own that a killed process leaves undone whole | E-R10, E-R15, E-R17, E-R22, E-W12 |
@@ -294,7 +294,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WakeDesk+Messages.swift` | : the rules of server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of server/src/modules/wake-queue/domain/policy.ts (292-372) | a message is a wake of its own, so there is no batch to rewrite; the person is the one author; what is steered into a running turn is not (no such road here) | E-W23 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 96, later 228, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 315. Of their cases: adapted 1440, later 2795, not-ported 2956, same 1648, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 97, later 227, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 316. Of their cases: adapted 1440, later 2795, not-ported 2956, same 1648, unknown 52.
 
 <!-- end of what is generated -->
 

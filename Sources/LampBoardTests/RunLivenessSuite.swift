@@ -29,11 +29,11 @@ enum RunLivenessSuite {
         TestCase("E-F12: what was left is") { t in
             let at = Date(timeIntervalSince1970: 1_776_513_600)
             // theirs: server/src/__tests__/run-liveness.test.ts › run liveness classifier › treats issue comments, documents, products, and actions as progress
-            let moved = L.classify(ended: .succeeded, work: .open, text: "Updated implementation.", evidence: .init(items: 1, notes: 1, files: 1, tools: 1, latestAt: at))
+            let moved = L.classify(ended: .succeeded, work: .open, text: "Updated implementation.", evidence: .init(items: 1, notes: 1, files: 1, tools: 1, products: 1, latestAt: at))
             t.expectEqual(moved.state, .advanced)
             t.expectEqual(moved.lastUsefulAt, at)
-            t.expectEqual(moved.reason, "it left 1 item, 1 note, 1 file, 1 action")
-            for one in [L.Evidence(items: 1), .init(notes: 1), .init(files: 2), .init(tools: 1)] {
+            t.expectEqual(moved.reason, "it left 1 item, 1 note, 1 file, 1 product, 1 action")
+            for one in [L.Evidence(items: 1), .init(notes: 1), .init(files: 2), .init(tools: 1), .init(products: 1)] {
                 t.expectEqual(L.classify(ended: .succeeded, work: .open, text: "I will inspect the repo next.", evidence: one).state, .advanced, "each alone")
                 t.expectEqual(L.classify(ended: .succeeded, work: .open, evidence: one).state, .advanced, "with no words")
             }
