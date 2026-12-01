@@ -24,7 +24,8 @@ enum AttentionEscalationSuite {
     }
 
     static let suite = TestSuite("lampd: old cards move up", [
-        // theirs: server/src/__tests__/attention-current-cards.test.ts › attention stale and change rules (PAP-749 task 2a) › escalates unowned and required cards without closing them
+        // theirs: server/src/__tests__/attention-current-cards.test.ts › attention current cards (PAP-749 task 2a) › moves an Unassigned card with no owner for 7 days to Company
+        // theirs: server/src/__tests__/attention-current-cards.test.ts › attention stale and change rules (PAP-749 task 2a) › escalates an old Unassigned card to Company and an old required card to the owner or Company
         TestCase("given to a role that is gone: after 7 days the director's, with no director the person's; a role that stands keeps an ordinary one") { t in
             let events = [item("a"), RegistroEvent(at: t0, .given(item: "a", to: "shop/gone"))]
             t.expectEqual(given(events, at: 6.9)["a"], "shop/gone", "a week is not over")
@@ -33,6 +34,8 @@ enum AttentionEscalationSuite {
             let kept = [item("b"), RegistroEvent(at: t0, .given(item: "b", to: "shop/qa"))]
             t.expectEqual(given(kept, at: 90)["b"], "shop/qa", "not required, and its role stands: it stays")
         },
+        // theirs: server/src/__tests__/attention-current-cards.test.ts › attention current cards (PAP-749 task 2a) › labels 30-day-old cards stale and escalates a stale approval without withdrawing it
+        // theirs: server/src/services/attention-audience.test.ts › resolveAttentionAudience — project and budget owners (PAP-749 task 1d) › escalates a required card waiting 30 days to its project owner, then the default owner
         TestCase("a required one a role holds, unanswered a month, goes up; the director's own goes to the person; the gate stays closed and the page says why") { t in
             let ask = [item("c", options: [ItemOption(id: "y", label: "Yes")]), RegistroEvent(at: t0, .given(item: "c", to: "shop/qa"))]
             t.expectEqual(given(ask, at: 29)["c"], "shop/qa")

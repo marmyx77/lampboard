@@ -2320,6 +2320,9 @@ A note whose line breaks came written out.
 ### `ResolverPolicy.swift`
 Who may answer a request: the rule (A-I20), which `lampd item reply` asks.
 
+### `AudienceWords.swift`
+«Who may answer» a request, in words, from the rule lampd keeps of it (A-U05): on its row and its page, never guessed by an app. Ported from Paperclip.
+
 ### `ResolverRules.swift`
 What a request's row keeps of who may answer it, what is never an agent's (governed), who a request may be addressed to, and the cap of a run on other tasks' requests, with its words (D400, D402).
 
@@ -3310,6 +3313,8 @@ lanes ui-cards and ui-lists.
 | `RequestCollapse.swift` | only the newest ordinary confirmation of an item and addressee (D364) |
 | `AttentionExcerpt.swift` | a card's excerpt: its words, not its markdown (D365) |
 | `AttentionAge.swift` | stale, and where an old card goes; never withdrawn (D366) |
+| `ItemAudience.swift` | who an item is in front of and why, first match, with roles as principals: the why line (A-A07) |
+| `InboxToasts.swift` | which arrivals the person is told of: addressed to them, new, once, never the one on screen (A-U19) |
 | `RunHistory.swift` | the runs that went wrong, a hundred a page, why and what came of it (D367) |
 | `BlockerAttention.swift` | what holds blocked work up, walked to its leaves: cycle-safe, eight deep, a row per terminal blocker with its weight (D363) |
 | `InboxCounts.swift` | what a badge needs and nothing more; what could not be read is said; lists bounded (D367) |
@@ -3687,6 +3692,10 @@ conversation opened from it, and what is told of a line typed there; the tests' 
 ### `HubInboxList.swift` · `HubInboxPage.swift` · `HubInboxAsk.swift` · `HubInboxTrip.swift`
 The page as the approved mock draws it: the views and rows; an item's header and words; what
 it asks, its buttons and their sheets; the boxes with their rail.
+
+### `HubInboxToasts.swift`
+The Inbox's notifications (A-U19): `InboxToasts` asked at each Inbox, a system notification for each,
+its click opening the item; off with the panel's switch.
 
 ### `HubCard.swift` · `HubCards.swift` · `HubCardParts.swift` · `HubCardComes.swift` · `HubCardTest.swift`
 The requests' cards as the approved mock draws them (D345): what is said over one, who may

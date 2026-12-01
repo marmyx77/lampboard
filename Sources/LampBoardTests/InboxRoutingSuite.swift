@@ -17,7 +17,13 @@ enum InboxRoutingSuite {
     }
 
     static let suite = TestSuite("The Inbox's routing (P7)", [
-        // theirs: server/src/__tests__/attention-audience.test.ts › resolveAttentionAudience › applies the first step that yields a user
+        // theirs: server/src/services/attention-audience.test.ts › resolveAttentionAudience — precedence › an explicit addressee beats every chain signal
+        // theirs: server/src/services/attention-audience.test.ts › resolveAttentionAudience — precedence › the conversation user beats a reviewer, assignee, and instigator
+        // theirs: server/src/services/attention-audience.test.ts › resolveAttentionAudience — precedence › a reviewer beats the assignee and the instigator
+        // theirs: server/src/services/attention-audience.test.ts › resolveAttentionAudience — precedence › the assignee beats the instigator
+        // theirs: server/src/services/attention-audience.test.ts › resolveAttentionAudience — default decision owner (PAP-749 task 1d-lite, step 5) › falls back to Unassigned when no default decision owner is set
+        // theirs: server/src/services/attention-audience.test.ts › resolveAttentionAudience — audience steps (PAP-749 plan §1, Rule 2) › sends company-operations alerts to the Company view
+        // theirs: packages/shared/src/attention-audience.test.ts › attention audience reason text › has no line for an unaddressed card
         TestCase("A-A07 the first match: addressee, requester, owner, chat, reviewer, assignee, instigator, project owner, the machine's owner; a machine alert stays with it, a budget stop also goes to its owner") { t in
             typealias A = ItemAudience
             var input = A.Input(), work = A.Work()
@@ -63,7 +69,15 @@ enum InboxRoutingSuite {
             t.expectEqual(row("c").flatMap(InboxClose.why), "You started this chat.")
             t.expectEqual(row("g").flatMap(InboxClose.why), "You took it.")
         },
-        // theirs: ui/src/lib/interaction-audience.test.ts › describeInteractionAudience (the cases with LampBoard's words)
+        // theirs: ui/src/lib/interaction-audience.test.ts › describeInteractionAudience › reads an omitted policy as open company attention
+        // theirs: ui/src/lib/interaction-audience.test.ts › describeInteractionAudience › does not present an open card as board-required
+        // theirs: ui/src/lib/interaction-audience.test.ts › describeInteractionAudience › names the excluded creator for an explicit not_creator restriction
+        // theirs: ui/src/lib/interaction-audience.test.ts › describeInteractionAudience › falls back to a generic creator phrase when the creator label is unknown
+        // theirs: ui/src/lib/interaction-audience.test.ts › describeInteractionAudience › keeps human-only ownership copy explicit
+        // theirs: ui/src/lib/interaction-audience.test.ts › describeInteractionAudience › keeps addressee ownership copy when a named agent owns the card
+        // theirs: ui/src/lib/interaction-audience.test.ts › describeInteractionAudience › explains a governed-action clamp
+        // theirs: ui/src/lib/interaction-audience.test.ts › describeInteractionAudience › explains a company cap using both audience labels
+        // theirs: ui/src/lib/interaction-audience.test.ts › glanceable audience copy › names the excluded creator
         TestCase("A-U05 who may answer, never guessed: open, not the asker, only the person, addressed, and a narrowing nobody asked for") { t in
             let open = AudienceWords.said(snapshot)
             t.expect(open.isOpen && open.label == "Anyone", "\(open)")
@@ -87,6 +101,7 @@ enum InboxRoutingSuite {
             t.expectEqual(capped.note, "The project narrowed it from Anyone to Anyone except who asked.")
             t.expect(AudienceWords.said(.init(requested: .anyone, effective: .humanOnly, source: .governed)).note?.contains("your own leave") == true)
         },
+        // theirs: ui/src/lib/interaction-audience.test.ts › describeAttentionResolverAudience › stays silent rather than guessing a policy client-side
         TestCase("A-U05 on the row and the page: a pending request's rule travels with it and is said") { t in
             let events = [R.ev(0, .created(R.item("q", .question, role: "qa")))]
             let said = AudienceWords.said(.init(requested: .notCreator, effective: .notCreator), creator: "qa")
@@ -97,7 +112,8 @@ enum InboxRoutingSuite {
             let done = rows(events) { $0.request = { _ in RequestFacts(kind: "ask_user_questions", state: "answered", mayAnswer: said) } }.first
             t.expectNil(done.flatMap(InboxClose.mayAnswer), "said while it waits")
         },
-        // theirs: server/src/__tests__/attention-detail.test.ts › keeps words joined by an underscore and strips the markdown around them
+        // theirs: server/src/__tests__/attention-excerpt.test.ts › attention card excerpts › keeps #, - and _ inside words and numbers
+        // theirs: server/src/__tests__/attention-excerpt.test.ts › attention card excerpts › still removes headings, quotes, bullets, rules, emphasis and code
         TestCase("A-A26 the card's detail: its excerpt on the row, markdown away, snake_case kept; its pictures counted; a title said twice is said once") { t in
             var item = R.item("d", .question)
             item.detail = "## Plan\n**in-review** (#2) snake_case and `code` and [a link](https://example.com)"

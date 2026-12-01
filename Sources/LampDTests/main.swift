@@ -72,6 +72,7 @@ let suites: [TestSuite] = [
     TeamDeskSuite.suite, TeamLossSuite.suite, CallerSuite.suite, PersonVerbsSuite.suite, CheckRoleWorkSuite.suite,
     RoleWorkGivenSuite.suite,
     TeamEditsSuite.suite,
+    TeamRegistrationSuite.suite,
     RoleSetupSuite.suite,
     GoalSuite.suite,
     TeamSuite.suite,
