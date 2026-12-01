@@ -475,5 +475,86 @@ enum RecoverLaneSuite {
         },
     ])
 
+    // MARK: A-M10, A-M11, A-M12
+
+    /// a, with b part of it, both todo and nobody's run on them; ceo watches a.
+    static func watched(_ p: LampDPaths) throws {
+        CheckoutSuite.team(p, items: ["a", "b"])
+        try Store.open(p, now: { t0 }).write { tx in
+            try tx.insert(Engine.Work(item: "a", project: "shop", role: "cto", state: .inProgress, at: t0))
+            try tx.insert(Engine.Work(item: "b", project: "shop", role: "qa", state: .todo, at: t0))
+            try tx.link("b", "child_of", "a", by: "check")
+        }
+        let set = WatchdogCommand.run(paths: p, item: "a", role: "ceo", instructions: "Mind the release date.", clear: false, now: t0)
+        precondition(set.code == 0, set.text)
+    }
+
+    static let watchdog = TestSuite("lampd: recover by itself — a watchdog for a piece of work (A-M10, A-M11, A-M12)", [
+
+        TestCase("A-M11, A-M12: the whole has stopped: its watchdog is woken once, with its mandate, the stop and the person's words under it; the same stop again wakes nobody") { t in
+            WorkF.with(t) { p in
+                try watched(p)
+                let desk = WatchdogDesk(paths: p)
+                let first = desk.tick(now: t0 + 60, enabled: ["shop"], automatic: true)
+                guard case .stopped(let snapshot)? = first["a"] else { t.fail("\(first)"); return }
+                t.expectEqual(snapshot.materialLeaves.map(\.issueId), ["b"], "b is the leaf: a has a part")
+                let woken = try Store.open(p).read { try $0.all(Engine.Wake.self, where: "reason = ?", [.text(WakeReason.watchdogReview.rawValue)]) }
+                t.expectEqual(woken.map { "\($0.role) \($0.item ?? "-")" }, ["ceo a"])
+                let words = woken.first.flatMap { RecoveryDesk.text($0, "text") } ?? ""
+                t.expect(words.contains("You are this work's watchdog") && words.contains("- b: todo, qa's") && words.contains(snapshot.fingerprint), words)
+                t.expect(words.range(of: "Mind the release date.").map { r in words.range(of: "Safety:").map { $0.lowerBound < r.lowerBound } ?? false } ?? false, "the person's words under the mandate")
+                _ = desk.tick(now: t0 + 120, enabled: ["shop"], automatic: true)
+                _ = try Store.open(p).write { try $0.query("UPDATE wakes SET state = 'delivered'") }
+                let again = desk.tick(now: t0 + 180, enabled: ["shop"], automatic: true)
+                guard case .alreadyReviewed? = again["a"] else { t.fail("\(again)"); return }
+                t.expectEqual(try Store.open(p).read { try $0.all(Engine.Wake.self, where: "reason = ?", [.text(WakeReason.watchdogReview.rawValue)]) }.count, 1, "once a stop")
+            }
+        },
+
+        TestCase("A-M12: the engine's look ticks the watchdogs, with the monitors (TaskExecutor.watch)") { t in
+            WorkF.with(t) { p in
+                try watched(p)
+                let ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+                ex.watch(now: t0 + 60, enabled: ["shop"], stopped: false, projectStopped: { _ in false })
+                t.expectEqual(try Store.open(p).read { try $0.all(Engine.Wake.self, where: "reason = ?", [.text(WakeReason.watchdogReview.rawValue)]) }.count, 1)
+            }
+        },
+
+        // theirs (adapted): server/src/__tests__/issue-watchdogs-routes.test.ts › issue watchdog routes › does not create an immediate watchdog review for a newly assigned issue
+        TestCase("A-M11: a part with a run going on, or a wake waiting for one: alive, and nobody is woken; a part made under 15 s ago waits its first run") { t in
+            WorkF.with(t) { p in
+                try watched(p)
+                try Store.open(p, now: { t0 }).write { tx in
+                    _ = try WakeRound.ask(tx, WakeDesk.make(.init(project: "shop", role: "qa"), .assigned, source: .assignment, item: "b", by: .person, "you", at: t0), automatic: true)
+                }
+                let live = WatchdogDesk(paths: p).tick(now: t0 + 60, enabled: ["shop"], automatic: true)
+                guard case .live(let ids)? = live["a"] else { t.fail("\(live)"); return }
+                t.expectEqual(ids, ["b"])
+                let fresh = WatchdogDesk(paths: p).tick(now: t0 + 5, enabled: ["shop"], automatic: true)
+                guard case .live? = fresh["a"] else { t.fail("\(fresh)"); return }
+            }
+            WorkF.with(t) { p in
+                try watched(p)
+                let fresh = WatchdogDesk(paths: p).tick(now: t0 + 5, enabled: ["shop"], automatic: true)
+                guard case .pendingFirstRun? = fresh["a"] else { t.fail("\(fresh)"); return }
+            }
+        },
+
+        // theirs (adapted): server/src/__tests__/issue-watchdogs-routes.test.ts › issue watchdog routes › creates, updates, reads, lists, and removes an issue watchdog with activity logs
+        TestCase("A-M12: the watch is the person's: an agent is refused by the real binary; a role the team does not have is refused; --clear takes it away; off, the wake is kept held") { t in
+            t.expect(PersonOnly.gate(["item", "watchdog", "--item", "a", "--role", "ceo"], caller: { .agent("a run") })?.contains("only the person may set who watches a piece of work") == true)
+            t.expectNil(PersonOnly.gate(["item", "watchdog", "--item", "a", "--role", "ceo"], caller: { .person }))
+            WorkF.with(t) { p in
+                try watched(p)
+                t.expectEqual(WatchdogCommand.run(paths: p, item: "a", role: "nobody", instructions: nil, clear: false, now: t0).code, 1)
+                _ = WatchdogDesk(paths: p).tick(now: t0 + 60, enabled: ["shop"], automatic: false)
+                let held = try Store.open(p).read { try $0.all(Engine.Wake.self, where: "reason = ?", [.text(WakeReason.watchdogReview.rawValue)]) }
+                t.expectEqual(held.map { "\($0.state.rawValue) \($0.holdReason ?? "-")" }, ["held automatic_off"])
+                t.expectEqual(WatchdogCommand.run(paths: p, item: "a", role: nil, instructions: nil, clear: true, now: t0).code, 0)
+                t.expectNil(WatchdogDesk(paths: p).of("a"))
+            }
+        },
+    ])
+
     static func sql(_ p: LampDPaths, _ text: String) { _ = try? Store.open(p).write { try $0.query(text) } }
 }

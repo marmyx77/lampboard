@@ -125,6 +125,11 @@ enum CheckoutSuite {
                 t.expectEqual(work(p, ["take", "--item", "a"], as: other).code, 3, "still its role's")
                 let adopted = work(p, ["take", "--item", "a"], as: again)
                 t.expectEqual([adopted.text, said(p, "a")], ["a is in your hands (one#1 had it, and ended)", "in_progress cto again#1"])
+                // In review only where somebody has the next step (A-M07): refused, then a check set on it.
+                let nobody = work(p, ["review", "--item", "a"], as: again)
+                t.expect(nobody.code == 3 && nobody.text.hasPrefix("invalid_issue_disposition") && nobody.text.contains("lampd item monitor"), nobody.text)
+                t.expectEqual(said(p, "a"), "in_progress cto again#1")
+                _ = try MonitorDesk(paths: p).set(ItemMonitor(item: "a", project: "shop", role: "cto", nextAt: Date().addingTimeInterval(3600), setBy: "shop/cto"), now: Date())
                 t.expectEqual(work(p, ["review", "--item", "a"], as: again).code, 0)
                 t.expectEqual(said(p, "a"), "in_review cto -")
             }

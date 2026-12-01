@@ -215,10 +215,13 @@ you as to do, and you are woken to read their note on the item.
 Who may give that verdict is the work's review rule: `anyone` (the default), `not_creator` (not
 the role that handed it over), or `human_only`. `lampd work review-policy --item <id> --policy …`
 sets it: the person sets any, a run only makes it stricter. To have named reviewers look at it,
-hand it over, then ask each with a `request_confirmation` whose `target` is
-`{"type":"custom","key":"completion_review"}`, addressed to a role or to nobody (the person).
-Each answers their own card: the work is done when the last says yes and none waits, and comes
-back to you as to do on any no. A refusal by the rule ends with `review_policy_denied`.
+ask each first with a `request_confirmation` whose `target` is
+`{"type":"custom","key":"completion_review"}`, addressed to a role or to nobody (the person),
+then hand it over. Each answers their own card: the work is done when the last says yes and none
+waits, and comes back to you as to do on any no. A refusal by the rule ends with
+`review_policy_denied`. `lampd work review` refuses work nobody would look at
+(`invalid_issue_disposition`) and names what would: a review the person must give, a question or
+request of your run's, the person's own work, a check set on it.
 
 A `request_confirmation` whose words ask only to merge pull requests («Merge
 https://github.com/acme/shop/pull/12», «Ready to merge acme/shop#12») is said yes to by lampd

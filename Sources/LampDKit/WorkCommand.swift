@@ -98,6 +98,12 @@ public enum WorkCommand {
 
     static func letGo(_ paths: LampDPaths, _ item: String, _ event: WorkState.Event, _ caller: WorkCaller, now: Date) throws -> Output {
         let (id, scope) = try runOnly(caller)
+        // In review only where somebody has the next step already (A-M07): Paperclip's gate comes
+        // before the hand-over; work already in review is not asked again.
+        let state = RegistroStore(paths: paths).state()
+        if event == .review, let no = try Store.open(paths).read({ tx in
+            try tx.get(Engine.Work.self, item)?.state == .inReview ? nil : try noReviewPath(tx, item, run: id, state: state)
+        }) { return Output(text: no, code: 3) }
         let why = try TaskLedger(paths: paths).transact(now: now) { tx -> Checkout.Refusal? in
             let before = try tx.get(Engine.Work.self, item)?.state
             let why = try CheckoutDesk.letGo(tx, item, run: id, event: event, by: "work")
