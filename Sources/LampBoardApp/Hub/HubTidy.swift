@@ -36,6 +36,8 @@ extension HubInboxFeed {
         var next = tidyTicked(card, effect)
         if next.contains(item) { next.remove(item) } else { next.insert(item) }
         cards.tidyChosen[card.row.id] = next
+        // The card is drawn from the feed: it is told, as the desk alone tells no page of it.
+        objectWillChange.send()
     }
 
     /// A test's press on the proposal shown: a card ticked or not, «Put away», «None of them».
