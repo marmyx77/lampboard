@@ -1203,7 +1203,9 @@ PY
 
 protect Sources/LampDKit/TaskExecutor+Session.swift
 suites "lampd: a program, an address, a folder's agent"
-attack_platform Scripts/test-lampd.sh "a role's next run on another agent's session" "Codex's thread is not Claude's session" <<'PY'
+# Caught where the session goes back to Codex: the Claude run is spared another agent's thread
+# by the session rules too (what a session began with), so its own line stays green.
+attack_platform Scripts/test-lampd.sh "a role's next run on another agent's session" "its own, the last it had: expected Optional" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Session.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('row.adapter == adapter.rawValue {', 'true {', 1))
