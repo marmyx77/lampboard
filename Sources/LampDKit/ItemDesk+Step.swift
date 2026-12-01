@@ -69,6 +69,14 @@ extension ItemDesk {
                 record.reason = by
                 record.at = now
                 try tx.put(record)
+                // What its runs carried and gave back waits for nothing now: cancelled, with why, so that
+                // whoever waits on them ends too — a routine's run ends failed (T-R30), as Paperclip ends a
+                // routine run whose issue is cancelled.
+                for run in try tx.all(Engine.Run.self, where: "execution = ?", [.text(task)], order: "n") {
+                    for wake in try RecoveryDesk.read(by: run, tx) where [.requested, .held, .returned].contains(wake.state) {
+                        try WakeDesk.cancel(tx, wake, "its task \(task) was dropped by the person")
+                    }
+                }
                 return nil
             }
             if let refused { return refused }
