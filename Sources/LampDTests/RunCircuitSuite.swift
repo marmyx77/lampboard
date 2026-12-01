@@ -21,7 +21,7 @@ enum RunCircuitSuite {
         let lampd: String
 
         var environment: [String: String] {
-            ["HOME": home, "LAMPBOARD_HOME": home, "PATH": home + "/bin:/usr/bin:/bin", "LAMPD_SYSTEMD_RUN": home + "/bin/systemd-run"]
+            ["HOME": home, "LAMPBOARD_HOME": home, "PATH": home + "/bin:/usr/bin:/bin", "LAMPD_CLAUDE_ENGINE": "cli", "LAMPD_SYSTEMD_RUN": home + "/bin/systemd-run"]
         }
 
         /// `lampd` with these words; its output and its exit.

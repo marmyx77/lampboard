@@ -36,6 +36,8 @@ enum AcpChoiceSuite {
             t.expectEqual((try? RoleSwitches.state(paths: p, project: "shop", role: "qa"))?.overrides[RoleEngines.name], nil, "the engine is no switch of what it may do")
             t.expectEqual(RoleEngines.run(paths: p, project: "shop", role: "qa", engine: "default", json: true, caller: .person).text, #"{"engine":"acp","explicit":false}"#)
             t.expectEqual(RoleEngines.run(paths: p, project: "shop", role: "qa", engine: "cloud", json: false, caller: .person).code, 2)
+            t.expectEqual(TaskExecutor.passed([ClaudeEngine.machineVariable: "cli", "SECRET": "x"]), [ClaudeEngine.machineVariable: "cli"],
+                          "the machine's default reaches the run's unit, and nothing else of lampd's does")
         },
         TestCase("E-E33: the verbs: the run's own engine takes the CLI's words as they are; cancel-turn and role engine are checked") { t in
             t.expectEqual(LampDArguments.check(["task", "acp", "--bridge", "/b", "--claude", "/c", "--", "-p", "--output-format", "stream-json", "--allowedTools", "Read"]), .run)

@@ -24,6 +24,8 @@ if Array(CommandLine.arguments.dropFirst().prefix(2)) == ["task", "acp"] {
 }
 // The suites written for the command line run on it; the ACP suites ask for ACP by name.
 ClaudeEngine.fallback = .cli
+// And the lampd they start, which inherits it (a circuit that names its environment says it too).
+setenv(ClaudeEngine.machineVariable, "cli", 1)
 // As lampd itself: what a process that has gone is written is an error, not an end.
 signal(SIGPIPE, SIG_IGN)
 setvbuf(stdout, nil, _IOLBF, 0)

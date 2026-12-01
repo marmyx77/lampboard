@@ -16,9 +16,13 @@ public enum ClaudeEngine: String, Codable, Sendable, CaseIterable {
 
     /// The setting of a spec, and of a role, that says it.
     public static let setting = "engine"
-    /// The engine of a spec and a role that say none. The runners of the suites written for the
-    /// command line set it to the CLI; the product never changes it.
-    nonisolated(unsafe) public static var fallback: ClaudeEngine = product
+    /// The engine of a spec and a role that say none: the product's, unless lampd's own
+    /// environment says another for the whole machine (`machineVariable`, which a run cannot
+    /// set for lampd). The runners of the suites written for the command line set it to the CLI.
+    nonisolated(unsafe) public static var fallback: ClaudeEngine =
+        ClaudeEngine(rawValue: ProcessInfo.processInfo.environment[machineVariable] ?? "") ?? product
+    /// lampd's own variable for the machine's default engine, passed to its runs' units.
+    public static let machineVariable = "LAMPD_CLAUDE_ENGINE"
     /// What the product runs: ACP, decided by the owner on 1 December 2026 (E-E33, option B).
     public static let product: ClaudeEngine = .acp
 

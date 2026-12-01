@@ -10162,7 +10162,8 @@ D242 come first.
 Client Protocol, through the bridge `claude-agent-acp` pinned at 0.107.3, unless the person sets a
 role to the command line (`lampd role engine`, the Mac's role page) or a spec says it. One engine is
 never put in the other's place: an ACP that cannot start ends its run as one that could not start, and
-says how to choose the command line. `lampd task acp` stands between the run and the bridge: the
+says how to choose the command line. `LAMPD_CLAUDE_ENGINE=cli` in lampd's own environment makes the
+command line the machine's default (a run cannot set it). `lampd task acp` stands between the run and the bridge: the
 bridge is given the very words the command line would have been given (a word it cannot take refuses
 the run), runs the person's own `claude`, and its raw messages are printed as the command line prints
 them, so usage, receipts, rate limits, the log and Stop read them unchanged. A message said now is
