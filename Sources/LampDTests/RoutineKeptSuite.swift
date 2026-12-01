@@ -403,14 +403,15 @@ enum RoutineKeptSuite {
             _ = try? Store.open(p).write { try $0.query("UPDATE roles SET state = 'ready'") }
             _ = try? Store.open(p).write { try $0.query("UPDATE routineTimers SET policy = '{\"enabled\":\"yes\"}'") }
             t.expectEqual(claim(), [], "one that cannot be read never wakes")
-            t.expect(R.run(p, ["routine", "timers"]).text.contains("cannot be read"), "said")
+            t.expect(R.run(p, ["routine", "timers"]).text.hasPrefix("a role's clock is one: lampd work timer"), "the verb points to the one clock")
         },
         TestCase("agent-timer-deadlines: a role's timer wakes it with its standing checks, only with the switch on; the caps of the day count the engine's runs") { t in
             let p = TeamSuite.home(), clock = R.Clock()
             team(p)
             guard let d = R.desk(t, p, clock), let r = try? R.make(d, "Look"), (try? d.stand(r.id, label: nil, by: "you")) != nil else { return t.fail("not made") }
-            let policy = R.run(p, ["routine", "timer", "--role", "shop/qa", "--set", "-"], #"{"enabled":true,"every":600,"dailyRuns":1}"#, clock)
-            t.expectEqual(policy.text, "kept; the clock is off: lampd routine clock on")
+            // The engine's port, kept; the verb no longer arms a second clock (WakeRound.timers is the one).
+            t.expectEqual(R.run(p, ["routine", "timer", "--role", "shop/qa", "--set", "-"], #"{"enabled":true,"every":600,"dailyRuns":1}"#, clock).code, 2)
+            t.expectEqual(R.why { try d.setTimer("shop", "qa", RoleTimer(enabled: true, every: 600, dailyRuns: 1), asker: .person) }, nil)
             clock.now = at(30)
             var woken: [String] = []
             let round = RoutineRound(paths: p, wake: { woken.append("\($0)/\($1): \($2 ?? "")") }, zone: TimeZone(identifier: "UTC")!)
@@ -430,8 +431,7 @@ enum RoutineKeptSuite {
             clock.now = at(60 * 24 + 60)
             _ = try? round.run(now: { clock.now })
             t.expectEqual(woken.count, 2, "tomorrow")
-            t.expectEqual(R.run(p, ["routine", "timer", "--role", "shop/qa", "--set", "-"], #"{"every":"x"}"#).code, 1)
-            t.expectEqual(R.run(p, ["routine", "timer", "--role", "shop/nobody", "--set", "-"], #"{"enabled":true,"every":60}"#).text, "cannot be given to nobody: shop has no role nobody")
+            t.expectEqual(R.why { try d.setTimer("shop", "nobody", RoleTimer(enabled: true, every: 60), asker: .person) }, "cannot be given to nobody: shop has no role nobody")
             t.expectEqual(R.run(p, ["routine", "timer", "--role", "shop"]).code, 2)
         },
     ])

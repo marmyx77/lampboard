@@ -20,7 +20,7 @@ import LampBoardCore
 ///   lampd routine hook --routine id --mode m [--label l] [--window s] [--live]   an address calls come in by; its key is shown once
 ///   lampd routine rehook|test|send-test|live|rotate --trigger id
 ///   lampd routine stand --routine id | standing --role p/r | report --routine id --outcome acted|nothing_needed [--note n]
-///   lampd routine timer --role p/r [--set -] | timers               how often a role wakes by itself
+///   lampd routine timer --role p/r | timers                      where a role's one clock is: lampd work timer
 ///   lampd routine offer --task t --title t --instructions i --every daily|weekdays|weekly|monthly [--day d] --time HH:MM [--message m]
 ///   lampd routine offers | accept --task t --zone z | decline --task t
 public enum RoutineCommand {
