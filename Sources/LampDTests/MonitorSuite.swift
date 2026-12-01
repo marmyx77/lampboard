@@ -24,7 +24,7 @@ enum MonitorSuite {
             TeamSuite.write(m.paths, ["new", "--kind", "question", "--project", "shop", "--role", "qa", "--title", "Which?", "--id", "m1"], at: Date())
             let set = m.call(["item", "monitor", "--item", "m1", "--in", "3600", "--note", "green?", "--service", "ci", "--max", "3"])
             t.expectEqual(set.code, 0, set.out)
-            t.expect(set.out.contains("m1: looked at again at"), set.out)
+            t.expect(set.out.contains("m1: qa is woken about it at"), set.out)
             t.expectEqual(m.call(["item", "monitor", "--item", "m1", "--at", "2099-01-01T00:00:00Z"]).code, 2, "within a year")
             t.expectEqual(m.call(["item", "monitor", "--item", "m1", "--clear"]).code, 0)
             t.expectEqual(m.call(["item", "monitor", "--item", "m1", "--in", "nan"]).code, 2, "no crash")
@@ -43,7 +43,7 @@ enum MonitorSuite {
             }
             let set = ask(["item": "m1", "in": "3600", "note": "is the build green?"])
             t.expectEqual(set.code, 0, set.text)
-            t.expect(set.text.contains("nothing looks at monitors yet"), "said: kept and no more")
+            t.expect(set.text.contains("is woken about it at") && set.text.contains("held"), "said: when its role is woken, and that its wake is kept while nothing starts by itself")
             t.expectEqual(MonitorDesk(paths: p).of("m1")?.setBy, "shop/qa")
             t.expectEqual(MonitorDesk(paths: p).of("m1")?.note, "is the build green?")
             t.expectEqual(ask(["item": "m2", "in": "3600"]).code, 1, "another role's item")

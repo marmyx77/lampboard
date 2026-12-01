@@ -122,7 +122,8 @@ enum RetrySuite {
                 _ = try RegistroRound(paths: p, waker: m.waker).run(now: t0 + 200)
                 t.expectNil(try Store.open(p).read { try $0.setting(RetrySwitch.name) })
                 let writers = try StopSuite.sources("LampDKit").merging(StopSuite.sources("LampD")) { a, _ in a }.filter { $0.value.contains("RetrySwitch.name, to:") || $0.value.contains("automaticRetries") }
-                t.expectEqual(writers.keys.sorted(), [], "nothing in lampd writes it")
+                // The person's verb alone, refused to an agent (D410).
+                t.expectEqual(writers.keys.sorted().map { ($0 as NSString).lastPathComponent }.filter { $0 != "RetriesCommand.swift" }, [], "nothing in lampd writes it but the person's verb")
             }
         },
 

@@ -94,6 +94,9 @@ extension WakeDesk {
             record.spec.instructions = try Self.words(tx, scope, run: run, item: record.item.flatMap { state[$0] }, wakes: claimed,
                                                       lines: entries.map(\.line), footing: footing, preamble: preamble)
         }
+        // A director going on after an end: the instruction of its cause too (A-M17).
+        if isDirector, record.item == nil, let recovery = try Self.recoveryWords(tx, run: run, wakes: claimed, role: team.role) { record.spec.instructions += "\n\n" + recovery }
+        if let plain = Self.plain(paths) { record.spec.instructions += "\n\n" + plain }
         // A role's deferred tasks, ended: this run carries what they waited for.
         for other in try tx.all(Engine.Execution.self, where: "project = ? AND role = ? AND status = 'deferred' AND id <> ?",
                                 [.text(team.project), .text(team.role), .text(record.id)]) {

@@ -11030,3 +11030,30 @@ not working (red), proposed (a dashed ring), leaving or a draft (a dotted one). 
 the team's chart and on a role's page, and nowhere a session is.
 
 **Why.** A paused role shown resting was asked why it did nothing.
+
+## D410 · Work is tried again by itself on the person's word, and only where every brake is built
+
+Proposed by the recover lane (agent), 1 December 2026, for the alpha; the owner ratifies. It takes up
+D242's «no verb writes the word» and leaves the rest of D242, and D328, as they are.
+
+**Decided.**
+- `lampd retries on|off` writes `automaticRetries` in lampd's store. It is the person's word alone:
+  refused to an agent (`PersonOnly`), written by no configuration, no update and no round. Off as it
+  comes. `lampd retries` says the word, whether it acts, and the runs that count down to their retry.
+- The word acts only where every brake of `RetrySwitch.built` is in this lampd; the verb names those
+  that are not, and nothing is tried again by itself until they are. The brakes are the wake lane's.
+- With it on: the retry lanes (E-T1…T18), recovery's continuations (E-R4…R22), the handoff after a
+  run that ended well and left its work in progress (E-R16, A-M08) with its repair ladder (E-R18),
+  and the monitors' wakes (E-M4) go by themselves. With it off, all of them are written, held, and
+  wait for the person, as in 3.0.
+- Whatever the word: a run the machine's shutdown cuts is stamped `server_shutdown_interrupted`
+  (E-R12); a process lost on another boot goes on in the restart lane, uncharged, and one lost on
+  the same boot is a failure, charged. A quiet run whose own role closed its work while it ran is
+  folded as ended well (E-M3). Monitors are swept at every look, never on work that is over.
+
+**Why.** The rehearsal is the acceptance test: a night of failed runs must not sit waiting for the
+owner (1 December). In 3.0 nothing wrote the word, so nothing automatic ever ran (audit of 3.0.0,
+fact 3).
+
+**Signal to revisit.** A night that spends more than its caps say, or a lane that starts the same
+failing run more than six times in an hour.

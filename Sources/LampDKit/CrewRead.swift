@@ -166,9 +166,10 @@ public struct CrewRead {
             if let held = page.role.holds.first { why = Self.waits(held, scope.role) }
             else if !page.role.state.isReady { why = "Waits: \(scope.role) is not ready" }
             else if page.role.run != nil { why = "After the run in progress: one run at a time" }
-            else if let at = run.notBefore, at > now { why = "Waits until \(CrewWords.Clock().hm(at))" }
+            else if let at = run.notBefore, at > now { why = run.state == .scheduled ? CrewWords.retry(lane: run.lane?.rawValue, attempt: run.attempt, at: at) : "Waits until \(CrewWords.Clock().hm(at))" }
             else { why = "Starts at the next look" }
-            page.line.append(CrewLine(title: title(try tx.get(Engine.Execution.self, run.execution), wakes), why: why, task: run.execution))
+            page.line.append(CrewLine(title: title(try tx.get(Engine.Execution.self, run.execution), wakes), why: why, task: run.execution,
+                                      retryAt: run.state == .scheduled ? run.notBefore : nil))
             for wake in wakes { if let text = WakeDesk.words(wake) { page.messages.append(message(wake, text, taken: true)) } }
         }
         for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) {

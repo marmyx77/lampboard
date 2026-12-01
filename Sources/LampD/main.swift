@@ -150,7 +150,7 @@ if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(p
     ?? bound.refusal { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
 proveRuns()
-if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) { said(rules) }
+if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) ?? RetriesCommand.output(arguments, paths: paths) { said(rules) }
 
 switch arguments.first {
 case "serve":

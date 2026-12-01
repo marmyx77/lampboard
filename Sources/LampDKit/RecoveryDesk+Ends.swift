@@ -46,7 +46,7 @@ extension RecoveryDesk {
         }
     }
 
-    private enum Judged { case later, nothing(String), wake(Engine.Wake, String), card(RecoveryAction.Cause, why: String?, attempts: Int, verdict: String) }
+    private enum Judged { case later, nothing(String), wake(Engine.Wake, String, after: Date? = nil), card(RecoveryAction.Cause, why: String?, attempts: Int, verdict: String) }
 
     /// - Returns: whether a wake was asked for.
     private func judge(_ one: Ended, executor: TaskExecutor, team: TeamsConfig.Team?, state: RegistroState, on: Bool, now: Date) -> Bool {
@@ -67,13 +67,15 @@ extension RecoveryDesk {
             // Kept still: looked at again when it stands.
             case .later: return false
             case .nothing(let why): verdict = why
-            case .wake(let wake, let why):
+            case .wake(let wake, let why, let after):
                 let runs = try Self.runs(tx, paths, .init(project: wake.project, role: wake.role))
                 verdict = !on ? "off: \(why)" : runs ? why : "\(Self.notRun): \(why)"
                 if on, runs {
                     let made = try WakeDesk.request(tx, wake)
                     wakeId = made.wake.id
                     asked = made.made
+                    // On the repair ladder: it waits its step (E-R18).
+                    if made.made, let after, after > tx.at { try WakeDesk.hold(tx, made.wake, .cooldown, until: after); asked = false }
                 }
             case .card(let cause, let why, let attempts, let words):
                 verdict = on ? words : "off: \(words)"
@@ -114,9 +116,17 @@ extension RecoveryDesk {
                 return .wake(WakeDesk.make(scope, .missingComment, source: .automation, item: one.wakes.compactMap(\.item).first, payload: .object(["text": .string(MissingWord.instruction), "previousRun": .string(run.id)]),
                                            by: .lampd, Self.actor, key: id, at: tx.at), "word asked")
             case .exhausted: return .card(.wordMissing, why: nil, attempts: 1, verdict: "word exhausted")
-            case .none: return .nothing("ended well")
+            case .none:
+                // Ended well, said its word, and left its work in progress with nothing after it (E-R16, A-M08).
+                switch try handoff(tx, one, state: state, budget: budget, stopped: stopped) {
+                case .ask(let wake, let why): return .wake(wake, why)
+                case .exhausted: return .card(.dispositionMissing, why: "it was asked where its work stands and did not say", attempts: 1, verdict: "handoff exhausted")
+                case .none: return .nothing("ended well")
+                }
             }
         }
+        // A corrective ask whose run did not end well: asked again on the repair ladder (E-R18).
+        if !one.successor, let again = try repair(tx, one) { return .wake(again.wake, "handoff repaired", after: again.at) }
         // E-W12: it did not end well and nothing was promoted behind it.
         if !gone { return .nothing("its process is not proven gone") }
         if one.successor { return .nothing("tried again by its lane") }
