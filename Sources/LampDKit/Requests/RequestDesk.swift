@@ -214,15 +214,16 @@ public struct RequestDesk {
     /// The kinds a newer one takes the place of (A-I12).
     static let replaceable: Set<Engine.RequestKind> = [.askUserQuestions, .requestConfirmation]
 
-    /// The older pending ones of the same owner, kind and subject, expired with a pointer.
+    /// The older pending ones of the same owner, kind, subject and piece of work, expired with a pointer.
     private func replace(_ request: ItemRequest, by item: RegistroItem, of asker: RequestAsker, in state: RegistroState, _ tx: StoreTransaction, now: Date) throws -> [String] {
         guard Self.replaceable.contains(request.kind), !request.parallel else { return [] }
         let older = try tx.all(Engine.Request.self, where: "project = ? AND kind = ? AND state = 'pending' AND item <> ?",
                                [.text(item.owner.project), .text(request.kind.rawValue), .text(item.id)], order: "createdAt, item")
+        let piece = try Self.piece(ofRun: request.sourceRun, tx)
         var out: [String] = []
         for row in older {
             guard let entry = state[row.item], entry.isOpen, Self.sameOwner(entry.item, item), asker.owns(entry.item),
-                  let asked = Self.request(row), !asked.parallel, asked.subject == request.subject else { continue }
+                  let asked = Self.request(row), !asked.parallel, asked.subject == request.subject, try Self.piece(ofRun: row.sourceRun, tx) == piece else { continue }
             let outcome = request.kind == .askUserQuestions ? "superseded_by_newer_interaction" : "superseded_by_newer_request"
             let result = ItemRequest.result(outcome, ["supersededBy": .string(item.id)])
             guard try tx.move(Engine.Request.self, row.item, seen: .pending, version: row.version, event: .expire, by: "item new",
@@ -231,6 +232,14 @@ public struct RequestDesk {
             out.append(row.item)
         }
         return out
+    }
+
+    // theirs: server/src/services/issue-thread-interactions.ts#createForIssue (siblingCondition: issueId) at dadbc495
+    /// The piece of work a request is asked from: its run's (A-I29). A newer request takes the place only of
+    /// one on the same piece; asked from no piece of work, they are of the same conversation.
+    static func piece(ofRun run: String?, _ tx: StoreTransaction) throws -> String? {
+        guard let run, let row = try tx.get(Engine.Run.self, run) else { return nil }
+        return try tx.get(Engine.Execution.self, row.execution)?.item
     }
 
     /// The same role, or the same conversation: never another agent's.
