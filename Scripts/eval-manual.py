@@ -34,6 +34,9 @@ class World:
         if claude:
             os.symlink(claude, os.path.join(self.bin, "claude"))
         self.env = {"HOME": self.home, "LAMPBOARD_HOME": self.home, "PATH": self.bin + ":" + os.environ.get("PATH", "/usr/bin:/bin")}
+        # The engine the machine says (D405), when the caller's environment says one: ACP otherwise.
+        if os.environ.get("LAMPD_CLAUDE_ENGINE"):
+            self.env["LAMPD_CLAUDE_ENGINE"] = os.environ["LAMPD_CLAUDE_ENGINE"]
 
     def run(self, *args, session=None):
         env = dict(self.env)
