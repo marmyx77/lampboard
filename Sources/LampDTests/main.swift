@@ -182,6 +182,7 @@ let suites: [TestSuite] = [
     AgentAnswerSuite.suite,
     ReportLoopSuite.suite,
     ReviewRuleSuite.suite,
+    ReviewStallSuite.suite,
     MergeConfirmationSuite.suite,
     ProductEvidenceSuite.suite,
     ReviewRoadsSuite.suite,
