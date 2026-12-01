@@ -45,12 +45,25 @@ public struct ItemReview: Codable, Sendable, Hashable {
     public var work: String?
     public var role: String?
     public var products: [Product]
+    /// What looks after the work in review besides the person, when something does (A-A18):
+    /// `request`, `run`, `wake`, `monitor`, `recovery`.
+    public var path: String?
+    /// The request it is, when the path is one.
+    public var pathItem: String?
+    /// In review, and nothing looks after it: the person's verdict is all it waits for.
+    public var stalled: Bool?
 
-    public init(work: String? = nil, role: String? = nil, products: [Product] = []) {
+    public init(work: String? = nil, role: String? = nil, products: [Product] = [], path: String? = nil, pathItem: String? = nil, stalled: Bool? = nil) {
         self.work = work
         self.role = role
         self.products = products
+        self.path = path
+        self.pathItem = pathItem
+        self.stalled = stalled
     }
+
+    /// The kinds of path a review can have, as Paperclip's review attention names them.
+    public enum Path: String, Sendable, CaseIterable { case request, run, wake, monitor, recovery }
 
     /// Nothing to say: no work and nothing made.
     public static func of(work: Engine.Work?, products: [Engine.Product]) -> ItemReview? {
@@ -62,7 +75,9 @@ public struct ItemReview: Codable, Sendable, Hashable {
     /// it made is ready for a look. As `ReviewVerdict` takes it, and nothing else.
     // theirs: server/src/services/attention.ts#attentionService at dadbc495
     public var awaitsVerdict: Bool {
-        if let work { return work == WorkState.inReview.rawValue }
+        // A review something else looks after is answered there: only a stalled one takes the verbs here.
+        // theirs: server/src/services/attention.ts#attentionService (stalled reviews are inline-resolvable) at dadbc495
+        if let work { return work == WorkState.inReview.rawValue && stalled != false }
         return products.contains { $0.status == ProductState.readyForReview.rawValue }
     }
 

@@ -187,10 +187,15 @@ absent, its machine did not say; an app that does not know it draws the row as e
 |---|---|
 | `work` | the work's state: `backlog`, `todo`, `in_progress`, `in_review`, `blocked`, `done`, `cancelled`; absent when the item is no piece of work |
 | `role` | the role it is given to |
+| `stalled` | `true`: in review, and nothing looks after it but the person; `false`: something does (`path`); absent, the machine did not say |
+| `path` | what looks after it: `request`, `run`, `wake`, `monitor`, `recovery` |
+| `pathItem` | the request it waits on, when `path` is `request` |
 | `products` | what it made, oldest first: `id`, `title`, `type` (`preview_url`, `runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`), `status` (`draft`, `active`, `ready_for_review`, `approved`, `changes_requested`, `merged`, `closed`, `failed`, `archived`), `reviewState` read from it (`none`, `needs_review`, `approved`, `changes_requested`), `url` (a web address, else absent), the card's `kind` and `label` (`ProductArt`), `file`, `updatedAt` |
 
-While its work is `in_review`, or, with no work, something it made is `ready_for_review`, an open
-row not put off is in To do, group `decide`, and `facts.verbs` has the verdict's three verbs:
+While its work is `in_review` and not looked after elsewhere (`stalled` is not `false`), or, with
+no work, something it made is `ready_for_review`, an open row not put off is in To do, group
+`decide`, and `facts.verbs` has the verdict's three verbs. A review something else looks after is
+answered there (the request in `pathItem`), and a verdict on its row is refused `invalid`:
 
 | verb | carries | |
 |---|---|---|

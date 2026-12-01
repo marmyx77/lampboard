@@ -249,6 +249,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/Products/ProductDeliver.swift` | see the file | there is no upload, a file of the run's own folder is summed, kept and written in one transaction | A-W12 |
 | `Sources/LampDKit/Products/ProductDesk.swift` | `server/src/services/work-products.ts` |  | A-W01, A-W15 |
 | `Sources/LampDKit/Products/ProductReview.swift` | see the file | a revision is a file's bytes kept by their sum; a comment is the person's word on the item, with the passage it is about | A-W10 |
+| `Sources/LampDKit/Products/ReviewPath.swift` | : the review attention of server/src/services/issues.ts (`listReviewAttention`, its paths) and the stalled rows of server/src/services/attention.ts | the person is every review's reviewer, so what is looked for is anything else that has the next step: a request asked from the work, a run, a wake, a monitor, a recovery | A-A18 |
 | `Sources/LampDKit/Products/ReviewVerdict.swift` | : server/src/services/stalled-review-decisions.ts, `stalledReviewDecisionService.decide`, with the review state of a work product (packages/shared/src/types/work-product.ts) | the person's word is on the piece of work and on what it made at once; changes wake its role with the note | A-A18, A-W02 |
 | `Sources/LampDKit/RecoveryDesk+Ends.swift` | : server/src/modules/wake-queue, the release of a run with nothing promoted behind it (`decideReleaseRecovery`, `ReleasePolicy` here); server/src/services/recovery/ run-liveness-continuations.ts and the missing-comment retry of server/src/services/ heartbeat/run-lifecycle.ts, their callers | looked at once after the end, in a transaction of its own that a killed process leaves undone whole | E-R10, E-R15, E-R17, E-R22, E-W12 |
 | `Sources/LampDKit/RecoveryDesk+Questions.swift` | server/src/services/recovery/owner-gone-attestation.ts (`requestOwnerGoneConfirmation`, `confirmOwnerGone`), and the drop of a continuation follows server/src/services/heartbeat/queue.ts (935-1080) and stale-comment-continuation.ts | one card only lampd writes, compared whole before its answer is taken; a person's words on a dropped continuation stay on its run | E-Q14, E-R25, E-W24 |
@@ -295,7 +296,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WakeDesk+Messages.swift` | : the rules of server/src/modules/wake-queue/application/queued-comment-use-cases.ts and of server/src/modules/wake-queue/domain/policy.ts (292-372) | a message is a wake of its own, so there is no batch to rewrite; the person is the one author; what is steered into a running turn is not (no such road here) | E-W23 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 98, later 226, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 317. Of their cases: adapted 1440, later 2795, not-ported 2956, same 1648, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 561. adapted 99, later 225, not-taken 18, ours 3, ported 179, rewritten 37; delivered or engine only 318. Of their cases: adapted 1442, later 2793, not-ported 2956, same 1648, unknown 52.
 
 <!-- end of what is generated -->
 

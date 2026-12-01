@@ -32,7 +32,7 @@ extension ItemDesk {
 enum ReviewFacts {
 
     /// By item; empty when the store is not there or cannot be read, which says nothing of any item.
-    static func read(_ paths: LampDPaths) -> [String: ItemReview] {
+    static func read(_ paths: LampDPaths, now: Date = Date()) -> [String: ItemReview] {
         guard Store.exists(paths), let store = try? Store.open(paths) else { return [:] }
         let read = try? store.read { tx -> [String: ItemReview] in
             var work: [String: Engine.Work] = [:]
@@ -41,7 +41,7 @@ enum ReviewFacts {
             for row in try tx.all(Engine.Product.self, order: "createdAt, id") { made[row.item, default: []].append(row) }
             var out: [String: ItemReview] = [:]
             for item in Set(work.keys).union(made.keys) {
-                out[item] = ItemReview.of(work: work[item], products: made[item] ?? [])
+                out[item] = try ReviewPath.review(tx, work[item], products: made[item] ?? [], now: now)
             }
             return out
         }

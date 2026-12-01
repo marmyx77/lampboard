@@ -1,11 +1,11 @@
 # Code map
 
-~305,100 lines of Swift across fourteen targets. For each file: what it contains, why
+~305,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  87,457 lines · 601 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  87,472 lines · 601 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    54,190 lines · 273 files   shell: AppKit, network, windows
   LampBoardTests/  51,120 lines · 269 files   3413 cases, instantaneous
   LampBoardE2E/    9,912 lines · 39 files   330 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         46,176 lines · 361 files   lampd: the Linux machine's service
+  LampDKit/         46,240 lines · 362 files   lampd: the Linux machine's service
   LampD/              1,022 lines · 6 files   lampd's command line
-  LampDTests/         46,765 lines · 179 files   lampd's suite, on Linux
+  LampDTests/         46,839 lines · 180 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4600,7 +4600,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `ItemDesk+Step.swift` · `CardProof.swift` · `PatternChild.swift` · `WorkReviewDesk.swift` · `MergedConfirmations.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a card's step, sealed by lampd, run as the person for its own project, `item step`, and its task dropped, `item drop` (D346); a form's patterns in a child of `lampd` that is killed at its second (D237); who may give the verdict on work in review, read in the write of each verdict, `work review-policy`, and review cards each reviewer answers on their own (A-I27); a confirmation that only asks to merge, said yes to by the round as `system:pr-merged` once every pull request it names is merged, a state kept five minutes (A-I29) |
 | `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
-| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` · `ReviewVerdict.swift` · `ItemDesk+Review.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`); the person's verdict on work in review, `work verdict` and the apps' `approve`, `request_changes`, `send_back`, and what each row's `review` says |
+| `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` · `ReviewVerdict.swift` · `ItemDesk+Review.swift` · `ReviewPath.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`); the person's verdict on work in review, `work verdict` and the apps' `approve`, `request_changes`, `send_back`, and what each row's `review` says, with what looks after work in review: a review nothing looks after is stalled and takes the verdict on its row, one a request, a run, a wake, a monitor or a recovery looks after is answered there (A-A18) |
 | `WorkFolder.swift` | which folders an agent's files may come from: its task's, else its project's, never the one it names (D288) |
 | `Caller.swift` | who runs a command, the person or an agent (D232) |
 | `PersonVerbs.swift` | the verbs that answer or act for the person, refused when an agent runs them, `mac-link` included (D285) |
