@@ -52,6 +52,8 @@ public enum InterviewCommand {
             let desk = try InterviewDesk(paths: paths, now: now)
             if verb == "start" { return try start(desk, g, input, asker, launch) }
             let task = try SkillCommand.need(g, "task")
+            // A role's word on an interview comes from the run of that very first task, and no other run of it.
+            if case .role = asker, let run, run != task { throw InterviewDesk.Problem("only the run of \(task) does this: it is that first task's own") }
             if let done = try talk(verb, desk, g, task, input, asker) { return done }
             switch verb {
             case "open":

@@ -15,6 +15,12 @@ extension InterviewDesk {
         guard asker.isPerson else { throw Problem("only the person starts a project's first task") }
         guard let team = TeamsConfig.load(paths.teamsFile).projects[project], let folder = team.folder else { throw Problem("\(project) has no team in teams.json") }
         guard let chief = role ?? team.primaryRole, chief == team.director || team.roles?.contains(chief) == true else { throw Problem("\(role ?? "nobody") is no role of \(project)") }
+        // The role's own agent and engine, as a wake of it is given (TeamSpec): never one it is not; nothing is made when it cannot run.
+        let agent: AgentDescriptor
+        switch TeamSpec.agent(team, role: chief, registry: AgentFolders.load(paths).registry) {
+        case .success(let found): agent = found
+        case .failure(let why): throw Problem(why.message)
+        }
         let said = words?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if way == .task { guard !said.isEmpty, said.utf8.count <= 20_000 else { throw Problem("write the task") } }
         let task = "first-\(project)-\(UUID().uuidString.lowercased().prefix(8))"
@@ -24,7 +30,7 @@ extension InterviewDesk {
         let item = RegistroItem(id: task, kind: .question, title: "First task of \(project)", detail: brief, owner: ItemOwner(project: project, role: chief), account: team.account ?? "default",
                                 author: "you", source: ItemSource(text: way == .task ? said : "Ask me a few questions", via: "lampd interview start"), createdAt: now())
         try RegistroStore(paths: paths).append(RegistroEvent(at: now(), .created(item)))
-        let spec = TaskSpec(id: task, adapter: .claude, folder: folder, instructions: brief)
+        let spec = TeamSpec.make(team, agent: agent, id: task, folder: folder, instructions: brief, session: nil, wake: nil)
         return (try wire(task), launch(spec, .init(project: project, role: chief)))
     }
 
