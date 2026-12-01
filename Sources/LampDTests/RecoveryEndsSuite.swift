@@ -554,7 +554,14 @@ extension RecoverySuite {
                 guard EngineCircuitSuite.going(c), c.until(20, { FileManager.default.fileExists(atPath: c.home + "/pushing") }), let unit = EngineCircuitSuite.runs(c).first?.unit,
                       let sid = (try? String(contentsOfFile: c.home + "/pids/\(unit)", encoding: .utf8)).flatMap({ Int32($0.trimmed) }),
                       let claude = (try? String(contentsOfFile: c.home + "/claude.pid", encoding: .utf8)).flatMap({ Int32($0.trimmed) }) else { return t.fail("not running") }
-                usleep(500_000)
+                // Killed once lampd has kept the push in the run's own log, which the note is read from,
+                // never on a clock: under load half a second was not always enough. A kill that lands
+                // before lampd read the tool use leaves the cut in the note and not the push, and that is
+                // Paperclip's too: its note names only what was persisted for the run (toolInvocations,
+                // the run's receipts: fresh-continuation-fallback.ts#unverifiedActions at dadbc495).
+                guard let started = EngineCircuitSuite.runs(c).first?.id, c.until(20, {
+                    RecoveryDesk(paths: c.paths).cutNote(run: started, state: RegistroStore(paths: c.paths).state())?.contains("git push origin main") == true
+                }) else { return t.fail("lampd never kept the push in the run's log") }
                 kill(sid, SIGKILL); kill(-claude, SIGKILL)
                 t.expect(c.until { !BudgetCircuitSuite.alive(c) }, "gone")
                 EngineCircuitSuite.round(c)
