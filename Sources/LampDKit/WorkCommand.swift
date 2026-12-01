@@ -137,8 +137,13 @@ public enum WorkCommand {
             try CheckoutDesk.follow(tx, state)
             let done = try CheckoutDesk.assign(tx, item, to: role, backlog: backlog, priority: priority, by: caller, state: state)
             if done.changed { try CheckoutDesk.wake(tx, done.row, by: caller, automatic: RetrySwitch.isOn(word: tx.setting(RetrySwitch.name))) }
+            // Given to a role whose conversation this machine knows: the courier carries it there (G3).
+            if done.changed, team.director != role, ItemReach(paths: paths, state: state).conversation(project: project, role: role) != nil {
+                try tx.post(RegistroEvent(at: now, .given(item: item, to: "\(project)/\(role)")))
+            }
             return done
         }
+        _ = try? Store.open(paths).flush([.registro])
         // Whoever still works on it as another's stops: two do not work on one thing (E-X5).
         if let from = done.from, from != role { stopOld(paths, project: project, role: from, item: item, executor: executor, by: caller, now: now) }
         return Output(text: done.changed ? "\(item) is \(role)'s" + (done.row.state == .backlog ? ", for later" : "") : "\(item) is \(role)'s already", code: 0)
