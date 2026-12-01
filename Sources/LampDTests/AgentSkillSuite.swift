@@ -287,7 +287,7 @@ enum AgentSkillSuite {
 
         TestCase("a verb added to lampd is no run's until it is put on its list: every verb of the table, one by one") { t in
             let scope = RunScope(project: "shop"), theirs: Set<String> = ["guard", "skill", "version", "--version", "work"]
-            let routines = Set(["routine offer", "routine report", "routine standing"])
+            let routines = Set(["routine offer", "routine report", "routine standing"]).union(RunScope.actionVerbs)
             for verb in LampDArguments.verbs where verb.path.first != "item" {
                 let why = scope.refusal(verb.path, state: { RegistroState() }, product: { _ in nil })
                 t.expectEqual(why == nil, theirs.contains(verb.path.first ?? "") || routines.contains(verb.path.joined(separator: " ")), "\(verb.path): \(why ?? "let in")")

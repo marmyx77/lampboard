@@ -95,6 +95,8 @@ public struct RunScope: Sendable, Equatable {
     /// A role's own word on its standing checks, and its offer to repeat its task (R18,
     /// R19): whose they are, `RoutineAsker` reads from the run's unit.
     public static let routineVerbs: [String] = ["offer", "report", "standing"]
+    /// An ask-first action is asked by the run's own token, and read back by it (A-I30); approving it is the person's.
+    static let actionVerbs: Set<String> = ["action ask", "action show"]
     static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver", "resubmit", "require", "monitor"]
     static let byProject: Set<String> = ["new", "probe", "list", "prior", "stats"]
     /// By an item or by a product of one.
@@ -119,7 +121,7 @@ public struct RunScope: Sendable, Equatable {
         if verb.path.first == "work" { return nil }
         if verb.path.first == "routine", verb.path.count == 2, Self.routineVerbs.contains(verb.path[1]) { return nil }
         // An ask-first action is asked by the run's own token, and read back by it (A-I30).
-        if verb.path == ["action", "ask"] || verb.path == ["action", "show"] { return nil }
+        if Self.actionVerbs.contains(name) { return nil }
         if project.isEmpty { return "this run is not known here: nothing of the Registro is its own" }
         guard verb.path.first == "item", !AgentCommands.notTheirs.contains(name) else {
             return "\(name) is not a run's: it is the person's, or the machine's"
