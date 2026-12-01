@@ -10,7 +10,7 @@ public struct RoutineLink {
 
     /// What this machine's engine does when it is asked. A verb that is not here
     /// is drawn off on the screen; the lane that writes it adds it here.
-    static let can: [RoutineAction.Verb] = [.list, .history, .create, .reschedule, .pause, .resume, .archive, .restore, .run, .edit, .back, .key, .test, .live, .trust, .offer, .pauseAll, .resumeAll, .call]
+    static let can: [RoutineAction.Verb] = [.list, .history, .create, .reschedule, .pause, .resume, .archive, .restore, .run, .edit, .back, .key, .test, .live, .trust, .offer, .pauseAll, .resumeAll, .call, .clock]
     /// Parts of a verb the screen asks for by name.
     static let parts = ["run.once", "create.way"]
     static let most = 500
@@ -196,6 +196,8 @@ public struct RoutineLink {
             guard let mode = Self.modes.first(where: { $0.0 == a.trust })?.1 else { return }
             try desk.rehook(trigger, mode: mode, asker: asker)
         case .offer: try offer(a, desk, &answer)
+        // The person's word, from the Mac they came in by (D300): the desk refuses anybody else.
+        case .clock: try desk.turn(a.yes == true, by: asker)
         case .call:
             let sent = try desk.sendTest(trigger, asker: asker)
             if sent.status >= 400 { throw RoutineDesk.Problem(sent.body) }

@@ -131,7 +131,7 @@ public enum WakePrompt {
 
     /// Reasons that start work, or start it again: a conversation taken up may not have
     /// seen the brief.
-    static let assigning: Set<String> = ["issue_assigned", "issue_reopened_via_comment", "issue_recovery_action_restored", "issue_tree_restored"]
+    public static let assigning: Set<String> = ["issue_assigned", "issue_reopened_via_comment", "issue_recovery_action_restored", "issue_tree_restored"]
 
     public static func join(_ parts: [String?]) -> String {
         parts.compactMap { $0?.trimmed.nilIfEmpty }.joined(separator: "\n\n")
@@ -170,7 +170,7 @@ public enum WakePrompt {
     // MARK: the wake's own part
 
     // theirs: packages/adapter-utils/src/server-utils.ts#renderPaperclipWakePrompt at dadbc495
-    static func render(_ wake: WakeContext.Wake, resumed: Bool, ownsBrief: Bool) -> String {
+    public static func render(_ wake: WakeContext.Wake, resumed: Bool, ownsBrief: Bool) -> String {
         var lines = [resumed ? "## What changed" : "## Why you are woken", ""]
         lines.append(resumed ? "You go on in the same conversation. Read what is new and continue the task."
             : "Use what is here before looking anything up. This is about the task below: handle it before another.")

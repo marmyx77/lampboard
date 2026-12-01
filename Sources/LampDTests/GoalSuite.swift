@@ -1,6 +1,6 @@
 import Foundation
 import LampBoardCore
-import LampDKit
+@testable import LampDKit
 import TestKit
 
 /// T-G01, T-G03 and the bounds of T-G06: a project's one goal. Paperclip's
@@ -29,7 +29,7 @@ enum GoalSuite {
         }
     }
 
-    static let suite = TestSuite("lampd: a project's goal", pure + kept)
+    static let suite = TestSuite("lampd: a project's goal", pure + kept + tasks)
 
     static let pure: [TestCase] = [
         // theirs: cli/src/__tests__/project-goal.test.ts › project and goal commands › creates, updates, lists, and deletes goals
@@ -89,6 +89,61 @@ enum GoalSuite {
     static func teams(_ paths: LampDPaths, _ projects: [String: [String]?]) throws {
         try TeamsConfig(projects: projects.mapValues { TeamsConfig.Team(mode: .flat, director: nil, roles: $0) }).encoded().write(to: URL(fileURLWithPath: paths.teamsFile))
     }
+
+    static func item(_ paths: LampDPaths, _ id: String, project: String) throws {
+        let made = RegistroItem(id: id, kind: .question, title: "Do \(id)", owner: ItemOwner(project: project, role: "ceo"), account: "default", author: "you",
+                                source: ItemSource(text: "x", via: "test"), createdAt: now)
+        try RegistroStore(paths: paths).append(RegistroEvent(at: now, .created(made)))
+    }
+
+    static func goalVerb(_ paths: LampDPaths, _ args: [String], _ caller: Caller = .person) -> TeamCommand.Output { GoalCommand.run(["goal"] + args, paths: paths, caller: caller, now: now) }
+
+    static let tasks: [TestCase] = [
+        // theirs (adapted): server/src/__tests__/issue-goal-fallback.test.ts › issue goal fallback › keeps an explicit goal when creating an issue
+        // theirs (adapted): server/src/__tests__/issue-goal-fallback.test.ts › issue goal fallback › inherits the project goal when creating a project-linked issue
+        // theirs (adapted): server/src/__tests__/issue-goal-fallback.test.ts › issue goal fallback › preserves an explicit goal across project fallback changes
+        home("T-G02 T-G03 issue-goal-fallback: a task carries its own goal, else its project's; its own must be of a task of that project; empty clears; the person's alone") { t, paths in
+            try teams(paths, ["a": ["ceo"], "b": ["ceo"]])
+            try item(paths, "i1", project: "a")
+            try item(paths, "i2", project: "b")
+            t.expectEqual(goalVerb(paths, ["show", "--project", "a", "--item", "i1"]).code, 3, "neither")
+            _ = GoalCommand.set(paths: paths, project: "a", edit: .init(text: "Ten shops"), caller: .person, now: now)
+            t.expectEqual(goalVerb(paths, ["show", "--project", "a", "--item", "i1"]).text, "its project's: Ten shops")
+            t.expectEqual(goalVerb(paths, ["set", "--project", "a", "--item", "i1", "--text", " The order page "]).text, "its own: The order page")
+            _ = GoalCommand.set(paths: paths, project: "a", edit: .init(text: "Twenty shops"), caller: .person, now: now)
+            t.expectEqual(goalVerb(paths, ["show", "--project", "a", "--item", "i1"]).text, "its own: The order page", "kept across the project's change")
+            t.expectEqual(goalVerb(paths, ["set", "--project", "a", "--item", "i2", "--text", "x"]).text, "i2 is a task of b, not of a; nothing was written")
+            t.expectEqual(goalVerb(paths, ["set", "--project", "a", "--item", "ghost", "--text", "x"]).text, "no item ghost; nothing was written")
+            t.expectEqual(goalVerb(paths, ["set", "--project", "a", "--item", "i1", "--text", "two\nlines"]).code, 2)
+            t.expectEqual(goalVerb(paths, ["set", "--project", "a", "--item", "i1", "--text", "Mine"], .agent("a run")).code, 2, "an agent sets none")
+            t.expectEqual(GoalStore(paths: paths).taskGoal("i1")?.text, "The order page")
+            t.expectEqual(goalVerb(paths, ["set", "--project", "a", "--item", "i1", "--text", ""]).text, "its project's: Twenty shops", "empty clears")
+            t.expectEqual(GoalStore(paths: paths).taskGoals()?.keys.sorted(), [])
+            t.expectEqual(TaskGoal.told(own: TaskGoal(text: "Own", project: "a", updatedAt: now), project: "P"), "Own (this task's own goal; the project's: P)")
+            t.expectEqual(TaskGoal.told(own: nil, project: "P"), "P")
+        },
+        TestCase("T-G02 T-G06 the run is told its task's own goal at its claim, through the live executor's circuit, in its prompt") { t in
+            WorkF.with(t) { p in
+                let m = WorkF.Machine(p)
+                m.executor.circuit()
+                try GoalSuite.item(p, "i1", project: "shop")
+                _ = try GoalStore(paths: p).setTask("i1", project: "shop", text: "The order page", now: now)
+                let spec = TaskSpec(id: "c", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "Go on.")
+                _ = m.executor.start(spec, origin: .person, now: now)
+                try Store.open(p).write { try $0.query("UPDATE executions SET item = 'i1' WHERE id = 'c'") }
+                let footing = m.executor.footing(execution: "c", run: 1, state: RegistroState(), now: now)
+                t.expectEqual(footing.goal, "The order page (this task's own goal)")
+                // T-G06: the run started by hand, with no wake, is told it at its claim, first and once.
+                let claimed = m.executor.claim(id: "c", run: 1, now: now + 1)?.1.spec.instructions ?? ""
+                t.expect(claimed.hasPrefix("The goal, the person's: The order page (this task's own goal)\n\n"), claimed)
+                t.expectEqual(claimed.components(separatedBy: "The goal, the person's:").count, 2, "once")
+                t.expectEqual(TaskExecutor.goalPrompted("The goal, the person's: X\n\nGo.", goal: "X"), "The goal, the person's: X\n\nGo.")
+                t.expectEqual(TaskExecutor.goalPrompted("Go.", goal: "two\nlines"), "The goal, the person's: two lines\n\nGo.", "one line, said as data")
+                try Store.open(p).write { try $0.query("UPDATE executions SET item = NULL WHERE id = 'c'") }
+                t.expectNil(m.executor.footing(execution: "c", run: 1, state: RegistroState(), now: now).goal, "no item, no team: no goal")
+            }
+        },
+    ]
 
     static let kept: [TestCase] = [
         home("a goal is a project's: of one that is not there it is refused; of one that names no roles, its owner is") { t, paths in

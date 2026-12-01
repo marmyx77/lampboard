@@ -88,7 +88,7 @@ enum CrewSuite {
         let process = Process(), out = Pipe(), err = Pipe()
         process.executableURL = URL(fileURLWithPath: c.binary)
         process.arguments = args
-        process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "TZ": "UTC"]
+        process.environment = ["HOME": c.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "TZ": "UTC"]
         process.standardInput = FileHandle(forReadingAtPath: file)
         process.standardOutput = out
         process.standardError = err
@@ -142,6 +142,7 @@ enum CrewSuite {
                 .init(.draftFinish, project: "shop", draft: "d1"), .init(.draftDrop, project: "shop", draft: "d1"),
                 .init(.remove, project: "shop", role: "ceo", path: "notes.md"), .init(.save, project: "shop", change: .init(files: ["agents/ceo/AGENTS.md": "x"], was: [:])),
                 .init(.roles, project: "shop", on: true), .init(.clock, project: "shop", role: "ceo", text: CrewClock.Setting(every: 1).text),
+                .init(.watchdog, project: "shop", role: "ceo", path: "w1", on: true),
             ]
             t.expectEqual(Set(acts.map(\.verb)), Set(CrewAsk.Verb.allCases.filter { !$0.isRead }), "every act there is")
             let files = TeamFolder.read(folder: c.folder).files

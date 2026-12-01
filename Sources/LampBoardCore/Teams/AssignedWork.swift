@@ -96,6 +96,19 @@ public enum AssignedWork {
         return out
     }
 
+    /// Work given to a role that nothing will start: its wake kept while its team's roles do not
+    /// start (G12). Of `work` and not of the Registro's kinds, so that a decided item or a question
+    /// given by `lampd work assign` is said as well; one already found is said once.
+    public static func notStarted(_ work: [(item: String, role: String, title: String)], why: String, besides found: [Finding]) -> [Finding] {
+        work.filter { one in !found.contains { $0.item == one.item } }.map { one in
+            var facts = ItemFacts()
+            facts.role = one.role
+            facts.status = .todo
+            return Finding(item: one.item, role: one.role, verdict: .violation(.noPendingPath),
+                           detail: "\(one.title) (\(one.role)): given to \(one.role), and nothing will start it; \(why)", facts: facts)
+        }
+    }
+
     /// The absences alone.
     public static func violations(_ state: RegistroState, project: String, facts: Facts) -> [Finding] {
         check(state, project: project, facts: facts).filter(\.verdict.isViolation)

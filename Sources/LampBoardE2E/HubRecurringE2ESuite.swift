@@ -15,7 +15,7 @@ enum HubRecurringE2ESuite {
     }
 
     static func payload(can: [String] = ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run", "edit", "back", "key", "test", "live", "trust", "offer",
-                              "pauseAll", "resumeAll", "run.once", "create.way"], _ routines: [RoutineWire]? = nil, calls: String? = nil, carries: Bool = false) -> Any {
+                              "pauseAll", "resumeAll", "clock", "run.once", "create.way"], _ routines: [RoutineWire]? = nil, calls: String? = nil, carries: Bool = false) -> Any {
         let all = routines ?? [routine(1, "Check every link"), routine(2, "Weekly sales note", project: "shop", role: "writer", cron: "0 17 * * 5"),
                                routine(3, "Read new papers", project: "research", role: "reading", cron: "0 7 * * 1-5", state: .paused)]
         var said = RoutinesWire(at: Date(), can: can, carries: carries, routines: all)
@@ -212,6 +212,29 @@ enum HubRecurringE2ESuite {
                 _ = wish(["payload": payload([hooked], calls: "192.0.2.7:31010", carries: true), "offline": false])
                 a.expect(wait(4) { hooks() == ["http://192.0.2.7:31010/r/abcd1234 | Heard on 192.0.2.7 only. | Anyone who can reach its machine and has the address can start it"] }, "\(hooks())")
                 a.expect(wait(4) { (shown()["notes"] as? [String])?.contains { $0.contains("Run now is kept and waits") } == false }, "a machine that carries runs out does not say Run now waits: \(shown()["notes"] ?? "")")
+                again()
+            },
+            TestCase("the routine clock is turned from the list, by the person: its words and its one button follow the machine; a picture of each (D300)") { a in
+                guard ready() else { return a.fail("no instance") }
+                func clocks() -> [String] { shown()["clocks"] as? [String] ?? [] }
+                again()
+                _ = wish(["page": "list", "size": [1280, 820]])
+                a.expect(wait(4) { clocks() == ["test | off | The clock is off: test keeps these times and starts nothing by itself. | Turn the clock on"] }, "\(clocks())")
+                a.expect(wish(["picture": "recurring-clock-off"]) == 204, "a picture")
+                let before = asked().count
+                _ = wish(["clock": true])
+                a.expect(said("The clock is on: due times start by themselves"), "\(shown())")
+                a.expectEqual(asked().count, before + 1)
+                a.expectEqual(asked().last, "clock test")
+                a.expect(wait(4) { clocks() == ["test | on | The clock is on: due times start by themselves on test. | Turn the clock off"] }, "\(clocks())")
+                a.expect(wish(["picture": "recurring-clock-on"]) == 204, "a picture")
+                for name in ["recurring-clock-off", "recurring-clock-on"] {
+                    let from = app.home.appendingPathComponent(".lampboard/" + name)
+                    if let folder = ProcessInfo.processInfo.environment["LAMPBOARD_E2E_OUT"] { try? FileManager.default.copyItem(at: from, to: URL(fileURLWithPath: folder + "/" + name + ".png")) }
+                    a.expect(FileManager.default.fileExists(atPath: from.path), "\(name) drawn")
+                }
+                _ = wish(["clock": false])
+                a.expect(wait(4) { clocks().first?.contains("| off |") == true }, "\(clocks())")
                 again()
             },
             TestCase("the instance ends") { a in

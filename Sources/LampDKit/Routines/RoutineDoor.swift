@@ -11,8 +11,8 @@ import Darwin
 /// The road for calls from outside (R08), as Paperclip has it: the address is heard
 /// where the service listens, and only there. lampd's own port is loopback and stays
 /// so (§6.2); this one is off until the person names, in lampd's configuration, the
-/// address it listens on (`"routineCalls": "192.0.2.7:31010"`, a private network's, or
-/// `"0.0.0.0:31010"` for every network this machine is on). Open, it hears
+/// address it listens on (`"routineCalls": "192.0.2.7:31010"`, one address of this machine,
+/// its private network's; every network at once is refused). Open, it hears
 /// `POST /r/<address>` and nothing else of lampd's; each call is judged by its
 /// trigger's trust (key, signature, none) and the routine clock, as on loopback.
 public final class RoutineDoor {
@@ -31,10 +31,25 @@ public final class RoutineDoor {
         (self.host, self.port, self.paths, self.log) = (host, port, paths, log)
     }
 
-    /// `"<IPv4>:<port>"`, a port of a user's (1024 and on); nil for anything else.
+    /// `"<IPv4>:<port>"`, one address of this machine and a port of a user's (1024 and on);
+    /// nil for anything else, every network at once (`0.0.0.0`, `::`) included.
     public static func address(_ text: String) -> (host: String, port: UInt16)? {
+        refusal(text) == nil ? parts(text) : nil
+    }
+
+    /// Why an address is not one the road may listen on, in the person's words; nil when it is.
+    public static func refusal(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("0.0.0.0") || trimmed.hasPrefix("::") || trimmed.hasPrefix("[::]") || trimmed.hasPrefix("*") {
+            return "routineCalls names every network at once: write one address of this machine, its tailnet's, and a port (\"192.0.2.7:31010\")"
+        }
+        guard let (_, port) = parts(trimmed) else { return "routineCalls is an IPv4 address of this machine and a port: \"192.0.2.7:31010\"" }
+        return port >= 1024 ? nil : "routineCalls takes a port from 1024 up"
+    }
+
+    private static func parts(_ text: String) -> (host: String, port: UInt16)? {
         let parts = text.trimmingCharacters(in: .whitespaces).split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 2, let port = UInt16(parts[1]), port >= 1024 else { return nil }
+        guard parts.count == 2, let port = UInt16(parts[1]) else { return nil }
         var raw = in_addr()
         guard inet_pton(AF_INET, parts[0], &raw) == 1 else { return nil }
         return (parts[0], port)

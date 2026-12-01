@@ -15,6 +15,8 @@ public enum RoleCommand {
     public static func ask(_ command: RoleLifecycle.Command, project: String, role: String, caller: Caller, keeper: RoleKeeper) -> TeamCommand.Output {
         do {
             let asked = try keeper.command(command, project: project, role: role, caller: caller)
+            // An ended primary is nobody's primary any more; a paused one stays (T-O12).
+            if command == .terminate { try ChatDesk.unprimary(project: project, role: role, paths: keeper.paths) }
             // Only a retry is a yes to the test, which spends.
             if asked.state.isPending { try keeper.pass(only: asked.id, trying: command == .retry) }
             let now = try keeper.standings(project).first { $0.role == role } ?? asked

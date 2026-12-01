@@ -22,6 +22,7 @@ struct HubRoleNow: View {
             HubRoleTest(look: look, crew: crew, context: context, again: testAgain, clear: { act(.init(.clear, project: project, role: slug), "Idle again. Nothing was started.") })
             run
             line
+            HubRoleWatches(crew: crew, context: context)
             if let page = context.page {
                 messages(page)
                 if ![.terminating, .cleaningUp].contains(role.state) { past(page); skips(page) }
@@ -197,6 +198,10 @@ struct HubRoleNow: View {
                 }
                 ForEach(Array(waiting.enumerated()), id: \.offset) { index, one in
                     CrewRow(title: one.title, small: one.why, first: index == 0) {
+                        if let task = one.task, one.retryAt != nil {
+                            Button("Retry now") { act(.init(.again, project: project, role: slug, task: task), "\u{201C}\(one.title)\u{201D} is tried again now") }
+                                .crew(.plain, .small).disabled(!context.canAct).accessibilityIdentifier("hub.role.retryNow")
+                        }
                         if let task = one.task {
                             Button("Take out") {
                                 act(.init(.takeOut, project: project, role: slug, task: task), "\u{201C}\(one.title)\u{201D} is out of line. Nothing started.", undo: .init(.putBack, project: project, role: slug, task: task))

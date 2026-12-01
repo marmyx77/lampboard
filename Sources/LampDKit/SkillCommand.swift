@@ -47,7 +47,7 @@ public enum SkillCommand {
     /// The options and the words of a verb already checked.
     struct Given {
         /// Said or not: they take no value.
-        static let flags: Set<String> = ["json", "list", "no-schedule", "live", "apply", "no-projects", "paused", "external", "unpinned", "installed", "plan", "accept", "reject"]
+        static let flags: Set<String> = ["json", "list", "no-schedule", "live", "apply", "no-projects", "paused", "external", "unpinned", "installed", "plan", "accept", "reject", "welcome"]
         var options: [String: [String]] = [:]
         var words: [String] = []
         init(_ arguments: [String]) {

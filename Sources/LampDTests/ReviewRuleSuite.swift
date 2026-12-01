@@ -82,6 +82,10 @@ enum ReviewRuleSuite {
                 t.expectEqual(C.assign(p, "a", "cto"), 0)
                 let one = C.going(p, "one", role: "cto")
                 t.expectEqual(C.work(p, ["take", "--item", "a"], as: one).code, 0)
+                // Paperclip's order (A-M07, routes/issues.ts#assertInReviewReviewPath): somebody has the
+                // next step before the work is handed over; here a check set on it.
+                t.expectEqual(C.work(p, ["review", "--item", "a"], as: one).code, 3, "nobody would look at it yet")
+                _ = try MonitorDesk(paths: p).set(ItemMonitor(item: "a", project: "shop", role: "cto", nextAt: Date().addingTimeInterval(3600), setBy: "shop/cto"), now: Date())
                 t.expectEqual(C.work(p, ["review", "--item", "a"], as: one).code, 0)
                 t.expectEqual(try Store.open(p).read { try WorkReviewDesk.standing($0, "a") }.requester, "shop/cto")
                 try Store.open(p).write { try WorkReviewDesk.handedOver($0, "a", by: "shop/qa") }

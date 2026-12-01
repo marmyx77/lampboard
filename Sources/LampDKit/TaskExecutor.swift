@@ -47,6 +47,8 @@ public struct TaskExecutor {
     /// is alive, or that nobody can tell, is never called gone, whatever systemd says. Gone
     /// is no proof that the run is over: its own exec outlives it to write the end.
     public var spawned: (Engine.Run) -> RunIdentity.Verdict? = { _ in nil }
+    /// Ends the process of a run that is over in fact (E-M3); another only in a check.
+    public var cleanup = RunProcessCleanup.live()
     /// lampd is closing: what is queued stays queued (E-Q12).
     public var draining: () -> Bool = { EngineDrain.isOn }
     /// Why a role may not run now, as its life says (lane 3: `RoleGate`); nil when it may.
@@ -57,6 +59,8 @@ public struct TaskExecutor {
     /// session. Read outside every transaction.
     public var preamble: (TaskRecord) -> String? = { _ in nil }
     public var goal: (String) -> String? = { _ in nil }
+    /// A task's own goal, by its item (T-G02): carried before its project's.
+    public var itemGoal: (String) -> TaskGoal? = { _ in nil }
     /// The brakes there are, for retries (`RetrySwitch`); another set only in a check.
     package var brakes = RetrySwitch.built
     /// The dice of a retry's delay.

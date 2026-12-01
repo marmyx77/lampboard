@@ -27,18 +27,18 @@ enum RetrySuite {
 
     static let suite = TestSuite("lampd: retries, and the switch", [
 
-        TestCase("off as it comes: a 529 is not tried again in an hour; with the word alone it is not; with every brake and no word it is not") { t in
-            for (name, word, brakes) in [("as it comes", false, false), ("the word alone", true, false), ("the brakes alone", false, true)] {
+        TestCase("off as it comes: a 529 is not tried again in an hour; with the word and no brake it is not; with every brake and no word it is not") { t in
+            for (name, word, brakes) in [("as it comes", false, true), ("the word, no brake", true, false), ("the brakes alone", false, true)] {
                 WorkF.with(t) { p in
                     let m = woken(p, false)
                     if word { WorkF.switchOn(p) }
-                    if brakes { m.executor.brakes = Set(RetrySwitch.Brake.allCases) }
+                    m.executor.brakes = brakes ? Set(RetrySwitch.Brake.allCases) : []
                     _ = m.run(t0 + 70, failure: WorkF.busy)
                     for s in stride(from: 80.0, to: 3700, by: 30) { m.look(t0 + s) }
                     t.expectEqual(m.states(), ["failed"], name); t.expectEqual(m.launcher.units.count, 1, name)
                     t.expectEqual(kinds(p, m.runs()[0].id), ["retry.off"], name)
                     t.expectEqual(m.said(), ["item_blocked:b1 held(retry_off)"], name)
-                    t.expectNil(try Store.open(p).read { try EngineClock.next($0, after: t0) }, "no deadline of its own: \(name)")
+                    t.expectNil(try Store.open(p).read { try EngineClock.next($0, after: t0, built: m.executor.brakes) }, "no deadline of its own: \(name)")
                 }
             }
         },
@@ -122,7 +122,8 @@ enum RetrySuite {
                 _ = try RegistroRound(paths: p, waker: m.waker).run(now: t0 + 200)
                 t.expectNil(try Store.open(p).read { try $0.setting(RetrySwitch.name) })
                 let writers = try StopSuite.sources("LampDKit").merging(StopSuite.sources("LampD")) { a, _ in a }.filter { $0.value.contains("RetrySwitch.name, to:") || $0.value.contains("automaticRetries") }
-                t.expectEqual(writers.keys.sorted(), [], "nothing in lampd writes it")
+                // The person's verb alone, refused to an agent (D410).
+                t.expectEqual(writers.keys.sorted().map { ($0 as NSString).lastPathComponent }.filter { $0 != "RetriesCommand.swift" }, [], "nothing in lampd writes it but the person's verb")
             }
         },
 

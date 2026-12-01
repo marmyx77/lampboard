@@ -122,6 +122,7 @@ final class HubRecurringTestMachine {
             byAll = []
         case .call: change(a.routine) { $0.hook?.received = Date(); $0.hook?.body = "test = true" }
         case .stop: answer.why = "lampd on this machine does not do this yet"
+        case .clock: wire.value?.timer = a.yes == true
         }
     }
 
@@ -203,6 +204,7 @@ extension HubRecurring {
         }
         if wish["save"] as? Bool == true { save(HubRecurringTestMachine.host) { open(.routine($0)) } }
         if wish["all"] as? Bool == true { allPaused ? resumeAll() : pauseAll() }
+        if let on = wish["clock"] as? Bool { clock(HubRecurringTestMachine.host, on: on) }
         if wish["undo"] as? Bool == true { toast?.undo?() }
         if let only = wish["only"] as? String { self.only = only.isEmpty ? nil : only }
         if wish["toast"] as? Bool == false { toast = nil }

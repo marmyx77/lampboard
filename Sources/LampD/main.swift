@@ -126,7 +126,7 @@ func option(_ name: String, in list: [String] = arguments) -> String? {
 func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
-           status | doctor | usage | look | replay <flow.jsonl> | projects | places | answers | move | name [<name>] |
+           status | doctor | usage | look | replay <flow.jsonl> | projects | folders | places | answers | move | name [<name>] |
            mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | catalog | routine | guard | stop | resume | away |
            agents | version
     """)
@@ -147,10 +147,10 @@ if let why = InterviewDesk.refusal(arguments, task: RoutineAsker.currentTask(), 
 if arguments.prefix(2) == ["task", "exec"], let why = RunScope.execRefusal(task: option("id")) { fail(why, code: 1) }
 let bound = arguments.prefix(2) == ["task", "exec"] ? nil : RunScope.current(arguments, environment: environment, paths: paths)
 if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }, answerable: { RequestDesk(paths: paths).mayAnswer($0, by: bound.scope) })
-    ?? bound.refusal { fail(why, code: 1) }
+    ?? bound.refusal ?? WatchdogScope.refusal(arguments, run: bound.scope?.run, paths: paths) { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
 proveRuns()
-if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) { said(rules) }
+if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) ?? RetriesCommand.output(arguments, paths: paths) ?? WatchdogCommand.output(arguments, paths: paths) { said(rules) }
 
 switch arguments.first {
 case "serve":
@@ -182,6 +182,7 @@ case "item", "voce":
         print(digest.lines.joined(separator: "\n"))
         exit(0)
     }
+    if arguments.dropFirst().first == "bug" { let r = WatchdogCommand.bug(paths: paths, from: option("from"), title: option("title"), detail: option("detail"), evidence: arguments.indices.filter { arguments[$0] == "--evidence" && $0 + 1 < arguments.count }.map { arguments[$0 + 1] }, role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
     if arguments.dropFirst().first == "monitor" { let r = MonitorCommand.run(paths: paths, option: { option($0) }, clear: arguments.contains("--clear"), person: Caller.current(environment: environment) == .person, role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
     if let replied = RequestReplyCommand.output(arguments, paths: paths, scope: bound?.scope, input: { FileHandle.standardInput.readDataToEndOfFile() }) { said(replied) }
     if arguments.dropFirst().first == "list" {
@@ -675,6 +676,12 @@ case "compare":
     for line in lines.rows { print(line) }
     print(lines.summary)
     exit(lines.same ? 0 : 1)
+
+case "folders":
+    let listed = FoldersCommand.run(arguments, paths: paths, caller: .current(environment: environment))
+    if listed.code == 1 { fail(listed.text, code: 1) }
+    print(listed.text)
+    exit(listed.code)
 
 case "projects":
     // What a device asks with its action key (W3): the list, as JSON, after

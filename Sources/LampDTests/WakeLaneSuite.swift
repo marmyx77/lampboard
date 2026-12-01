@@ -155,6 +155,25 @@ enum WakeLaneSuite {
             }
         },
 
+        // The rehearsal's second proof: a decided, a question with no deadline, one with one, given by `work assign`.
+        TestCase("G12: work given while roles are off, of any kind, is said nobody's after the settling time, with the command") { t in
+            with(t, ["d1", "q1", "q2"]) { s in
+                TeamSuite.write(s.p, ["new", "--kind", "decided", "--project", "shop", "--role", "ceo", "--title", "Ship the box", "--id", "d1"], at: s.now)
+                for id in ["d1", "q1", "q2"] { _ = s.person(["assign", "--item", id, "--to", id == "d1" ? "cto" : "qa"]) }
+                s.settle(2, step: 30)
+                func cards(_ at: Date) -> [String] {
+                    s.m.waker.round(now: at, enabled: ["shop"], teams: TeamsConfig.load(s.p.teamsFile), stopped: false).events.compactMap { event in
+                        if case .created(let item) = event.change, item.title.hasPrefix("Open work") { return item.detail }
+                        return nil
+                    }
+                }
+                t.expectEqual(cards(s.now), [], "not before the settling time")
+                let said = cards(s.now + AssignedWork.settlingMost + 60).joined(separator: "\n")
+                t.expect(said.contains("(cto): given to cto, and nothing will start it") && said.contains("lampd team roles on --project shop"), said)
+                t.expect(said.contains("(qa)"), said)
+            }
+        },
+
         TestCase("T-L30: Run now for any role of a team whose roles start; kept, with the switch named, while they do not") { t in
             with(t) { s in
                 let desk = CrewDesk(paths: s.p, environment: ["HOME": s.p.home], caller: .person, now: { s.now })
@@ -198,6 +217,39 @@ enum WakeLaneSuite {
                 t.expect(s.m.registro()["a"]?.thread.first { $0.message.id == "m-1" }?.way.delivered == true, "carried")
                 s.settle(3)
                 t.expectEqual(ran(s, "qa"), before + 1, "once")
+            }
+        },
+    ])
+
+    static let race = TestSuite("lampd: a comment while its run starts", [
+
+        // The rehearsal's second proof: a comment a second after the assignment, while the run starts.
+        TestCase("a comment written while the run of its work is queued, launched or reading is read by that run or by the next, never lost") { t in
+            for stage in ["same second", "queued", "launched", "running"] {
+                with(t) { s in
+                    on(s)
+                    // Given within a second: the Registro keeps the message's moment to the second.
+                    s.now += 0.6
+                    _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                    if stage == "same second" {
+                        let words = ItemMessage(id: "m-same", by: "you", text: "PROBE-RACE same second", at: s.now, device: "phone")
+                        try? RegistroStore(paths: s.p).append([RegistroEvent(at: s.now, .said(item: "a", message: words, back: nil))])
+                    }
+                    s.look(1)
+                    let words = ItemMessage(id: "m-\(stage)", by: "you", text: "PROBE-RACE \(stage)", at: s.now, device: "phone")
+                    var read: [String] = []
+                    func say() { try? RegistroStore(paths: s.p).append([RegistroEvent(at: s.now, .said(item: "a", message: words, back: nil))]); s.now += 1; s.m.look(s.now) }
+                    switch stage {
+                    case "same second": read += s.runAll()
+                    case "queued": say(); read += s.runAll()
+                    case "launched": s.m.look(s.now + 1); say(); read += s.runAll()
+                    default: read += s.runAll(during: { say() })
+                    }
+                    read += s.settle(4)
+                    let said = read.contains { $0.contains("PROBE-RACE \(stage)") }
+                    t.expect(said, "\(stage): the words reached no run: \(s.m.said())")
+                    t.expectEqual(s.m.wakes().filter { $0.reason == WakeReason.commented.rawValue }.map(\.state), [.delivered], stage)
+                }
             }
         },
     ])
@@ -349,5 +401,5 @@ enum WakeLaneSuite {
         },
     ])
 
-    static let all = [switchSuite, comments, clocks, caps]
+    static let all = [switchSuite, comments, race, clocks, caps]
 }

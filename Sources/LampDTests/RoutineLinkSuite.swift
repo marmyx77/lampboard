@@ -28,7 +28,7 @@ enum RoutineLinkSuite {
             let here = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("LampD").path
             process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMPD_BIN"] ?? here)
             process.arguments = ["mac-link"]
-            process.environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "/nowhere"]
+            process.environment = ["HOME": home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": home, "PATH": "/nowhere"]
             process.standardInput = down
             process.standardOutput = up
             process.standardError = FileHandle.nullDevice
@@ -77,7 +77,7 @@ enum RoutineLinkSuite {
         TestCase("What it does is said: what is not in it answers that it is not there yet, and nothing starts by itself") { t in
             let p = TeamSuite.home()
             let wire = link(p).wire()
-            t.expectEqual(wire.can, ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run", "edit", "back", "key", "test", "live", "trust", "offer", "pauseAll", "resumeAll", "call",
+            t.expectEqual(wire.can, ["list", "history", "create", "reschedule", "pause", "resume", "archive", "restore", "run", "edit", "back", "key", "test", "live", "trust", "offer", "pauseAll", "resumeAll", "call", "clock",
                                       "run.once", "create.way"])
             t.expectEqual(wire.timer, false)
             t.expectEqual(wire.carries, false)

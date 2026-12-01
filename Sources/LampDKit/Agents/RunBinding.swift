@@ -129,6 +129,9 @@ extension RunScope {
     /// This process's, by the unit, by the run above it and by what it was told; and why what
     /// it writes is not taken, when it is not.
     public static func current(_ arguments: [String], environment: [String: String], paths: LampDPaths, now: Date = Date()) -> (scope: RunScope?, refusal: String?) {
+        // A run's own engine (E-E33), as `task exec` is the unit's: no verb a run calls, and it
+        // reads and writes nothing of lampd's; what it starts is the run's, scoped as the run.
+        if arguments.prefix(2) == ["task", "acp"] { return (nil, nil) }
         let binding = RunBinding(paths: paths), seen = RunBinding.seen(environment: environment)
         let scope = binding.scope(current(environment: environment, task: { of(task: $0, paths: paths) }), seen, now: now)
         return (scope, binding.refusal(arguments, scope: scope, seen, now: now))

@@ -39,7 +39,7 @@ enum TeamDeskSuite {
         let process = Process(), out = Pipe(), err = Pipe(), stdin = Pipe()
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = words
-        var environment = ["HOME": b.paths.home, "PATH": b.probe.bin + ":/usr/bin:/bin", "LAMPBOARD_HOME": b.paths.home].merging(b.environment) { $1 }
+        var environment = ["HOME": b.paths.home, "PATH": b.probe.bin + ":/usr/bin:/bin", ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": b.paths.home].merging(b.environment) { $1 }
         if agent { environment["CLAUDECODE"] = "1" }
         process.environment = environment
         process.standardOutput = out; process.standardError = err; process.standardInput = stdin
@@ -457,7 +457,7 @@ enum TeamDeskSuite {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: "/bin/sh")
                 process.arguments = ["-c", "exec \"$LAMPD_BIN\" team apply --folder \"$1\" --files - < \"$2\" >/dev/null 2>&1", "sh", b.folder, file]
-                var environment = ["HOME": b.paths.home, "LAMPBOARD_HOME": b.paths.home].merging(b.environment) { $1 }
+                var environment = ["HOME": b.paths.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": b.paths.home].merging(b.environment) { $1 }
                 environment["LAMPD_BIN"] = ProcessInfo.processInfo.environment["LAMPD_BIN"]
                 environment["PATH"] = "/usr/bin:/bin"
                 process.environment = environment

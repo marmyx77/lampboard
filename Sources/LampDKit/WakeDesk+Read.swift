@@ -67,7 +67,10 @@ extension WakeDesk {
         }
         var claimed: [Engine.Wake] = []
         for wake in try Self.wakes(tx, of: run.id, [.queued]) {
-            if Self.reason(wake).isDerived, record.item == nil, let key = wake.idempotencyKey, !keys.contains(key) {
+            if ChatDesk.supersedes(wake, state) {
+                // T-O09: a welcome not begun is let go when the person wrote first.
+                try Self.cancel(tx, wake, "the person wrote first")
+            } else if Self.reason(wake).isDerived, record.item == nil, let key = wake.idempotencyKey, !keys.contains(key) {
                 try Self.cancel(tx, wake, "its cause is gone")
             } else if footing.hears.contains(wake.item ?? ""), let entry = wake.item.flatMap({ state[$0] }), Self.reason(wake) == .personAnswered,
                       try !DeliveryDesk.handOver(tx, wake, run: run, entry: entry) {
@@ -93,8 +96,11 @@ extension WakeDesk {
                                                               fresh: footing.session == nil, standing: try Self.standing(tx, scope, claimed))
         } else {
             record.spec.instructions = try Self.words(tx, scope, run: run, item: record.item.flatMap { state[$0] }, wakes: claimed,
-                                                      lines: entries.map(\.line), footing: footing, preamble: preamble)
+                                                      lines: entries.map(\.line), footing: footing, preamble: preamble, registro: state)
         }
+        // A director going on after an end: the instruction of its cause too (A-M17).
+        if isDirector, record.item == nil, let recovery = try Self.recoveryWords(tx, run: run, wakes: claimed, role: team.role) { record.spec.instructions += "\n\n" + recovery }
+        if let plain = Self.plain(paths) { record.spec.instructions += "\n\n" + plain }
         // A role's deferred tasks, ended: this run carries what they waited for.
         for other in try tx.all(Engine.Execution.self, where: "project = ? AND role = ? AND status = 'deferred' AND id <> ?",
                                 [.text(team.project), .text(team.role), .text(record.id)]) {

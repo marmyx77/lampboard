@@ -252,6 +252,8 @@ public final class MacLinkClient: @unchecked Sendable {
                     if let text = MacNodeLink.encode(NodeToMac(refused: refused, at: line.at)) { _ = write(text) }
                     return
                 }
+                // A star is a row of the store, not of the Registro's file: the next beat carries it.
+                if action.verb == .star { lock.withLock { lastInbox = nil } }
                 // Then what follows — the agent's message, the check, the act —
                 // apart: the link's next line never waits on it (§7).
                 let paths = self.paths
@@ -268,7 +270,8 @@ public final class MacLinkClient: @unchecked Sendable {
             var answer = NodeToMac(at: line.at)
             if let query = line.done { answer.done = ItemReach.done(paths: paths, query, now: line.at) }
             if let upload = line.upload { answer.piece = files.take(upload) }
-            if let fetch = line.fetch { answer.piece = files.give(fetch) }
+            // A product's preview is asked by its id, and given of what this machine kept (A-W13).
+            if let fetch = line.fetch { answer.piece = fetch.product == nil ? files.give(fetch) : ProductBytes(paths: paths).give(fetch) }
             if let fetch = line.request { answer.piece = RequestDesk(paths: paths).give(fetch) }
             if let text = MacNodeLink.encode(answer) { _ = write(text) } else { tooLarge(line) }
             return

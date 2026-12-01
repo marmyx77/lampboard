@@ -689,6 +689,8 @@ public struct RegistroState: Sendable {
                 entry.item.gesture = entry.item.gesture || item.gesture
                 entry.item.why = item.why ?? entry.item.why
                 entry.item.step = item.step ?? entry.item.step
+                // A step and lampd's seal of it go together: a new step brings its own (D346).
+                if item.step != nil { entry.item.stepProof = item.stepProof }
                 entry.item.check = item.check ?? entry.item.check
                 entry.item.link = item.link ?? entry.item.link
                 entry.item.ifNothing = item.ifNothing ?? entry.item.ifNothing
@@ -747,6 +749,7 @@ public struct RegistroState: Sendable {
                 // The page's words are those of the episode that is open now.
                 entry.item.why = item.why
                 entry.item.step = item.step
+                entry.item.stepProof = item.stepProof
                 entry.item.check = item.check
                 entry.item.link = item.link
                 entry.item.ifNothing = item.ifNothing

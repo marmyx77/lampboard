@@ -27,7 +27,7 @@ public struct TeamRoutine: Codable, Sendable, Equatable {
         (self.concurrency, self.catchUp, self.variables, self.priority, self.paused) = (concurrency, catchUp, variables, priority, paused)
     }
 
-    static func isRecurring(_ fields: [String: Frontmatter.Value]) -> Bool { fields["recurring"]?.bool == true || fields["schedule"]?.map?["recurrence"] != nil }
+    public static func isRecurring(_ fields: [String: Frontmatter.Value]) -> Bool { fields["recurring"]?.bool == true || fields["schedule"]?.map?["recurrence"] != nil }
 
     /// What a team's tasks become: each recurring one a routine.
     public static func read(_ files: [String: String]) -> (routines: [TeamRoutine], warnings: [String], errors: [String]) {

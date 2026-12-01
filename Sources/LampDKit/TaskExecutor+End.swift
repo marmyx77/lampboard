@@ -46,7 +46,8 @@ extension TaskExecutor {
         let outcome = end(settling, seen: .settling, event: event, by: by, record: after, result: result, registro: registro, now: now) { row in
             row.outcome = result.outcome
             row.failure = result.failure
-            row.errorCode = result.failure?.code?.rawValue
+            // The machine's shutdown: its stamp, which no failure of the run's own overrides (E-R12).
+            row.errorCode = event == .interrupt ? RunCancellation.shutdownCode : result.failure?.code?.rawValue
             row.errorFamily = result.failure?.family.rawValue
             row.cause = result.failure?.cause
             row.session = result.session

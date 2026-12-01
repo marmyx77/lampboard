@@ -1,17 +1,32 @@
 import LampBoardCore
 import SwiftUI
 
-/// What an item made, a card each (A-W13): its kind, its title, where it stands, and its link.
-/// Only what its machine sent in `facts.review`.
+/// What an item made, a card each (A-W13): its kind, its title, where it stands, who made it, its
+/// link, and a picture's thumbnail or a table's first rows, through its machine. Only what its
+/// machine sent in `facts.review`. The card folds, and opens by itself when something new is made.
 struct HubInboxProducts: View {
-    let products: [InboxItem.ProductLine]
-    let open: (URL) -> Void
+    @ObservedObject var feed: HubInboxFeed
+    @ObservedObject var previews: HubProductPreviews
+    let row: RegistroInboxJSON.RowPayload
 
     var body: some View {
-        if !products.isEmpty {
+        let made = row.facts?.review?.products ?? []
+        if !made.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text(ProductWords.count(products.count)).ink(11.5, .semibold).foregroundStyle(HubPalette.muted)
-                ForEach(products) { HubProductCard(product: $0, open: open) }
+                Button { feed.productsOpen.toggle() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: feed.productsOpen ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold))
+                        Text(ProductWords.count(made.count)).ink(11.5, .semibold)
+                    }
+                    .foregroundStyle(HubPalette.muted).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).tooltip(feed.productsOpen ? "Fold what it made" : "Show what it made")
+                .accessibilityIdentifier("hub.inbox.products.fold")
+                if feed.productsOpen {
+                    ForEach(made) { product in
+                        HubProductCard(product: InboxItem.line(product), preview: previews.preview(product, row: row.id)) { feed.hands.open($0) }
+                    }
+                }
             }
             .padding(.top, 16)
             .accessibilityElement(children: .contain).accessibilityIdentifier("hub.inbox.products")
@@ -21,21 +36,36 @@ struct HubInboxProducts: View {
 
 struct HubProductCard: View {
     let product: InboxItem.ProductLine
+    var preview: HubProductPreviews.Shown?
     let open: (URL) -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            VStack(spacing: 2) {
-                Image(systemName: Self.symbol(product.kind)).font(.system(size: 14)).foregroundStyle(HubPalette.inkSoft)
-                Text(product.label).ink(9, .semibold).foregroundStyle(HubPalette.muted).lineLimit(1)
+        VStack(alignment: .leading, spacing: 8) {
+            line
+            switch preview {
+            case .table(let table)?: HubProductTable(table: table)
+            case .refused(let why)?:
+                Text(why).ink(11.5).foregroundStyle(HubPalette.muted).accessibilityIdentifier("hub.product.preview.\(product.id)")
+            default: EmptyView()
             }
-            .frame(width: 44, height: 40)
-            .background(RoundedRectangle(cornerRadius: 7).fill(HubPalette.soft))
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .inboxBox(HubPalette.panel, HubPalette.line2, radius: 9)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(product.label) \(product.title), \(product.status)" + (product.by.map { ", made by \($0)" } ?? ""))
+        .accessibilityIdentifier("hub.product.\(product.id)")
+    }
+
+    private var line: some View {
+        HStack(spacing: 10) {
+            thumbnail
             VStack(alignment: .leading, spacing: 2) {
                 Text(product.title).ink(13, .semibold).foregroundStyle(HubPalette.ink).lineLimit(1).truncationMode(.middle)
                     .textSelection(.enabled)
                 HStack(spacing: 6) {
                     Text(product.status).ink(11.5, .medium).foregroundStyle(Self.ink(product.tone))
+                    if let by = product.by { Text("by \(by)").ink(11.5).foregroundStyle(HubPalette.muted).lineLimit(1) }
                     if let file = product.file { Text(file).ink(11.5).foregroundStyle(HubPalette.muted).lineLimit(1).truncationMode(.middle) }
                 }
             }
@@ -45,12 +75,21 @@ struct HubProductCard: View {
                     .accessibilityIdentifier("hub.product.open.\(product.id)")
             }
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .inboxBox(HubPalette.panel, HubPalette.line2, radius: 9)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(product.label) \(product.title), \(product.status)")
-        .accessibilityIdentifier("hub.product.\(product.id)")
+    }
+
+    /// A picture's own thumbnail when its machine gave its bytes; else its kind's glyph.
+    @ViewBuilder private var thumbnail: some View {
+        if case .picture(let image)? = preview {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fill).frame(width: 64, height: 48)
+                .clipShape(RoundedRectangle(cornerRadius: 7)).accessibilityIdentifier("hub.product.thumbnail.\(product.id)")
+        } else {
+            VStack(spacing: 2) {
+                Image(systemName: Self.symbol(product.kind)).font(.system(size: 14)).foregroundStyle(HubPalette.inkSoft)
+                Text(product.label).ink(9, .semibold).foregroundStyle(HubPalette.muted).lineLimit(1)
+            }
+            .frame(width: 44, height: 40)
+            .background(RoundedRectangle(cornerRadius: 7).fill(HubPalette.soft))
+        }
     }
 
     /// The system's symbol of its kind; a PDF's three bars are a page here.
@@ -68,55 +107,26 @@ struct HubProductCard: View {
     }
 }
 
-/// «Made» (A-W11): what the items the Inbox carries made, by item, newest first; one project or all.
-struct HubMadePage: View {
-    @ObservedObject var inbox: HubInboxFeed
-    let openItem: (String) -> Void
-    @State private var project: String?
+/// A table's first rows, as many as a card holds; the rest is the file's.
+struct HubProductTable: View {
+    let table: CsvPreview
 
     var body: some View {
-        let rows = InboxList.rows(inbox.inbox)
-        let gallery = ProductGallery(rows, project: project)
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text("Made").css(13, .semibold)
-                Text(ProductWords.count(gallery.count)).css(13).foregroundStyle(HubPalette.muted)
-                Spacer(minLength: 8)
-                Picker("Project", selection: $project) {
-                    Text("All projects").tag(String?.none)
-                    ForEach(ProductGallery(rows).projects, id: \.self) { Text($0).tag(String?.some($0)) }
+        let columns = Array(table.columns.prefix(ProductPreview.shownColumns))
+        let rows = table.rows.prefix(ProductPreview.shownRows)
+        VStack(alignment: .leading, spacing: 4) {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
+                GridRow { ForEach(columns.indices, id: \.self) { Text(columns[$0]).ink(11.5, .semibold).foregroundStyle(HubPalette.ink) } }
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, cells in
+                    GridRow { ForEach(columns.indices, id: \.self) { i in Text(i < cells.count ? cells[i] : "").ink(11.5).foregroundStyle(HubPalette.inkSoft) } }
                 }
-                .pickerStyle(.menu).fixedSize().accessibilityIdentifier("hub.made.project")
             }
-            .padding(.horizontal, 24).frame(height: 53)
-            CrewRule()
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Made").tracking(-0.2).css(20, .bold)
-                    Text("What the items in your Inbox made, by item.").css(12.5).foregroundStyle(HubPalette.muted).padding(.top, 4)
-                    if gallery.groups.isEmpty {
-                        Text(ProductGallery.empty).css(13).foregroundStyle(HubPalette.muted).padding(.top, 18).accessibilityIdentifier("hub.made.empty")
-                    }
-                    ForEach(gallery.groups) { group in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                Button(group.title) { openItem(group.id) }.buttonStyle(MockLinkStyle(size: 13.5, weight: .semibold))
-                                    .accessibilityIdentifier("hub.made.item.\(group.id)")
-                                Text("· \(group.project) · \(ProductWords.count(group.products.count))").css(12).foregroundStyle(HubPalette.muted)
-                            }
-                            ForEach(group.products) { product in
-                                HubProductCard(product: InboxItem.line(product)) { inbox.hands.open($0) }
-                            }
-                        }
-                        .padding(.top, 18)
-                    }
-                }
-                .frame(maxWidth: HubInboxItemView.widest, alignment: .leading)
-                .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 40)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            let more = table.rows.count > rows.count || table.isTruncated || table.columns.count > columns.count
+            if more { Text("The first rows: open the file to see all of it.").ink(11).foregroundStyle(HubPalette.muted) }
         }
-        .background(HubPalette.window).foregroundStyle(HubPalette.ink)
-        .accessibilityIdentifier("hub.made.page")
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6).fill(HubPalette.soft))
+        .accessibilityElement(children: .combine).accessibilityIdentifier("hub.product.table")
     }
 }

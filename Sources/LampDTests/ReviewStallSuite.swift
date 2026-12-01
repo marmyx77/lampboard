@@ -50,6 +50,9 @@ enum ReviewStallSuite {
                 INSERT INTO recoveryActions (id, project, item, cause, fingerprint, owner, nextAction, state, attempts, maxAttempts, offersRetry, createdAt, updatedAt)
                 VALUES ('r1', 'shop', 'w', 'review_path_lost', 'f', 'lampd', 'Restore the review path', 'active', 0, 3, 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')
                 """)
+            // A recovery covers it only when it will act (retries on, D410): off, the review is stalled.
+            t.expectEqual(review(lampd)?.stalled, true, "a recovery that will not act looks after nothing")
+            sql(lampd, "INSERT INTO engineSettings (name, value, by, at) VALUES ('automaticRetries', 'on', 'you', '2026-01-01T00:00:00.000Z')")
             t.expectEqual(review(lampd)?.path, "recovery")
         },
         // theirs: server/src/__tests__/issue-stalled-review-decision-routes.test.ts › stalled review decision routes › rejects stale or covered reviews and serializes concurrent decisions

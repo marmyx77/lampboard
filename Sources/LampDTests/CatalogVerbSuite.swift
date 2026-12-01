@@ -32,7 +32,7 @@ enum CatalogVerbSuite {
         let process = Process(), pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = args
-        process.environment = ["HOME": "/nonexistent", "LAMPBOARD_HOME": "/nonexistent", "PATH": "/nowhere"]
+        process.environment = ["HOME": "/nonexistent", ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": "/nonexistent", "PATH": "/nowhere"]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
         process.standardError = pipe

@@ -86,6 +86,8 @@ final class LiveChatModel: ObservableObject {
 
     private func startRemote(host: String, path: String) {
         guard RemoteHostList.isUsable(host), !host.hasPrefix("-") else { problem = "That machine's name cannot be given to ssh."; return }
+        // The tests' machine is reached by ProjectSource alone, in its own home.
+        guard !HubTestNode.isTestHost(host) else { problem = "The tests' machine is read through its lampd only."; return }
         // `-n 800` sends the last lines again: a new connection starts clean.
         buffer = TranscriptLineBuffer()
         let process = Process()

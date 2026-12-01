@@ -191,6 +191,7 @@ absent, its machine did not say; an app that does not know it draws the row as e
 | `path` | what looks after it: `request`, `run`, `wake`, `monitor`, `recovery` |
 | `pathItem` | the request it waits on, when `path` is `request` |
 | `products` | what it made, oldest first: `id`, `title`, `type` (`preview_url`, `runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`), `status` (`draft`, `active`, `ready_for_review`, `approved`, `changes_requested`, `merged`, `closed`, `failed`, `archived`), `reviewState` read from it (`none`, `needs_review`, `approved`, `changes_requested`), `url` (a web address, else absent), the card's `kind` and `label` (`ProductArt`), `file`, `updatedAt`, `by` (the role whose run made it, when a run did) |
+| `starredAt` | when the person starred what it made on «Made», an addition (A-W11); absent, not starred |
 
 While its work is `in_review` and not looked after elsewhere (`stalled` is not `false`), or, with
 no work, something it made is `ready_for_review`, an open row not put off is in To do, group
@@ -206,7 +207,20 @@ answered there (the request in `pathItem`), and a verdict on its row is refused 
 They are the person's alone: refused to an agent, `invalid`. One write of the store; a second
 verdict on the same review is refused `invalid` («not in review»). From a terminal, `lampd work
 verdict`; from the phone's key, `lampd item approve|request-changes|send-back --device`. The
-Mac's «Made» lists what the rows it carries made, by item, drafts and archived ones left out.
+Mac's «Made» lists what the rows it carries made, by item, drafts and archived ones left out,
+thirty items a page with «More» after them, by project, by agent (`by`), or only what is starred.
+
+The verb `star` (`on` false: unstarred) stars an item's group on «Made»: the person's alone,
+refused to an agent `invalid`; a row of the store's `madeStars` (step 68), said back in
+`starredAt`; a second star keeps the first time. From a terminal and the phone, `lampd item
+product star --item <id> [--off]`.
+
+A card of a product an agent delivered asks its machine for the bytes of its preview, by the
+product's id and never by a path or an address: `MacToNode.fetch` with `product` (and `item`,
+`offset`, `file` empty), answered by `NodeToMac.piece` with `product`, `offset`, `data`, `last`,
+or `why`; the same over `v1` as `item.fetch`. Only a table (`.csv`, at most 1 MB: its first 200
+rows and 50 columns) or a picture its bytes say is PNG, JPEG, GIF, WebP or HEIC, of the item
+named, of bytes this machine kept when they were delivered.
 
 ## A request: a form beside the row *(D237)*
 

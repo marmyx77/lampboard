@@ -20,6 +20,8 @@ extension InboxItem {
         public var tone: ProductStatusWords.Tone
         public var link: URL?
         public var file: String?
+        /// The role whose run made it, said on the card (A-W11).
+        public var by: String?
     }
 
     // theirs: ui/src/components/task-chat/RichWorkProductCard.tsx#RichWorkProductCard at dadbc495
@@ -30,7 +32,7 @@ extension InboxItem {
     public static func line(_ product: ItemReview.Product) -> ProductLine {
         ProductLine(id: product.id, title: product.title, label: product.label, kind: product.kind,
                     status: ProductStatusWords.of(product.status), tone: ProductStatusWords.tone(product.status),
-                    link: product.url.flatMap { ItemLink($0)?.address }, file: product.file)
+                    link: product.url.flatMap { ItemLink($0)?.address }, file: product.file, by: product.by)
     }
 
     /// The verdict is the person's to give now: its machine says so, and takes the three verbs.

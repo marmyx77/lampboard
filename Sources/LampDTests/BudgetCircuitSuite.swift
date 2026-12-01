@@ -9,7 +9,7 @@ enum BudgetCircuitSuite {
 
     /// Starts a role's task as the waker does: `systemd-run` (a script), `lampd task exec`, `claude` (a script).
     static func start(_ c: CostCircuit, _ id: String, project: String = "shop", role: String = "ceo") -> TaskExecutor.Outcome {
-        let environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"]
+        let environment = ["HOME": c.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"]
         let executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary, windows: { _ in .none }, environment: environment)
         return executor.start(TaskSpec(id: id, adapter: .claude, folder: c.folder, instructions: "Tidy."), origin: .person, team: .init(project: project, role: role), now: Date())
     }

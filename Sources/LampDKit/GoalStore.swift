@@ -42,6 +42,36 @@ public struct GoalStore {
     }
 }
 
+extension GoalStore {
+    var tasksFile: String { paths.configDirectory + "/task-goals.json" }
+
+    /// The tasks' own goals, by item; nil when the file is there and cannot be read.
+    public func taskGoals() -> [String: TaskGoal]? {
+        guard FileManager.default.fileExists(atPath: tasksFile) else { return [:] }
+        guard let data = FileManager.default.contents(atPath: tasksFile) else { return nil }
+        return try? Self.coder().1.decode([String: TaskGoal].self, from: data)
+    }
+
+    public func taskGoal(_ item: String) -> TaskGoal? { taskGoals()?[item] }
+
+    /// A task's own goal (T-G03): its item must be there and of this project, checked
+    /// before anything is kept; empty words clear it, and it carries its project's again.
+    public func setTask(_ item: String, project: String, text: String, now: Date) throws -> [String] {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let wrong = TaskGoal.problems(words)
+        guard wrong.isEmpty else { return wrong }
+        guard let entry = RegistroStore(paths: paths).state()[item] else { return ["no item \(item)"] }
+        guard entry.item.owner.project == project else { return ["\(item) is a task of \(entry.item.owner.project), not of \(project)"] }
+        try LampDPaths.makeDirectory(paths.configDirectory)
+        try FileLock.with(tasksFile + ".lock") {
+            guard var all = taskGoals() else { throw LampDError.io("\(tasksFile) cannot be read: nothing was written") }
+            all[item] = words.isEmpty ? nil : TaskGoal(text: words, project: project, updatedAt: now)
+            try AtomicFile.write(try Self.coder().0.encode(all), to: tasksFile)
+        }
+        return []
+    }
+}
+
 /// `lampd goal set|show`.
 public enum GoalCommand {
 
@@ -51,6 +81,7 @@ public enum GoalCommand {
             arguments.firstIndex(of: "--\(name)").flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
         }
         guard let project = option("project") else { return .init(text: "goal show|set needs --project", code: 2) }
+        if let item = option("item") { return task(arguments.dropFirst().first, item: item, project: project, text: option("text"), paths: paths, caller: caller, now: now) }
         switch arguments.dropFirst().first {
         case "show": return show(paths: paths, project: project, json: arguments.contains("--json"))
         case "set":
@@ -70,6 +101,26 @@ public enum GoalCommand {
         guard let goal = all[project] else { return .init(text: "\(project) has no goal", code: 3) }
         if json, let data = try? GoalStore.coder().0.encode(goal) { return .init(text: String(decoding: data, as: UTF8.self), code: 0) }
         return .init(text: "\(goal.status.rawValue): \(goal.line)" + (goal.owner.map { " — \($0)" } ?? "") + " (revision \(goal.revision))", code: 0)
+    }
+
+    /// A task's goal: shown with whose it is; set by the person alone (T-G02, T-G03).
+    static func task(_ verb: String?, item: String, project: String, text: String?, paths: LampDPaths, caller: Caller, now: Date) -> TeamCommand.Output {
+        let store = GoalStore(paths: paths)
+        switch verb {
+        case "show":
+            guard let goals = store.taskGoals() else { return .init(text: "task-goals.json cannot be read", code: 1) }
+            guard let carried = TaskGoal.carried(own: goals[item], project: store.goal(project)?.line) else { return .init(text: "\(item) has no goal, nor has \(project)", code: 3) }
+            return .init(text: (carried.own ? "its own: " : "its project's: ") + carried.line, code: 0)
+        case "set":
+            if case .agent(let why) = caller { return .init(text: "a task's goal is the person's to set (\(why))", code: 2) }
+            guard let text else { return .init(text: "goal set --item needs --text (empty clears it)", code: 2) }
+            do {
+                let wrong = try store.setTask(item, project: project, text: text, now: now)
+                guard wrong.isEmpty else { return .init(text: wrong.joined(separator: "; ") + "; nothing was written", code: 2) }
+            } catch { return .init(text: "\(error)", code: 1) }
+            return task("show", item: item, project: project, text: nil, paths: paths, caller: caller, now: now)
+        default: return .init(text: "goal show|set --project p --item id", code: 2)
+        }
     }
 
     /// The goal is the person's: an agent says where its measure stands, and no more.

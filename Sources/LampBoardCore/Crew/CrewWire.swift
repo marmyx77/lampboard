@@ -37,6 +37,9 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         case revise
         /// Whether the team's roles start by themselves (D404); a role's own clock (E-W21).
         case roles, clock
+        /// What this role watches (A-M15): a piece of work set or taken off; `path` is its item,
+        /// `text` the person's words, `on` false to take it off.
+        case watchdog
         /// A role being set up (`lampd role draft`).
         case draftNew = "draft_new", draftSet = "draft_set", draftTest = "draft_test", draftFinish = "draft_finish", draftDrop = "draft_drop"
 

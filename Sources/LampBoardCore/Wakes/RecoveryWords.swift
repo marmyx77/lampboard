@@ -60,6 +60,16 @@ public enum RecoveryWords {
         return lines.joined(separator: "\n")
     }
 
+    /// The same cause's instruction for its own owner going on with its own work: no contract
+    /// to recover somebody else's, the work first (A-M17).
+    public static func continuing(_ r: Recovery) -> String {
+        let cause = Cause(r.cause)
+        var lines = [instruction(cause, r, r.owner ?? "you")]
+        if cause != .missingState, !lines[0].contains(leadWithWork) { lines.append(leadWithWork) }
+        if let attempt = r.attempt { lines.append("- attempt: \(attempt)\(r.maxAttempts.map { "/\($0)" } ?? "")") }
+        return lines.joined(separator: "\n")
+    }
+
     private static func instruction(_ cause: Cause, _ r: Recovery, _ owner: String) -> String {
         switch cause {
         case .processLost:

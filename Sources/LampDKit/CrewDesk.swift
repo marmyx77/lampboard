@@ -143,6 +143,8 @@ public struct CrewDesk {
         case .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop: return draft(ask)
         case .roles: return said(ask, TeamCommand.roles(paths: paths, project: ask.project, word: ask.on == true ? RoleSwitch.on : RoleSwitch.off, by: Self.by, now: now()), fine: [0])
         case .clock: return clock(ask)
+        case .watchdog:
+            return said(ask, WatchdogCommand.run(paths: paths, item: ask.path, role: ask.role, instructions: ask.text, clear: ask.on == false, now: now()), fine: [0])
         case .team, .role, .log, .files, .file, .history: return no(ask, "not done")
         }
     }
@@ -155,12 +157,19 @@ public struct CrewDesk {
         return said(ask, output)
     }
 
-    private func executor() -> TaskExecutor? { TaskExecutor.live(paths: paths, config: LampDConfig.load(paths.configFile).config, environment: environment) }
+    private func executor() -> TaskExecutor? { madeExecutor?() ?? TaskExecutor.live(paths: paths, config: LampDConfig.load(paths.configFile).config, environment: environment) }
+    /// Another engine than this machine's, only in a check.
+    package var madeExecutor: (() -> TaskExecutor?)?
 
     private func run(_ ask: CrewAsk) -> CrewAnswer {
         let task = ask.task ?? ""
         guard mine(task: task, ask) else { return no(ask, "\(task) is not a task of \(ask.project)") }
         guard let executor = executor() else { return no(ask, "no systemd-run on this machine: nothing is run from here") }
+        // A retry that counts down, started now at the person's word (E-T14): the same gates as any start.
+        if ask.verb == .again, ((try? Store.open(paths).read { try $0.openRuns(of: task).last?.state }) ?? nil) == .scheduled {
+            let retried = executor.retry(.init(execution: task), now: now())
+            return CrewAnswer(id: ask.id, ok: retried.exitCode == 0 || retried.exitCode == 3, words: retried.line)
+        }
         if ask.verb == .again || ask.verb == .putBack {
             let outcome = executor.resume(id: task, now: now())
             return CrewAnswer(id: ask.id, ok: outcome.exitCode == 0 || outcome.exitCode == 3, words: outcome.line)

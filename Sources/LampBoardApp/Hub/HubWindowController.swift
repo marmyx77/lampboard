@@ -637,6 +637,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         guard let teams = model.deps.teams else { return }
         func ref(_ o: [String: Any]) -> HubProjectRef? { (o["root"] as? String).map { HubProjectRef(root: $0, host: o["host"] as? String) } }
         if let page = wish["teamPage"] as? String { teams.page = page == "attach" ? .attach : page == "none" ? nil : .newProject }
+        if let o = wish["startPage"] as? [String: Any] { HubStartTest.shared.apply(o) }
         if let page = wish["teamPage"] as? [String: Any] {
             teams.preset = (page["attach"] as? String, page["off"] as? [String] ?? [], page["add"] as? [String] ?? [],
                             page["review"] as? Bool ?? false)

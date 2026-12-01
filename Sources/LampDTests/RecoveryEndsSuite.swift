@@ -565,7 +565,7 @@ extension RecoverySuite {
                 // As a run would go on: the retries on, in this check's own process, over the same home.
                 WorkF.switchOn(c.paths)
                 var executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary, windows: { _ in .none },
-                                            environment: ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
+                                            environment: ["HOME": c.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin"])
                 executor.brakes = Set(RetrySwitch.Brake.allCases)
                 RecoveryDesk.allowance = hourly
                 executor.control = SystemctlControl(tool: c.home + "/bin/systemctl")

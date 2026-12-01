@@ -3,7 +3,7 @@ import LampBoardCore
 @testable import LampDKit
 import TestKit
 
-/// The steps of the store this lane adds (60 to 67), on a store of before them with rows in it:
+/// The steps of the store this lane adds (60 to 68), on a store of before them with rows in it:
 /// killed at every point of each, finished by the next start, with every row as it was.
 enum RequestMigrationSuite {
 
@@ -36,7 +36,7 @@ enum RequestMigrationSuite {
     static let suite = TestSuite("lampd: this lane's steps of the store", [
 
         TestCase("killed in the middle of each step: applied whole or not at all, the copy made first, finished by the next start, every row as it was") { t in
-            t.expectEqual(mine, [60, 61, 62, 63, 64, 65, 66, 67], "the steps there are: one more is one more here")
+            t.expectEqual(mine, [60, 61, 62, 63, 64, 65, 66, 67, 68], "the steps there are: one more is one more here")
             for number in mine {
                 for point in [StoreFault.migrationBackedUp, .migrationApplied, .migrationBeforeCommit, .migrationCommitted] {
                     let name = "\(number) at \(point.rawValue)"
@@ -93,6 +93,7 @@ enum RequestMigrationSuite {
         case 66: return try raw.run("SELECT name FROM pragma_table_info('decisions')").contains { $0["name"]?.text == "proof" }
         case 65: return try !raw.run("SELECT 1 FROM sqlite_schema WHERE name IN ('requiredReviews', 'reviewCards', 'requestAliases')").isEmpty
         case 67: return try !raw.run("SELECT 1 FROM sqlite_schema WHERE name = 'workReviews'").isEmpty
+        case 68: return try !raw.run("SELECT 1 FROM sqlite_schema WHERE name = 'madeStars'").isEmpty
         default: return try !raw.run("SELECT 1 FROM sqlite_schema WHERE name IN ('reviews', 'reviewRevisions', 'reviewNotes')").isEmpty
         }
     }

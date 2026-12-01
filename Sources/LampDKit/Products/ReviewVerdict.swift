@@ -44,9 +44,10 @@ public struct ReviewVerdict {
             }
             var done: [String] = []
             if let work {
-                guard let moved = try tx.move(Engine.Work.self, item, seen: .inReview, version: work.version, event: action == .approve ? .finish : .release, by: "review").won else {
-                    throw Refused(description: "\(item) was moved a moment ago: look again")
-                }
+                let outcome = try tx.move(Engine.Work.self, item, seen: .inReview, version: work.version, event: action == .approve ? .finish : .release, by: "review")
+                // Refused by what it needs (a review the person must give, A-I41): said as it is, never as a race.
+                if case .refused(_, let why) = outcome { throw Refused(description: "\(item) is not done: \(why). Nothing was done.") }
+                guard let moved = outcome.won else { throw Refused(description: "\(item) was moved a moment ago: look again") }
                 done.append("\(item) is \(moved.state.rawValue)")
             }
             for product in looked {

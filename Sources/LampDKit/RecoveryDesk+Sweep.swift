@@ -70,6 +70,18 @@ extension RecoveryDesk {
         // A block that somebody else answers for is theirs.
         if let action = finding.facts.action, action.ownerIsPerson { return .left("its owner") }
         guard on else { return .off }
+        // The class of its last run's end decides how it is taken up (E-R20).
+        if let last = finding.facts.latest?.id, let class_ = try? TaskLedger(paths: paths).transact(now: now, { tx -> Stranded in
+            let verdict = try Self.stranded(tx, run: last, project: project, item: finding.item)
+            if case .block(let why, let attempts) = verdict { try Self.strandedNotice(tx, project: project, role: finding.role, item: finding.item, run: last, why: why, attempts: attempts) }
+            return verdict
+        }) {
+            switch class_ {
+            case .go: break
+            case .wait(let until): return .waitingUnchanged(until)
+            case .block(let why, _): return .left(why)
+            }
+        }
         // A role lampd does not start by itself: what is absent of it is said, and nothing asked.
         if !((try? Store.open(paths).read { try Self.runs($0, paths, .init(project: project, role: finding.role)) }) ?? false) { return .left(Self.notRun) }
         guard team.folder != nil, team.roles.map({ $0.contains(finding.role) || team.director == finding.role }) ?? true else { return .left("a role the team does not have") }

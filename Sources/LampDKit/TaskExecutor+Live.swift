@@ -34,7 +34,9 @@ extension TaskExecutor {
             if let team = record.team, TeamsConfig.load(paths.teamsFile).projects[team.project]?.director == team.role {
                 _ = try? SkillStore(paths: paths).update { $0.startDirector("\(team.project)/\(team.role)") }
             }
-            let given = SkillStore(paths: paths).runSkills(record), names = Set(given.map(\.name))
+            // T-O04: a first task's run has the skill its brief tells it to follow.
+            let given = SkillStore(paths: paths).runSkills(record) + [InterviewDesk.skill(paths: paths, task: record.spec.id)].compactMap { $0 }
+            let names = Set(given.map(\.name))
             return given + Self.teamSkills(paths, record).filter { !names.contains($0.name) }
         }
         // STOP is asked by itself, and a run waits for it; the rest is the role's life.
@@ -54,6 +56,7 @@ extension TaskExecutor {
                 : "Before anything else, read agents/\(team.role)/\(RoleBundle.entry) in \(record.spec.folder): it says who you are. It is too long to be given to you here."
         }
         goal = { GoalStore(paths: paths).goal($0)?.line }
+        itemGoal = { GoalStore(paths: paths).taskGoal($0) }
         RecoveryDesk.allowance = Self.recoveryAllowance(brakes: brakes)
         // A plan a run writes first is asked about when the run begins and when it ends (A-I43).
         let review = PlanReview(paths: paths, planFile: { $0.planFile })

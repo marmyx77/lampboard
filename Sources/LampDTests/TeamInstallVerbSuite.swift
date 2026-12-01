@@ -7,6 +7,11 @@ import TestKit
 enum TeamInstallVerbSuite {
 
     typealias V = SkillVerbSuite
+    struct NoRuns: RoleRuns {
+        func live(project: String) -> [RoleRun] { [] }
+        func stop(_ run: RoleRun) throws {}
+        func alive(_ run: RoleRun) -> Bool? { false }
+    }
     static func run(_ p: LampDPaths, _ args: [String], git: GitSource = .live) -> (code: Int32, text: String) { V.run(p, args, git: git) }
     static func zip(_ p: LampDPaths, _ files: [String: String], _ name: String = "t") -> String {
         let path = p.home + "/\(name).zip"
@@ -172,6 +177,29 @@ enum TeamInstallVerbSuite {
             t.expectEqual(run(p, ["team", "install", "content-machine", "--folder", folder, "--apply", "--paused"]).code, 0)
             t.expectEqual(routines(p, "content-machine").map(\.state), [.paused])
         },
+        // theirs (adapted): server/src/__tests__/company-portability.test.ts › company portability › pauses imported agents and routines when pauseAutomations is requested
+        TestCase("T-F27 T-F19 T-F21 installed paused: its roles are paused by the person's hold and «Resume all» finds them; its PROJECT.md is the goal; a one-off TASK.md is work given to its assignee") { t in
+            let p = TeamSuite.home(), folder = p.home + "/launch"
+            var files = template("product-engineering")
+            files[".lampboard.yaml"] = nil
+            files["projects/product-engineering/tasks/kickoff/TASK.md"] = "---\nname: Kickoff\nassignee: cto\nproject: product-engineering\n---\n\nWrite the first page of the plan.\n"
+            let out = run(p, ["team", "install", zip(p, files), "--folder", folder, "--apply", "--paused"])
+            t.expectEqual(out.code, 0, out.text)
+            let keeper = RoleKeeper(paths: p, runs: NoRuns(), now: { RoutineSuite.t0 })
+            let standings = (try? keeper.standings("launch")) ?? []
+            t.expectEqual(standings.map { "\($0.role) \($0.state.rawValue) \($0.holds.map(\.rawValue))" }.sorted(), ["cto paused [\"manual\"]", "qa paused [\"manual\"]", "senior-coder paused [\"manual\"]"], out.text)
+            t.expectEqual(GoalStore(paths: p).goal("launch").map { "\($0.text) \($0.owner ?? "-")" }, "The rolling backlog of product changes, reviews and fixes. cto", "the project's goal, from its PROJECT.md")
+            let item = RegistroStore(paths: p).state()["task-launch-kickoff"]?.item
+            t.expectEqual(item.map { "\($0.title) \($0.owner.key) \($0.detail ?? "")" }, "Kickoff launch/cto Write the first page of the plan.")
+            let work = try? Store.open(p).read { try $0.get(Engine.Work.self, "task-launch-kickoff") }
+            t.expectEqual(work?.role, "cto", "given to its assignee")
+            t.expect(out.text.contains("Kickoff"), out.text)
+            t.expectNil(RegistroStore(paths: p).state()["task-launch-weekly-engineering-sync"], "a recurring one is a routine, not work")
+            // Not asked paused: nothing is.
+            let q = TeamSuite.home(), other = q.home + "/launch"
+            t.expectEqual(run(q, ["team", "install", zip(q, files), "--folder", other, "--apply"]).code, 0)
+            t.expectEqual(((try? RoleKeeper(paths: q, runs: NoRuns(), now: { RoutineSuite.t0 }).standings("launch")) ?? []).filter { $0.state == .paused }.count, 0)
+        },
         // theirs: server/src/__tests__/company-portability.test.ts › company portability › exports routines as recurring task packages with Paperclip routine extensions
         TestCase("company-portability :2490 a project's routines travel as its tasks, with their times and their words, and come back the same; no key, no address, no run") { t in
             let p = TeamSuite.home(), folder = p.home + "/front-desk", out = p.home + "/out.zip"
@@ -244,7 +272,7 @@ enum TeamInstallLineSuite {
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", script.replacingOccurrences(of: TeamInstallLine.lampd, with: lampd)]
-        p.environment = ["HOME": home, "LAMPBOARD_HOME": home, "PATH": "/usr/bin:/bin"]
+        p.environment = ["HOME": home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": home, "PATH": "/usr/bin:/bin"]
         p.standardOutput = pipe
         p.standardError = pipe
         try? p.run()

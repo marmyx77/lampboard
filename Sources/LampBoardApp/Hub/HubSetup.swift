@@ -56,7 +56,7 @@ enum HubSetup {
                 return { [weak panel] in panel?.moveHere(row) }
             },
             projects: ProjectStore(),
-            hosts: { store.remoteHosts },
+            hosts: { store.remoteHosts + (HubTestNode.host.map { [$0] } ?? []) },
             liveOn: { host in Set((store.remoteSessions[host] ?? []).map(\.sessionId)) },
             holders: { id in
                 guard let host = store.state.sessions[id]?.workspace.host else { return [] }
@@ -106,6 +106,7 @@ enum HubSetup {
                               sendTeam: { host, action in line(MacToNode(team: action, at: Date()), host) }) { host, action in
             line(MacToNode(item: action, at: Date()), host)
         }
+        if let made = deps.teams { HubAutoOpen.later(made) }
         deps.teams?.isConnected = isConnected
         let crew = HubCrew(answers: crewAnswers.merge(with: HubCrewTestMachine.shared.answers).eraseToAnyPublisher()) { line, host in
             // Under a fake home the machine «test» answers what the tests told it to.

@@ -216,7 +216,7 @@ enum ArchiveCircuitSuite {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: desk.lampd.binary)
                 process.arguments = ["item", "withdraw", "--item", "shop-k\(i)", "--device", "mac", "--text", "Old"]
-                process.environment = ["HOME": desk.lampd.home, "LAMPBOARD_HOME": desk.lampd.home, "PATH": "/usr/bin:/bin"]
+                process.environment = ["HOME": desk.lampd.home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": desk.lampd.home, "PATH": "/usr/bin:/bin"]
                 process.standardOutput = FileHandle.nullDevice
                 process.standardError = FileHandle.nullDevice
                 guard (try? process.run()) != nil else { return t.fail("did not start") }

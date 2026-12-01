@@ -33,7 +33,7 @@ enum RoleKillSuite {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: binary)
         p.arguments = words
-        p.environment = ["LAMPBOARD_HOME": b.paths.home, "HOME": b.paths.home, "PATH": b.probe.bin + ":/usr/bin:/bin", "LAMPD_SYSTEMCTL": b.probe.bin + "/systemctl"]
+        p.environment = [ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": b.paths.home, "HOME": b.paths.home, "PATH": b.probe.bin + ":/usr/bin:/bin", "LAMPD_SYSTEMCTL": b.probe.bin + "/systemctl"]
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         return p
