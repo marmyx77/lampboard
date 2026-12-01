@@ -31,7 +31,9 @@ extension TaskExecutor {
             registro += failureEvents(result, record: after, failed: after.status == .failed, state: effects.state, now: now)
         }
         // Why it ended, what it moved, and how long it was given (E-E19, E-E26).
-        var evidence = ended(result, record: after, waits: after.status == .deferred, items: effects.created.count,
+        // What it put on its items is what it did, though it said nothing (A-W15).
+        let made = (try? Store.open(paths, now: { now }).read { try ProductDesk.made(by: run.id, $0).count }) ?? 0
+        var evidence = ended(result, record: after, waits: after.status == .deferred, items: effects.created.count, made: made,
                              stopBy: settling.stopRequestedAt != nil ? settling.stopBy ?? "?" : capped != nil ? RunEvidence.budget : nil)
         // A Stop somebody asked for by name: the row knows who.
         if let by = settling.stopBy, evidence.stoppedBy == nil { evidence.stopReason = RunStopReason.infer(outcome: result.outcome, code: result.failure?.code, stopBy: by) }

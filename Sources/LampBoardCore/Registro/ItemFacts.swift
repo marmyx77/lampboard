@@ -193,6 +193,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var images: [String]?
     /// The task that waits on it, by id (A-U11).
     public var task: String?
+    /// Its work's state and role, and what it made (A-A18, A-W02, A-W13): docs/10.
+    public var review: ItemReview?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep
@@ -254,6 +256,8 @@ extension ItemFacts {
         facts.delivery = row.delivery
         facts.trip = trip
         facts.request = context.request(entry)?.carried()
+        facts.review = context.review(entry)
+        if facts.review?.awaitsVerdict == true { facts.verbs += ItemReview.verbs.map(\.rawValue) }
         if facts.request?.state == RequestState.pending.rawValue, open { facts.verbs += [RegistroAction.Verb.respond, .skip, .dismiss].map(\.rawValue) }
         facts.version = entry.version
         // Each said only where it says something a reader could not work out: a line of the

@@ -54,15 +54,16 @@ public struct RunBoard: Sendable {
         return RunRow(run: run.id, project: run.project, role: run.role, item: execution?.item, account: run.account, state: run.state.rawValue,
                       attempt: tries?["k"]?.int ?? 1, tries: tries?["n"]?.int ?? 1, startedAt: run.startedAt, endedAt: run.endedAt,
                       live: run.state.isLive ? live.flatMap { $0.isExpired(at: now) ? nil : $0 } : nil,
-                      quiet: RunSilence.summary(running: run.state == .running, Self.moments(run, live),
+                      quiet: RunSilence.summary(running: run.state == .running, Self.moments(run, live, made: try ProductDesk.made(by: run.id, tx).last),
                                                 standing: RunSilence.standing(try Self.decisions(run.id, tx), at: now),
                                                 blocked: work.map { $0.state == .blocked }, at: now),
                       finalText: ended ? final(run) : nil)
     }
 
     /// From what the run wrote: its own word of it, or its row's, whichever is later.
-    static func moments(_ run: Engine.Run, _ live: RunLive?) -> RunSilence.Moments {
-        let output = [run.lastOutputAt, live?.lastOutputAt].compactMap { $0 }.max()
+    /// - Parameter made: when it last put something on its item: no silence either (A-W15).
+    static func moments(_ run: Engine.Run, _ live: RunLive?, made: Date? = nil) -> RunSilence.Moments {
+        let output = [run.lastOutputAt, live?.lastOutputAt, made].compactMap { $0 }.max()
         return .init(lastOutput: output, started: run.startedAt, created: run.createdAt)
     }
 

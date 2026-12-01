@@ -1,0 +1,134 @@
+import Foundation
+import LampBoardCore
+import TestKit
+
+/// Work in review on an item's page (A-A18, A-W02, A-W13, A-W11): what `facts.review` makes of the
+/// row, the three verbs and the box that offers them, the products' cards, and «Made».
+enum ReviewCardSuite {
+
+    typealias R = RegistroSuite
+
+    static func product(_ id: String, _ status: ProductState, title: String = "Release notes", url: String? = "https://example.com/notes",
+                        kind: String = "document", minutes: Double = 0) -> ItemReview.Product {
+        ItemReview.Product(id: id, title: title, type: "document", status: status.rawValue, reviewState: status.review, url: url, kind: kind,
+                           label: "MD", updatedAt: R.at(minutes))
+    }
+
+    /// The row of an item `q` (or `id`) whose machine says this of its work and products.
+    static func row(_ review: ItemReview?, id: String = "q", kind: ItemKind = .decided, project: String = "exit", snoozed: Bool = false,
+                    title: String? = nil) -> RegistroInboxJSON.RowPayload? {
+        var item = R.item(id, kind, project: project, role: "engineer")
+        if let title { item.title = title }
+        var events = [RegistroEvent(at: R.at(0), .created(item))]
+        if snoozed { events.append(RegistroEvent(at: R.at(1), .snoozed(item: id, until: R.at(600)))) }
+        let inbox = RegistroInbox(state: RegistroState(events: events),
+                                  context: { var c = RegistroInbox.Context(now: R.at(30), heartbeat: R.at(30), route: { _ in InboxModelSuite.live }); c.review = { _ in review }; return c }())
+        return InboxList.rows(RegistroInboxJSON.payload(inbox)).first { $0.id == id }
+    }
+
+    static func item(_ row: RegistroInboxJSON.RowPayload?) -> InboxItem? {
+        row.map { InboxItem($0, here: .init(now: R.at(30), calendar: ItemPageSuite.utc, can: Set(RegistroInboxJSON.can))) }
+    }
+
+    static let inReview = ItemReview(work: "in_review", role: "engineer", products: [product("p1", .readyForReview)])
+    static let verdicts = ["approve", "request_changes", "send_back"]
+
+    static let suite = TestSuite("Work in review on its page", [
+        // theirs: server/src/services/attention.ts#attentionService at dadbc495 (review rows: a piece of work in_review is the person's to look at)
+        TestCase("work in review: the row carries it, takes the three verdicts, and is in To do to decide, whatever its kind") { t in
+            let row = row(inReview)
+            t.expectEqual(row?.facts?.review, inReview)
+            for verb in verdicts { t.expect(row?.facts?.verbs.contains(verb) == true, "\(verb): \(row?.facts?.verbs ?? [])") }
+            t.expectEqual(row?.place?.view, "todo")
+            t.expectEqual(row?.place?.group, "decide")
+        },
+        TestCase("work not in review, or nothing said: no verdict, and the row stays where it stood") { t in
+            for review in [ItemReview(work: "todo", role: "engineer", products: [product("p1", .readyForReview)]), ItemReview(work: "done"), nil] {
+                let row = row(review)
+                t.expect(row?.facts?.verbs.contains("approve") == false, "\(String(describing: review))")
+                t.expectEqual(row?.place?.view, "done", "a decided item is told, as before")
+            }
+            t.expectNil(row(nil)?.facts?.review, "absent: the machine did not say")
+        },
+        TestCase("no work, something ready for a look: a verdict; only approved or changes asked: none") { t in
+            t.expect(row(ItemReview(products: [product("p1", .readyForReview)]))?.facts?.verbs.contains("approve") == true, "ready")
+            t.expect(row(ItemReview(products: [product("p1", .approved), product("p2", .changesRequested)]))?.facts?.verbs.contains("approve") == false, "given")
+        },
+        TestCase("put off, it stays put off: the review does not take it out of Later") { t in
+            t.expectEqual(row(inReview, kind: .question, snoozed: true)?.place?.group, "later")
+        },
+        // theirs: server/src/services/stalled-review-decisions.ts#stalledReviewDecisionService at dadbc495
+        TestCase("the box offers Approve, Request changes…, Send back, says who handed it over, and nothing without the verbs") { t in
+            guard let page = item(row(inReview)) else { return t.fail("no item") }
+            let box = page.boxes.first
+            t.expectEqual(box?.title, "engineer handed this over for your review")
+            t.expectEqual(box?.buttons.map(\.id), ["approve", "requestChanges", "sendBack"])
+            t.expectEqual(box?.buttons.map(\.title), ["Approve", "Request changes…", "Send back"])
+            t.expect(box?.text?.contains("write them in the field below first") == true, box?.text ?? "")
+            var bare = row(inReview)
+            bare?.facts?.verbs.removeAll { verdicts.contains($0) }
+            t.expect(item(bare)?.boxes.contains { $0.buttons.contains { $0.id == "approve" } } == false, "a button whose verb the machine does not take is not drawn")
+            let ready = item(row(ItemReview(role: "engineer", products: [product("p1", .readyForReview), product("p2", .readyForReview)])))
+            t.expectEqual(ready?.boxes.first?.title, "2 things engineer made wait for your review")
+        },
+        TestCase("a request for changes carries its note: none, or blank, is refused before it leaves") { t in
+            t.expectNotNil(RegistroAction(item: "q", verb: .requestChanges).problem)
+            t.expectNotNil(RegistroAction(item: "q", verb: .requestChanges, text: "   ").problem)
+            t.expectNil(RegistroAction(item: "q", verb: .requestChanges, text: "Shorter").problem)
+            t.expectNil(RegistroAction(item: "q", verb: .approve).problem)
+            t.expectNil(RegistroAction(item: "q", verb: .approve).event(at: R.at(0), device: "mac"), "the store writes it, with its work")
+        },
+        // theirs: ui/src/components/task-chat/RichWorkProductCard.tsx#stateChipFor at dadbc495
+        TestCase("each product a card: its kind's label, its title, its state in words, and a link only to a web address") { t in
+            let review = ItemReview(work: "in_review", role: "engineer", products: [
+                product("p1", .readyForReview), product("p2", .changesRequested, title: "Logo", url: "file:///etc/passwd", kind: "image"),
+                product("p3", .merged, title: "PR 12", url: nil, kind: "link"),
+            ])
+            guard let lines = item(row(review))?.products else { return t.fail("no item") }
+            t.expectEqual(lines.map(\.title), ["Release notes", "Logo", "PR 12"])
+            t.expectEqual(lines.map(\.status), ["Waiting for your review", "Changes requested", "Merged"])
+            t.expectEqual(lines.map(\.tone), [.asks, .bad, .good])
+            t.expectEqual(lines.map { $0.link?.absoluteString }, ["https://example.com/notes", nil, nil])
+            t.expectEqual(lines.first?.label, "MD")
+        },
+        TestCase("a document's title is no file name: «Release notes 2.4» is drawn MD, not «4»") { t in
+            var row = Engine.Product(id: "p1", item: "q", project: "exit", type: .document, provider: "agent", title: "Release notes 2.4", at: R.at(0))
+            t.expectEqual(ItemReview.Product(row).label, "MD")
+            row.type = .artifact
+            row.title = "launch-cut.mp4"
+            t.expectEqual(ItemReview.Product(row).label, "MP4")
+            t.expectEqual(ItemReview.Product(row).kind, "video")
+        },
+        TestCase("what a row carries of its review survives the link as the apps decode it") { t in
+            guard let row = row(inReview) else { return t.fail("no row") }
+            let encoder = JSONEncoder()
+            encoder.dateEncodingStrategy = .iso8601
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let back = (try? encoder.encode(row)).flatMap { try? decoder.decode(RegistroInboxJSON.RowPayload.self, from: $0) }
+            t.expectEqual(back?.facts?.review, inReview)
+            // An app of before reads the row without it.
+            let old = (try? encoder.encode(row)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            t.expect((old?["facts"] as? [String: Any])?["review"] != nil, "it travels under facts")
+        },
+        // theirs: server/src/__tests__/company-artifacts-service.test.ts › companyArtifactsService › groups artifacts by task after applying media, project, and search filters
+        TestCase("Made: grouped by item, newest first, drafts and archived left out, by project, kind and words") { t in
+            let a = row(ItemReview(products: [product("a1", .approved, title: "Notes", minutes: 5), product("a2", .draft, title: "Sketch", minutes: 9)]), id: "a", project: "shop", title: "Write notes")
+            let b = row(ItemReview(products: [product("b1", .merged, title: "Cut", kind: "video", minutes: 20), product("b2", .archived, minutes: 25),
+                                              product("b3", .active, title: "Teaser", kind: "video", minutes: 12)]), id: "b", project: "blog", title: "Edit the cut")
+            let c = row(ItemReview(work: "todo"), id: "c", project: "mail")
+            let rows = [a, b, c].compactMap { $0 }
+            let all = ProductGallery(rows)
+            t.expectEqual(all.groups.map(\.id), ["b", "a"])
+            t.expectEqual(all.groups.first?.products.map(\.id), ["b1", "b3"])
+            t.expectEqual(all.groups.last?.products.map(\.id), ["a1"])
+            t.expectEqual(all.projects, ["blog", "shop"])
+            t.expectEqual(all.count, 3)
+            t.expectEqual(ProductGallery(rows, project: "shop").groups.map(\.id), ["a"])
+            t.expectEqual(ProductGallery(rows, kind: "video").count, 2)
+            t.expectEqual(ProductGallery(rows, search: "TEASER").groups.first?.products.map(\.id), ["b3"])
+            t.expectEqual(ProductGallery(rows, search: "write").groups.map(\.id), ["a"], "its item's title finds it too")
+            t.expect(ProductGallery([c].compactMap { $0 }).groups.isEmpty, "nothing made: nothing shown")
+        },
+    ])
+}

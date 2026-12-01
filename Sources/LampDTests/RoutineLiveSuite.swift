@@ -32,7 +32,7 @@ enum RoutineLiveSuite {
             let p = home(), clock = R.Clock()
             guard let (d, r, _) = RoutineMoreSuite.scheduled(t, p, clock, cron: "0 * * * *") else { return }
             let round = RoutineRound.live(paths: p, config: config(p), now: { clock.now })
-            t.expect(round.dispatch != nil && round.wake != nil, "its hands")
+            t.expect(round.dispatch != nil && round.wake == nil, "its hands: a run carried out; a role's clock is the teams' round's alone")
             // Run now, as another role and with more words.
             let once = try? d.fire(r.id, key: nil, once: .init(role: "ceo", alsoSay: "Only the totals."), by: "you")
             let out = try? round.run(now: { clock.now })

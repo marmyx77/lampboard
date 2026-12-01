@@ -44,24 +44,27 @@ public struct RunLiveness: Codable, Equatable, Sendable {
     // theirs: server/src/services/run-liveness.ts#RunLivenessEvidenceInput at dadbc495
     public struct Evidence: Equatable, Sendable {
         public var items: Int, notes: Int, files: Int, plans: Int, tools: Int, folders: Int
+        /// What it put on its item to be looked at: a pull request, a page, a document (A-W15).
+        public var products: Int
         public var latestAt: Date?
 
         /// - Parameters:
         ///   - tools: tools that did something; one that only read moved nothing.
         ///   - folders: workspaces made, which is preparation and no progress.
-        public init(items: Int = 0, notes: Int = 0, files: Int = 0, plans: Int = 0, tools: Int = 0, folders: Int = 0, latestAt: Date? = nil) {
+        public init(items: Int = 0, notes: Int = 0, files: Int = 0, plans: Int = 0, tools: Int = 0, folders: Int = 0, products: Int = 0, latestAt: Date? = nil) {
             (self.items, self.notes, self.files) = (max(0, items), max(0, notes), max(0, files))
+            self.products = max(0, products)
             (self.plans, self.tools, self.folders) = (max(0, plans), max(0, tools), max(0, folders))
             self.latestAt = latestAt
         }
 
         // theirs: server/src/services/run-liveness.ts#hasConcreteActionEvidence at dadbc495
-        public var isConcrete: Bool { items + notes + files + tools > 0 }
+        public var isConcrete: Bool { items + notes + files + products + tools > 0 }
 
         // theirs: server/src/services/run-liveness.ts#evidenceReason at dadbc495
         var words: String {
             func said(_ n: Int, _ one: String) -> String? { n > 0 ? "\(n) \(one)\(n == 1 ? "" : "s")" : nil }
-            return [said(items, "item"), said(notes, "note"), said(files, "file"), said(folders, "workspace"), said(tools, "action")].compactMap { $0 }.joined(separator: ", ")
+            return [said(items, "item"), said(notes, "note"), said(files, "file"), said(products, "product"), said(folders, "workspace"), said(tools, "action")].compactMap { $0 }.joined(separator: ", ")
         }
     }
 

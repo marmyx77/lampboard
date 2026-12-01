@@ -178,6 +178,31 @@ draws each row as ever. The rows stay where they are, all of them; an app folds.
 | `lead` | the id of the row that leads it; on the lead, its own id |
 | `evidence` | on the lead only, what comes with it in order, each `id`, `label` («Blocked by this run»…), `title`, `detail`; empty elsewhere |
 
+## Work in review, and what it made *(A-A18, A-W02, A-W13)*
+
+A row whose item is a piece of work, or made something, carries `facts.review`, an addition:
+absent, its machine did not say; an app that does not know it draws the row as ever.
+
+| field of `facts.review` | |
+|---|---|
+| `work` | the work's state: `backlog`, `todo`, `in_progress`, `in_review`, `blocked`, `done`, `cancelled`; absent when the item is no piece of work |
+| `role` | the role it is given to |
+| `products` | what it made, oldest first: `id`, `title`, `type` (`preview_url`, `runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`), `status` (`draft`, `active`, `ready_for_review`, `approved`, `changes_requested`, `merged`, `closed`, `failed`, `archived`), `reviewState` read from it (`none`, `needs_review`, `approved`, `changes_requested`), `url` (a web address, else absent), the card's `kind` and `label` (`ProductArt`), `file`, `updatedAt` |
+
+While its work is `in_review`, or, with no work, something it made is `ready_for_review`, an open
+row not put off is in To do, group `decide`, and `facts.verbs` has the verdict's three verbs:
+
+| verb | carries | |
+|---|---|---|
+| `approve` | | the work `done`, what it made that waits for a look `approved`, the item closed |
+| `request_changes` | `text`, the note: required | the work back to `todo`, what it made `changes_requested`, the note in `thread` as the person's, its role woken with where the note is and never its words |
+| `send_back` | | the work back to `todo`, its role woken |
+
+They are the person's alone: refused to an agent, `invalid`. One write of the store; a second
+verdict on the same review is refused `invalid` («not in review»). From a terminal, `lampd work
+verdict`; from the phone's key, `lampd item approve|request-changes|send-back --device`. The
+Mac's «Made» lists what the rows it carries made, by item, drafts and archived ones left out.
+
 ## A request: a form beside the row *(D237)*
 
 An item that asks with a form has `facts.request`; `payload.can` says `request`. Without

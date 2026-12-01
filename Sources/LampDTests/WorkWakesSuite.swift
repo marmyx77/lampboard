@@ -192,6 +192,38 @@ enum WorkWakesSuite {
             }
         },
 
+        TestCase("G8, E-W14: the answer to a role's question, given while the role is woken for a piece of work, is read by that run and delivered") { t in
+            with(t, []) { s in
+                WorkF.item(s.p, "q1", at: s.now)
+                s.item("a")
+                s.now += 100
+                _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                WorkF.answer(s.p, "q1", "yes, the box one", at: s.now)
+                let read = s.settle(4).joined()
+                t.expect(read.contains("yes, the box one"), "the run carries the answer: \(read)")
+                t.expectEqual(s.m.wakes().filter { $0.reason == "person_answered" }.map { "\($0.item ?? "?") \($0.state.rawValue)" }, ["q1 delivered"])
+                let q1 = RegistroStore(paths: s.p).state()["q1"]
+                t.expect(q1?.delivery.delivered == true, "the card says it arrived: \(String(describing: q1?.delivery)) runs \(s.runs()) wakes \(s.m.wakes().map { "\($0.role) \($0.reason) \($0.item ?? "-") \($0.state.rawValue) \($0.run ?? "-")" })")
+            }
+        },
+
+        TestCase("G8: what came of a role's request is never behind its piece of work: the one run about the work reads it") { t in
+            with(t, []) { s in
+                s.item("a")
+                _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                let at = s.now + 1
+                try? Store.open(s.p, now: { at }).write { tx in
+                    _ = try WakeDesk.request(tx, WakeDesk.make(.init(project: "shop", role: "qa"), .interactionResolved, source: .automation, item: "r1",
+                                                               payload: .object(["text": .string("r1 was accepted by the person.")]), by: .person, "phone",
+                                                               key: "interaction:r1:accepted", at: at))
+                }
+                let read = s.settle(4).joined()
+                t.expect(read.contains("r1 was accepted by the person."), read)
+                t.expectEqual(s.runs("qa"), ["qa succeeded"], "one run, about the work, with it")
+                t.expectEqual(s.m.wakes().filter { $0.reason == "interaction_resolved" }.map(\.state), [.delivered])
+            }
+        },
+
         TestCase("E-W9: two answers to two questions of one role are two receipts, both read") { t in
             with(t, []) { s in
                 for id in ["q1", "q2"] { WorkF.item(s.p, id, at: s.now) }

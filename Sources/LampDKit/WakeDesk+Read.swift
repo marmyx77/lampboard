@@ -55,9 +55,10 @@ extension WakeDesk {
             footing.entries = self.entries(state, scope, since: try Self.lastRead(tx, scope), now: tx.at)
             footing.hears = Set(footing.entries.filter { $0.reason == .personAnswered }.map(\.item))
         }
-        let entries = record.item == nil ? footing.entries : []
+        // About a piece of work, it reads that, and the answers that are its own to hear (G8, E-W14).
+        let entries = record.item == nil ? footing.entries : footing.entries.filter { $0.reason == .personAnswered && footing.hears.contains($0.item) }
         let keys = Set(entries.map(\.key))
-        if record.item == nil { try Self.derive(tx, scope, entries, since: nil) }
+        try Self.derive(tx, scope, entries, since: nil)
         // What the person stopped is read again at their word.
         let lifted = before.contains(where: Self.isPersons)
         for wake in try Self.wakes(tx, scope, Self.waiting) where Self.reason(wake).isDerived && wake.idempotencyKey.map(keys.contains) == true
@@ -147,7 +148,16 @@ extension WakeDesk {
     /// being given, is not said to it a second time.
     func entries(_ state: RegistroState, _ scope: Scope, since: Date?, now: Date) -> [RegistroDigest.Entry] {
         var all = RegistroDigest.entries(state, project: scope.project, since: since, now: now, director: scope.role)
-        if !Self.isDirector(paths, scope) {
+        if Self.isDirector(paths, scope), TeamWaker.runsRoles(paths, project: scope.project) {
+            // The answer to a role's own question is that role's to hear when lampd runs it: the
+            // director reading it would take its wake's key, and the role would never hear it (G8).
+            let reach = ItemReach(paths: paths, state: state)
+            let roles = Set(TeamsConfig.load(paths.teamsFile).projects[scope.project]?.roles ?? [])
+            all = all.filter { one in
+                guard one.reason == .personAnswered, let entry = state[one.item], let owner = Self.hearer(entry, reach: reach, roles: roles) else { return true }
+                return owner == scope.role
+            }
+        } else if !Self.isDirector(paths, scope) {
             // What is of class in the project is its director's to read; a role has what is its own.
             let reach = ItemReach(paths: paths, state: state)
             all = all.filter { one in
@@ -160,6 +170,12 @@ extension WakeDesk {
             guard one.reason == .personAnswered, let entry = state[one.item] else { return true }
             return !((entry.delivery.delivered || entry.delivery.unknown) && reach.answers(scope.role, for: entry))
         }
+    }
+
+    /// The role of the team an answer is for, when it is one lampd runs.
+    static func hearer(_ entry: RegistroState.Entry, reach: ItemReach, roles: Set<String>) -> String? {
+        let role = entry.ownerGoneTo ?? entry.item.owner.role
+        return role.flatMap { roles.contains($0) && reach.answers($0, for: entry) ? $0 : nil }
     }
 
     /// The answer is this role's to hear, and nothing has carried it.

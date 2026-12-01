@@ -35,6 +35,8 @@ enum HubTeamPage: Equatable {
     case role(HubProjectRef, String)
     /// What was spent, the caps, the accounts (mock 5): no project's.
     case usage
+    /// What the items made, by item (A-W11).
+    case made
     /// Recurring work, one of it, and the sheet that makes one (parity mock 6).
     case recurring
     case routine(RecurringRef)

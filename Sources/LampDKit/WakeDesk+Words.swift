@@ -12,8 +12,11 @@ extension WakeDesk {
     }
 
     /// Woken by its clock: what it checks at each such wake, and what it found last (R18).
-    static func standing(_ tx: StoreTransaction, _ scope: Scope, _ wakes: [Engine.Wake]) throws -> String? {
+    /// - Parameter whySaid: the wakes' «why» is in the words already, and with it what the
+    ///   clock carried (WakeRound.timers): then they are said once, there. A director's words say no «why».
+    static func standing(_ tx: StoreTransaction, _ scope: Scope, _ wakes: [Engine.Wake], whySaid: Bool = false) throws -> String? {
         guard wakes.contains(where: { reason($0) == .timer }) else { return nil }
+        if whySaid, wakes.contains(where: { if case .object(let o)? = $0.payload, case .bool(true)? = o["standing"] { return true } else { return false } }) { return nil }
         return StandingCheck.guidance(try RoutineDesk.standing(tx, project: scope.project, role: scope.role), stamp: EngineRowCodec.stamp)
     }
 
@@ -49,7 +52,7 @@ extension WakeDesk {
         let words = wakes.compactMap { wake in Self.words(wake).map { WakeWords.Message(id: wake.id, by: wake.actor, at: wake.requestedAt, text: $0) } }
         if !words.isEmpty { parts.append("Said to you:\n" + WakeWords.render(words, more: read).joined(separator: "\n")) }
         if !lines.isEmpty { parts.append(Untrusted.quoted(WakeWords.cut(lines.joined(separator: "\n"), WakeWords.descriptionChars, more: read))) }
-        if let checks = try standing(tx, scope, wakes) { parts.append(checks) }
+        if let checks = try standing(tx, scope, wakes, whySaid: true) { parts.append(checks) }
         if let id = item?.item.id {
             parts.append("""
             When you stop, leave it where it stands: lampd item resolve --item \(id) --by \(scope.role) when it is done, lampd work review --item \(id) when somebody must look at it, \

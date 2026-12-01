@@ -77,6 +77,8 @@ public struct RegistroInbox: Sendable {
         public var taskClosed: @Sendable (RegistroState.Entry) -> Bool = { _ in false }
         /// The task that waits on the item, by id (A-U11).
         public var task: @Sendable (RegistroState.Entry) -> String? = { _ in nil }
+        /// Its work and what it made, as this machine's store has them (A-A18, A-W02).
+        public var review: @Sendable (RegistroState.Entry) -> ItemReview? = { _ in nil }
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
@@ -222,6 +224,10 @@ public struct RegistroInbox: Sendable {
         row.facts?.task = context.task(entry)
         let pictures = (entry.item.slots ?? []).filter(Self.isPicture) + entry.thread.flatMap { ($0.message.files ?? []).map(\.name) }.filter(Self.isPicture)
         row.facts?.images = pictures.isEmpty ? nil : Array(pictures.prefix(AttentionExcerpt.images))
+        // Work handed over for a look waits on the one person who looks: To do, at once (A-A18).
+        if entry.isOpen, entry.archive == nil, entry.snoozedUntil.map({ $0 <= context.now }) ?? true, row.facts?.review?.awaitsVerdict == true {
+            row.place = ItemPlace(.decide, .todo, .decide)
+        }
     }
 
     static func isPicture(_ name: String) -> Bool {

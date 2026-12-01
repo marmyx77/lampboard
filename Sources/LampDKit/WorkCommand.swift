@@ -7,6 +7,7 @@ import LampBoardCore
 ///   lampd work take --item id [--expect state,…]         the item in this run's hands: exit 0 taken, 3 somebody else's (do not ask again)
 ///   lampd work release|review --item id                  given back to be done, or handed over to be looked at
 ///   lampd work verdict --item id --approve | --changes --note n | --back   the person's word on work in review (A-A18)
+///   lampd work review-policy --item id --policy anyone|not_creator|human_only   who may give that word (A-I27)
 ///   lampd work block --item id --on id,…                 it waits for these, and this run lets it go
 ///   lampd work assign --item id --to role [--priority p] [--backlog]   given to a role: the person's, or its team's director's
 ///   lampd work depends --item id --on id,…               what it waits for (none: nothing)
@@ -40,6 +41,7 @@ public enum WorkCommand {
             case "release": return try letGo(paths, item, .release, caller, now: now)
             case "review": return try letGo(paths, item, .review, caller, now: now)
             case "verdict": return try verdict(paths, item, o, caller, now: now)
+            case "review-policy": return try reviewPolicy(paths, item, o, caller, now: now)
             case "block": return try block(paths, item, on: list(o.value("on")), caller, now: now)
             case "assign":
                 guard let role = o.value("to")?.trimmed.nilIfEmpty else { return Output(text: "work assign needs --to", code: 2) }
@@ -54,7 +56,7 @@ public enum WorkCommand {
                 try CheckoutDesk.part(tx, item, of: parent, by: caller, state: state)
                 return parent.map { "\(item) is part of \($0)" } ?? "\(item) is part of nothing"
             }
-            default: return Output(text: "lampd work show|take|release|review|verdict|block|assign|depends|part|session|timer|messages|edit|discard|order|now", code: 2)
+            default: return Output(text: "lampd work show|take|release|review|verdict|review-policy|block|assign|depends|part|session|timer|messages|edit|discard|order|now", code: 2)
             }
         } catch let refused as CheckoutDesk.Refused {
             return Output(text: refused.description, code: 2)
@@ -95,11 +97,17 @@ public enum WorkCommand {
     }
 
     static func letGo(_ paths: LampDPaths, _ item: String, _ event: WorkState.Event, _ caller: WorkCaller, now: Date) throws -> Output {
-        let (id, _) = try runOnly(caller)
+        let (id, scope) = try runOnly(caller)
         let state = RegistroStore(paths: paths).state()
         // In review only where somebody has the next step (A-M07).
         if event == .review, let no = try Store.open(paths).read({ tx in try noReviewPath(tx, item, run: id, state: state) }) { return Output(text: no, code: 3) }
-        let why = try TaskLedger(paths: paths).transact(now: now) { tx in try CheckoutDesk.letGo(tx, item, run: id, event: event, by: "work") }
+        let why = try TaskLedger(paths: paths).transact(now: now) { tx -> Checkout.Refusal? in
+            let before = try tx.get(Engine.Work.self, item)?.state
+            let why = try CheckoutDesk.letGo(tx, item, run: id, event: event, by: "work")
+            // Who handed it over, for its review rule (A-I27).
+            if why == nil, event == .review, before != .inReview { try WorkReviewDesk.handedOver(tx, item, by: "\(scope.project)/\(scope.role)") }
+            return why
+        }
         if let why { return Output(text: "\(why.code): \(why.words(item))", code: 3) }
         return Output(text: event == .review ? "\(item) is to be looked at" : "\(item) is let go", code: 0)
     }
@@ -179,6 +187,8 @@ public enum WorkCommand {
         let item: String, project: String, state: WorkState
         let role: String?, run: String?, since: String?, priority: String
         let waitsFor: [String], partOf: String?
+        /// Who may give the verdict on it, and who handed it over (A-I27).
+        let reviewPolicy: String, sentForReviewBy: String?
         /// Where it stands, said of one item alone.
         let summary: String?
     }
@@ -191,6 +201,7 @@ public enum WorkCommand {
                 Wire(item: row.item, project: row.project, state: row.state, role: row.role, run: row.run, since: row.lockedAt.map(EngineRowCodec.stamp),
                      priority: row.priority, waitsFor: try tx.unresolvedBlockers(of: row.item),
                      partOf: try tx.query("SELECT other FROM workLinks WHERE item = ? AND kind = 'child_of'", [.text(row.item)]).first?["other"]?.text,
+                     reviewPolicy: try WorkReviewDesk.standing(tx, row.item).policy.rawValue, sentForReviewBy: try WorkReviewDesk.standing(tx, row.item).requester,
                      summary: item == nil ? nil : try tx.summary(row.item))
             }
         }

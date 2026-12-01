@@ -103,7 +103,9 @@ extension RequestDesk {
         }
         let asked = ResolverPolicy.Asked(agent: Self.agent(of: entry.item, run: row.sourceRun), run: row.sourceRun, toAgent: row.addressee,
                                          policy: ResolverPolicy.snapshot(column: row.resolver))
-        let verdict = ResolverPolicy.evaluate(.agent(agent, run: run), asked, governed: ResolverPolicy.isGoverned(request))
+        // A verdict on work in review: the work's own rule narrows it (A-I27).
+        let review = (try? Store.open(paths).read { tx in try WorkReviewDesk.verdict(on: row, tx, entry: entry)?.standing }) ?? nil
+        let verdict = ResolverPolicy.evaluate(.agent(agent, run: run), asked, restriction: review.flatMap(WorkReviewRule.restriction), governed: ResolverPolicy.isGoverned(request))
         if case .denied(_, let code, let words) = verdict { return .refused(code: code.rawValue, words: words) }
         return nil
     }
