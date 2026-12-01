@@ -190,9 +190,9 @@ enum GeminiRunSuite {
         TestCase("gemini-local-execute.test.ts:225, :317 a run's words, and its ends read into the contract") { t in
             let words = GeminiInvocation.arguments(spec(session: "3f0c1c5e-0000-4000-8000-000000000001", model: "gemini-2.5-pro"), prompt: "P", resume: "3f0c1c5e-0000-4000-8000-000000000001")
             t.expectEqual(words, ["--output-format", "stream-json", "--resume", "3f0c1c5e-0000-4000-8000-000000000001", "--model", "gemini-2.5-pro",
-                                  "--approval-mode", "yolo", "--sandbox=none", "--prompt", "P"])
+                                  "--approval-mode", "auto_edit", "--sandbox=none", "--prompt", "P"], "never yolo by default")
             t.expectEqual(GeminiInvocation.arguments(spec(model: "auto", settings: ["sandbox": .bool(true), "approvalMode": .string("default")]), prompt: "P", resume: nil),
-                          ["--output-format", "stream-json", "--sandbox", "--prompt", "P"])
+                          ["--output-format", "stream-json", "--approval-mode", "default", "--sandbox", "--prompt", "P"])
             let passed = result([#"{"type":"init","session_id":"s-1"}"#, #"{"type":"message","role":"assistant","content":"done"}"#,
                                  #"{"type":"result","status":"success","stats":{"input_tokens":5,"output_tokens":2}}"#])
             t.expectEqual(passed.outcome, .pass)
@@ -204,21 +204,33 @@ enum GeminiRunSuite {
             t.expectEqual(result([], stderr: "Error: unknown session 'x'", exit: 1, spec: spec(session: "3f0c1c5e-0000-4000-8000-000000000001")).failure?.code, .unknownSession)
             t.expectEqual(result([#"{"type":"result","status":"success"}"#]).failure?.code, .emptyResult, "nothing said is no answer")
         },
+        TestCase("what a run may do is the person's grant: yolo only with skip, edits with edits, Gemini's asking otherwise; its sandbox when confined") { t in
+            let words = GeminiInvocation.arguments(spec(settings: ["approvalMode": .string("default")]), prompt: "P", resume: nil)
+            func with(_ g: RunGrant) -> [String] { GeminiInvocation.granted(words, g) }
+            t.expectEqual(with(RunGrant(permissions: .skip)), ["--output-format", "stream-json", "--approval-mode", "yolo", "--sandbox=none", "--prompt", "P"])
+            t.expectEqual(with(RunGrant()), ["--output-format", "stream-json", "--approval-mode", "auto_edit", "--sandbox=none", "--prompt", "P"])
+            for p in [RunGrant.Permissions.plan, .auto] { t.expectEqual(with(RunGrant(permissions: p)).dropFirst(3).first, "default", p.rawValue) }
+            t.expectEqual(with(RunGrant(permissions: .list, tools: ["Read"])).dropFirst(3).first, "default")
+            t.expectEqual(with(RunGrant(permissions: .skip, confine: .folder)), ["--output-format", "stream-json", "--approval-mode", "yolo", "--sandbox", "--prompt", "P"])
+            t.expect(!with(RunGrant(permissions: .edits)).contains("yolo"), "never yolo without skip")
+            t.expect(GeminiInvocation.isRun(tool: "/x/gemini", arguments: []) && !GeminiInvocation.isRun(tool: "/x/claude", arguments: ["-p", "--output-format", "stream-json"]))
+        },
         TestCase("an agent of the registry, by its own name and by a role's") { t in
             t.expectEqual(AgentRegistry().find(role: RoleSettings.Agent.gemini)?.type, .gemini)
             t.expectEqual(AgentChoice(RoleSettings.Agent.gemini).program, "gemini")
             t.expectNil(spec(session: "s-1").problem, "a word is a session")
             t.expectEqual(spec(session: "a b").problem, "a Gemini session is its id")
-            t.expectEqual(spec(settings: ["approvalMode": .string("everything")]).problem, "settings.approvalMode is one of default, auto_edit, yolo")
+            t.expectEqual(spec(settings: ["approvalMode": .string("everything")]).problem, "settings.approvalMode is one of default, auto_edit")
+            t.expectEqual(spec(settings: ["approvalMode": .string("yolo")]).problem, "settings.approvalMode is one of default, auto_edit", "yolo is the grant's alone")
             t.expectEqual(TaskSpec(id: "t", adapter: .gemini, folder: "/w", instructions: "x", effort: "high").problem, "Gemini CLI takes no effort")
         },
     ])
 
     static let probe = TestSuite("Gemini CLI: its hello read", [
         TestCase("the hello asks with Gemini's own approvals, so it changes nothing; the model only when one is named") { t in
-            t.expectEqual(GeminiEnvironmentTest.arguments(model: ""), ["--output-format", "stream-json", "--sandbox=none", "--prompt", "Respond with hello."])
+            t.expectEqual(GeminiEnvironmentTest.arguments(model: ""), ["--output-format", "stream-json", "--approval-mode", "default", "--sandbox=none", "--prompt", "Respond with hello."])
             t.expectEqual(GeminiEnvironmentTest.arguments(model: "gemini-2.5-pro"),
-                          ["--output-format", "stream-json", "--model", "gemini-2.5-pro", "--sandbox=none", "--prompt", "Respond with hello."])
+                          ["--output-format", "stream-json", "--model", "gemini-2.5-pro", "--approval-mode", "default", "--sandbox=none", "--prompt", "Respond with hello."])
         },
         // theirs: server/src/__tests__/gemini-local-adapter-environment.test.ts › gemini_local environment diagnostics › classifies quota exhaustion as a quota warning instead of a generic failure
         TestCase("gemini-local-adapter-environment.test.ts:108 quota wins over a timeout and a failure; then sign-in; then failed") { t in

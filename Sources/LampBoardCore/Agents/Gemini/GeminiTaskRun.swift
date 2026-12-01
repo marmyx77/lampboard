@@ -15,7 +15,8 @@ public enum GeminiInvocation {
     public static let known = [auto, "gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools", "gemini-3.8-flash", "gemini-3.7-flash",
                                "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview",
                                "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
-    public static let approvals = ["default", "auto_edit", "yolo"]
+    /// What a spec may ask of it: never `yolo`, which only the role's grant gives (`granted`).
+    public static let approvals = ["default", "auto_edit"]
 
     static let settings = [
         AgentSetting("sandbox", .bool, "Gemini's own sandbox"),
@@ -28,16 +29,48 @@ public enum GeminiInvocation {
     }
 
     // theirs: packages/adapters/gemini-local/src/server/execute.ts#execute (buildArgs) at dadbc495
-    /// The run's words: the prompt is the last of them, never standard input.
+    /// The run's words: the prompt is the last of them, never standard input. Changed: theirs always
+    /// passes `yolo`; here edits are accepted and nothing else is done without asking, as a run with
+    /// no grant is everywhere, until the person's grant says more (`granted`).
     public static func arguments(_ spec: TaskSpec, prompt: String, resume: String?) -> [String] {
         var out = ["--output-format", "stream-json"]
         if let resume { out += ["--resume", resume] }
         let model = (spec.model ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if !model.isEmpty, model != auto { out += ["--model", model] }
-        let approval = spec.text("approvalMode") ?? "yolo"
-        if approval != "default" { out += ["--approval-mode", approval] }
+        out += ["--approval-mode", spec.text("approvalMode") ?? "auto_edit"]
         out.append(spec.flag("sandbox") == true ? "--sandbox" : "--sandbox=none")
         return out + ["--prompt", prompt]
+    }
+
+    /// Whether a command line is a Gemini run's.
+    public static func isRun(tool: String, arguments: [String]) -> Bool {
+        (tool as NSString).lastPathComponent == "gemini" || (arguments.starts(with: ["--output-format", "stream-json"]) && arguments.contains("--prompt"))
+    }
+
+    /// A run's words with what the person granted its role (`lampd grant`): `yolo` only with
+    /// skip, edits accepted with edits, Gemini's own asking otherwise; its sandbox whenever the
+    /// grant confines it. What the spec said of either is replaced.
+    public static func granted(_ arguments: [String], _ grant: RunGrant) -> [String] {
+        guard let prompt = arguments.lastIndex(of: "--prompt") else { return arguments }
+        var head: [String] = [], i = 0
+        let before = Array(arguments[..<prompt])
+        while i < before.count {
+            switch before[i] {
+            case "--approval-mode" where i + 1 < before.count: i += 2
+            case "--sandbox", "--sandbox=none", "--yolo", "-y": i += 1
+            default:
+                head.append(before[i])
+                i += 1
+            }
+        }
+        let approval: String
+        switch grant.permissions {
+        case .skip: approval = "yolo"
+        case .edits: approval = "auto_edit"
+        case .plan, .auto, .list: approval = "default"
+        }
+        let sandbox = grant.confine == .folder || arguments.contains("--sandbox")
+        return head + ["--approval-mode", approval, sandbox ? "--sandbox" : "--sandbox=none"] + Array(arguments[prompt...])
     }
 
     // theirs: packages/adapters/gemini-local/src/server/execute.ts#buildGeminiHeadlessEnv at dadbc495

@@ -37,7 +37,9 @@ struct GrantedProcess: TaskProcess {
 
     func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
         var granted = invocation, notes: [String] = []
-        let isClaude = invocation.arguments.contains("stream-json")
+        // Gemini's stream is stream-json too: its words for a grant are its own (T-L10).
+        let isGemini = GeminiInvocation.isRun(tool: invocation.tool, arguments: invocation.arguments)
+        let isClaude = !isGemini && invocation.arguments.contains("stream-json")
         var mcpFile: String?
         defer { if let mcpFile { try? FileManager.default.removeItem(atPath: mcpFile) } }
         if isClaude {
@@ -50,7 +52,11 @@ struct GrantedProcess: TaskProcess {
                 notes += missing.map { "the MCP server «\($0)» is not one its account has: the run goes on without" }
             }
         }
-        if grant.confine == .folder { granted = try confined(granted, isClaude: isClaude, mcpFile: mcpFile) }
+        if isGemini {
+            granted.arguments = GeminiInvocation.granted(granted.arguments, grant)
+            if grant.confine == .folder { notes.append("confined by Gemini's own sandbox, as its grant says") }
+        }
+        if grant.confine == .folder, !isGemini { granted = try confined(granted, isClaude: isClaude, mcpFile: mcpFile) }
         var output = try inner.run(granted, deadline: deadline, line: line)
         output.notes = notes + output.notes
         return output

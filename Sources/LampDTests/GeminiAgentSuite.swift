@@ -35,12 +35,12 @@ enum GeminiAgentSuite {
     static let suite = TestSuite("lampd: Gemini CLI, run", [
         // theirs: server/src/__tests__/gemini-local-execute.test.ts › gemini execute › passes prompt via --prompt and injects paperclip env vars
         // theirs: server/src/__tests__/gemini-local-execute.test.ts › gemini execute › always passes --approval-mode yolo
-        TestCase("gemini-local-execute.test.ts:142, :225 the prompt as its last word, the role's text before it, yolo, no sandbox, a headless terminal") { t in
+        TestCase("gemini-local-execute.test.ts:142, :225 the prompt as its last word, the role's text before it, edits accepted (changed: never yolo by default), no sandbox, a headless terminal") { t in
             let f = folder(passes())
             defer { try? FileManager.default.removeItem(atPath: f) }
             let r = run(f) { $0.appendSystemPrompt = "You are QA."; $0.model = "gemini-2.5-pro" }
             t.expectEqual([r.outcome.rawValue, r.text, r.session ?? "", r.adapter.rawValue], ["pass", "Done.", session, "gemini"], r.failure?.detail ?? "")
-            t.expectEqual(FakeCodex.args(f), ["--output-format", "stream-json", "--model", "gemini-2.5-pro", "--approval-mode", "yolo", "--sandbox=none",
+            t.expectEqual(FakeCodex.args(f), ["--output-format", "stream-json", "--model", "gemini-2.5-pro", "--approval-mode", "auto_edit", "--sandbox=none",
                                               "--prompt", "You are QA.", "Write it."], "a line each, the empty one left out")
             t.expectEqual(FakeCodex.read(f, "pwd"), f + "/work\n")
             let env = FakeCodex.read(f, "env").split(separator: "\n").map(String.init)
@@ -78,6 +78,42 @@ enum GeminiAgentSuite {
         },
     ])
 
+    final class Seen: TaskProcess, @unchecked Sendable {
+        var tool = "", args: [String] = []
+        func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
+            (tool, args) = (invocation.tool, invocation.arguments)
+            return TaskProcessOutput(status: 0, stdout: "", stderr: "")
+        }
+    }
+
+    static let granted = TestSuite("lampd: Gemini CLI's run, as its role was granted", [
+        TestCase("the person's grant, said in Gemini's words: yolo only with skip; edits with edits; its own asking for the rest; confined, its own sandbox, never Claude Code's words") { t in
+            let home = NSTemporaryDirectory() + "gemini-grant-\(UUID().uuidString)"
+            defer { try? FileManager.default.removeItem(atPath: home) }
+            let call = AgentCall(spec: TaskSpec(id: "g", adapter: .gemini, folder: home + "/work", instructions: "x"), process: LiveTaskProcess(), environment: ["HOME": home])
+            let invocation = GeminiAgent.invocation(call, gemini: home + "/bin/gemini")
+            func run(_ grant: RunGrant) -> Seen {
+                let seen = Seen()
+                _ = try? GrantedProcess(inner: seen, grant: grant, home: home, privateFolder: home + "/private", bwrap: { "/usr/bin/bwrap" }).run(invocation, deadline: 5) { _ in false }
+                return seen
+            }
+            func mode(_ s: Seen) -> String? { s.args.firstIndex(of: "--approval-mode").map { s.args[$0 + 1] } }
+            t.expectEqual(mode(run(RunGrant(permissions: .skip))), "yolo")
+            t.expectEqual(mode(run(RunGrant(permissions: .edits))), "auto_edit")
+            t.expectEqual(mode(run(RunGrant(permissions: .plan))), "default")
+            t.expectEqual(mode(run(RunGrant(permissions: .list, tools: ["Read"]))), "default")
+            let confined = run(RunGrant(permissions: .edits, confine: .folder))
+            t.expect(confined.args.contains("--sandbox") && !confined.args.contains("--sandbox=none"), confined.args.joined(separator: " "))
+            t.expectEqual(confined.tool, home + "/bin/gemini", "Gemini's own sandbox, not bubblewrap around it")
+            for s in [run(RunGrant(permissions: .skip)), run(RunGrant(permissions: .edits))] {
+                t.expect(!s.args.contains { $0.hasPrefix("--permission-mode") || $0 == "--dangerously-skip-permissions" || $0 == "--allowedTools" }, "Claude Code's words: \(s.args)")
+            }
+            let bare = Seen()
+            _ = try? bare.run(invocation, deadline: 5) { _ in false }
+            t.expectEqual(mode(bare), "auto_edit", "with no grant: edits, never yolo")
+        },
+    ])
+
     typealias Bench = RoleProbeSuite.Bench
 
     static func bench(_ name: String, _ body: @escaping (Assertions, Bench) -> Void) -> TestCase {
@@ -105,7 +141,7 @@ enum GeminiAgentSuite {
             let test = b.test(.gemini, model: "gemini-2.5-pro", environment: ["GEMINI_API_KEY": "test-key"])
             t.expectEqual(test.status, .pass, b.text(test))
             t.expect(test.has("gemini_hello_probe_passed") && test.has("gemini_api_key_present") && test.ran)
-            t.expectEqual(b.read("args"), "--output-format\nstream-json\n--model\ngemini-2.5-pro\n--sandbox=none\n--prompt\nRespond with hello.\n")
+            t.expectEqual(b.read("args"), "--output-format\nstream-json\n--model\ngemini-2.5-pro\n--approval-mode\ndefault\n--sandbox=none\n--prompt\nRespond with hello.\n")
             t.expect(b.read("env").contains("NO_BROWSER=1"))
             t.expect(!b.text(test).contains("test-key"), "a key is never said")
         },
