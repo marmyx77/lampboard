@@ -14,7 +14,8 @@
 #      minutes is folded by `lampd serve`'s look: the run ends well, cause source_resolved, its
 #      process is gone. About 9 minutes.
 #   4. E-M4: a monitor set by the person is swept by the look: its role's wake is written.
-#   5. E-R13, E-R14: work that waits (`work depends`) on work put aside: the finding kept, its candidate woken.
+#   5. E-R13, E-R14: work that waits (`work depends`) on work put aside: the finding kept, its card
+#      naming the candidate, nobody woken.
 #   6. A-M14: `item bug … --evidence <link> --evidence <link>` is parsed.
 set -u
 L=${1:-${LAMPD:-}}
@@ -109,17 +110,20 @@ fi
 w=$(db "SELECT state || ':' || coalesce(holdReason, '-') FROM wakes WHERE reason = 'issue_monitor_due' AND item = 'w2'")
 [ -n "$w" ] && pass "E-M4 the monitor's wake was written: $w" || fail "E-M4 no wake for the monitor on w2"
 
-# 5. E-R14: w6 waits for w5 (`work depends`), which is put aside: the card, and its candidate woken about w5.
+# 5. E-R13, E-R14: w6 waits for w5 (`work depends`), which is put aside: the finding kept, its card naming
+#    w5's own role, and nobody woken by it (Paperclip names the owner and spends nothing).
 "$L" item new --kind decided --project demo --role ceo --title "The probe's blocker, put aside" --id w5 > /dev/null 2>&1
 "$L" item new --kind decided --project demo --role ceo --title "The probe's work that waits" --id w6 > /dev/null 2>&1
 "$L" work assign --item w5 --to ceo --backlog > /dev/null 2>&1
 "$L" work depends --item w6 --on w5 > "$H/depends.out" 2>&1 || echo "INFO depends: $(head -1 "$H/depends.out")"
 "$L" work assign --item w6 --to ceo > /dev/null 2>&1
-for i in $(seq 24); do "$L" look > /dev/null 2>&1; [ -n "$(db "SELECT 1 FROM wakes WHERE reason = 'issue_graph_liveness_backstop' AND item = 'w5'")" ] && break; sleep 5; done
-card=$(db "SELECT 1 FROM recoveryActions WHERE item = 'w6' AND fingerprint LIKE 'harness_liveness:%'")
-[ -n "$card" ] && pass "E-R13 the finding for w6 is kept" || fail "E-R13 no finding for w6"
-w=$(db "SELECT role || ' ' || state FROM wakes WHERE reason = 'issue_graph_liveness_backstop' AND item = 'w5'")
-[ -n "$w" ] && pass "E-R14 the candidate is woken about w5: $w" || fail "E-R14 no issue_graph_liveness_backstop wake about w5"
+for i in $(seq 24); do "$L" look > /dev/null 2>&1; [ -n "$(db "SELECT 1 FROM recoveryActions WHERE item = 'w6' AND fingerprint LIKE 'harness_liveness:%'")" ] && break; sleep 5; done
+owner=$(db "SELECT coalesce(role, 'the person') FROM recoveryActions WHERE item = 'w6' AND fingerprint LIKE 'harness_liveness:%'")
+[ -n "$owner" ] && pass "E-R13 the finding for w6 is kept" || fail "E-R13 no finding for w6"
+[ "$owner" = ceo ] && pass "E-R14 its card names ceo, w5's own role" || fail "E-R14 its card names ${owner:-nobody}"
+"$L" look > /dev/null 2>&1; sleep 5
+w=$(db "SELECT count(*) FROM wakes WHERE reason = 'issue_graph_liveness_backstop'")
+[ "$w" = 0 ] && pass "E-R14 nobody is woken by the finding" || fail "E-R14 $w wake(s) from the finding"
 
 # 6. A-M14: the command line the watchdog's prompt teaches is parsed (outside a run it is refused for that, not for an option).
 out=$("$L" item bug --from w1 --title "The probe's bug" --evidence https://example.com/log/1 --evidence https://example.com/log/2 2>&1)

@@ -392,7 +392,7 @@ enum RecoverLaneSuite {
     static let graph = TestSuite("lampd: recover by itself — work blocked behind a leaf nobody will move (E-R13, E-R14)", [
 
         // theirs (adapted): server/src/__tests__/issue-liveness.test.ts › issue graph liveness classifier › detects cancelled blockers and uninvokable blocker assignees deterministically
-        TestCase("E-R13, E-R14: a waits for b, whose role is gone: the person is told once, and the one above it is woken about b") { t in
+        TestCase("E-R13, E-R14: a waits for b, whose role is gone: the person is told once, the card names the one above it, and nobody is woken") { t in
             WorkWakesSuite.with(t) { s in
                 _ = s.person(["assign", "--item", "a", "--to", "qa"])
                 _ = s.person(["assign", "--item", "b", "--to", "cto"])
@@ -408,8 +408,7 @@ enum RecoverLaneSuite {
                 t.expectEqual(cards.count, 1, "\(s.m.registro().all.map { "\($0.item.title) \($0.isOpen)" }) a: \(s.work("a")) b: \(s.work("b")) \((try? Store.open(s.p).read { try RecoveryDesk.actions($0, "1 = 1").map { "\($0.state.rawValue) \($0.note ?? "")" } }) ?? [])")
                 t.expect(cards.first?.item.detail?.contains("whose role, cto") == true, cards.first?.item.detail ?? "")
                 t.expect(cards.first?.item.detail?.contains("ceo is the one to look at it") == true, cards.first?.item.detail ?? "")
-                let woken = s.m.wakes().filter { $0.reason == WakeReason.graphBackstop.rawValue }
-                t.expectEqual(woken.map { "\($0.role) \($0.item ?? "-")" }, ["ceo b"])
+                t.expectEqual(s.m.wakes().filter { $0.reason == WakeReason.graphBackstop.rawValue }.count, 0, "a finding wakes nobody: Paperclip names the owner and spends nothing")
                 // b given to a role that is there: a path again, the card goes.
                 sql(s.p, "UPDATE work SET role = 'qa' WHERE item = 'b'")
                 s.look(100)
@@ -417,24 +416,27 @@ enum RecoverLaneSuite {
             }
         },
 
-        TestCase("E-R14: a card made while retries were off: once the person turns them on, the one who can move it is woken at the next look, once for the same finding") { t in
-            WorkWakesSuite.with(t, automatic: false) { s in
-                // As the box did it: b put aside for cto, a waits for b, a given to qa.
+        // theirs (adapted): server/src/__tests__/issue-liveness.test.ts › issue graph liveness classifier › skips paused stalled review assignees when choosing recovery owner candidates
+        TestCase("E-R13, E-R14: a waits (`work depends`) for b, put aside, whose role and its manager are paused: the card names the next who can, retries off or on, and nobody is woken") { t in
+            WorkWakesSuite.with(t) { s in
                 _ = s.person(["assign", "--item", "b", "--to", "cto", "--backlog"])
                 let depends = s.person(["depends", "--item", "a", "--on", "b"])
                 t.expectEqual(depends.code, 0, depends.text)
+                for role in ["cto", "ceo"] {
+                    sql(s.p, "INSERT INTO roles (id, project, role, state, version, holds, createdAt, updatedAt) VALUES ('shop/\(role)', 'shop', '\(role)', 'paused', 1, '[]', '2027-01-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z') ON CONFLICT(id) DO UPDATE SET state = 'paused'")
+                }
                 _ = s.person(["assign", "--item", "a", "--to", "qa"])
-                s.settle(2); s.look(100)
+                s.settle(1)
+                s.look(100); s.look(100)
                 let cards = s.m.registro().all.filter { $0.isOpen && $0.item.title == "Blocked with nobody to move it" }
                 t.expectEqual(cards.count, 1, "\(s.m.registro().all.map(\.item.title)) a: \(s.work("a")) b: \(s.work("b"))")
-                let backstop = { s.m.wakes().filter { $0.reason == WakeReason.graphBackstop.rawValue }.map { "\($0.role) \($0.item ?? "-")" } }
-                let named = cards.first?.item.owner.role ?? "nobody"
-                t.expectEqual(backstop(), [], "retries off: the card alone")
-                s.put(RetrySwitch.name); s.m.executor.brakes = Set(RetrySwitch.Brake.allCases)
-                s.look(100)
-                t.expectEqual(backstop(), ["\(named) b"], "retries on: the candidate the card names is woken about the leaf")
-                s.settle(2); s.look(100)
-                t.expectEqual(backstop(), ["\(named) b"], "once for the same finding")
+                // cto, b's own, is paused; ceo, whom it answers to and the one at the top, is paused: the next is qa, the first who can.
+                t.expectEqual(cards.first?.item.owner.role, "qa", cards.first?.item.detail ?? "")
+                t.expect(cards.first?.item.detail?.contains("which is put aside") == true && cards.first?.item.detail?.contains("qa is the one to look at it (ordered_invokable_fallback)") == true, cards.first?.item.detail ?? "")
+                s.put(RetrySwitch.name, "off"); s.look(100)
+                s.put(RetrySwitch.name); s.look(100); s.look(100)
+                t.expectEqual(s.m.wakes().filter { $0.reason == WakeReason.graphBackstop.rawValue }.count, 0, "nobody is woken by a finding")
+                t.expectEqual(s.m.registro().all.filter { $0.isOpen && $0.item.title == "Blocked with nobody to move it" }.count, 1, "said once")
             }
         },
 
@@ -712,7 +714,7 @@ enum RecoverLaneSuite {
                     try tx.query("INSERT INTO workWaits (item, waitsFor) VALUES ('a', 'b')")
                 }
                 let team = TeamsConfig.load(p.teamsFile).projects["shop"]!
-                let found = RecoveryDesk(paths: p).graph(project: "shop", team: team, on: false, now: t0 + 60)
+                let found = RecoveryDesk(paths: p).graph(project: "shop", team: team, now: t0 + 60)
                 t.expectEqual(found.map(\.state.rawValue), [], "a review waits on the person, not on recovery")
                 t.expectEqual(try Store.open(p).read { try RecoveryDesk.actions($0, "item = 'b'") }.count, 0)
                 t.expectNil(try Store.open(p).read { try ReviewPath.of($0, item: "b", now: t0 + 60) }, "stalled: the verdict is the person's")
