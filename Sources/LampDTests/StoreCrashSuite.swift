@@ -222,8 +222,8 @@ enum StoreCrashSuite {
                     let raw = try SQLiteConnection(path: Store.file(p), create: false)
                     let applied = try raw.run("SELECT number FROM migrations ORDER BY number").compactMap { $0["number"]?.int }
                     let there = try !raw.run("SELECT 1 FROM sqlite_schema WHERE name = 'later'").isEmpty
-                    t.expectEqual(there, applied.contains(90), "\(point.rawValue): the step and its name go together")
-                    t.expectEqual(applied, StoreSuite.steps + (point == .migrationCommitted ? [90] : []), "\(point.rawValue)")
+                    t.expectEqual(there, applied.contains(990), "\(point.rawValue): the step and its name go together")
+                    t.expectEqual(applied, StoreSuite.steps + (point == .migrationCommitted ? [990] : []), "\(point.rawValue)")
                     let copies = try FileManager.default.contentsOfDirectory(atPath: Store.backups(p)).filter { $0.hasSuffix(".db") }
                     t.expect(!copies.isEmpty, "\(point.rawValue): the copy was made first")
                     for copy in copies {
@@ -234,7 +234,7 @@ enum StoreCrashSuite {
                     t.expectEqual(StoreChild.finish(StoreChild.spawn(["migrate", p.home])).said, ["migrated"], "\(point.rawValue): finished by the next start")
                     let after = try Store.open(p, migrations: StoreMigrations.all + StoreSuite.later)
                     try after.check()
-                    t.expectEqual(try after.appliedSteps(), StoreSuite.steps + [90, 91], "\(point.rawValue): all of it")
+                    t.expectEqual(try after.appliedSteps(), StoreSuite.steps + [990, 991], "\(point.rawValue): all of it")
                     t.expectEqual(try after.read { try $0.query("SELECT id FROM executions") }.count, 1, "\(point.rawValue): with its rows")
                 }
             }
