@@ -66,6 +66,28 @@ public struct AcpLaunch: Equatable, Sendable {
         return out
     }
 
+    /// What a confined run on this engine reads besides the command line's: lampd's own
+    /// program, the bridge's whole package (its `node_modules`), and node; each where its link
+    /// is and where it leads, read only.
+    public static func confinedPaths(_ invocation: TaskInvocation) -> [RunConfinement.Path] {
+        guard let words = AcpRun.words(Array(invocation.arguments.drop { $0 != "--bridge" }.prefix { $0 != "--" }) + ["--"]) else { return [] }
+        func both(_ path: String) -> [String] {
+            let real = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            return Array(Set([(path as NSString).deletingLastPathComponent, (real as NSString).deletingLastPathComponent]))
+        }
+        /// The package a script is in, with what it needs beside it: its `node_modules`.
+        func package(_ path: String) -> [String] {
+            var at = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            while at != "/" {
+                if (at as NSString).lastPathComponent == "node_modules" { return [at] }
+                at = (at as NSString).deletingLastPathComponent
+            }
+            return both(path)
+        }
+        let folders = both(invocation.tool) + package(words.bridge) + both(words.bridge) + (words.node.map(both) ?? [])
+        return Array(Set(folders)).sorted().map { RunConfinement.Path($0, writable: false) }
+    }
+
     /// Whether a command line is a run's on this engine.
     public static func isAcp(_ invocation: TaskInvocation) -> Bool {
         invocation.arguments.starts(with: ["task", "acp"]) && invocation.arguments.contains("stream-json")

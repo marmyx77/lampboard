@@ -10169,9 +10169,14 @@ the run), runs the person's own `claude`, and its raw messages are printed as th
 them, so usage, receipts, rate limits, the log and Stop read them unchanged. A message said now is
 steered into the running turn; `lampd task cancel-turn` ends a turn and the run goes on. Every ask
 for permission is refused, as the command line refuses it with nobody there; a mode the session says
-that is not the one asked ends the run; a role that writes only in its folder needs the command line.
+that is not the one asked ends the run. A role that writes only in its folder is confined on ACP as on the command line,
+with lampd, the bridge's package and node read only (theirs leaves ACP unconfined and asks for the
+command line). A run's budget counts its sub-agents' spend on either engine: Claude Code writes them
+beside the conversation the same way.
 
 **Why.** Steering a turn, cancelling one, typed rate limits: what Paperclip's default lane has.
+A tool the bridge's session has and `-p` has not (EnterPlanMode, ExitPlanMode, SendToProject,
+SendToProjectContext) is taken away: nothing more on ACP than on the command line.
 
 **Not built.** Paperclip's approve-all for the asks of an ACP run (looser than the command line: the
 owner's to say), and a warm agent kept between runs (Paperclip keeps none by default).

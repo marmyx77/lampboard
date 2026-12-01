@@ -6,7 +6,8 @@ import LampBoardCore
 /// every line it is sent to `log` beside it. What it is to do is the file `mode` beside it:
 /// AUTH refuses the session, LOST knows no conversation, WIDEN says its mode became
 /// bypass. A prompt with ASK asks a permission; with SLOW it waits for a steer or a
-/// cancel; with QUOTA it fails as the bridge does when the account has none.
+/// cancel; with QUOTA it fails as the bridge does when the account has none; with SUBS its
+/// sub-agents write past the budget beside the conversation, as Claude Code does, and it waits.
 enum FakeAcpBridge {
     static let session = "33333333-3333-4333-8333-333333333333"
 
@@ -69,6 +70,12 @@ enum FakeAcpBridge {
                 answer = ask("session/request_permission", {"sessionId": S, "toolCall": {"toolCallId": "t1", "title": "Bash"},
                     "options": [{"optionId": "yes", "name": "Allow", "kind": "allow_once"}, {"optionId": "no", "name": "Reject", "kind": "reject_once"}]})
                 log({"permission_answer": answer})
+            if "SUBS" in text:
+                agents = os.environ.get("CLAUDE_CONFIG_DIR", "") + "/projects/-work/" + S + "/subagents"
+                os.makedirs(agents, exist_ok=True)
+                side = {"type": "assistant", "isSidechain": True, "message": {"id": "s1", "content": [], "usage": {"input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 5000, "output_tokens": 10}}}
+                open(agents + "/agent-1.jsonl", "w").write(json.dumps(side) + "\n")
+                t["ev"].wait(60)
             if "QUOTA" in text:
                 state["turn"] = None
                 send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": "Internal error", "data": {"message": "The Claude account has no available quota."}}}); return

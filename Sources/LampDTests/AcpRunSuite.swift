@@ -187,8 +187,7 @@ enum AcpRunSuite {
             t.expect(result.outcome != .pass, "\(result.outcome)")
             t.expect(RunMailSuite.until(3) { !alive(r.bridge) }, "no bridge is left")
         },
-        TestCase("E-E5: on ACP a grant is the same mode as on the CLI, never wider; confinement refuses ACP") { t in
-            // theirs (adapted): packages/adapters/claude-local/src/server/acp.test.ts › claude_local ACP lane › requires explicit CLI selection for local filesystem or network scope
+        TestCase("E-E5: on ACP a grant is the same mode as on the CLI, never wider") { t in
             let cli = TaskRunner.invocation(TaskSpec(id: "g", adapter: .claude, folder: "/w", instructions: "x"), claude: "/c")
             let acp = AcpLaunch(lampd: "/l", bridge: "/b", node: nil).wrap(cli, claude: "/c")
             let table: [(RunGrant.Permissions, [String], AcpPlan.Mode, Bool)] = [
@@ -202,8 +201,53 @@ enum AcpRunSuite {
                 t.expectEqual((plan.meta(mcpServers: nil)["claudeCode"] as? [String: Any]).flatMap { ($0["options"] as? [String: Any])?["allowDangerouslySkipPermissions"] as? Bool }, bypass)
                 if permissions == .list { t.expectEqual(plan.allowedTools, ["Read"], "only what is listed") }
             }
-            let process = GrantedProcess(inner: TaskRunnerSuite.FakeProcess(lines: []), grant: RunGrant(confine: .folder), home: "/h", privateFolder: "/tmp")
-            t.expect((try? process.run(acp, deadline: 1) { _ in false }) == nil, "an ACP run of a confined role is not started")
+        },
+        TestCase("R3 on ACP: a run whose sub-agents spend past its budget is stopped while it goes, its stream far under it") { t in
+            let r = rig()
+            let account = r.p.home + "/account"
+            try? FileManager.default.createDirectory(atPath: account, withIntermediateDirectories: true)
+            var s = spec(r, "SUBS work")
+            (s.tokenBudget, s.configDir) = (3000, account)
+            let began = Date()
+            let result = run(r, s)
+            t.expectEqual(result.failure?.code, .overBudget, "\(String(describing: result.failure))")
+            t.expect(result.failure?.detail.contains("of them by its sub-agents") == true, result.failure?.detail ?? "")
+            t.expect(Date().timeIntervalSince(began) < 20, "stopped while it went")
+            t.expect(RunMailSuite.until(3) { !alive(r.bridge) }, "no bridge is left")
+        },
+        TestCase("R2, E-E31 on ACP: a confined run has lampd, the bridge's package and node, read only, and goes") { t in
+            #if os(Linux)
+            let p = RunHealSuite.home()
+            let fm = FileManager.default
+            for folder in ["/.local/lib/lampd/9", "/.local/bin", "/npm/node_modules/@a/bridge/dist", "/npm/node_modules/.bin", "/node/bin"] {
+                try? fm.createDirectory(atPath: p.home + folder, withIntermediateDirectories: true)
+            }
+            for file in ["/.local/lib/lampd/9/lampd", "/npm/node_modules/@a/bridge/dist/index.js", "/node/bin/node"] { _ = fm.createFile(atPath: p.home + file, contents: Data()) }
+            try? fm.createSymbolicLink(atPath: p.home + "/.local/bin/lampd", withDestinationPath: p.home + "/.local/lib/lampd/9/lampd")
+            try? fm.createSymbolicLink(atPath: p.home + "/npm/node_modules/.bin/claude-agent-acp", withDestinationPath: "../@a/bridge/dist/index.js")
+            try? fm.createDirectory(atPath: p.configDirectory, withIntermediateDirectories: true)
+            final class Seen: TaskProcess, @unchecked Sendable {
+                var tool = "", args: [String] = []
+                func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
+                    (tool, args) = (invocation.tool, invocation.arguments)
+                    return TaskProcessOutput(status: 0, stdout: "", stderr: "")
+                }
+            }
+            let seen = Seen()
+            let lampd = GrantedProcess.Lampd.of(p, selfPath: p.home + "/.local/bin/lampd", home: p.home, environment: [:])
+            let process = GrantedProcess(inner: seen, grant: RunGrant(confine: .folder), home: p.home, privateFolder: p.stateDirectory + "/run-private", lampd: lampd, bwrap: { "/usr/bin/bwrap" })
+            let cli = TaskRunner.invocation(TaskSpec(id: "c", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x"), claude: p.home + "/.local/bin/claude")
+            let acp = AcpLaunch(lampd: p.home + "/.local/bin/lampd", bridge: p.home + "/npm/node_modules/.bin/claude-agent-acp", node: p.home + "/node/bin/node").wrap(cli, claude: p.home + "/.local/bin/claude")
+            do { _ = try process.run(acp, deadline: 5) { _ in false } } catch { return t.fail("not run: \(error)") }
+            let a = seen.args.joined(separator: " ")
+            t.expectEqual(seen.tool, "/usr/bin/bwrap")
+            print("ACP confined home", p.home, "argv", seen.args.map { $0.contains(" ") ? "'\($0)'" : $0 }.joined(separator: " "))
+            for bound in ["--ro-bind \(p.home)/npm/node_modules \(p.home)/npm/node_modules", "--ro-bind \(p.home)/node/bin \(p.home)/node/bin",
+                          "--ro-bind \(p.home)/.local/lib/lampd/9 \(p.home)/.local/lib/lampd/9", "--bind \(p.stateDirectory) \(p.stateDirectory)",
+                          "-- \(p.home)/.local/bin/lampd task acp --bridge"] {
+                t.expect(a.contains(bound), "\(bound) in: \(a)")
+            }
+            #endif
         },
     ])
 }
