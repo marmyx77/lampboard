@@ -77,6 +77,8 @@ public struct RunEvidence: Codable, Sendable, Equatable {
     public var granted: String?
     /// What was started, as it was (E13).
     public var invocation: RunInvocation?
+    /// How Claude Code was run: «cli», or «acp» and its bridge's version (E-E33).
+    public var engine: String?
     /// What the runner did of its own accord, a line each.
     public var notes: [String]?
 

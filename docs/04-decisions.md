@@ -10118,6 +10118,28 @@ stay in the Inbox as waiting.
 
 **Signal to revisit.** A question answered in the Inbox while the session's own dialog still asks it.
 
+## D404 · Claude Code runs on ACP by default; the command line is said
+
+**Decided.** By the owner, 1 December 2026 (E-E33, option B): every Claude run starts on the Agent
+Client Protocol, through the bridge `claude-agent-acp` pinned at 0.107.3, unless the person sets a
+role to the command line (`lampd role engine`, the Mac's role page) or a spec says it. One engine is
+never put in the other's place: an ACP that cannot start ends its run as one that could not start, and
+says how to choose the command line. `lampd task acp` stands between the run and the bridge: the
+bridge is given the very words the command line would have been given (a word it cannot take refuses
+the run), runs the person's own `claude`, and its raw messages are printed as the command line prints
+them, so usage, receipts, rate limits, the log and Stop read them unchanged. A message said now is
+steered into the running turn; `lampd task cancel-turn` ends a turn and the run goes on. Every ask
+for permission is refused, as the command line refuses it with nobody there; a mode the session says
+that is not the one asked ends the run; a role that writes only in its folder needs the command line.
+
+**Why.** Steering a turn, cancelling one, typed rate limits: what Paperclip's default lane has.
+
+**Not built.** Paperclip's approve-all for the asks of an ACP run (looser than the command line: the
+owner's to say), and a warm agent kept between runs (Paperclip keeps none by default).
+
+**Signal to revisit.** A bridge version that changes what `session/set_mode` takes, or a run refused
+for a word of the command line that the bridge could have been given.
+
 ## D289 · A task that needs the person's review is not done without it
 
 **Decided.** A task may say which of its outputs the person reviews (`lampd item require`, one to ten,

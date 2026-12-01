@@ -18,19 +18,32 @@ public struct RunMail: Codable, Equatable, Sendable {
     public var at: Date
     /// The turn it is in is interrupted for it: «Send now».
     public var now: Bool
+    /// No words: the turn the run is in ends, and the run goes on with what waits (E-E33).
+    public var cancel: Bool?
 
     public static let maxBytes = 64 * 1024
     public static let arguments = ["--input-format", "stream-json", "--replay-user-messages"]
 
-    public init(id: String = UUID().uuidString.lowercased(), text: String, at: Date, now: Bool = false) {
+    public init(id: String = UUID().uuidString.lowercased(), text: String, at: Date, now: Bool = false, cancel: Bool? = nil) {
         self.id = id
         self.text = text
         self.at = at
         self.now = now
+        self.cancel = cancel
+    }
+
+    /// The turn a run is in, cancelled.
+    public static func cancelTurn(at: Date) -> RunMail { RunMail(text: "", at: at, cancel: true) }
+
+    /// What is written to the run's input for it: its line, its interrupt, or both.
+    public var written: Data {
+        if cancel == true { return Self.interrupt(id: id) }
+        return now ? line + Self.interrupt(id: id) : line
     }
 
     /// Why it cannot be said, or nil.
     public var problem: String? {
+        if cancel == true { return text.isEmpty ? nil : "a turn is cancelled with no words" }
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "a message has words" }
         if text.utf8.count > Self.maxBytes { return "a message is at most \(Self.maxBytes) bytes" }
         return nil
@@ -50,10 +63,15 @@ public struct RunMail: Codable, Equatable, Sendable {
         return ((try? JSONSerialization.data(withJSONObject: record, options: [.sortedKeys])) ?? Data()) + Data([0x0A])
     }
 
-    /// The id a line of the output says was taken, when it says one.
+    /// The id a line of the output says was taken, when it says one: a message said again,
+    /// or an interrupt answered.
     public static func taken(_ line: String) -> String? {
-        guard line.contains("\"isReplay\""), let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
-              record["type"] as? String == "user", record["isReplay"] as? Bool == true, let id = record["uuid"] as? String else { return nil }
+        guard line.contains("\"isReplay\"") || line.contains("\"control_response\""),
+              let record = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { return nil }
+        if record["type"] as? String == "control_response" {
+            return ((record["response"] as? [String: Any])?["request_id"] as? String)?.lowercased()
+        }
+        guard record["type"] as? String == "user", record["isReplay"] as? Bool == true, let id = record["uuid"] as? String else { return nil }
         return id.lowercased()
     }
 }

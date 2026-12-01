@@ -102,7 +102,8 @@ public struct RunMailbox: Equatable, Sendable {
         guard FileManager.default.fileExists(atPath: folder) else { return [] }
         _ = close(force: true)
         // By their names, which say the moment finer than what is inside.
-        let mails = (files("said") + files("sent")).sorted().compactMap { file in read(file).map { (file, $0) } }
+        // A turn cancelled is no word to carry: it was for the turn that is over.
+        let mails = (files("said") + files("sent")).sorted().compactMap { file in read(file).map { (file, $0) } }.filter { $0.1.cancel != true }
         for (file, mail) in mails { Self.keep(paths, owner: owner, mail, name: String(file.dropLast(4)) + "json") }
         try? FileManager.default.removeItem(atPath: folder)
         return mails.map(\.1)

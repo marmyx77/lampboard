@@ -22,6 +22,8 @@ struct ClaudeRunner {
     var poisoned: String?
     /// The version of the `claude` at a path.
     var installed: (String) -> String? = TaskRunner.installedVersion
+    /// Run over ACP, by these (E-E33); nil is the command line.
+    var acp: AcpLaunch?
     private let inherited = ProcessInfo.processInfo.environment
 
     /// The stream as it is read, from the thread that reads it.
@@ -32,6 +34,8 @@ struct ClaudeRunner {
         private let save: ((UsageCheckpoint) throws -> Void)?
         /// The checkpoint could not be written: said once, at the end.
         private(set) var unsaved: String?
+        /// The ACP engine could not start, and why (E-N8).
+        private(set) var startup: String?
 
         init(folder: String, save: ((UsageCheckpoint) throws -> Void)?) {
             reader = ClaudeStreamReader(folder: folder)
@@ -43,6 +47,7 @@ struct ClaudeRunner {
             lock.lock()
             defer { lock.unlock() }
             reader.feed(line)
+            if startup == nil, let why = AcpRecord.startupFailure(in: line) { startup = why }
             if let save, let due = pace.due(reader, now: Date()) {
                 do { try save(due) } catch { unsaved = "\(error)" }
             }
@@ -104,6 +109,7 @@ struct ClaudeRunner {
         let output: TaskProcessOutput
         var invocation = TaskRunner.invocation(spec, claude: claude, limits: limits, environment: inherited)
         if spec.steer == true { invocation.mailbox = mailbox }
+        if let acp { invocation = acp.wrap(invocation, claude: claude) }
         do {
             output = try process.run(invocation, deadline: deadline) { line in
                 reading.take(line, budget: spec.tokenBudget)
@@ -115,7 +121,10 @@ struct ClaudeRunner {
         var stream = reading.stream
         // A process that tells no line as it comes is read from what it left.
         if stream.lines == 0 { stream = ClaudeStreamReader.read(output.stdout, folder: spec.folder) }
+        // An engine that never started did nothing: its run is one that could not start.
+        let startup = acp == nil ? nil : reading.startup ?? output.stdout.split(separator: "\n").lazy.compactMap { AcpRecord.startupFailure(in: String($0)) }.first
         let interruption = TaskRunner.interruption(output, deadline: deadline, limits: limits)
+            ?? startup.map { .couldNotStart(ClaudeEngine.unavailable("The ACP engine could not start: \($0)."), cause: AcpLaunch.cause) }
         var result = ClaudeTaskRun.result(spec: spec, stream: stream, stderr: output.stderr, exitCode: output.status, signal: output.signal,
                                           startedAt: started, endedAt: now(), interruption: interruption, account: account, known: TaskRunner.secrets)
         var evidence = result.run ?? RunEvidence()
@@ -133,6 +142,7 @@ struct ClaudeRunner {
                                             home: inherited["HOME"], configDir: spec.configDir ?? inherited["CLAUDE_CONFIG_DIR"],
                                             promptCharacters: spec.instructions.count)
         evidence.systemPrompt = SystemPrompt.fingerprint(spec.appendSystemPrompt)
+        evidence.engine = acp == nil ? ClaudeEngine.cli.rawValue : "\(ClaudeEngine.acp.rawValue) \(AcpBridge.version)"
         if stream.lines > 0 {
             evidence.billing = RunBilling.claude(RunEnvironment.child(of: ProcessInfo.processInfo.environment, over: [:], mark: ""), keySource: stream.keySource)
         }

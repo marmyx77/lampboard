@@ -98,7 +98,7 @@ public enum TaskRunner {
                            limits: RunLimits = RunLimits(), checkpoint: ((UsageCheckpoint) throws -> Void)? = nil, poisoned: String? = nil, mailbox: RunMailbox? = nil, history: ((String) -> String?)? = nil,
                            installed: @escaping (String) -> String? = TaskRunner.installedVersion, agents: Agents = .builtIn,
                            environment: [String: String] = ProcessInfo.processInfo.environment, run: String? = nil, role: String? = nil,
-                           origins: Set<String> = [], now: @escaping () -> Date = Date.init) -> TaskResult {
+                           origins: Set<String> = [], lampd: String? = AcpRun.here, now: @escaping () -> Date = Date.init) -> TaskResult {
         let started = now()
         let deadline = Self.deadline(spec, else: deadline)
         let limits = Self.limits(spec, else: limits)
@@ -124,7 +124,7 @@ public enum TaskRunner {
         }
         var call = AgentCall(spec: spec, process: process, deadline: deadline, limits: limits, started: started, now: now, checkpoint: checkpoint,
                              claude: claude, installed: installed, environment: environment, run: run, role: role, origins: origins)
-        (call.poisoned, call.mailbox, call.history) = (poisoned, mailbox, history)
+        (call.poisoned, call.mailbox, call.history, call.lampd) = (poisoned, mailbox, history, lampd)
         return agent.run(call)
     }
 }

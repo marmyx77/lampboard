@@ -51,6 +51,21 @@ extension TaskExecutor {
         }
     }
 
+    /// The person ends the turn a run is in (E-E33): the run goes on with what waits, or ends
+    /// when nothing does. Only a run started to be spoken to has an input to hear it.
+    public func cancelTurn(of id: String, at: Date) -> String {
+        let snapshot = ledger.snapshot()
+        guard let record = snapshot.tasks[id], let run = snapshot.lastRun(id) else { return "no task \(id)" }
+        guard run.phase.isLive else { return "run \(run.run) of \(id) is over" }
+        guard record.spec.steer == true else { return "\(id) was not started to be spoken to while it goes: lampd task stop --id \(id) stops it" }
+        guard mask.bwrap() != nil else { return "\(id) cannot be spoken to here: lampd's secrets cannot be hidden from its run" }
+        switch RunMailbox(paths: paths, task: id, run: run.run).say(.cancelTurn(at: at)) {
+        case .kept: return "asked run \(run.run) of \(id) to end the turn it is in"
+        case .over: return "run \(run.run) of \(id) is ending: nothing was asked"
+        case .refused(let why): return why
+        }
+    }
+
     /// What its role was granted: in `lampd`'s own state and nowhere else.
     /// None where lampd's secrets cannot be hidden from its run: fail closed.
     func grant(_ record: TaskRecord) -> RunGrant? {

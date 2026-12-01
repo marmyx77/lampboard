@@ -16,6 +16,11 @@ struct GrantedProcess: TaskProcess {
     }
 
     func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
+        // theirs: packages/adapters/claude-local/src/server/acp.ts#resolveClaudeExecutionEngineForRun at dadbc495
+        // Confinement is the command line's: on ACP the run is refused, never started unconfined.
+        if grant.confine == .folder, AcpLaunch.isAcp(invocation) {
+            throw RunConfinement.Problem.notHere(ClaudeEngine.unavailable("Its role writes only in its folder, and that confinement is the command line engine's: ACP is not confined."))
+        }
         var granted = invocation, notes: [String] = []
         let isClaude = invocation.arguments.contains("stream-json")
         var mcpFile: String?

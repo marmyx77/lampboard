@@ -21,6 +21,8 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         case wake, give
         /// One of what it may do, on or off.
         case may
+        /// How Claude Code runs for it: `acp`, `cli`, or `default` (`lampd role engine`).
+        case engine
         /// Tested as it would run, saved or not.
         case test
         case write, remove
@@ -111,6 +113,7 @@ public struct CrewAsk: Codable, Equatable, Sendable {
             guard let log else { return "which log" }
             return log.problem
         case .may: if on == nil || (text ?? "").isEmpty { return "which, on or off" }
+        case .engine: if !["acp", "cli", "default"].contains(text ?? "") { return "an engine is acp, cli or default" }
         case .save: if change == nil { return "save has no change" }
         case .restore: if seq == nil { return "restore names a change" }
         case .revise:

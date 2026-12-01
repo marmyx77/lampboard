@@ -15,6 +15,7 @@ struct HubRoleSettings: View {
     @State private var saving = false
     @State private var unread = false
     @State private var pending: [String: Bool] = [:]
+    @State private var pendingEngine: ClaudeEngine?
 
 
     var body: some View {
@@ -73,6 +74,7 @@ struct HubRoleSettings: View {
                     CrewLabelled(label: "Agent") { fixed(AgentChoice(role.settings.agent).label) }
                     CrewLabelled(label: "Account") { fixed("\(read?.team.account ?? "default"), from the project") }
                 }
+                if let engine = context.page?.engine, [RoleSettings.Agent.claude, .consult].contains(role.settings.agent) { engineRow(engine) }
                 GridRow {
                     CrewLabelled(label: "Folder") { fixed(context.ref.root) }
                     CrewLabelled(label: "Reports to") {
@@ -112,6 +114,33 @@ struct HubRoleSettings: View {
             CrewBox {
                 CrewRow(title: "Skills", small: role.skills.isEmpty ? "none" : role.skills.joined(separator: ", "))
             }
+        }
+    }
+
+    // MARK: - Its engine (E-E33)
+
+    /// How Claude Code runs for it, said by the person and kept by lampd; what is shown is what lampd said.
+    private func engineRow(_ engine: ClaudeEngine.Selection) -> some View {
+        let shown = Binding<ClaudeEngine>(get: { pendingEngine ?? engine.engine }, set: { choose($0) })
+        return GridRow {
+            CrewLabelled(label: "Engine") {
+                CrewPick(label: "Engine", value: shown, choices: ClaudeEngine.allCases.map { ($0, $0.label) })
+                    .disabled(!context.canAct || pendingEngine != nil)
+                    .accessibilityIdentifier("hub.role.engine")
+            }
+            CrewLabelled(label: "Chosen by") {
+                fixed(engine.explicit ? "You. If it cannot start, the run stops." : "The default. If it cannot start, the run stops.")
+            }
+        }
+    }
+
+    private func choose(_ engine: ClaudeEngine) {
+        guard let host = context.host, engine != context.page?.engine?.engine || context.page?.engine?.explicit != true else { return }
+        pendingEngine = engine
+        Task {
+            await crew.act(.init(.engine, project: context.ref.name, role: context.slug, text: engine.rawValue), host: host,
+                           said: engine == .acp ? "Runs on ACP from its next run" : "Runs on the command line from its next run")
+            pendingEngine = nil
         }
     }
 

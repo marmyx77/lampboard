@@ -296,7 +296,7 @@ public struct RoleSwitches: EngineRow {
     public static func state(paths: LampDPaths, project: String, role: String) throws -> State {
         let id = "\(project)/\(role)"
         let rows = Store.exists(paths) ? try Store.open(paths).read { try $0.all(RoleSwitches.self, where: "id = ?", [.text(id)]) } : []
-        let said = Dictionary(uniqueKeysWithValues: rows.filter { $0.name != scopeName }.map { ($0.name, $0.value != "off") })
+        let said = Dictionary(uniqueKeysWithValues: rows.filter { $0.name != scopeName && $0.name != RoleEngines.name }.map { ($0.name, $0.value != "off") })
         return State(role: id, proposes: try RoleMay.said(paths: paths, project: project, role: role)?.proposes ?? true,
                      assign: rows.first { $0.name == scopeName }?.value ?? RoleAssignment.Scope.team.text, overrides: said,
                      effective: Dictionary(uniqueKeysWithValues: RoleInteraction.allCases.map { ($0.rawValue, said[$0.rawValue] ?? true) }))
