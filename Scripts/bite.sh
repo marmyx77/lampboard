@@ -1228,8 +1228,9 @@ open(p, "w").write(s.replace('        out.command = resolved\n', '        out.co
 PY
 
 protect Sources/LampDKit/Agents/AgentsCommand.swift
-suites "lampd: a program, an address, a folder's agent"
-attack_platform Scripts/test-lampd.sh "an agent's run in a folder of its choosing" "an agent's run is in a registered project's folder" <<'PY'
+# Asked of the folder opened at every launch too; caught where it is handed in.
+suites "lampd: an agent's task, by lampd's own mark"
+attack_platform Scripts/test-lampd.sh "an agent's run in a folder of its choosing" "an agent's task handed in outside every project: let through" <<'PY'
 p = "Sources/LampDKit/Agents/AgentsCommand.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('        if let why = RunFolderRule.refusal(', '        if false, let why = RunFolderRule.refusal(', 1))
