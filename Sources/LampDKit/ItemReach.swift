@@ -34,6 +34,10 @@ public struct ItemReach: Sendable {
     let awaited: Set<String>
     /// The tasks each item holds: deferred, waiting on it.
     let holds: [String: Int]
+    /// The items every task that waited on them is closed: done, or dropped (A-A05).
+    let tasksClosed: Set<String>
+    /// The task that waits on each item: the first written (A-U11).
+    let waitedBy: [String: String]
     let claude: String
     /// The roles that may not be given work, by `project/role`, and why.
     let refused: [String: String]
@@ -54,7 +58,12 @@ public struct ItemReach: Sendable {
         let snapshot = TaskLedger(paths: paths).snapshot()
         var awaited: Set<String> = []
         var holds: [String: Int] = [:]
+        var waited: [String: [TaskRecord.Status]] = [:], waitedBy: [String: String] = [:]
         for record in snapshot.all {
+            for item in Set(record.waitingOn) {
+                waited[item, default: []].append(record.status)
+                if waitedBy[item] == nil { waitedBy[item] = record.id }
+            }
             if record.status == .deferred {
                 awaited.formUnion(record.waitingOn)
                 for item in Set(record.waitingOn) { holds[item, default: 0] += 1 }
@@ -64,6 +73,8 @@ public struct ItemReach: Sendable {
         }
         self.ran = ran
         self.holds = holds
+        self.waitedBy = waitedBy
+        tasksClosed = Set(waited.filter { !$0.value.isEmpty && $0.value.allSatisfy { [.done, .dropped].contains($0) } }.keys)
         self.awaited = config.executor ? awaited : []
         // And, when the person lets lampd run the roles, each of them: its next run reads what waits (G8).
         let roles = config.executor && TeamWaker.runsRoles(paths)
@@ -91,12 +102,16 @@ public struct ItemReach: Sendable {
         // The agents the pending requests are addressed to that can be woken now.
         let desk = RequestDesk(paths: paths)
         let awake = Set(Set(forms.values.filter { $0.state == .pending }.compactMap(\.addressee)).filter { desk.standing($0) == .active })
-        return RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
+        var context = RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
                                      stopped: RegistroSwitches(paths: paths).stopped, language: LanguageFile.chosen(paths),
                                      route: { reach.route($0) }, targets: { reach.targets(project: $0) }, holds: { reach.holds[$0.item.id] ?? 0 },
-                                     request: { entry in forms[entry.item.id].map { RequestFacts.whole(RequestDesk.settled($0, as: entry), preparing: preparing.contains(entry.item.id), changed: changed[entry.item.id]) } },
+                                     request: { entry in forms[entry.item.id].map { RequestFacts.whole(RequestDesk.settled($0, as: entry), preparing: preparing.contains(entry.item.id), changed: changed[entry.item.id], creator: entry.item.owner.role ?? entry.item.author) } },
                                      proven: { [proof = CardProof(paths: paths)] in proof.holds($0) },
                                      withAgent: { entry in forms[entry.item.id].flatMap { $0.state == .pending ? $0.addressee : nil }.map { awake.contains($0) } ?? false })
+        context.directors = reach.woken
+        context.taskClosed = { [closed = reach.tasksClosed] in closed.contains($0.item.id) }
+        context.task = { [waited = reach.waitedBy] in waited[$0.item.id] }
+        return context
     }
 
     /// A page of the done items.

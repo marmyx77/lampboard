@@ -106,6 +106,35 @@ enum RegistroStoreSuite {
             t.expect(RegistroInboxJSON.encode(inbox).contains(#""phase":"broken""#), "the JSON says broken")
         },
 
+        TestCase("G5: a failure its check confirmed (item probe --fail --confirmed) is Broken at once and in the director's digest; without it, checking for the grace; --confirmed only with --fail") { t in
+            func run(_ confirmed: Bool) -> RegistroState {
+                let store = RegistroStore(file: folder() + "/registro.jsonl")
+                try? store.append(wrote(RegistroCommand.voce(["new", "--kind", "problem", "--project", "tr", "--title", "Site down", "--identity", "site", "--every", "300", "--id", "site"], now: t0)))
+                try? store.append(wrote(RegistroCommand.voce(["probe", "--project", "tr", "--identity", "site", "--fail"] + (confirmed ? ["--confirmed"] : []), now: t0 + 60)))
+                return store.state()
+            }
+            let now = t0 + 61
+            let confirmed = run(true), plain = run(false)
+            t.expectEqual(confirmed["site"]?.probe.phase(now: now, every: 300, closed: false), .broken)
+            t.expectEqual(plain["site"]?.probe.phase(now: now, every: 300, closed: false), .checking, "the grace, for a check that has no threshold of its own")
+            t.expect(RegistroDigest.make(confirmed, project: "tr", since: nil, now: now, director: "director").lines.contains { $0.contains("Broken: Site down") }, "it wakes the director now")
+            t.expect(!RegistroDigest.make(plain, project: "tr", since: nil, now: now, director: "director").lines.contains { $0.contains("Broken") })
+            t.expectEqual(RegistroInbox(state: confirmed, context: .init(now: now, heartbeat: now)).headline, "1 broken")
+            for flag in ["--ok", "--error"] {
+                guard case .failed(let why) = RegistroCommand.voce(["probe", "--project", "tr", "--identity", "site", flag, "--confirmed"], now: now) else { return t.fail("\(flag) --confirmed was taken") }
+                t.expect(why.contains("--confirmed goes with --fail"), why)
+            }
+            // Back on a pass, as any broken problem: two passes close it.
+            let store = RegistroStore(file: folder() + "/registro.jsonl")
+            for (words, minutes) in [(["new", "--kind", "problem", "--project", "tr", "--title", "Site down", "--identity", "site", "--id", "site"], 0.0),
+                                     (["probe", "--project", "tr", "--identity", "site", "--fail", "--confirmed"], 1), (["probe", "--project", "tr", "--identity", "site", "--ok"], 2),
+                                     (["probe", "--project", "tr", "--identity", "site", "--ok"], 3)] {
+                try? store.append(wrote(RegistroCommand.voce(words, now: t0 + minutes * 60)))
+            }
+            t.expectEqual(store.state()["site"]?.closed?.reason, .recovered)
+            t.expect(store.state()["site"]?.probe.confirmedBroken == true, "it showed: History, not silence")
+        },
+
         TestCase("STOP and away are files; resume brings the passed deadlines back with a new one") { t in
             let home = folder()
             let switches = RegistroSwitches(paths: paths(home))

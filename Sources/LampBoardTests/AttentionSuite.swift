@@ -258,6 +258,36 @@ enum AttentionSuite {
             t.expectEqual(obligations([run, forged]), [:], "an agent's item that says it is lampd's joins nothing")
         },
 
+        TestCase("A-A22 in the Inbox, the other two: a role's cap reached leads its failed run and its blocked work; an approval leads the review of the same task's work; another task's is its own") { t in
+            typealias R = RegistroSuite
+            func obligations(_ events: [RegistroEvent], tasks: [String: (kind: String, task: String?)] = [:]) -> [String: ItemObligation] {
+                let context = RegistroInbox.Context(now: R.at(20), heartbeat: R.at(20), request: { entry in
+                    tasks[entry.item.id].map { RequestFacts(kind: $0.kind, state: "pending", task: $0.task) } })
+                let payload = RegistroInboxJSON.payload(RegistroInbox(state: RegistroState(events: events), context: context))
+                return Dictionary(uniqueKeysWithValues: (payload.rows + (payload.more ?? [])).compactMap { row in row.facts?.obligation.map { (row.id, $0) } })
+            }
+            var cap = R.item("cap", .onlyYou, role: "dev", via: "budget",
+                             options: [ItemOption(id: "raise:2", label: "Raise it"), ItemOption(id: "keep", label: "Keep it stopped")], author: "lampd", gesture: true)
+            cap.waiting = .budget
+            let run = R.ev(0, .created(R.item("run", .problem, role: "dev", via: ItemSource.executor, identity: "executor:failed:exit/dev", author: "lampd")))
+            let held = R.ev(0, .created(R.item("held", .problem, role: "dev", via: ItemSource.executor, identity: "attention:blocker:w1", author: "lampd")))
+            let budget = obligations([R.ev(0, .created(cap)), run, held])
+            t.expectEqual(budget["cap"]?.lead, "cap", "the cap leads: rank 0")
+            t.expectEqual(Set(budget["cap"]?.evidence.map(\.id) ?? []), ["run", "held"])
+            t.expectEqual(budget["run"]?.lead, "cap"); t.expectEqual(budget["held"]?.lead, "cap")
+            var other = cap
+            other.id = "cap2"; other.owner = ItemOwner(project: "exit", role: "qa")
+            t.expectEqual(obligations([R.ev(0, .created(other)), run])["run"]?.lead, nil, "another role's cap stops nothing of dev's")
+            // An approval and the review of the same task: one card, the approval first.
+            let approval = R.ev(0, .created(R.item("ok", .question, role: "dev"))), review = R.ev(1, .created(R.item("look", .question, role: "dev")))
+            let asked: [String: (kind: String, task: String?)] = ["ok": ("request_confirmation", "t1"), "look": ("request_item_verdicts", "t1")]
+            let pair = obligations([approval, review], tasks: asked)
+            t.expectEqual(pair["ok"]?.lead, "ok"); t.expectEqual(pair["look"]?.lead, "ok")
+            t.expectEqual(pair["ok"]?.evidence.first?.label, "Task waiting on this approval")
+            t.expectEqual(obligations([approval, review], tasks: ["ok": ("request_confirmation", "t1"), "look": ("request_item_verdicts", "t2")]), [:], "another task's review")
+            t.expectEqual(obligations([review], tasks: asked), [:], "a review alone: no anchor")
+        },
+
         // A JavaScript regular expression with no `u` flag: `\w` is ASCII alone, and a string's length is in UTF-16 units.
         TestCase("A-A26 as theirs runs: an accented letter is no word character for the emphasis rule; the cut is in UTF-16 units") { t in
             t.expectEqual(AttentionExcerpt.strip("é*bold* done"), "ébold done", "theirs strips it: é is not \\w there")

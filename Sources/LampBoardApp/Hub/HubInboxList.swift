@@ -306,6 +306,9 @@ struct HubInboxRowView: View, Equatable {
                     HubListTitle(title: title, gone: line.gone, new: line.new)
                     VStack(alignment: .leading, spacing: 0) {
                         if let said = line.said { Text(said).words(12).foregroundStyle(HubPalette.inkSoft) }
+                        if let excerpt = line.excerpt {
+                            Text(excerpt).words(12).foregroundStyle(HubPalette.inkSoft).lineLimit(2).accessibilityIdentifier("hub.inbox.row.excerpt")
+                        }
                         under
                         if let due = line.due { Text(due).words(12).foregroundStyle(HubPalette.amberInk) }
                     }

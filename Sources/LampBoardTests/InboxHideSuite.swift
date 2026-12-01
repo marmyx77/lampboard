@@ -123,6 +123,21 @@ enum InboxHideSuite {
             t.expectEqual(stale(created: 3.5, expires: 3.5, changed: 3.5), nil)
         },
 
+        TestCase("A-A05 on the item's page: its deadline is its own time (Expires soon), and work that waited on it all closed is «Task closed»; a deadline far off is nothing") { t in
+            var due = question()
+            due.deadline = R.at(10 * day)
+            let events = [ev(0, .created(due))]
+            func facts(_ now: Double, closed: Bool = false) -> ItemFacts? {
+                var context = RegistroInbox.Context(now: R.at(now), heartbeat: R.at(now))
+                context.taskClosed = { _ in closed }
+                return RegistroInbox(state: state(events), context: context).rows.first { $0.id == "q" }?.facts
+            }
+            t.expectNil(facts(day)?.stale, "a tenth of its time")
+            t.expectEqual(facts(8.5 * day)?.stale, "expiring", "85 % of its time")
+            t.expectEqual(facts(day, closed: true)?.stale, "task_closed")
+            t.expectEqual(facts(8.5 * day, closed: true)?.stale, "task_closed", "the first that holds")
+        },
+
         TestCase("Aged a month it is out of the badge, still answerable, and still in To do") { t in
             let row = M.row([asked], 31 * day)!
             t.expectEqual(row.facts?.stale, "aged")

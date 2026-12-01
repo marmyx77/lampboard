@@ -126,6 +126,8 @@ public enum AssignedWork {
             f.status = .blocked
             f.blockedAt = f.blockedAt ?? entry.openedAt
             block(entry, role: role, open: open, facts: facts, &f)
+        // A problem of the director's own, while lampd wakes it with its digest: its move (G6).
+        case .problem where facts.directed && facts.director != nil && f.role == facts.director: f.reviewPending = true
         default: break
         }
         return f

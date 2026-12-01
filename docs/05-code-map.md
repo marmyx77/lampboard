@@ -1,13 +1,13 @@
 # Code map
 
-~301,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~302,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  86,510 lines · 593 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    53,779 lines · 269 files   shell: AppKit, network, windows
-  LampBoardTests/  50,717 lines · 267 files   3391 cases, instantaneous
+  LampBoardCore/  86,914 lines · 596 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    53,858 lines · 270 files   shell: AppKit, network, windows
+  LampBoardTests/  50,981 lines · 268 files   3403 cases, instantaneous
   LampBoardE2E/    9,881 lines · 39 files   329 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         45,025 lines · 352 files   lampd: the Linux machine's service
-  LampD/              1,008 lines · 5 files   lampd's command line
-  LampDTests/         45,410 lines · 171 files   lampd's suite, on Linux
+  LampDKit/         45,256 lines · 354 files   lampd: the Linux machine's service
+  LampD/              1,020 lines · 6 files   lampd's command line
+  LampDTests/         45,621 lines · 173 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2320,6 +2320,9 @@ A note whose line breaks came written out.
 ### `ResolverPolicy.swift`
 Who may answer a request: the rule (A-I20), which `lampd item reply` asks.
 
+### `AudienceWords.swift`
+«Who may answer» a request, in words, from the rule lampd keeps of it (A-U05): on its row and its page, never guessed by an app. Ported from Paperclip.
+
 ### `ResolverRules.swift`
 What a request's row keeps of who may answer it, what is never an agent's (governed), who a request may be addressed to, and the cap of a run on other tasks' requests, with its words (D400, D402).
 
@@ -3310,6 +3313,8 @@ lanes ui-cards and ui-lists.
 | `RequestCollapse.swift` | only the newest ordinary confirmation of an item and addressee (D364) |
 | `AttentionExcerpt.swift` | a card's excerpt: its words, not its markdown (D365) |
 | `AttentionAge.swift` | stale, and where an old card goes; never withdrawn (D366) |
+| `ItemAudience.swift` | who an item is in front of and why, first match, with roles as principals: the why line (A-A07) |
+| `InboxToasts.swift` | which arrivals the person is told of: addressed to them, new, once, never the one on screen (A-U19) |
 | `RunHistory.swift` | the runs that went wrong, a hundred a page, why and what came of it (D367) |
 | `BlockerAttention.swift` | what holds blocked work up, walked to its leaves: cycle-safe, eight deep, a row per terminal blocker with its weight (D363) |
 | `InboxCounts.swift` | what a badge needs and nothing more; what could not be read is said; lists bounded (D367) |
@@ -3687,6 +3692,10 @@ conversation opened from it, and what is told of a line typed there; the tests' 
 ### `HubInboxList.swift` · `HubInboxPage.swift` · `HubInboxAsk.swift` · `HubInboxTrip.swift`
 The page as the approved mock draws it: the views and rows; an item's header and words; what
 it asks, its buttons and their sheets; the boxes with their rail.
+
+### `HubInboxToasts.swift`
+The Inbox's notifications (A-U19): `InboxToasts` asked at each Inbox, a system notification for each,
+its click opening the item; off with the panel's switch.
 
 ### `HubCard.swift` · `HubCards.swift` · `HubCardParts.swift` · `HubCardComes.swift` · `HubCardTest.swift`
 The requests' cards as the approved mock draws them (D345): what is said over one, who may
@@ -4197,7 +4206,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3391 cases
+## `LampBoardTests/` — 3403 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

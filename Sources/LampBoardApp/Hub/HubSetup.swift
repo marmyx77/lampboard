@@ -139,6 +139,17 @@ enum HubSetup {
         let model = HubModel(deps: deps)
         let hub = HubWindowController(model: model)
         deps.inbox?.hands = inboxHands(model: model, store: store)
+        // What is addressed to the person, told by the system's notifications (A-U19).
+        if let feed = deps.inbox {
+            feed.toasts = HubInboxToasts(inbox: feed, enabled: { [weak panel] in panel?.preferences.notificationsEnabled == true },
+                                         onScreen: { [weak hub, weak model, weak feed] in
+                                             hub?.window?.isVisible == true && model?.selected == HubModel.inboxId ? feed?.chosen : nil })
+            HubInboxToasts.open = { [weak hub, weak model, weak feed] id in
+                model?.choose(HubModel.inboxId)
+                hub?.show()
+                feed?.open(id)
+            }
+        }
         panel.openHub = { [weak hub] id in hub?.show(session: id) }
         panel.hubProject = { [weak model] ref in model.map { HubColumnData.project(ref, model: $0) } ?? ProjectColumn.Project() }
         panel.hubDirectors = { [weak model] in model.map { HubColumnData.shared($0).directors } ?? [] }
