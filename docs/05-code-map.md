@@ -5,10 +5,10 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  89,595 lines · 617 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    55,402 lines · 280 files   shell: AppKit, network, windows
-  LampBoardTests/  51,696 lines · 273 files   3452 cases, instantaneous
-  LampBoardE2E/    9,935 lines · 39 files   331 cases, the real binary
+  LampBoardCore/  89,662 lines · 618 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,447 lines · 281 files   shell: AppKit, network, windows
+  LampBoardTests/  51,744 lines · 274 files   3456 cases, instantaneous
+  LampBoardE2E/    9,953 lines · 39 files   332 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -2323,6 +2323,10 @@ A note whose line breaks came written out.
 ### `ResolverPolicy.swift`
 Who may answer a request: the rule (A-I20), which `lampd item reply` asks.
 
+### `InboxLink.swift`
+A link to a view of the Inbox, or to one item (A-U08), read and made: what it does not know is To do,
+as Paperclip's `parseAttentionView`. Ported from Paperclip.
+
 ### `AudienceWords.swift`
 «Who may answer» a request, in words, from the rule lampd keeps of it (A-U05): on its row and its page, never guessed by an app. Ported from Paperclip.
 
@@ -3753,6 +3757,11 @@ conversation opened from it, and what is told of a line typed there; the tests' 
 The page as the approved mock draws it: the views and rows; an item's header and words; what
 it asks, its buttons and their sheets; the boxes with their rail.
 
+### `HubInboxLinks.swift`
+`lampboard://inbox/<view>` and `lampboard://inbox/item/<host>/<id>` (A-U08): the app's URL handler
+opens the Hub on that view of the Inbox (and Done's place), or on that item; a link before the Hub is
+made waits for it. The words are `InboxLink`'s.
+
 ### `HubInboxToasts.swift`
 The Inbox's notifications (A-U19): `InboxToasts` asked at each Inbox, a system notification for each,
 its click opening the item; off with the panel's switch.
@@ -4286,7 +4295,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3452 cases
+## `LampBoardTests/` — 3456 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4569,7 +4578,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 331 cases
+## `LampBoardE2E/` — 332 cases
 
 | Suite | Covers |
 |---|---|

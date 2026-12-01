@@ -7,6 +7,11 @@ extension AppDelegate {
 
     // MARK: - Launching
 
+    /// `lampboard://inbox/…`: the Hub on that view of the Inbox (A-U08).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        HubInboxLinks.take(urls)
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         AppMenu.install()
         // «Open at login» is LampBoard's way back after a restart; macOS opening
