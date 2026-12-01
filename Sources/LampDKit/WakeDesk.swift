@@ -65,6 +65,9 @@ public struct WakeDesk {
         for entry in entries where !entry.own && ([.itemBlocked, .problemBroken, .itemPassedOn, .itemGiven].contains(entry.reason) || since.map({ entry.at > $0 }) ?? true) {
             // A role's own card never wakes that role: no restart by the back door (D329).
             if !entry.persons, entry.author == scope.role { continue }
+            // An answer to a request with a form wakes by its continuation, written when it was
+            // settled (A-I23): not a second time from the digest.
+            if entry.reason == .personAnswered, try tx.get(Engine.Request.self, entry.item) != nil { continue }
             let wake = make(scope, entry.reason, source: .automation, item: entry.item, by: .lampd, entry.lampds ? cardActor : roleCardActor, key: entry.key, at: tx.at)
             // A card lampd wrote, or one about an item whose newest run of this role failed, is kept
             // while nothing starts by itself, and let go when it may (D242, D329). The person's act goes.

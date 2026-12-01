@@ -412,7 +412,7 @@ else; what it carried goes to the successor, or is held.
 | `backlog` | `plan` → `todo` · `checkout` → `in_progress` · `cancel` → `cancelled` |
 | `todo` | `plan` no change · `checkout` → `in_progress` · `release` no change · `block` → `blocked` · `finish` → `done` · `cancel` → `cancelled` |
 | `in_progress` | `checkout` no change · `release` → `todo` · `review` → `in_review` · `block` → `blocked` · `finish` → `done` · `cancel` → `cancelled` |
-| `in_review` | `checkout` → `in_progress` · `review` no change · `block` → `blocked` · `finish` → `done` · `cancel` → `cancelled` |
+| `in_review` | `checkout` → `in_progress` · `release` → `todo` · `review` no change · `block` → `blocked` · `finish` → `done` · `cancel` → `cancelled` |
 | `blocked` | `checkout` → `in_progress` · `block` no change · `finish` → `done` · `cancel` → `cancelled` |
 | `done` | `finish` no change · `reopen` → `todo` |
 | `cancelled` | `cancel` no change · `reopen` → `todo` |

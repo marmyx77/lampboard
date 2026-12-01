@@ -1,11 +1,11 @@
 # Code map
 
-~299,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~300,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  86,426 lines · 593 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  86,436 lines · 593 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    53,770 lines · 269 files   shell: AppKit, network, windows
   LampBoardTests/  50,696 lines · 267 files   3389 cases, instantaneous
   LampBoardE2E/    9,867 lines · 39 files   328 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         44,383 lines · 347 files   lampd: the Linux machine's service
+  LampDKit/         44,735 lines · 350 files   lampd: the Linux machine's service
   LampD/              1,008 lines · 5 files   lampd's command line
-  LampDTests/         44,663 lines · 168 files   lampd's suite, on Linux
+  LampDTests/         44,978 lines · 169 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 

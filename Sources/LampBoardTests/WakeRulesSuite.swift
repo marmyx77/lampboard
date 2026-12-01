@@ -329,7 +329,7 @@ enum WakeRulesSuite {
         TestCase("each reason's flags (W2): new input, slowed, recovery, the person's, a fresh session, lampd's own") { t in
             func flags(_ keep: (WakeReason) -> Bool) -> Set<String> { Set(WakeReason.allCases.filter(keep).map(\.rawValue)) }
             let derived: Set<String> = ["item_blocked", "problem_broken", "problem_back", "item_passed_on", "item_given", "item_delivered", "deadline_fell", "person_answered"]
-            t.expectEqual(flags(\.carriesNewInput), derived.union(["person_message", "task_resumed", "decision_resolved", "approval_approved", "issue_blockers_resolved", "issue_recovery_action_restored"]))
+            t.expectEqual(flags(\.carriesNewInput), derived.union(["person_message", "task_resumed", "decision_resolved", "interaction_pending", "interaction_resolved", "approval_approved", "issue_blockers_resolved", "issue_recovery_action_restored"]))
             t.expectEqual(flags(\.isThrottled), ["issue_assigned", "issue_continuation_needed", "issue_assignment_recovery", "issue_graph_liveness_backstop", "digest", "role_asked"])
             t.expectEqual(flags(\.isRecovery), ["issue_recovery_action_restored", "issue_continuation_needed"])
             t.expectEqual(flags(\.isPerson), ["task_retry", "person_message", "task_resumed"])

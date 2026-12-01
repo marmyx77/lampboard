@@ -172,6 +172,7 @@ let suites: [TestSuite] = [
     FolderCrashSuite.suite,
     NodeTodaySuite.suite,
     AgentAnswerSuite.suite,
+    ReportLoopSuite.suite,
     AnswerCapSuite.suite,
     AgentPlacesSuite.suite,
     RuntimeQuestionTeeSuite.suite,

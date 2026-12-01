@@ -54,6 +54,8 @@ extension DecisionDesk {
                     try tx.post(RegistroEvent(at: now, .said(item: row.item, message: told, back: nil)))
                 }
                 try tx.post(RegistroEvent(at: now, .closed(item: row.item, reason: ending.reason, by: "lampd")))
+                try RequestWakes.decided(tx, request, entry: RegistroStore(paths: paths).state()[row.item], outcome: .expired, told: row.tellsOrigin != nil,
+                                         words: "Expired: \(ending.words). Nothing of it was done.", by: "lampd")
                 return true
             }
         } catch is Lost { return false }

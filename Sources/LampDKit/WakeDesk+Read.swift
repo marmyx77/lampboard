@@ -177,6 +177,10 @@ extension WakeDesk {
         return claimed.compactMap { wake in
             guard let item = wake.item, let entry = state[item] else { return nil }
             switch Self.reason(wake) {
+            // A continuation is the answer's own road: read, it is delivered (A-I23).
+            case .interactionResolved, .decisionResolved:
+                guard let asked = Self.request(of: wake), let one = state[asked], hears(scope, one, reach) else { return nil }
+                return RegistroEvent(at: now, .delivery(item: asked, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             case .personAnswered where hears(scope, entry, reach):
                 return RegistroEvent(at: now, .delivery(item: item, session: session ?? Self.road(run), outcome: outcome, detail: detail))
             case .itemGiven where !entry.gift.delivered, .assigned where !entry.gift.delivered && [scope.role, "\(scope.project)/\(scope.role)"].contains(entry.givenTo):
@@ -184,5 +188,11 @@ extension WakeDesk {
             default: return nil
             }
         }
+    }
+
+    /// The request a wake carries the settling of.
+    static func request(of wake: Engine.Wake) -> String? {
+        guard case .object(let fields)? = wake.payload, case .string(let id)? = fields["request"] else { return nil }
+        return id
     }
 }

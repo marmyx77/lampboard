@@ -56,6 +56,10 @@ public enum WakeReason: String, Codable, Sendable, CaseIterable {
     case taskRetry = "task_retry"
     case retryFailedRun = "retry_failed_run"
     case decisionResolved = "decision_resolved"
+    /// A request addressed to this role, waiting for its answer (A-I21).
+    case interactionPending = "interaction_pending"
+    /// A request this role made was settled, and its continuation says to go on (A-I23).
+    case interactionResolved = "interaction_resolved"
 
     /// It brings something a running turn has not read: it is never folded into
     /// that turn, it runs behind it (E-W7).
@@ -64,7 +68,7 @@ public enum WakeReason: String, Codable, Sendable, CaseIterable {
         case .approvalApproved, .blockersResolved, .recoveryRestored: return true
         // Each a cause of its own, with an item the turn may already have passed over.
         case .itemBlocked, .problemBroken, .problemBack, .itemPassedOn, .itemGiven, .itemDelivered, .deadlineFell,
-             .personAnswered, .personMessage, .taskResumed, .decisionResolved: return true
+             .personAnswered, .personMessage, .taskResumed, .decisionResolved, .interactionPending, .interactionResolved: return true
         default: return false
         }
     }
