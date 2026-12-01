@@ -9,7 +9,8 @@ import LampBoardCore
 ///   lampd work verdict --item id --approve | --changes --note n | --back   the person's word on work in review (A-A18)
 ///   lampd work review-policy --item id --policy anyone|not_creator|human_only   who may give that word (A-I27)
 ///   lampd work block --item id --on id,…                 it waits for these, and this run lets it go
-///   lampd work assign --item id --to role [--priority p] [--backlog]   given to a role: the person's, or its team's director's
+///   lampd work assign --item id --to role [--priority p] [--backlog]   given to a role: the person's, or its team's director's;
+///                                                        a first task's run gives what it made to its own role (T-O14)
 ///   lampd work depends --item id --on id,…               what it waits for (none: nothing)
 ///   lampd work part --item id [--of id]                  part of another
 ///   lampd work messages --project p --role r | edit --id m --text t --version n | discard --id m | order --project p --role r --ids … | now --id m
@@ -46,12 +47,12 @@ public enum WorkCommand {
             case "assign":
                 guard let role = o.value("to")?.trimmed.nilIfEmpty else { return Output(text: "work assign needs --to", code: 2) }
                 return try assign(paths, item, to: role, backlog: o.flag("backlog"), priority: o.value("priority"), caller, executor: executor, now: now)
-            case "depends": return try change(paths, item, caller, now: now) { tx, state in
+            case "depends": return try change(paths, item, caller, .depends(item: item, on: list(o.value("on"))), now: now) { tx, state in
                 try CheckoutDesk.depends(tx, item, on: list(o.value("on")), by: caller, state: state)
                 let on = try tx.blockers(of: item)
                 return on.isEmpty ? "\(item) waits for nothing" : "\(item) waits for \(on.joined(separator: ", "))"
             }
-            case "part": return try change(paths, item, caller, now: now) { tx, state in
+            case "part": return try change(paths, item, caller, .part(item: item, of: o.value("of")?.trimmed.nilIfEmpty), now: now) { tx, state in
                 let parent = o.value("of")?.trimmed.nilIfEmpty
                 try CheckoutDesk.part(tx, item, of: parent, by: caller, state: state)
                 return parent.map { "\(item) is part of \($0)" } ?? "\(item) is part of nothing"
@@ -129,14 +130,20 @@ public enum WorkCommand {
 
     // MARK: the person's, and a director's in its team
 
-    /// Who may say whose work is whose: the person, or the director of that team from its run.
-    static func mayDirect(_ paths: LampDPaths, project: String, _ caller: WorkCaller) -> String? {
+    /// Who may say whose work is whose: the person, or the director of that team from its run;
+    /// and, of the scope the person accepted, the run of a role's first task (T-O14).
+    static func mayDirect(_ paths: LampDPaths, project: String, _ caller: WorkCaller, _ what: InterviewDesk.Direct? = nil) -> String? {
         switch caller {
         case .person: return nil
         case .agent(let why): return "whose work it is, the person says, or a team's director in its run (\(why))"
-        case .run(_, let of, let role):
+        case .run(let id, let of, let role):
             guard of == project else { return "\(role) of \(of) says nothing of another team's work" }
-            return WakeDesk.isDirector(paths, .init(project: of, role: role)) ? nil : "\(role) is not the director of \(of)"
+            if WakeDesk.isDirector(paths, .init(project: of, role: role)) { return nil }
+            switch what.map({ InterviewDesk.admits(paths, run: id, project: of, role: role, $0) }) ?? .notFirst {
+            case .admitted: return nil
+            case .refused(let why): return why
+            case .notFirst: return "\(role) is not the director of \(of)"
+            }
         }
     }
 
@@ -144,7 +151,7 @@ public enum WorkCommand {
         let state = RegistroStore(paths: paths).state()
         guard let entry = state[item] else { throw CheckoutDesk.Refused("no such item: \(item)") }
         let project = entry.item.owner.project
-        if let why = mayDirect(paths, project: project, caller) { return Output(text: why, code: 2) }
+        if let why = mayDirect(paths, project: project, caller, .assign(item: item, to: role)) { return Output(text: why, code: 2) }
         guard let team = TeamsConfig.load(paths.teamsFile).projects[project] else { throw CheckoutDesk.Refused("\(project) has no team") }
         guard team.director == role || team.roles?.contains(role) == true else { throw CheckoutDesk.Refused("\(project) has no role \(role)") }
         if case .no(let why) = RoleGate(paths: paths).ask(project, role), !RoleGate(paths: paths).mayWait(project, role) { throw CheckoutDesk.Refused(why) }
@@ -152,6 +159,10 @@ public enum WorkCommand {
             try CheckoutDesk.follow(tx, state)
             let done = try CheckoutDesk.assign(tx, item, to: role, backlog: backlog, priority: priority, by: caller, state: state)
             if done.changed { try CheckoutDesk.wake(tx, done.row, by: caller, automatic: RetrySwitch.isOn(word: tx.setting(RetrySwitch.name))) }
+            // A first task's child, given by its run to its own role, has a run of its own (T-O14).
+            if done.changed, case .run(_, let of, let actor) = caller, actor == role, !WakeDesk.isDirector(paths, .init(project: of, role: actor)) {
+                try InterviewDesk.childWoken(tx, done.row, by: caller.name)
+            }
             // Given to a role whose conversation this machine knows: the courier carries it there (G3).
             if done.changed, team.director != role, ItemReach(paths: paths, state: state).conversation(project: project, role: role) != nil {
                 try tx.post(RegistroEvent(at: now, .given(item: item, to: "\(project)/\(role)")))
@@ -172,11 +183,11 @@ public enum WorkCommand {
         _ = executor.stop(id: run.execution, .requested(by: by == .person ? .user : .agent, id: by.name, reason: "\(item) was given to another", at: now), patience: 2)
     }
 
-    private static func change(_ paths: LampDPaths, _ item: String, _ caller: WorkCaller, now: Date,
+    private static func change(_ paths: LampDPaths, _ item: String, _ caller: WorkCaller, _ what: InterviewDesk.Direct, now: Date,
                                _ body: (StoreTransaction, RegistroState) throws -> String) throws -> Output {
         let state = RegistroStore(paths: paths).state()
         guard let project = state[item]?.item.owner.project else { throw CheckoutDesk.Refused("no such item: \(item)") }
-        if let why = mayDirect(paths, project: project, caller) { return Output(text: why, code: 2) }
+        if let why = mayDirect(paths, project: project, caller, what) { return Output(text: why, code: 2) }
         let said = try TaskLedger(paths: paths).transact(now: now) { tx in
             try CheckoutDesk.follow(tx, state)
             return try body(tx, state)

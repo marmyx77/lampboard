@@ -55,9 +55,10 @@ public struct InterviewDesk {
             messages[m.id] = .init(id: m.id, task: entry.item.id, isPersons: m.by == "you" && [nil, "answer"].contains(m.what), text: m.text, at: m.at)
         } }
         let known = messages, ledger = TaskLedger(paths: paths).snapshot().tasks
-        let tasks = Set(ledger.keys)
+        let tasks = Set(ledger.keys), paths = paths
+        // A run woken about the first task serves it as its own run does (T-O14).
         return FirstTaskGate.Context(task: task, plan: interview.plan.map(FirstTaskGate.hash), proposals: try proposals(task), message: { known[$0] },
-                                     taskOfRun: { run in run == task || tasks.contains(run) ? run : nil })
+                                     taskOfRun: { run in run == task ? run : Self.served(by: run, paths: paths)?.task ?? (tasks.contains(run) ? run : nil) })
     }
 
     // MARK: writing
@@ -155,10 +156,8 @@ public struct InterviewDesk {
     func woken(_ i: Interview, _ p: FirstTaskProposal) throws {
         guard let d = p.decision else { return }
         let chosen = p.approved.map(\.label).joined(separator: ", ")
-        let text = d.outcome == .accepted
-            ? "The person accepted proposal \(p.n), «\(p.title)»" + (chosen.isEmpty ? "" : ": \(chosen)") + ". Carry out the accepted scope now: make the work it names "
-                + "(lampd item new, then lampd work assign), and make this first task wait for it (lampd work depends --item \(i.task) --on <child>)."
-            : "The person refused proposal \(p.n), «\(p.title)»" + (d.reason.map { ": \($0)" } ?? "") + ". Make nothing of it; revise it only as they asked."
+        let text = d.outcome == .accepted ? yesWords(i, p, chosen: chosen)
+            : "The person refused proposal \(p.n), «\(Untrusted.line(p.title))»" + (d.reason.map { ": \(Untrusted.line($0))" } ?? "") + ". Make nothing of it; revise it only as they asked."
         let wake = WakeDesk.make(.init(project: i.project, role: i.role), .interactionResolved, source: .onDemand, item: i.task,
                                  payload: .object(["text": .string(text), "decision": .string(d.outcome.rawValue), "proposal": .string(String(p.n))]),
                                  by: .person, "you", key: "interview-decision:\(i.task):\(p.n)", at: now())
@@ -228,10 +227,11 @@ public struct InterviewDesk {
     /// Why a run of a first task may not do this yet, or nil. Another task of the same
     /// role is not held. A child made to wait for its first task is refused even after
     /// the yes: the first task waits for the child (T-O14).
-    public static func refusal(_ arguments: [String], task: String?, paths: LampDPaths) -> String? {
-        guard let task, isMaking(arguments), Store.exists(paths),
-              let desk = try? InterviewDesk(paths: paths), let interview = try? desk.interview(task) else { return nil }
-        let waits = blockers(arguments)
+    /// - Parameter task: the run's execution: the first task's own, or one woken about it (`served`).
+    public static func refusal(_ arguments: [String], task run: String?, paths: LampDPaths) -> String? {
+        guard let run, isMaking(arguments), Store.exists(paths),
+              let desk = try? InterviewDesk(paths: paths), let interview = served(by: run, paths: paths) else { return nil }
+        let task = interview.task, waits = blockers(arguments)
         guard interview.closedAt == nil else { return FirstTaskGate.dependency(of: task, waitsFor: waits) }
         guard let context = try? desk.context(task) else { return nil }
         return FirstTaskGate.creation(context, waitsFor: waits)

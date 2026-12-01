@@ -127,7 +127,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | folders | places | answers | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | catalog | routine | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | interview | work | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | catalog | routine | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -492,7 +492,7 @@ case "interview":
     let interviewAsker = provedRun.flatMap { run in run.role.map { RoutineAsker.role(project: run.project, role: $0) } } ?? .current(paths: paths)
     let output = InterviewCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: interviewAsker,
                                       task: provedRun?.run.map { String($0.split(separator: "#").first ?? "") } ?? RoutineAsker.currentTask(),
-                                      launch: { spec, team in TaskExecutor.live(paths: paths, config: config, environment: environment)?.start(spec, origin: .person, team: team, now: Date()).line ?? InterviewCommand.waits(spec, team) })
+                                      launch: InterviewDesk.launch({ TaskExecutor.live(paths: paths, config: config, environment: environment) }))
     if output.code == 2 { fail(output.text) }
     print(output.text)
     exit(output.code)

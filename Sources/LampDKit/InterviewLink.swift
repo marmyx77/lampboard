@@ -14,11 +14,7 @@ public struct InterviewLink {
     public init(paths: LampDPaths, asker: RoutineAsker? = nil, launch: InterviewDesk.Launch? = nil, now: @escaping () -> Date = Date.init) {
         self.paths = paths
         self.asker = asker ?? .current(paths: paths)
-        self.launch = launch ?? { spec, team in
-            let config = LampDConfig.load(paths.configFile).config
-            return TaskExecutor.live(paths: paths, config: config, environment: ProcessInfo.processInfo.environment)?.start(spec, origin: .person, team: team, now: Date()).line
-                ?? InterviewCommand.waits(spec, team)
-        }
+        self.launch = launch ?? InterviewDesk.launch({ TaskExecutor.live(paths: paths, config: LampDConfig.load(paths.configFile).config, environment: ProcessInfo.processInfo.environment) })
         self.now = now
     }
 

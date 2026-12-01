@@ -11,7 +11,8 @@ import LampBoardCore
 ///   lampd interview dismiss --task t --proposal n | close --task t | show --task t
 ///   lampd interview start --project p [--role r] --way ask|task [--words -]   the person's: the chief's first task, made
 ///   lampd interview ask --task t --questions -        the role's questions, [{"id","text","options"}] on standard input
-///   lampd interview answer --task t --answers -       {"id": option} | skip --task t | say --task t --words -
+///   lampd interview answer --task t --answers -       {"id": option} | skip --task t
+///   lampd interview say --task t --words -            the person's words on it: its role is woken for them, as by item say
 ///   lampd interview choose|change|no|later --task t --version n [--row id]… [--words -]
 ///   lampd interview state --task t                    as a screen shows it
 public enum InterviewCommand {
@@ -52,8 +53,11 @@ public enum InterviewCommand {
             let desk = try InterviewDesk(paths: paths, now: now)
             if verb == "start" { return try start(desk, g, input, asker, launch) }
             let task = try SkillCommand.need(g, "task")
-            // A role's word on an interview comes from the run of that very first task, and no other run of it.
-            if case .role = asker, let run, run != task { throw InterviewDesk.Problem("only the run of \(task) does this: it is that first task's own") }
+            // A role's word on an interview comes from a run of that very first task: its own, or one
+            // woken about it (the person's yes, their word on it); no run of another task (T-O14).
+            if case .role = asker, let run, run != task, InterviewDesk.served(by: run, paths: paths)?.task != task {
+                throw InterviewDesk.Problem("only the run of \(task) does this: it is that first task's own")
+            }
             if let done = try talk(verb, desk, g, task, input, asker) { return done }
             switch verb {
             case "open":

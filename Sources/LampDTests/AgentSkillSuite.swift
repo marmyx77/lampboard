@@ -287,7 +287,9 @@ enum AgentSkillSuite {
 
         TestCase("a verb added to lampd is no run's until it is put on its list: every verb of the table, one by one") { t in
             let scope = RunScope(project: "shop"), theirs: Set<String> = ["guard", "skill", "version", "--version", "work"]
-            let routines = Set(["routine offer", "routine report", "routine standing"])
+            // A first task's own verbs (T-O04) are let in here, as a role's routine words are, and taken by
+            // `lampd interview` only from a run of that first task, its own or one woken about it (T-O14).
+            let routines = Set(["routine offer", "routine report", "routine standing"] + RunScope.interviewVerbs.map { "interview \($0)" })
             for verb in LampDArguments.verbs where verb.path.first != "item" {
                 let why = scope.refusal(verb.path, state: { RegistroState() }, product: { _ in nil })
                 t.expectEqual(why == nil, theirs.contains(verb.path.first ?? "") || routines.contains(verb.path.joined(separator: " ")), "\(verb.path): \(why ?? "let in")")

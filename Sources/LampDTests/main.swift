@@ -86,6 +86,7 @@ let suites: [TestSuite] = [
     GoalSuite.suite,
     NewProjectFolderSuite.suite,
     FirstTaskRunSuite.suite,
+    FirstTaskHandOffSuite.suite,
     ChatSuite.suite,
     TeamSuite.suite,
     TeamKeysSuite.suite,
