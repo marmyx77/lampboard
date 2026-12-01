@@ -139,6 +139,11 @@ struct ClaudeRunner {
         }
         if case .asked(let signal)? = interruption { evidence.askedBy = RunFailureCause.signalName(signal) }
         if case .overBudget? = interruption { evidence.stoppedBy = RunEvidence.budget }
+        // What its sub-agents spent is said with what stopped it (R3).
+        if case .overBudget? = interruption, let budget = spec.tokenBudget, let probe = invocation.budgetProbe, let session = stream.session {
+            let side = probe.side(session)
+            if side > 0 { result.failure?.detail = "token budget of \(budget) exceeded: \(stream.running.total + side) spent, \(side) of them by its sub-agents" }
+        }
         let started = output.started ?? invocation
         evidence.invocation = RunInvocation(tool: started.tool, arguments: RunInvocation.kept(started.arguments), directory: spec.folder,
                                             variables: RunEnvironment.child(of: inherited, over: started.environment, mark: "").keys.sorted(),
