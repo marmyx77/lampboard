@@ -81,8 +81,8 @@ public enum LampDArguments {
                  + "[--link <https…>]… [--link-title t]… [--if-nothing w] [--do <step json>]… [--ask-file name]… [--estimate minutes] "
                  + "[--not-between \"HH:mm-HH:mm what it is\"] [--option-detail id=words]… [--suggest project/role] [--closes-when w] [--prior item] [--cause item] [--with item[=\"to Vercel\"]]… [--rule <kind of work>] [--request <json>|-]\n"
                  + ItemFormat.examples),
-        Verb(path: ["item", "probe"], values: ["project", "identity"], flags: ["ok", "fail", "error"],
-             usage: "item probe --project p --identity k --ok|--fail|--error"),
+        Verb(path: ["item", "probe"], values: ["project", "identity"], flags: ["ok", "fail", "error", "confirmed"],
+             usage: "item probe --project p --identity k --ok|--fail [--confirmed]|--error"),
         Verb(path: ["item", "answer"], values: ["item", "option", "text", "seq", "device", "file", "version"], repeated: ["file"], freeText: true,
              usage: "item answer --item id [--option o] [--text t] [--seq n] [--file id]… [--version n] --device d"),
         Verb(path: ["item", "seen"], values: itemBy, usage: "item seen --item id [--device d]"),

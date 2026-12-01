@@ -33,7 +33,7 @@ public enum ItemLog {
         switch event.change {
         case .created:
             return created(was: was, now: now)
-        case .probe(_, let ok):
+        case .probe(_, let ok, _):
             return probe(ok: ok, was: was, now: now)
         case .checked(_, let ok):
             if let was, was.item.kind == .problem, let line = probe(ok: ok, was: was, now: now) { return line }
@@ -140,7 +140,9 @@ public enum ItemLog {
             return was.probe.downSince != nil ? ("The check passes again: back, watching", "good") : nil
         }
         if was.checkAskedAt != nil { return ("You said done; the check says not yet", "bad") }
-        if was.probe.downSince == nil { return ("The check fails", "bad") }
+        if was.probe.downSince == nil {
+            return now.probe.confirmedBroken && !was.probe.confirmedBroken ? ("The check fails, past its own threshold: Broken", "bad") : ("The check fails", "bad")
+        }
         if !was.probe.confirmedBroken, now.probe.confirmedBroken { return ("Still failing after the wait: Broken", "bad") }
         return nil
     }

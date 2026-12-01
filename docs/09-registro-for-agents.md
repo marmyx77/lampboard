@@ -348,9 +348,11 @@ lampd item new --kind problem --project <folder> --title "No data from the live 
   --identity live-feed --every 300
 lampd item probe --project <folder> --identity live-feed --fail    # each check that fails
 lampd item probe --project <folder> --identity live-feed --ok      # each check that passes
+lampd item probe --project <folder> --identity live-feed --fail --confirmed  # a check with its own threshold, past it
 ```
 
-It shows after fifteen minutes down, closes by itself after two passing checks, and
+It shows after fifteen minutes down (at once with `--confirmed`, for a check that already
+waited past a threshold of its own), closes by itself after two passing checks, and
 reopens as the same item if it falls again within a week. Never close it on your
 word: "fixed" is a passing check, not a sentence. The block form:
 

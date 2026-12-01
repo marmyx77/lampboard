@@ -47,6 +47,8 @@ final class RemoteFleet: ObservableObject {
     var onNodePreferences: (String, RowPreferences) -> Void = { _, _ in }
     /// Each node's Registro Inbox, as its `lampd` last sent it (ADR-69).
     @Published private(set) var inboxes: [String: RegistroInboxJSON.Payload] = [:]
+    /// The machines linked again since their last Inbox: their next one is taken whatever its sequence (A-U17).
+    private var relinked: Set<String> = []
     /// The actions on items a node did not take, with its reason.
     let refusals = PassthroughSubject<(host: String, refused: ItemRefusal), Never>()
     /// The done items a node was asked for, and what became of a picture.
@@ -289,6 +291,7 @@ final class RemoteFleet: ObservableObject {
             // can't check, until the link speaks again (finding 3).
             if !healthy, inboxes[host]?.cantCheck == false { inboxes[host]?.cantCheck = true }
         case .linked:
+            relinked.insert(host)
             let now = Date()
             tunnels[host]?.send(MacToNode(presence: presence, at: now))
             if let nodeSettings { tunnels[host]?.send(MacToNode(settings: nodeSettings, at: now)) }
@@ -296,6 +299,8 @@ final class RemoteFleet: ObservableObject {
         case .preferences(let preferences):
             onNodePreferences(host, preferences)
         case .inbox(let inbox):
+            // A late, older read of the same machine would bring an answered row back (A-U17).
+            guard relinked.remove(host) != nil || RegistroInboxJSON.newer(inbox, than: inboxes[host]) else { return }
             inboxes[host] = inbox
         case .refused(let refused):
             refusals.send((host, refused))

@@ -24,14 +24,35 @@ public enum AttentionInbox {
     /// so the tie here is the project and role the blocked work answers to.
     static let failed = "executor:failed:"
     static let blocker = "attention:blocker:"
+    /// `BudgetItems`' cards are written through this road.
+    static let budget = "budget"
 
     static func cardOf(_ row: RegistroInbox.Row, _ entry: RegistroState.Entry) -> (AttentionCard, AttentionObligation.Hint)? {
         let item = entry.item
-        // Only lampd's own cards: an agent's item never joins, nor leads, an obligation.
-        guard item.source.via == ItemSource.executor, let key = item.identityKey else { return nil }
         let owner = "\(item.owner.project)/\(item.owner.role ?? "-")"
         var card: AttentionCard
         let hint: AttentionObligation.Hint
+        // An approval and the review of the same task's work, both asked by its runs: one obligation, led
+        // by the approval (Paperclip: the approval and the issue it gates).
+        if let request = row.facts?.request, request.state == RequestState.pending.rawValue, let task = request.task,
+           let source = [AttentionSource.approval: AttentionCard.Source.approval, .review: .review][AttentionSource.of(entry, request: request.kind)] {
+            card = AttentionCard(id: row.id, source: source, dedupKey: "\(source.rawValue):" + row.id, audience: .person("you", reason: "owner"), activityAt: row.time)
+            hint = .init(key: "task:" + task, anchor: source == .approval)
+            card.required = source == .approval
+            card.title = row.title
+            card.detail = row.detail
+            return (card, hint)
+        }
+        // A role's cap reached, and what it stopped: its failed run, the work it holds (budget stop + what it answers).
+        if item.source.via == Self.budget, item.kind == .onlyYou, item.waiting == .budget, item.owner.role != nil {
+            card = AttentionCard(id: row.id, source: .budget, dedupKey: "budget:" + row.id, audience: .person("you", reason: "owner"), activityAt: row.time)
+            card.required = true
+            card.title = row.title
+            card.detail = row.detail
+            return (card, .init(key: "blocked:" + owner, anchor: true))
+        }
+        // Only lampd's own cards: an agent's item never joins, nor leads, an obligation.
+        guard item.source.via == ItemSource.executor, let key = item.identityKey else { return nil }
         if key.hasPrefix(failed) {
             card = AttentionCard(id: row.id, source: .failedRun, dedupKey: "run:" + row.id, audience: .person("you", reason: "owner"), activityAt: row.time)
             hint = .init(key: "blocked:" + String(key.dropFirst(failed.count)), anchor: false)

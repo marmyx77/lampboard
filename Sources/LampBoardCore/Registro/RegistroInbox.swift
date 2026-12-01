@@ -70,6 +70,13 @@ public struct RegistroInbox: Sendable {
         /// A request addressed to an agent that can be woken (A-I21): it waits on that agent, and the
         /// person sees it in Waiting; one whose agent is paused or gone is the person's again.
         public var withAgent: @Sendable (RegistroState.Entry) -> Bool
+        /// The directors `lampd` wakes here, as `project/role` (Org chart, executor on): a problem
+        /// meant for one is its own first, as a role's block is (G6).
+        public var directors: Set<String> = []
+        /// Every piece of work that waited on the item is closed (A-A05): «Task closed».
+        public var taskClosed: @Sendable (RegistroState.Entry) -> Bool = { _ in false }
+        /// The task that waits on the item, by id (A-U11).
+        public var task: @Sendable (RegistroState.Entry) -> String? = { _ in nil }
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
@@ -107,22 +114,26 @@ public struct RegistroInbox: Sendable {
     /// The rows no section of 2.6 holds and the new Inbox shows: put off.
     public private(set) var more: [Row] = []
 
+    /// The events its state was folded from (A-U17).
+    public private(set) var folded = 0
+
     public init(state: RegistroState, context: Context) {
         self.context = context
+        folded = state.folded
         var out: [Row] = []
         for entry in state.all where !context.hidden.contains(entry.item.id) {
             let route = context.route(entry)
             if var row = Self.row(entry, context, route: route) {
-                Self.dress(&row, entry, context, route: route)
+                Self.dress(&row, entry, context, route: route, state: state)
                 out.append(row)
             } else if entry.isOpen, let until = entry.snoozedUntil, until > context.now,
                       var row = Self.row(entry, context, route: route, parked: true) {
-                Self.dress(&row, entry, context, route: route)
+                Self.dress(&row, entry, context, route: route, state: state)
                 more.append(row)
             } else if entry.archive != nil {
                 // Put away: asked by the page, unless words of theirs did not arrive.
                 guard entry.isOpen, var row = Self.row(entry, context, route: route, parked: true) else { continue }
-                Self.dress(&row, entry, context, route: route)
+                Self.dress(&row, entry, context, route: route, state: state)
                 if row.place?.view != ItemPlace.View.archived.rawValue { more.append(row) }
             } else if entry.isOpen, entry.snoozedUntil.map({ $0 <= context.now }) ?? true {
                 // Not shown, and not forgotten: being checked, or with its
@@ -195,12 +206,26 @@ public struct RegistroInbox: Sendable {
 
     // MARK: - One entry
 
-    private static func dress(_ row: inout Row, _ entry: RegistroState.Entry, _ context: Context, route: ItemRoute?) {
+    private static func dress(_ row: inout Row, _ entry: RegistroState.Entry, _ context: Context, route: ItemRoute?, state: RegistroState? = nil) {
         let trip = ItemTrip.of(entry, route: route, now: context.now)
         let asked = context.request(entry).flatMap { Engine.RequestKind(rawValue: $0.kind) }
         row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live, withAgent: entry.isOpen && context.withAgent(entry),
                                  historical: asked.map { RequestStanding.isHistorical(entry, kind: $0) } ?? false, now: context.now)
         row.facts = ItemFacts.of(entry, row: row, context, route: route, trip: trip)
+        // Who it is in front of, and why (A-A07); a card's words, short (A-A26).
+        let project = entry.item.owner.project
+        let director = context.directors.first { $0.hasPrefix(project + "/") }.map { String($0.dropFirst(project.count + 1)) }
+        let audience = ItemAudience.of(entry, in: state ?? RegistroState(), addressee: context.request(entry)?.addressee, director: director)
+        row.facts?.whyYou = audience.reason == .none ? nil : audience.reason.rawValue
+        if case .role(let key) = audience.who { row.facts?.audience = key }
+        row.facts?.excerpt = AttentionExcerpt.of(entry.item.detail)
+        row.facts?.task = context.task(entry)
+        let pictures = (entry.item.slots ?? []).filter(Self.isPicture) + entry.thread.flatMap { ($0.message.files ?? []).map(\.name) }.filter(Self.isPicture)
+        row.facts?.images = pictures.isEmpty ? nil : Array(pictures.prefix(AttentionExcerpt.images))
+    }
+
+    static func isPicture(_ name: String) -> Bool {
+        ["png", "jpg", "jpeg", "gif", "heic", "webp"].contains((name as NSString).pathExtension.lowercased())
     }
 
     /// One entry as the new Inbox shows it, whatever its age: a page of the history.
@@ -240,6 +265,8 @@ public struct RegistroInbox: Sendable {
                !entry.probe.flapping(now: closed.at) {
                 return nil
             }
+            // Nor one its director mended inside its window: it never reached the person (G6).
+            if item.kind == .problem, closed.reason == .recovered, forDirector(entry, context), !pastDirector(entry, now: closed.at) { return nil }
             row.section = .history
             row.time = closed.at
             row.closeReason = closed.reason
@@ -266,6 +293,8 @@ public struct RegistroInbox: Sendable {
         case .problem:
             let phase = entry.probe.phase(now: now, every: item.probeEvery, closed: false)
             guard phase != .checking else { return nil }
+            // The director's to work first: the person's only when it stays broken past the director's window (G6).
+            if Self.forDirector(entry, context), !Self.pastDirector(entry, now: now) { return nil }
             row.section = .broken
             row.phase = phase
             row.mark = phase == .back ? .green : (phase == .cantTell ? .hollow : .red)
@@ -302,6 +331,23 @@ public struct RegistroInbox: Sendable {
             row.section = .fyi
             row.mark = .grey
             return row
+        }
+    }
+
+    /// A problem a director `lampd` wakes is meant for: suggested to it, or written as its own.
+    static func forDirector(_ entry: RegistroState.Entry, _ context: Context) -> Bool {
+        let project = entry.item.owner.project
+        let named = [entry.item.owner.role, entry.item.suggested].compactMap { $0 }.map { $0.contains("/") ? $0 : "\(project)/\($0)" }
+        return named.contains { $0.hasPrefix(project + "/") && context.directors.contains($0) }
+    }
+
+    /// Broken longer than the director's window, now or in a drop of its life (G6).
+    static func pastDirector(_ entry: RegistroState.Entry, now: Date) -> Bool {
+        if let since = entry.probe.brokenSince(now: now), now.timeIntervalSince(since) >= directorWindow { return true }
+        // A drop that ended: as long as it was Broken.
+        return entry.probe.episodes.contains { episode in
+            let broken = episode.start.addingTimeInterval(ProbeTrack.grace)
+            return episode.end.timeIntervalSince(entry.probe.brokenAt.map { max($0, episode.start) } ?? broken) >= directorWindow
         }
     }
 
@@ -370,6 +416,9 @@ public enum RegistroInboxJSON {
         public var can: [String]?
         /// The language agents write in, as the person chose it here: `system`, a tag.
         public var language: String?
+        /// This machine's sequence: the Registro's events read for it. A client keeps the newest
+        /// of a machine and drops a late, older one, which would bring an answered row back (A-U17).
+        public var seq: Int?
     }
 
     public struct Counts: Codable, Sendable, Equatable {
@@ -462,7 +511,14 @@ public enum RegistroInboxJSON {
         return Payload(headline: inbox.headline, needsYou: inbox.needsYouCount, broken: inbox.brokenCount,
                 cantCheck: inbox.cantCheck, heartbeat: inbox.context.heartbeat,
                 rows: rows, checking: inbox.checking, pending: inbox.pending, stopped: inbox.context.stopped ? true : nil,
-                more: more.isEmpty ? nil : more, counts: counts, can: can, language: inbox.context.language)
+                more: more.isEmpty ? nil : more, counts: counts, can: can, language: inbox.context.language, seq: inbox.folded)
+    }
+
+    /// Whether `next` from a machine may take the place of what is known of it: not when it is older (A-U17).
+    /// A payload with no sequence comes from a `lampd` that predates it, and is taken.
+    public static func newer(_ next: Payload, than known: Payload?) -> Bool {
+        guard let seq = next.seq, let was = known?.seq else { return true }
+        return seq >= was
     }
 
     /// Waiting rows older than the history carried, at most this many: the rest by

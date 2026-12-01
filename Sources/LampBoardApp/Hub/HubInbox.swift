@@ -16,6 +16,8 @@ final class HubInboxFeed: ObservableObject {
 
     /// Every machine's Inbox, as one (the person sees everything, Q9).
     @Published private(set) var inbox: RegistroInboxJSON.Payload?
+    /// Its notifications (A-U19), kept while the feed lives.
+    var toasts: HubInboxToasts?
     @Published var looking = InboxList.Looking() { didSet { if looking != oldValue { refresh() } } }
     @Published private(set) var list = InboxList(rows: [], looking: .init(), now: Date())
     @Published var opened: Opened?

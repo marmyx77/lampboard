@@ -543,7 +543,11 @@ case "team":
             change?.expect = expect
         }
         if let why = RoleGate.applyRefusal(paths: paths, folder: folder, files: change?.files, removing: change?.remove ?? [], caller: .current(environment: environment)) { fail(why, code: 1) }
-        output = TeamCommand.apply(paths: paths, folder: folder, change: change, now: Date())
+        if let why = RoleGate.isNew(paths: paths, folder: folder, caller: .current(environment: environment)) {
+            output = TeamRegistration(paths: paths).propose(folder: folder, why: why)
+        } else {
+            output = TeamCommand.apply(paths: paths, folder: folder, change: change, now: Date())
+        }
     case "live":
         output = TeamCommand.liveJSON(paths: paths, now: Date())
     case "files":

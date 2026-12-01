@@ -71,15 +71,26 @@ public struct InboxClose: Sendable, Equatable {
         if facts.cameBackAt != nil { return "It changed, so it is back." }
         if row.stale == .unowned { return "Nobody took it in 7 days, so it came to you." }
         if let why = facts.why { return why }
+        // Moved up to the person because nobody answered: lampd's sentence of why (A-A06).
+        if facts.givenTo == "you", let moved = facts.thread?.last(where: { $0.message.what == "escalated" })?.message.text { return moved }
         if facts.givenTo == "you" { return "You took it." }
+        // Who it is in front of, first match (A-A07): the cap's owner first, then each kind's own word.
+        let reason = facts.whyYou.flatMap(ItemAudience.Reason.init(rawValue:))
+        if reason == .budgetOwner { return "You own budget escalation: only you raise the cap." }
         switch row.kind.flatMap(ItemKind.init(rawValue:)) {
         case .roleProposal?: return "New roles are always yours."
         case .onlyYou?: return "Only you can do it."
         case .blocked?: return row.directorUnseen ? "Its manager has not seen it." : "Only you can end it."
         case .quotaExhausted?: return "Your account."
         case .problem?: return row.ask == .know ? "Nobody is responsible for it." : "It asks a hand."
-        default: return "Sent to you."
+        default: return reason.flatMap { $0 == .escalationOwner ? nil : $0.text }.map { $0 + "." } ?? "Sent to you."
         }
+    }
+
+    /// «Who may answer», under the why (A-U05): lampd's words of a request's rule, and what narrowed it.
+    public static func mayAnswer(_ row: Row) -> String? {
+        guard let said = row.facts?.request?.mayAnswer, row.facts?.request?.state == RequestState.pending.rawValue else { return nil }
+        return [said.summary, said.note].compactMap { $0 }.joined(separator: " ")
     }
 
     // MARK: - Those with nothing new

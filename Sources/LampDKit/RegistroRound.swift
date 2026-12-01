@@ -75,6 +75,8 @@ public struct RegistroRound {
         RoleHireDesk.round(paths: paths, now: now)
         RoleKeeper.round(paths: paths, now: now)
         TeamEdits.round(paths: paths, now: now)
+        // Old cards move up the ladder, never vanish (A-A06).
+        events += AttentionEscalation.round(paths: paths, now: now)
         let config = LampDConfig.load(paths.configFile).config
         let switches = RegistroSwitches(paths: paths)
         // The routines, when the person turned them on; off, it does not look (D300).
