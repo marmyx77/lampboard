@@ -11130,3 +11130,23 @@ fact 3).
 
 **Signal to revisit.** A night that spends more than its caps say, or a lane that starts the same
 failing run more than six times in an hour.
+
+## D411 · A liveness finding is the person's at once; a silent run is a signal, not a card
+
+Proposed by the recover lane (agent), 1 December 2026, agreed by the coordinator for the alpha; the
+owner ratifies. It narrows G6's director window for one kind of card, and leaves G6 otherwise.
+
+**Decided.**
+- «Blocked with nobody to move it» (E-R13, E-R14) is found, not suspected: it is never «being
+  checked», and it is in the person's Inbox, Broken, as soon as the walk finds it, whoever it names.
+  G6's thirty minutes for the director do not apply to this card kind alone. It names its first
+  candidate, and wakes nobody (a blocker that is nobody's names nobody: it is the person's to give).
+- A run that writes nothing (A-M16) is suspicious at five minutes and critical at fifteen, on the
+  role page and the run row, with Wait, Not a problem and Stop it. No card, no decision in the Inbox.
+
+**Why.** Paperclip lists a liveness finding in the board's inbox with its owner and starts nothing
+from it; its silent-run banner says «This signal is informational. Paperclip did not create or
+assign a recovery task.» (dadbc495). The collaudo saw new cards missing from the Inbox for up to
+forty-five minutes.
+
+**Signal to revisit.** A director that the person finds doing what the card asked before they saw it.
