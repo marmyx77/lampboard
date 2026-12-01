@@ -68,6 +68,8 @@ public struct SkillShelf: Codable, Sendable, Equatable {
     /// A role that keeps one version of a skill, by its key: it stays on it when the
     /// skill goes on (S05). Nobody is on a pin that was not asked for.
     public var pins: [String: [String: Int]] = [:]
+    /// The roles that were given a director's skills once (T-S11): taken away, they stay away.
+    public var defaulted: [String] = []
 
     public init() {}
 
@@ -76,6 +78,18 @@ public struct SkillShelf: Codable, Sendable, Equatable {
         skills = try c.decodeIfPresent([KeptSkill].self, forKey: .skills) ?? []
         roles = try c.decodeIfPresent([String: [String]].self, forKey: .roles) ?? [:]
         pins = try c.decodeIfPresent([String: [String: Int]].self, forKey: .pins) ?? [:]
+        defaulted = try c.decodeIfPresent([String].self, forKey: .defaulted) ?? []
+    }
+
+    /// A director given its default skills, once, beside what it has (T-S11); nil when it had them.
+    // theirs: server/src/routes/agents.ts#withDefaultRoleSkillSelections at dadbc495
+    public mutating func startDirector(_ role: String) -> [String]? {
+        guard !defaulted.contains(role) else { return nil }
+        defaulted.append(role)
+        let had = roles[role] ?? []
+        let now = had + SkillRoster.directorDefaults.filter { !had.contains($0) }
+        roles[role] = now.isEmpty ? nil : now
+        return now
     }
 
     static func key(_ slug: String) -> String { "kept/\(slug)" }

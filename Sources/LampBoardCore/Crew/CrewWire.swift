@@ -25,6 +25,8 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         case engine
         /// Its model: a name, or `default` (`lampd role model`, E-N6).
         case model
+        /// The machine's Claude Code signed in (E-N3): `text` is `start`, `cancel`, or the code; `run` the session.
+        case login
         /// Tested as it would run, saved or not.
         case test
         case write, remove
@@ -44,7 +46,7 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         public var isRead: Bool { [.team, .role, .log, .files, .file, .history].contains(self) }
         /// It is of the project, or names something else than a role.
         var needsRole: Bool {
-            ![.team, .log, .stop, .again, .quiet, .takeOut, .putBack, .save, .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop, .roles].contains(self)
+            ![.team, .log, .stop, .again, .quiet, .takeOut, .putBack, .save, .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop, .roles, .login].contains(self)
         }
     }
 
@@ -121,6 +123,7 @@ public struct CrewAsk: Codable, Equatable, Sendable {
             return log.problem
         case .may: if on == nil || (text ?? "").isEmpty { return "which, on or off" }
         case .engine: if !["acp", "cli", "default"].contains(text ?? "") { return "an engine is acp, cli or default" }
+        case .login: if (text ?? "").isEmpty { return "start, cancel, or a code" }
         case .model: if !(text == "default" || RoleModel.isName(text ?? "")) { return "a model is a name, or default" }
         case .roles: if on == nil { return "on or off" }
         case .clock: if text.flatMap(CrewClock.Setting.read) == nil { return "a clock is minutes between 1 and a week, with runs and cents a day" }
@@ -168,6 +171,8 @@ public struct CrewAnswer: Codable, Equatable, Sendable {
     /// The file's, to be said back when it is written.
     public var token: String?
     public var test: EnvironmentTest?
+    /// A sign-in going on: its page, its state (E-N3).
+    public var login: LoginAnswer?
     public var history: [CrewRevision]?
     /// Refused because somebody changed it first.
     public var stale: Bool?

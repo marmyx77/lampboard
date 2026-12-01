@@ -195,6 +195,7 @@ let suites: [TestSuite] = [
     RoleClearSuite.suite,
     RoleModelSuite.suite,
     CodexHomeSuite.suite,
+    LoginSuite.suite,
     PhoneRoadSuite.suite,
     SpendSuite.suite,
     BudgetEdgeSuite.suite,

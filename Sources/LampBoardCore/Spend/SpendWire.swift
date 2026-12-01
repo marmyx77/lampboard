@@ -11,6 +11,8 @@ public struct SpendAsk: Codable, Equatable, Sendable {
         case set, raise, keep
         case fee
         case countAgain = "count_again"
+        /// A LampMaster round's cost, from the Mac where it ran (T-K16).
+        case lampmaster
 
         public var isRead: Bool { [.caps, .usage, .split, .accounts, .gaps].contains(self) }
     }
@@ -32,16 +34,18 @@ public struct SpendAsk: Codable, Equatable, Sendable {
     public var incident: String?
     public var amount: String?
     public var revision: Int?
+    /// What a LampMaster round on the Mac took (`lampmaster`).
+    public var receipt: LampMasterReceipt?
 
     public init(id: String = UUID().uuidString, _ verb: Verb, period: String? = nil, from: String? = nil, to: String? = nil, by: CostGrouping? = nil,
                 project: String? = nil, role: String? = nil, account: String? = nil, zone: String? = nil, cap: [String: String]? = nil,
-                incident: String? = nil, amount: String? = nil, revision: Int? = nil) {
+                incident: String? = nil, amount: String? = nil, revision: Int? = nil, receipt: LampMasterReceipt? = nil) {
         self.id = id; self.verb = verb; self.period = period; self.from = from; self.to = to; self.by = by; self.project = project; self.role = role
-        self.account = account; self.zone = zone; self.cap = cap; self.incident = incident; self.amount = amount; self.revision = revision
+        self.account = account; self.zone = zone; self.cap = cap; self.incident = incident; self.amount = amount; self.revision = revision; self.receipt = receipt
     }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, verb, period, from, to, by, project, role, account, zone, cap, incident, amount, revision
+        case id, verb, period, from, to, by, project, role, account, zone, cap, incident, amount, revision, receipt
     }
 
     public init(from decoder: Decoder) throws {
@@ -64,6 +68,8 @@ public struct SpendAsk: Codable, Equatable, Sendable {
         case .set:
             guard let cap, cap["scope"].flatMap(BudgetScope.init) != nil else { return "a cap is over a role, a project, an account or the machine" }
             if let odd = cap.keys.sorted().first(where: { !Self.capFields.contains($0) }) { return "a cap does not know \(odd)" }
+        case .lampmaster:
+            guard let receipt, receipt.problem == nil else { return receipt?.problem ?? "a LampMaster round says what it took" }
         case .raise:
             if (incident ?? "").isEmpty { return "which cap" }
             if (amount ?? "").isEmpty { return "how much" }
@@ -181,5 +187,28 @@ public struct SpendAccount: Codable, Equatable, Sendable, Identifiable {
     public init(account: String, billing: Engine.BillingType? = nil, plan: String? = nil, currency: String = "USD", monthlyMicro: Int? = nil, revision: Int = 0, closed: Bool = false, totals: CostTotals = .init()) {
         self.account = account; self.billing = billing; self.plan = plan; self.currency = currency; self.monthlyMicro = monthlyMicro
         self.revision = revision; self.closed = closed; self.totals = totals
+    }
+}
+
+/// What one LampMaster round on the Mac took (T-K16): the system's own cost, kept by lampd beside
+/// every other, as Paperclip keeps its own calls apart (cost_events.usageKind).
+public struct LampMasterReceipt: Codable, Equatable, Sendable {
+    /// The round's own name: the same round said twice is counted once.
+    public var round: String
+    public var model: String
+    public var input: Int
+    public var output: Int
+    /// What Claude Code said it cost, when it said.
+    public var costUSD: Double?
+    public var at: Date
+    public init(round: String, model: String, input: Int, output: Int, costUSD: Double?, at: Date) {
+        self.round = round; self.model = model; self.input = input; self.output = output; self.costUSD = costUSD; self.at = at
+    }
+
+    public var problem: String? {
+        if round.isEmpty || round.count > 80 || model.isEmpty || model.count > 100 { return "a round has a name and a model" }
+        if input < 0 || output < 0 || input + output > 50_000_000 { return "a round's tokens are not believable" }
+        if let costUSD, !(0...10_000).contains(costUSD) { return "a round's cost is not believable" }
+        return nil
     }
 }

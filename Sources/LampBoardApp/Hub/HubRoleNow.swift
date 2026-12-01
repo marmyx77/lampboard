@@ -19,7 +19,7 @@ struct HubRoleNow: View {
             if let unsure = context.page?.unsure { cut(unsure) }
             holds
             if let page = context.page { HubRoleWakes(page: page) }
-            HubRoleTest(look: look, context: context, again: testAgain, clear: { act(.init(.clear, project: project, role: slug), "Idle again. Nothing was started.") })
+            HubRoleTest(look: look, crew: crew, context: context, again: testAgain, clear: { act(.init(.clear, project: project, role: slug), "Idle again. Nothing was started.") })
             run
             line
             HubRoleWatches(crew: crew, context: context)
@@ -328,6 +328,7 @@ struct HubRoleSteps: View {
 /// A role's test: being made, passed, or what failed of it and what mends it.
 struct HubRoleTest: View {
     @ObservedObject var look: HubRoleLook
+    @ObservedObject var crew: HubCrew
     let context: HubRoleContext
     let again: () -> Void
     /// Its error back to idle without a test (T-L20).
@@ -379,8 +380,7 @@ struct HubRoleTest: View {
                 CrewBoxFoot { Text(retries(failure)) }
                 if failure.cause == .login {
                     CrewBoxFoot {
-                        CrewOffControl(title: "Log in on \(context.machine)", why: CrewOff.login(context.machine))
-                        Text(CrewOff.login(context.machine))
+                        HubLogin(crew: crew, host: context.host, project: context.ref.name, machine: context.machine, canAct: context.canAct)
                     }
                 }
             }
