@@ -28,6 +28,10 @@ extension TaskExecutor {
         // E-E7: a role of teams.json has the skills its AGENTS.md names that its team's folder ships;
         // what lampd's shelf gave it, on its version, goes first, and a name it gives is not taken twice.
         skills = { record in
+            // A director starts with a director's skills, once (T-S11); the person may take them away.
+            if let team = record.team, TeamsConfig.load(paths.teamsFile).projects[team.project]?.director == team.role {
+                _ = try? SkillStore(paths: paths).update { $0.startDirector("\(team.project)/\(team.role)") }
+            }
             let given = SkillStore(paths: paths).runSkills(record), names = Set(given.map(\.name))
             return given + Self.teamSkills(paths, record).filter { !names.contains($0.name) }
         }

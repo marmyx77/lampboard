@@ -31,12 +31,32 @@ public struct SpendDesk {
             case .gaps: out.gaps = try gaps(ask)
             case .set, .raise, .keep: return budget(ask)
             case .fee: return fee(ask)
+            case .lampmaster: return lampmaster(ask)
             case .countAgain:
                 let said = CostsCommand.run([:], flags: ["count-again"], paths: paths, zone: zone(ask), now: now())
                 return SpendAnswer(id: ask.id, ok: said.code == 0, words: said.code == 0 ? nil : said.text)
             }
             return out
         } catch let refusal as CostRange.Refusal { return no(ask, refusal.description) } catch { return no(ask, "\(error)") }
+    }
+
+    /// A LampMaster round's cost, written once as the system's (T-K16): its own account, no project.
+    private func lampmaster(_ ask: SpendAsk) -> SpendAnswer {
+        guard let r = ask.receipt else { return no(ask, "no round") }
+        let receipt = RunCosts.valued(CostReceipt(complete: true, provider: "anthropic", biller: "anthropic", model: r.model,
+                                                  tokens: TaskTokens(input: r.input, output: r.output), microUsd: r.costUSD.map { Int(($0 * 1_000_000).rounded()) }))
+        do {
+            let wrote = try Store.open(paths, now: now).write { tx -> Bool in
+                let scope = CostLedger.Scope(account: "the Mac", kind: .lampmaster, source: "lampmaster")
+                var any = false
+                for (n, share) in receipt.shares.enumerated() {
+                    let event = CostLedger.event(share, of: receipt, scope: scope, key: "lampmaster:\(r.round)/\(n)", supersedes: nil, occurredAt: r.at, at: tx.at)
+                    if case .inserted = try CostLedger(tx: tx).insert(event, receipt: receipt, scope: scope) { any = true }
+                }
+                return any
+            }
+            return SpendAnswer(id: ask.id, ok: true, words: wrote ? "kept" : "already kept")
+        } catch { return no(ask, "\(error)") }
     }
 
     private func no(_ ask: SpendAsk, _ why: String) -> SpendAnswer { SpendAnswer(id: ask.id, ok: false, words: why) }

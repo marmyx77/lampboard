@@ -226,7 +226,7 @@ enum RunGrantedSuite {
             // The live executor is given it (its circuit), not a closure that is empty.
             var live = H.executor(p)
             live.circuit()
-            t.expectEqual(live.skills(lead).map(\.name), ["content-calendar"], "wired")
+            t.expectEqual(live.skills(lead).map(\.name), ["task-planning", "content-calendar"], "wired, with a director's own (T-S11)")
             // A role in the folder's files that teams.json does not name: nobody's.
             _ = FileManager.default.createFile(atPath: p.teamsFile, contents: Data(#"{"content-machine":{"mode":"org","director":"someone-else","folder":"\#(folder)","roles":[]}}"#.utf8))
             t.expectEqual(TaskExecutor.teamSkills(p, lead).count, 0, "written by hand: nobody's")
@@ -360,6 +360,24 @@ enum RunGrantedSuite {
             // An agent that takes no skills is given none: each is said lacking.
             let none = role(p, ex, id: "s4", prompt: "You are qa.") { $0.adapter = .command; $0.command = "/bin/true" }
             t.expectEqual(Set(none?.run?.skillsMissing ?? []), ["audit: command is given no skills", "qa-acceptance: command is given no skills"])
+        },
+        TestCase("T-S11: a director starts with a director's skills, once, beside its own; taken away they stay away; another role starts with none") { t in
+            let p = H.home()
+            var ex = H.executor(p)
+            ex.circuit()
+            try? FileManager.default.createDirectory(atPath: (p.teamsFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: p.teamsFile, contents: Data(#"{"shop":{"mode":"org","director":"qa","roles":["builder"],"folder":"\#(ExecutorSuite.folder(p))"}}"#.utf8))
+            _ = SkillVerbSuite.new(p, "Audit", "audit", "Audit it.")
+            t.expectEqual(SkillVerbSuite.run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "add", "audit"]).code, 0)
+            // The executor's own closure, as every run of a role asks it.
+            func run(_ role: String) -> [String] {
+                ex.skills(TaskRecord(id: "t", spec: TaskSpec(id: "t", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x"), origin: .auto,
+                                     team: TaskRecord.TeamRef(project: "shop", role: role), status: .ready, at: Date())).map(\.name)
+            }
+            t.expectEqual(run("qa"), ["audit", "task-planning"], "its own and the director's")
+            t.expectEqual(run("builder"), [], "not a director: none")
+            t.expectEqual(SkillVerbSuite.run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "remove", "task-planning"]).code, 0)
+            t.expectEqual(run("qa"), ["audit"], "taken away, it stays away")
         },
         TestCase("E-E8: the key: names in order, links read, a loop said; a link out of a skill is not copied; made once, whole, by many at once") { t in
             let root = NSTemporaryDirectory() + "bundle-\(UUID().uuidString)"

@@ -54,6 +54,15 @@ public enum SkillRoster {
         return Change(skills: out, missing: out.filter { resolve($0) == nil })
     }
 
+    /// What a director starts with (T-S11), as Paperclip gives a CEO its core skills
+    /// (server/src/services/company-skills.ts PAPERCLIP_CORE_SKILL_KEYS, applied by
+    /// routes/agents.ts#defaultRoleSkillSelections to role «ceo» only). Of those five,
+    /// `paperclip` and `paperclip-board` are LampBoard's own manual, which every run has
+    /// already (D236); `paperclip-converting-plans-to-tasks` is the carried task-planning;
+    /// `paperclip-create-agent` and `para-memory-files` have no carried skill.
+    // theirs: server/src/routes/agents.ts#defaultRoleSkillSelections at dadbc495
+    public static let directorDefaults = ["lampboard/bundled/operations/task-planning"]
+
     /// The skills a role starts with, and those asked for, each once.
     public static func initial(isDirector: Bool, asked: [String], directorSkills: [String]) -> [String] {
         var seen: Set<String> = []
