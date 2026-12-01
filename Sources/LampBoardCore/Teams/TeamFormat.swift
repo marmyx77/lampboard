@@ -69,7 +69,7 @@ public struct TeamRole: Sendable, Equatable {
 public struct RoleSettings: Sendable, Equatable {
     /// The program a role runs (§9, §21): `AgentChoice` says which a sheet offers.
     /// `command` is one of the person's own commands; `consult` runs no tools.
-    public enum Agent: String, Sendable, CaseIterable, Codable { case claude, codex, consult, antigravity, opencode, command }
+    public enum Agent: String, Sendable, CaseIterable, Codable { case claude, codex, gemini, consult, antigravity, opencode, command }
     /// When it wakes: for a task, or on a timer.
     public enum Wake: String, Sendable, CaseIterable { case task, timer }
     /// How it lives: one task then closed, kept in tmux, or ended with its terminal.

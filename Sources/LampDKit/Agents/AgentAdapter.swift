@@ -74,7 +74,7 @@ public struct Agents {
     /// What a folder says that cannot be read, a line each.
     public private(set) var problems: [String] = []
 
-    static var own: [AgentAdapter] { [ClaudeAgent(), CommandAgent(), ProcessAgent(), HTTPAgent(), CodexAgent()] }
+    static var own: [AgentAdapter] { [ClaudeAgent(), CommandAgent(), ProcessAgent(), HTTPAgent(), CodexAgent(), GeminiAgent()] }
     public static var builtIn: Agents { Agents(own) }
 
     init(_ all: [AgentAdapter]) { self.all = all }

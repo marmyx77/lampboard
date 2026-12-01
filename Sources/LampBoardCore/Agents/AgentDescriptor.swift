@@ -23,6 +23,8 @@ public struct TaskAdapter: RawRepresentable, Codable, Hashable, Sendable, Custom
     /// An agent reached by its address (`HTTPTaskRun`).
     public static let http = TaskAdapter(rawValue: "http")
     public static let codex = TaskAdapter(rawValue: "codex")
+    /// Gemini CLI (T-L10).
+    public static let gemini = TaskAdapter(rawValue: "gemini")
 
     /// A type's name: short, lower case, no separator a file or a unit would read.
     public static func isName(_ text: String) -> Bool {

@@ -29,11 +29,11 @@ enum AgentRegistrySuite {
             t.expectNil(registry.find(TaskAdapter(rawValue: "mine")))
             t.expectNil(registry.add(agent("mine")))
             t.expectEqual(registry.find(TaskAdapter(rawValue: "mine"))?.label, "mine")
-            t.expectEqual(registry.all.map(\.type.rawValue), ["claude", "command", "process", "http", "codex", "mine"])
+            t.expectEqual(registry.all.map(\.type.rawValue), ["claude", "command", "process", "http", "codex", "gemini", "mine"])
             t.expect(registry.remove(TaskAdapter(rawValue: "mine")))
             t.expect(!registry.remove(TaskAdapter(rawValue: "mine")), "it was not there")
             guard case .failure(let error) = registry.require(TaskAdapter(rawValue: "mine")) else { return t.fail("found") }
-            t.expectEqual(error.message, "no agent called «mine» here: there are claude, command, process, http, codex")
+            t.expectEqual(error.message, "no agent called «mine» here: there are claude, command, process, http, codex, gemini")
         },
         // theirs: server/src/__tests__/adapter-registry.test.ts › server adapter registry › ships … adapters as built-ins and still accepts external overrides
         TestCase("adapter-registry.test.ts:134 lampd's own are there, and no folder takes a name of theirs, or one already taken") { t in
@@ -64,7 +64,7 @@ enum AgentRegistrySuite {
         TestCase("registry.test.ts:93 every one of lampd's own says how the manual reaches it, how it is tested, what it streams") { t in
             let want: [(TaskAdapter, AgentDescriptor.Manual, AgentDescriptor.Test, Bool, AgentDescriptor.Session)] = [
                 (.claude, .flag, .hello, true, .uuid), (.command, .folder, .lookup, false, .word), (.process, .folder, .lookup, false, .none),
-                (.http, .prompt, .address, false, .none), (.codex, .prompt, .hello, true, .uuid),
+                (.http, .prompt, .address, false, .none), (.codex, .prompt, .hello, true, .uuid), (.gemini, .prompt, .hello, true, .uuid),
             ]
             t.expectEqual(AgentRegistry.builtIn.map(\.type), want.map(\.0))
             for (type, manual, test, streams, session) in want {
@@ -182,7 +182,7 @@ enum AgentRegistrySuite {
             t.expectNil(registry.problem(one))
             one.maxTurns = 2
             t.expectEqual(registry.problem(one), "mine takes no maxTurns")
-            t.expectEqual(AgentRegistry().problem(spec(TaskAdapter(rawValue: "mine"))), "no agent called «mine» here: there are claude, command, process, http, codex")
+            t.expectEqual(AgentRegistry().problem(spec(TaskAdapter(rawValue: "mine"))), "no agent called «mine» here: there are claude, command, process, http, codex, gemini")
             t.expectEqual(spec(TaskAdapter(rawValue: "No Such")).problem, "adapter is an agent's name")
             one = spec(TaskAdapter(rawValue: "mine"))
             one.command = "/bin/sh"

@@ -20,6 +20,8 @@ public struct RoleProbe {
 
     public static let helloDeadline: TimeInterval = 45
     static let openCodeDeadline: TimeInterval = 60
+    /// Theirs: `helloProbeTimeoutSec`, 60 s.
+    static let geminiDeadline: TimeInterval = 60
     static let versionDeadline: TimeInterval = 20
 
     public var process: TaskProcess
@@ -39,6 +41,8 @@ public struct RoleProbe {
     var engines: ((String, String) -> ClaudeEngine.Selection)?
     var acp: ([String: String]) -> Result<AcpLaunch, AcpUnavailable> = { AcpLaunch.find(lampd: AcpRun.here, environment: $0) }
     var resolve: (String) -> [String] = HTTPAgent.resolve
+    /// Antigravity's pinned ACP server on this machine (T-L10).
+    var antigravityServer: ([String: String]) -> Result<AntigravityServer, AntigravityClosure.Refusal> = { AntigravityServer.find(home: $0["HOME"]) }
 
     public init(process: TaskProcess, trusted: [String: String], runtime: ((String) -> String?)? = nil,
                 log: @escaping (ProbeDiagnostic) -> Void = { _ in }, now: @escaping () -> Date = Date.init) {
@@ -74,12 +78,8 @@ public struct RoleProbe {
         case .claude: return claude(config, tool, checks, hello: hello)
         case .codex: return codex(config, tool, checks, hello: hello)
         case .opencode: return openCode(config, tool, checks, hello: hello)
-        case .antigravity:
-            // What `agy` prints without a terminal is not known here: a guess would
-            // be a test that passes or fails by accident.
-            checks.append(EnvironmentCheck("antigravity_hello_probe_skipped", .warn, "Skipped the hello probe: how Antigravity answers without a terminal is not known.",
-                                           hint: "Start it in a terminal of LampBoard to check it is signed in."))
-            return finish(config, checks, ran: false)
+        case .gemini: return gemini(config, tool, checks, hello: hello)
+        case .antigravity: return antigravity(config, tool, checks, hello: hello)
         case .command: return commandTest(config, checks: checks, hello: hello)
         }
     }
@@ -188,6 +188,43 @@ public struct RoleProbe {
                                             deadline: Self.openCodeDeadline)) { OpenCodeEnvironmentTest.outcome($0) }
     }
 
+    // theirs: packages/adapters/gemini-local/src/server/test.ts#testEnvironment at dadbc495
+    func gemini(_ config: ProbeConfig, _ tool: Tool, _ before: [EnvironmentCheck], hello: Bool) -> EnvironmentTest {
+        let checks = before + auth(config)
+        guard hello else { return finish(config, checks, ran: false) }
+        var environment = tool.environment
+        for (key, value) in GeminiInvocation.headless(tool.environment) { environment[key] = value }
+        return sayHello(config, checks, run(Tool(path: tool.path, environment: environment), GeminiEnvironmentTest.arguments(model: config.model), config,
+                                            deadline: Self.geminiDeadline)) { GeminiEnvironmentTest.outcome($0) }
+    }
+
+    // theirs: packages/paperclip-runner/src/live/runnerd-codex-transport.ts#probeNativeProviderHello at dadbc495
+    /// Its hello is one ACP turn with its pinned server, as Paperclip asks it: what `agy`
+    /// prints at a terminal is never read.
+    func antigravity(_ config: ProbeConfig, _ tool: Tool, _ before: [EnvironmentCheck], hello: Bool) -> EnvironmentTest {
+        var checks = before + [AntigravityEnvironmentTest.authCheck(role: config.environment, host: tool.environment)]
+        let server: AntigravityServer
+        switch antigravityServer(tool.environment) {
+        case .failure(let why):
+            checks.append(EnvironmentCheck("antigravity_acp_server_unavailable", .error, "Antigravity's ACP server cannot be started here: \(why).",
+                                           hint: "Install its pinned \(AntigravityClosure.version) server where lampd looks: ~/\(AntigravityClosure.folder)/\(AntigravityClosure.platform)."))
+            return finish(config, checks, ran: false)
+        case .success(let found): server = found
+        }
+        checks.append(EnvironmentCheck("antigravity_acp_server_ready", .info, "Its ACP server is the pinned \(AntigravityClosure.version): \(server.executable)"))
+        guard hello else { return finish(config, checks, ran: false) }
+        let folder = (config.folder as NSString).standardizingPath
+        return sayHello(config, checks, Self.output(AntigravityHello.ask(server, folder: folder, environment: tool.environment, deadline: Self.helloDeadline))) {
+            AntigravityEnvironmentTest.outcome((try? JSONDecoder().decode(AcpHelloAnswer.self, from: Data($0.stdout.utf8))) ?? AcpHelloAnswer())
+        }
+    }
+
+    /// An ACP turn's answer, carried as a process's would be.
+    static func output(_ answer: AcpHelloAnswer) -> ProbeOutput {
+        ProbeOutput(exitCode: answer.error == nil ? 0 : 1, stdout: (try? JSONEncoder().encode(answer)).map { String(decoding: $0, as: UTF8.self) } ?? "",
+                    timedOut: answer.timedOut)
+    }
+
     /// A command of the person's own: that it is there. It is not started: run
     /// with no task, a program that does not know the word would do its work. One that
     /// says it has a hello (`CommandHello`) is asked it, as a built-in agent is (T-L09).
@@ -245,6 +282,8 @@ public struct RoleProbe {
             let home = given["CODEX_HOME"] ?? (given["HOME"] ?? "") + "/.codex"
             let size = ((try? FileManager.default.attributesOfItem(atPath: home + "/auth.json"))?[.size] as? NSNumber)?.intValue ?? 0
             return [CodexEnvironmentTest.authCheck(role: config.environment, host: given, signInFile: size > 0)]
+        case .gemini:
+            return [GeminiEnvironmentTest.authCheck(role: config.environment, host: ProbeEnvironment.child(role: config.environment, trusted: trusted))]
         default: return []
         }
     }

@@ -53,7 +53,9 @@ public enum RoutineAsker: Equatable, Sendable {
     public func refusal(_ arguments: [String]) -> String? {
         guard !isPerson, arguments.count > 1 else { return nil }
         let verb = arguments[1], isSet = arguments.contains { $0.hasPrefix("--set") }, imports = arguments.contains { $0.hasPrefix("--import") }
-        guard Self.persons[arguments[0]]?.contains(verb) == true || (isSet && ["team inputs", "routine timer"].contains("\(arguments[0]) \(verb)")) || (arguments[0] == "skill" && verb == "scan" && imports) else { return nil }
+        guard Self.persons[arguments[0]]?.contains(verb) == true || (isSet && ["team inputs", "routine timer"].contains("\(arguments[0]) \(verb)")) || (arguments[0] == "skill" && verb == "scan" && imports)
+                // A try spends: started, stopped, deleted or run again by the person; its list is anybody's (T-S14).
+                || (arguments[0] == "skill" && verb == "try" && !arguments.contains("--list")) else { return nil }
         return "only the person does this: \(arguments[0]) \(verb). Run it in a terminal of yours, or answer it in the Inbox"
     }
 }
