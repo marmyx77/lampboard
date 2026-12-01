@@ -135,7 +135,7 @@ public enum LampDArguments {
         Verb(path: ["item", "note"], values: ["item", "text"], freeText: true, usage: "item note --item id --text t"),
         Verb(path: ["item", "watchdog"], values: ["item", "role", "instructions"], flags: ["clear"], freeText: true,
              usage: "item watchdog --item id --role <role> [--instructions <words>] | --item id --clear   (the person's: who is woken when the whole work stops)"),
-        Verb(path: ["item", "bug"], values: ["from", "title", "detail"], repeated: ["evidence"], freeText: true,
+        Verb(path: ["item", "bug"], values: ["from", "title", "detail", "evidence"], repeated: ["evidence"], freeText: true,
              usage: "item bug --from <item> --title <words> [--detail <words>] --evidence <link>…   (a watchdog's run: a product bug, filed apart)"),
         Verb(path: ["item", "monitor"], values: ["item", "at", "in", "note", "service", "max"], flags: ["clear"], usage: "item monitor --item id (--at <when> | --in <seconds>) [--note t] [--service s] [--max n] | --item id --clear"),
         Verb(path: ["item", "digest"], values: ["project", "since", "last"], usage: "item digest --project p [--since <date>] [--last <fingerprint>]"),

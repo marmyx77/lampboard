@@ -28,25 +28,31 @@ extension RecoveryDesk {
             for finding in found {
                 let known = try Self.actions(tx, "project = ? AND item = ? AND fingerprint = ? AND state IN ('active', 'escalated')",
                                              [.text(project), .text(finding.item), .text(finding.key)])
-                guard known.isEmpty else { continue }
-                let owner = finding.candidates.first?.role
-                let words = "\(finding.reason) \(owner.map { "\($0) is the one to look at it (\(finding.candidates.first!.why.rawValue))." } ?? "No role can look at it: it is yours.")"
-                var card = RegistroItem(id: "graph-\(finding.item)-\(Int(tx.at.timeIntervalSince1970))", kind: .problem, title: "Blocked with nobody to move it",
-                                        detail: words + " Path: " + finding.path.joined(separator: " → ") + ".",
-                                        owner: ItemOwner(project: project, role: owner), account: "", author: "lampd",
-                                        source: ItemSource(text: finding.reason, via: ItemSource.executor), createdAt: tx.at, identityKey: finding.key)
-                card.edition = 1
-                try tx.post(RegistroEvent(at: tx.at, .created(card)))
-                var action = RecoveryAction(id: "ra-" + UUID().uuidString.lowercased(), project: project, item: finding.item, role: owner, cause: .stranded, fingerprint: finding.key,
-                                            owner: owner.map { .role($0) } ?? .person, nextAction: words, maxAttempts: 1, at: tx.at)
-                action.card = card.id
-                try Self.upsert(tx, action)
-                // The first who can move it is woken about the leaf, when lampd starts work by itself.
-                if on, let owner, try Self.runs(tx, paths, .init(project: project, role: owner)) {
-                    let wake = WakeDesk.make(.init(project: project, role: owner), .graphBackstop, source: .automation, item: finding.leaf,
-                                             payload: .object(["text": .string(words), "blocked": .string(finding.item)]), by: .lampd, Self.actor, key: finding.key, at: tx.at)
-                    _ = try WakeDesk.request(tx, wake)
+                // A blocker that is nobody's is the person's to give (Paperclip's «Assign blocker»: no
+                // owner for blocked_by_unassigned_issue, server/src/services/issues.ts at dadbc495).
+                let owner = finding.state == .unassigned ? nil : known.first?.role ?? finding.candidates.first?.role
+                let words = "\(finding.reason) \(owner.map { "\($0) is the one to look at it (\(finding.candidates.first?.why.rawValue ?? "its owner"))." } ?? "No role can look at it: it is yours.")"
+                if known.isEmpty {
+                    var card = RegistroItem(id: "graph-\(finding.item)-\(Int(tx.at.timeIntervalSince1970))", kind: .problem, title: "Blocked with nobody to move it",
+                                            detail: words + " Path: " + finding.path.joined(separator: " → ") + ".",
+                                            owner: ItemOwner(project: project, role: owner), account: "", author: "lampd",
+                                            source: ItemSource(text: finding.reason, via: ItemSource.executor), createdAt: tx.at, identityKey: finding.key)
+                    card.edition = 1
+                    try tx.post(RegistroEvent(at: tx.at, .created(card)))
+                    var action = RecoveryAction(id: "ra-" + UUID().uuidString.lowercased(), project: project, item: finding.item, role: owner, cause: .stranded, fingerprint: finding.key,
+                                                owner: owner.map { .role($0) } ?? .person, nextAction: words, maxAttempts: 1, at: tx.at)
+                    action.card = card.id
+                    try Self.upsert(tx, action)
                 }
+                // The first who can move it is woken about the leaf, when lampd starts work by itself: at
+                // every look while the finding stands, not only the one that found it (a card made while
+                // retries were off wakes nobody until they are on), and once for the same finding — the
+                // key is the finding's, as Paperclip keys its backstop wake on the state it heals.
+                guard on, let owner, try Self.runs(tx, paths, .init(project: project, role: owner)),
+                      try tx.query("SELECT 1 FROM wakes WHERE idempotencyKey = ? AND state NOT IN ('skipped', 'cancelled') LIMIT 1", [.text(finding.key)]).isEmpty else { continue }
+                let wake = WakeDesk.make(.init(project: project, role: owner), .graphBackstop, source: .automation, item: finding.leaf,
+                                         payload: .object(["text": .string(words), "blocked": .string(finding.item)]), by: .lampd, Self.actor, key: finding.key, at: tx.at)
+                _ = try WakeDesk.request(tx, wake)
             }
         }
         return found
@@ -74,9 +80,8 @@ extension RecoveryDesk {
             return node
         }
         let ids = Set(rows.map(\.item))
-        let edges = try tx.query("SELECT item, waitsFor FROM workWaits").compactMap { r -> WorkGraph.Edge? in
-            guard let item = r["item"]?.text, let blocker = r["waitsFor"]?.text, ids.contains(item) else { return nil }
-            return WorkGraph.Edge(blocker, blocks: item)
+        let edges = try BlockerFacts.waits(tx).compactMap { w -> WorkGraph.Edge? in
+            ids.contains(w.item) ? WorkGraph.Edge(w.waitsFor, blocks: w.item) : nil
         }
         let all = Set((team.roles ?? []) + [team.director].compactMap { $0 })
         let roles = try all.sorted().map { role -> WorkGraph.Role in

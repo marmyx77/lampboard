@@ -106,10 +106,7 @@ public struct WatchdogDesk {
             if let item = try tx.get(Engine.Execution.self, run.execution)?.item { live.insert(item) }
         }
         input.live = live.sorted()
-        input.blockers = try tx.query("SELECT item, waitsFor FROM workWaits").compactMap { r -> (blocker: String, blocked: String)? in
-            guard let item = r["item"]?.text, let blocker = r["waitsFor"]?.text else { return nil }
-            return (blocker: blocker, blocked: item)
-        }
+        input.blockers = try BlockerFacts.waits(tx).map { (blocker: $0.waitsFor, blocked: $0.item) }
         // What waits on the person: an open question or step of theirs about a part.
         input.interactions = state.all.filter { $0.isOpen && [ItemKind.question, .onlyYou].contains($0.item.kind) }.flatMap { entry in
             (entry.item.related ?? []).map { StopClassifier.Wait(task: $0, id: entry.item.id) }
@@ -177,6 +174,11 @@ public enum WatchdogCommand {
         card.related = [from]
         do { try RegistroStore(paths: paths).append([RegistroEvent(at: now, .created(card))]) } catch { return .init(text: "not kept: \(error)", code: 1) }
         return .init(text: "\(id): filed apart from \(watch.item), for the person", code: 0)
+    }
+
+    /// Every `--evidence <link>` of a command line, in order: the option is repeated, one link each.
+    public static func evidence(_ arguments: [String]) -> [String] {
+        arguments.indices.filter { arguments[$0] == "--evidence" && $0 + 1 < arguments.count }.map { arguments[$0 + 1] }
     }
 
     /// The watch whose work an item is part of: itself, or up its parents.

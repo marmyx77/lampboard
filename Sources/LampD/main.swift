@@ -182,7 +182,7 @@ case "item", "voce":
         print(digest.lines.joined(separator: "\n"))
         exit(0)
     }
-    if arguments.dropFirst().first == "bug" { let r = WatchdogCommand.bug(paths: paths, from: option("from"), title: option("title"), detail: option("detail"), evidence: arguments.indices.filter { arguments[$0] == "--evidence" && $0 + 1 < arguments.count }.map { arguments[$0 + 1] }, role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
+    if arguments.dropFirst().first == "bug" { let r = WatchdogCommand.bug(paths: paths, from: option("from"), title: option("title"), detail: option("detail"), evidence: WatchdogCommand.evidence(arguments), role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
     if arguments.dropFirst().first == "monitor" { let r = MonitorCommand.run(paths: paths, option: { option($0) }, clear: arguments.contains("--clear"), person: Caller.current(environment: environment) == .person, role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
     if let replied = RequestReplyCommand.output(arguments, paths: paths, scope: bound?.scope, input: { FileHandle.standardInput.readDataToEndOfFile() }) { said(replied) }
     if arguments.dropFirst().first == "list" {
