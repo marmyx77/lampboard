@@ -72,7 +72,11 @@ extension TaskExecutor {
         guard let team = record.team, let entry = TeamsConfig.load(paths.teamsFile).projects[team.project], let folder = entry.folder,
               entry.director == team.role || (entry.roles ?? []).contains(team.role),
               let package = TeamFolder.check(folder: folder).team, let role = package.role(team.role) else { return [] }
-        // One that is not the folder's is given nothing, and said: the bundle finds no SKILL.md for it.
-        return role.skills.map { RunBundle.Skill(name: $0, folder: package.localSkills.contains($0) ? folder + "/skills/" + $0 : folder + "/skills/.not-shipped/" + $0) }
+        // One LampBoard carries is given from its text (T-S02); one that is neither is given nothing, and said.
+        let store = SkillStore(paths: paths)
+        return role.skills.map { name in
+            if package.localSkills.contains(name) { return RunBundle.Skill(name: name, folder: folder + "/skills/" + name) }
+            return store.carried(name) ?? RunBundle.Skill(name: name, folder: folder + "/skills/.not-shipped/" + name)
+        }
     }
 }

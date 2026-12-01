@@ -254,5 +254,25 @@ enum AgentProbesSuite {
             t.expectEqual(b.test(.command, model: "", command: "/absent/mine").status, .fail)
             t.expectEqual(b.test(.command, model: "", command: nil).status, .fail)
         },
+        bench("T-L09: a command that says it has a hello is asked it, with its word and the prompt; its answer must say hello; one that times out is said") { t, b in
+            b.install("mine", "# lampboard-hello: --hello\nPATH=/usr/bin:/bin\nprintf '%s\\n' \"$@\" > \"\(b.root)/args\"; cat > \"\(b.root)/stdin\"; echo 'hello from mine'")
+            let passed = b.test(.command, model: "", command: b.bin + "/mine")
+            t.expect(passed.has("command_hello_probe_passed") && passed.ran, b.text(passed))
+            t.expectEqual(passed.status, .pass)
+            t.expectEqual(b.read("args"), "--hello\n")
+            t.expectEqual(b.read("stdin"), Probe.prompt)
+            b.install("mine", "# lampboard-hello: --hello\necho 'ready'")
+            let wrong = b.test(.command, model: "", command: b.bin + "/mine")
+            t.expect(wrong.has("command_hello_probe_failed"), b.text(wrong))
+            t.expectEqual(wrong.status, .fail)
+            b.install("mine", "# lampboard-hello: --hello\necho 'oops' >&2; exit 3")
+            t.expect(b.text(b.test(.command, model: "", command: b.bin + "/mine")).contains("exit 3"))
+            // A word that is no option is no declaration: never started.
+            b.install("mine", "# lampboard-hello: rm -rf\ntouch \"\(b.root)/ran\"")
+            t.expect(b.test(.command, model: "", command: b.bin + "/mine").has("command_not_started"))
+            t.expect(!FileManager.default.fileExists(atPath: b.root + "/ran"), "not started")
+            t.expectEqual(CommandHello.outcome(ProbeOutput(exitCode: -1, timedOut: true)).check.code, "command_hello_probe_timed_out")
+            t.expect(!b.test(.command, model: "", hello: false, command: b.bin + "/mine").ran)
+        },
     ]
 }

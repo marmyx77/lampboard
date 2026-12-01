@@ -20,6 +20,11 @@ extension TaskExecutor {
             process = GrantedProcess(inner: process, grant: grant, home: home, privateFolder: paths.stateDirectory + "/run-private",
                                      lampd: .of(paths, selfPath: selfPath, home: home, environment: environment))
         }
+        // A role's Codex runs in a home of its own, its skills in it (E-C7, T-S10).
+        if record.spec.adapter == .codex, let team = record.team {
+            let skills = bundle.folder.map { folder in bundle.skills.map { (name: $0, folder: folder + "/.claude/skills/" + $0) } } ?? []
+            process = CodexHomedProcess(inner: process, homes: CodexHomes(paths: paths), project: team.project, role: team.role, home: home, skills: skills)
+        }
         let woke = wakesClaimed(by: id)
         var variables = RunVariables(run: id, task: record.id, project: Self.project(record), role: record.team?.role, origin: record.origin.rawValue,
                                      reason: woke.reason, items: ([record.item].compactMap { $0 } + woke.items).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }).values

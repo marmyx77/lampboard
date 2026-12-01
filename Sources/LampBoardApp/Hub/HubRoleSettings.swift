@@ -16,6 +16,7 @@ struct HubRoleSettings: View {
     @State private var unread = false
     @State private var pending: [String: Bool] = [:]
     @State private var pendingEngine: ClaudeEngine?
+    @State private var pendingModel: String?
 
 
     var body: some View {
@@ -75,6 +76,7 @@ struct HubRoleSettings: View {
                     CrewLabelled(label: "Account") { fixed("\(read?.team.account ?? "default"), from the project") }
                 }
                 if let engine = context.page?.engine, [RoleSettings.Agent.claude, .consult].contains(role.settings.agent) { engineRow(engine) }
+                if let model = context.page?.model, !RoleModel.choices(agent: role.settings.agent.rawValue).isEmpty { modelRow(model, agent: role.settings.agent) }
                 GridRow {
                     CrewLabelled(label: "Folder") { fixed(context.ref.root) }
                     CrewLabelled(label: "Reports to") {
@@ -143,6 +145,34 @@ struct HubRoleSettings: View {
             await crew.act(.init(.engine, project: context.ref.name, role: context.slug, text: engine.rawValue), host: host,
                            said: engine == .acp ? "Runs on ACP from its next run" : "Runs on the command line from its next run")
             pendingEngine = nil
+        }
+    }
+
+    // MARK: - Its model (E-N6)
+
+    /// The person's word, kept by lampd: the agent's list, newest of each family first, and its default.
+    private func modelRow(_ model: RoleModel, agent: RoleSettings.Agent) -> some View {
+        let shown = Binding<String>(get: { pendingModel ?? model.model ?? "default" }, set: { chooseModel($0) })
+        let listed = RoleModel.choices(agent: agent.rawValue)
+        // One said by hand that the list has not is shown as it is.
+        let extra = model.model.map { listed.contains($0) ? [] : [$0] } ?? []
+        return GridRow {
+            CrewLabelled(label: "Model") {
+                CrewPick(label: "Model", value: shown, choices: [("default", "Its default")] + (extra + listed).map { ($0, $0) })
+                    .disabled(!context.canAct || pendingModel != nil)
+                    .accessibilityIdentifier("hub.role.model")
+            }
+            CrewLabelled(label: "Chosen by") { fixed(model.explicit ? "You, from its next run." : "The team or the agent.") }
+        }
+    }
+
+    private func chooseModel(_ model: String) {
+        guard let host = context.host, model != (context.page?.model?.model ?? "default") else { return }
+        pendingModel = model
+        Task {
+            await crew.act(.init(.model, project: context.ref.name, role: context.slug, text: model), host: host,
+                           said: model == "default" ? "Its default model from its next run" : "\(model) from its next run")
+            pendingModel = nil
         }
     }
 

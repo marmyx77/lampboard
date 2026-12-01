@@ -73,6 +73,8 @@ public struct RunEvidence: Codable, Sendable, Equatable {
     /// The skills it had, and the key of what is in them.
     public var skills: [String]?
     public var bundle: String?
+    /// The skills its role has that it could not be given, each with why: shown, never dropped (T-S10).
+    public var skillsMissing: [String]?
     /// What its role was granted, in a line; nil when nothing was.
     public var granted: String?
     /// What was started, as it was (E13).

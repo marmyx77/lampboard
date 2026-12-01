@@ -370,7 +370,7 @@ struct HubSkillPage: View {
             }
         }
         if let not = skills.notSaved { RecWrong(text: not).padding(.top, 8) } else {
-            RecHint("Saved as you tick. Kept for the role: no run is given its skills yet.").padding(.top, 8)
+            RecHint("Saved as you tick. Its next run on Claude Code has them.").padding(.top, 8)
         }
     }
 

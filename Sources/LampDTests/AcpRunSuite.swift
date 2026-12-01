@@ -75,6 +75,18 @@ enum AcpRunSuite {
             t.expectEqual(options?["disallowedTools"] as? [String], AcpPlan.notOnTheCommandLine, "no tool the CLI has not")
             t.expect(!FileManager.default.fileExists(atPath: r.p.home + "/cli-ran"), "the CLI was not run")
         },
+        TestCase("T-S10 on ACP: the role's skills reach the session as the folder the CLI is given, and nothing else") { t in
+            let r = rig()
+            let skill = RunGrantedSuite.skill(r.p.home, "audit", "---\nname: audit\ndescription: Audit it.\n---\nSay AUDITED.")
+            let bundle = RunBundle.prepare(instructions: nil, skills: [skill], in: r.p.stateDirectory + "/run-bundles")
+            guard let folder = bundle.folder else { return t.fail("no bundle: \(bundle.notes)") }
+            let result = TaskRunner.run(spec(r, "audit it"), process: BundledProcess(inner: LiveTaskProcess(), folder: folder), claude: r.claude, home: r.p.home,
+                                        environment: r.environment, lampd: AcpRun.here)
+            t.expectEqual(result.outcome, .pass, "\(result.failure?.detail ?? "")")
+            let options = ((FakeAcpBridge.params(r.bridge, "session/new")?["_meta"] as? [String: Any])?["claudeCode"] as? [String: Any])?["options"] as? [String: Any]
+            t.expectEqual(options?["additionalDirectories"] as? [String], [folder])
+            t.expect(FileManager.default.fileExists(atPath: folder + "/.claude/skills/audit/SKILL.md"), "the skill is where Claude Code reads a folder's skills")
+        },
         TestCase("E-E33: the CLI, said, is the CLI: no bridge is asked") { t in
             // theirs (adapted): packages/adapters/claude-local/src/server/engine-availability.test.ts › claude engine availability › does not apply ACP prerequisites to explicitly selected CLI
             let r = rig()

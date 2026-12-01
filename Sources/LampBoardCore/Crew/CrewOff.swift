@@ -14,8 +14,8 @@ public enum CrewOff {
     public static func giveTask(_ director: String?) -> String {
         "Give it a task goes to the roles lampd runs" + (director.map { ": \($0) gives this one its work." } ?? ".")
     }
-    /// A-M15, E-E10, E-E31, E-M6, E-N6, E-Q3.
-    public static let settings = "The model, runs at the same time, where it may write, a missing skill and when it is stopped for silence are not a role's settings in lampd yet."
+    /// A-M15, E-E10, E-E31, E-M6, E-Q3.
+    public static let settings = "Runs at the same time, where it may write, a missing skill and when it is stopped for silence are not a role's settings in lampd yet."
     /// T-L09: the mock offers one agent more than lampd runs.
     public static let agents = "Only an agent lampd can run is offered here."
 

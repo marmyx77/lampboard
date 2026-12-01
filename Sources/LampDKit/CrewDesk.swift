@@ -125,6 +125,8 @@ public struct CrewDesk {
         case .wake: return wake(ask, text: nil)
         case .give: return wake(ask, text: ask.text)
         case .may: return may(ask)
+        case .model: return said(ask, RoleModels.run(paths: paths, project: ask.project, role: ask.role ?? "", model: ask.text, json: false, caller: caller), fine: [0])
+        case .clear: return said(ask, RoleClear.run(paths: paths, project: ask.project, role: ask.role ?? "", caller: caller), fine: [0])
         case .engine: return said(ask, RoleEngines.run(paths: paths, project: ask.project, role: ask.role ?? "", engine: ask.text, json: false, caller: caller), fine: [0])
         case .test: return test(ask)
         case .write: return files(ask, .write(ask.path ?? "", Data((ask.text ?? "").utf8), expect: ask.expect))

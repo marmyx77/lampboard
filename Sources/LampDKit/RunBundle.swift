@@ -20,9 +20,12 @@ public struct RunBundle: Equatable, Sendable {
     public struct Skill: Equatable, Sendable {
         public var name: String
         public var folder: String
-        public init(name: String, folder: String) {
+        /// Why it cannot be given, when it is known before its folder is looked at (T-S10).
+        public var unavailable: String?
+        public init(name: String, folder: String, unavailable: String? = nil) {
             self.name = name
             self.folder = folder
+            self.unavailable = unavailable
         }
     }
 
@@ -32,6 +35,8 @@ public struct RunBundle: Equatable, Sendable {
     /// The skills in it, and what is to be known of the rest.
     public var skills: [String]
     public var notes: [String]
+    /// The role's skills that are not in it, each with why (T-S10: shown, not dropped).
+    public var missing: [String] = []
 
     static func isName(_ name: String) -> Bool {
         name.range(of: #"^[a-z0-9]+(?:[-_.][a-z0-9]+)*$"#, options: .regularExpression)?.upperBound == name.endIndex && !name.isEmpty && name.utf8.count <= 64
@@ -80,27 +85,33 @@ public struct RunBundle: Equatable, Sendable {
     /// is said and left out: it fails no run.
     // theirs: packages/adapters/claude-local/src/server/prompt-cache.ts#prepareClaudePromptBundle at dadbc495
     public static func prepare(instructions: String?, skills: [Skill], in root: String) -> RunBundle {
-        var notes: [String] = [], good: [Skill] = []
+        var notes: [String] = [], good: [Skill] = [], missing: [String] = []
+        func without(_ name: String, _ why: String) {
+            notes.append("the skill «\(name)» \(why): the run goes on without")
+            missing.append("\(name): \(why)")
+        }
         for skill in skills {
             if !isName(skill.name) { notes.append("«\(skill.name.prefix(64))» is no skill's name: the run goes on without"); continue }
-            if good.contains(where: { $0.name == skill.name }) { continue }
+            if good.contains(where: { $0.name == skill.name }) || missing.contains(where: { $0.hasPrefix(skill.name + ": ") }) { continue }
+            if let why = skill.unavailable { without(skill.name, why); continue }
             guard FileManager.default.fileExists(atPath: skill.folder + "/SKILL.md") else {
-                notes.append("the skill «\(skill.name)» is not there: the run goes on without")
+                without(skill.name, "is not there")
                 continue
             }
             good.append(skill)
         }
         let key = key(instructions: instructions, skills: good)
-        guard !good.isEmpty else { return RunBundle(key: key, folder: nil, skills: [], notes: notes) }
+        guard !good.isEmpty else { return RunBundle(key: key, folder: nil, skills: [], notes: notes, missing: missing) }
         let folder = root + "/" + key
         do {
             try LampDPaths.makeDirectory(root)
             // One at a time: one that is half made is told from one being made.
             try FileLock.with(root + ".lock") { try make(good, at: folder) }
         } catch {
-            return RunBundle(key: key, folder: nil, skills: [], notes: notes + ["its skills could not be put together: \(error)"])
+            return RunBundle(key: key, folder: nil, skills: [], notes: notes + ["its skills could not be put together: \(error)"],
+                             missing: missing + good.map { "\($0.name): could not be put together" })
         }
-        return RunBundle(key: key, folder: folder, skills: good.map(\.name).sorted(), notes: notes)
+        return RunBundle(key: key, folder: folder, skills: good.map(\.name).sorted(), notes: notes, missing: missing)
     }
 
     /// Made whole, then put in place; one a machine that died left half made is

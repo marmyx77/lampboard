@@ -58,7 +58,7 @@ public struct RoleProbe {
         var checks = [EnvironmentCheck("\(name)_environment_target", .info, "Probing on this machine.")]
         let folder = folderCheck(config, name)
         checks.append(folder)
-        guard let program = config.agent.program else { return commandTest(config, checks: checks) }
+        guard let program = config.agent.program else { return commandTest(config, checks: checks, hello: hello) }
         if config.agent == .opencode, folder.level == .error {
             checks.append(EnvironmentCheck("opencode_command_skipped", .warn, "Skipped command check because working directory validation failed.", detail: program))
             return finish(config, checks, ran: false)
@@ -80,7 +80,7 @@ public struct RoleProbe {
             checks.append(EnvironmentCheck("antigravity_hello_probe_skipped", .warn, "Skipped the hello probe: how Antigravity answers without a terminal is not known.",
                                            hint: "Start it in a terminal of LampBoard to check it is signed in."))
             return finish(config, checks, ran: false)
-        case .command: return commandTest(config, checks: checks)
+        case .command: return commandTest(config, checks: checks, hello: hello)
         }
     }
 
@@ -189,16 +189,23 @@ public struct RoleProbe {
     }
 
     /// A command of the person's own: that it is there. It is not started: run
-    /// with no task, a program that does not know the word would do its work.
-    func commandTest(_ config: ProbeConfig, checks: [EnvironmentCheck]) -> EnvironmentTest {
+    /// with no task, a program that does not know the word would do its work. One that
+    /// says it has a hello (`CommandHello`) is asked it, as a built-in agent is (T-L09).
+    func commandTest(_ config: ProbeConfig, checks: [EnvironmentCheck], hello: Bool = true) -> EnvironmentTest {
         guard let command = config.command, command.hasPrefix("/"), TaskRunner.isProgram(command) else {
             return finish(config, checks + [EnvironmentCheck("command_command_unresolvable", .error, "Command is not executable here.",
                                                              detail: config.command)], ran: false)
         }
-        return finish(config, checks + [
-            EnvironmentCheck("command_command_resolvable", .info, "Command is executable: \((command as NSString).lastPathComponent)"),
-            EnvironmentCheck("command_not_started", .info, "The command is the person's own: it is not started for a test.", detail: command),
-        ], ran: false)
+        let resolvable = EnvironmentCheck("command_command_resolvable", .info, "Command is executable: \((command as NSString).lastPathComponent)")
+        guard let flag = CommandHello.declared(command) else {
+            return finish(config, checks + [resolvable,
+                EnvironmentCheck("command_not_started", .info, "The command is the person's own and says no hello: it is not started for a test.", detail: command,
+                                 hint: "A command that answers a hello says so in its first lines: \(CommandHello.marker) --hello"),
+            ], ran: false)
+        }
+        guard hello else { return finish(config, checks + [resolvable], ran: false) }
+        let tool = Tool(path: command, environment: ProbeEnvironment.child(role: config.environment, trusted: trusted))
+        return sayHello(config, checks + [resolvable], run(tool, [flag], config, input: Probe.prompt, deadline: Self.helloDeadline)) { CommandHello.outcome($0) }
     }
 
     // MARK: the machine
