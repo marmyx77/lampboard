@@ -49,6 +49,20 @@ enum BudgetRoadsSuite {
                 t.expectEqual(RegistroStore(paths: c.paths).state()[card]?.isOpen, true)
             }
         },
+        // Every road above is refused before the desk, by the binary's own fences; the desk asks too,
+        // for whatever reaches it another way, and this asks the desk alone.
+        TestCase("the desk itself: an agent's word on a cap's card is refused there too, whichever verb") { t in
+            CostCircuitSuite.with(t) { c in
+                guard let (_, card) = asked(c) else { return t.fail("no card") }
+                var desk = ItemDesk(paths: c.paths)
+                desk.caller = { .agent("a run of shop") }
+                for action in [RegistroAction(item: card, verb: .answer, option: "raise:190"), RegistroAction(item: card, verb: .done), RegistroAction(item: card, verb: .give, to: "shop/ceo")] {
+                    let why = desk.refusal(action, now: Date())
+                    t.expect(why?.contains("answer for a cap") == true, "the desk let an agent's \(action.verb) on a cap's card: \(why ?? "nothing refused")")
+                }
+                t.expectEqual(amount(c), 100)
+            }
+        },
         TestCase("the card is written by nobody else: by its identity, its id, its idempotency, or a prefix of them") { t in
             CostCircuitSuite.with(t) { c in
                 guard let (incident, card) = asked(c) else { return t.fail("no card") }

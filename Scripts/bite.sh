@@ -5486,7 +5486,7 @@ PY
 
 protect Sources/LampDKit/ItemDesk.swift
 suites "lampd: the roads to a cap, with the binary"
-attack_platform Scripts/test-lampd.sh "an agent answering a cap's card" "every word of an agent's on a cap's card is refused" <<'PY'
+attack_platform Scripts/test-lampd.sh "an agent answering a cap's card" "the desk let an agent's" <<'PY'
 p = "Sources/LampDKit/ItemDesk.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("let why = PersonOnly.refusal(caller(), to: \"answer for a cap\")", "let why = PersonOnly.refusal(caller(), to: \"answer for a cap\"), why.isEmpty", 1))
