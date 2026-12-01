@@ -65,15 +65,21 @@ enum ChatSuite {
             let p = home()
             _ = chat(p)
             let suggested = RegistroItem(id: "s1", kind: .question, title: "Build the order page", detail: "Three bakeries, one page.", owner: ItemOwner(project: "shop", role: "ceo"),
-                                         account: "work", author: "ceo", source: ItemSource(text: "suggested in the chat", via: "test"), createdAt: t0)
+                                         account: "work", author: "ceo", source: ItemSource(text: "suggested in the chat", via: "chat"), createdAt: t0)
             try? RegistroStore(paths: p).append(RegistroEvent(at: t0, .created(suggested)))
             t.expectNil(try? Store.open(p).read { try $0.get(Engine.Work.self, "task-s1") } ?? nil, "a suggestion is no work")
             t.expectEqual(chat(p, ["--task", "s1"], as: .agent).code, 1, "the person's alone")
             let accepted = chat(p, ["--task", "s1"])
             t.expect(accepted.text.contains("s1 accepted: task-s1 is ceo's"), accepted.text)
             t.expect(chat(p, ["--task", "s1"]).text.contains("is ceo's already"), "once")
+            t.expectEqual(RegistroStore(paths: p).state()["s1"]?.isOpen, false, "settled by the person's word: it waits on them no more")
             t.expectEqual(RegistroStore(paths: p).state().all.filter { $0.item.id == "task-s1" }.map { "\($0.item.title) \($0.item.detail ?? "")" }, ["Build the order page Three bakeries, one page."])
             t.expectEqual(chat(p, ["--task", "nothing"]).code, 1)
+            // A question that did not come from the chat is not a suggestion to accept.
+            let other = RegistroItem(id: "q2", kind: .question, title: "Which colour?", owner: ItemOwner(project: "shop", role: "ceo"), account: "work", author: "ceo",
+                                     source: ItemSource(text: "a question", via: "lampd item new"), createdAt: t0)
+            try? RegistroStore(paths: p).append(RegistroEvent(at: t0, .created(other)))
+            t.expectEqual(chat(p, ["--task", "q2"]).code, 1, "not the chat's")
         },
         // theirs (adapted): server/src/__tests__/primary-agent.test.ts › primary agent preferences › automatically crowns the first human creation, ignoring provisioned and agent-authored creations
         // theirs (adapted): server/src/__tests__/primary-agent.test.ts › primary agent preferences › arbitrates simultaneous human creations and cannot overwrite an explicit choice

@@ -20,6 +20,8 @@ public struct ChatDesk {
     }
 
     public static func item(_ project: String) -> String { "chat-\(TaskExecutor.slug(project))" }
+    /// What a suggestion of the chat is written with: `lampd item new --via chat`.
+    public static let via = StandingChat.via
     static func welcomeKey(_ project: String) -> String { "chat-welcome:\(project)" }
 
     func run(_ g: SkillCommand.Given, asker: RoutineAsker) throws -> TeamCommand.Output {
@@ -109,7 +111,7 @@ public struct ChatDesk {
     public func accept(_ project: String, suggestion: String) throws -> String {
         let (chat, _) = try open(project)
         let state = RegistroStore(paths: paths).state()
-        guard let s = state[suggestion], s.item.owner.project == project else { throw Problem("\(suggestion) is no suggestion of \(project)'s chat") }
+        guard let s = state[suggestion], s.item.owner.project == project, s.item.source.via == Self.via else { throw Problem("\(suggestion) is no suggestion of \(project)'s chat") }
         let id = "task-" + suggestion
         if state[id] == nil {
             let made = RegistroItem(id: id, kind: .question, title: s.item.title, detail: s.item.detail, owner: ItemOwner(project: project, role: chat.role),
@@ -117,6 +119,10 @@ public struct ChatDesk {
             try RegistroStore(paths: paths).append(RegistroEvent(at: now(), .created(made)))
         }
         let given = try WorkCommand.assign(paths, id, to: chat.role, backlog: false, priority: nil, .person, executor: { nil }, now: now())
+        // The suggestion is settled by the person's word: it leaves what waits on them.
+        if given.code == 0, state[suggestion]?.isOpen == true {
+            try RegistroStore(paths: paths).append(RegistroEvent(at: now(), .resolved(item: suggestion, by: "you", result: "made a task: \(id)")))
+        }
         return "\(suggestion) accepted: \(given.text)"
     }
 
