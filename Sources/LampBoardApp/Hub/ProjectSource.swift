@@ -115,6 +115,7 @@ struct ProjectSource: Sendable, Equatable {
     /// decoding it would move the index's offset (M7).
     static func sshData(_ host: String, _ script: String, input: Data? = nil) async -> Data? {
         guard RemoteHostList.isUsable(host), !host.hasPrefix("-") else { return nil }
+        let script = HubTestNode.sent(script, to: host)
         // Short on purpose: a socket path is at most 104 bytes, and macOS's own
         // temporary folder plus the hash is longer (measured, 10 October 2026).
         let control = "/tmp/lb-\(getuid())-%C"
@@ -159,5 +160,29 @@ struct ProjectSource: Sendable, Equatable {
                 continuation.resume(returning: process.terminationStatus == 0 ? data : nil)
             }
         }
+    }
+}
+
+/// A machine of the tests' own (fake home only): its name in the sheets, and the home
+/// its lampd works in there, so that a test reaches a lampd of its build in a home of
+/// its own and never the machine's. Nothing else knows it: no tunnel, no probe.
+enum HubTestNode {
+    private static func said(_ name: String) -> String? {
+        guard AppConfig.isUsingHomeOverride, let value = ProcessInfo.processInfo.environment[name], !value.isEmpty else { return nil }
+        return value
+    }
+
+    static var host: String? { said("LAMPBOARD_TEST_NODE_HOST").flatMap { RemoteHostList.isUsable($0) ? $0 : nil } }
+    /// Only a folder of /tmp, standardized: a test's home, never a person's.
+    static var home: String? { said("LAMPBOARD_TEST_NODE_HOME").flatMap(NewSession.testHome) }
+
+    /// Whether a host is the tests' own: only `ProjectSource.sshData` may reach it, in its home.
+    static func isTestHost(_ host: String) -> Bool { host == self.host }
+
+    /// What goes to that machine: the whole script, under `sh` in its lampd's home; the
+    /// login shell there expands none of it, so `$HOME` is never the person's.
+    static func sent(_ script: String, to host: String) -> String {
+        guard isTestHost(host), let home else { return script }
+        return NewSession.inHome(home, script)
     }
 }

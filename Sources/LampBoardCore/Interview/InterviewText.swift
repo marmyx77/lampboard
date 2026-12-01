@@ -38,6 +38,14 @@ public enum InterviewText {
         filled(greetingTemplate, agent: agent, organization: organization).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// The greeting where the person picked how to start already, as the Mac's New project
+    /// does: its first sentence, with the project for an organization; still no model's.
+    public static func greeting(agent: String?, project: String, picked: Bool) -> String {
+        let whole = greeting(agent: agent, organization: project)
+        guard picked, let end = whole.range(of: "teammate.") else { return whole }
+        return String(whole[..<end.upperBound]).replacingOccurrences(of: "your first agent teammate.", with: "your first agent teammate for \(project).")
+    }
+
     /// The first agent's instructions, by file: one, its entry.
     public static func persona(agent: String?, organization: String?) -> [String: String] {
         ["AGENTS.md": filled(personaTemplate, agent: agent, organization: organization)]

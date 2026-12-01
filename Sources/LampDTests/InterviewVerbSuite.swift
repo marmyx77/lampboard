@@ -37,7 +37,8 @@ enum InterviewVerbSuite {
             t.expectEqual(opened.text, FirstTaskBrief.text(.plan))
             t.expectEqual(run(p, ["interview", "open", "--task", "t", "--project", "shop", "--role", "ceo"]).code, 1, "the mode is as it was made")
             for makes in [["task", "run"], ["team", "apply"], ["team", "install"], ["team", "wake"], ["routine", "new"], ["skill", "add"]] { t.expectEqual(gate(p, makes), FirstTaskGate.acceptanceRequired, "\(makes)") }
-            for free in [["item", "new"], ["team", "check"], ["interview", "propose"], ["routine", "list"], ["task"]] { t.expectNil(gate(p, free), "\(free)") }
+            // T-O05: an item of work is made; a question to the person is not.
+            for free in [["item", "new", "--kind", "question"], ["team", "check"], ["interview", "propose"], ["routine", "list"], ["task"]] { t.expectNil(gate(p, free), "\(free)") }
             t.expectNil(gate(p, ["task", "run"], task: "ordinary"), "another task")
             t.expectNil(gate(p, ["task", "run"], task: nil), "the person")
             t.expectEqual(run(p, ["interview", "propose", "--task", "t", "--kind", "confirmation", "--title", "Do it", "--text", "The scope."], as: .role(project: "shop", role: "qa")).code, 1, "another role")

@@ -100,5 +100,17 @@ enum InterviewSuite {
             Speak to the person in plain language: say what happened, what it means for them, and what comes next. Never narrate internal mechanics (receipts, policies, runs, commands) or show raw ids; name an item by its title.
             """])
         },
+        TestCase("T-O02 T-O10 the Mac's first conversation: the greeting without its «pick» when the person picked already; the new project's chief is the persona") { t in
+            t.expectEqual(InterviewText.greeting(agent: nil, project: "bakery", picked: true), "Welcome to LampBoard! I'm your first agent teammate for bakery.")
+            t.expectEqual(InterviewText.greeting(agent: "Ada", project: "bakery", picked: true), "Welcome to LampBoard! I'm Ada, your first agent teammate for bakery.")
+            t.expectEqual(InterviewText.greeting(agent: "Ada", project: "bakery", picked: false), InterviewText.greeting(agent: "Ada"))
+            let chief = TeamDraft.chief(name: "bakery")
+            t.expectEqual(chief.roles.map { "\($0.slug) \($0.name)" }, ["chief Chief of staff"])
+            t.expect(chief.roles.first?.instructions.hasPrefix("You are chief of staff for bakery. You are the person's main point of contact") == true, chief.roles.first?.instructions ?? "")
+            t.expectEqual(chief.problems, [])
+            let files = chief.files(slug: "bakery")
+            t.expect(files["agents/chief/AGENTS.md"]?.contains("You are chief of staff for bakery.") == true, files.keys.sorted().joined(separator: ","))
+            t.expect(TeamFormat.check(files: files, folder: "bakery").isValid, "a team that checks")
+        },
     ])
 }

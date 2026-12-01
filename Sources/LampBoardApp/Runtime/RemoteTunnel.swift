@@ -310,6 +310,8 @@ final class RemoteTunnel {
     }
 
     private func spawn(port: UInt16) {
+        // The tests' machine is reached by ProjectSource alone, in its own home.
+        if HubTestNode.isTestHost(host) { return }
         let ssh = Process()
         ssh.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
         ssh.arguments = MacNodeLink.tunnelArguments(

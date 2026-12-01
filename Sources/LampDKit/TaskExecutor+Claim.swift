@@ -49,13 +49,14 @@ extension TaskExecutor {
     func footing(execution id: String, run n: Int, state: RegistroState, now: Date) -> WakeDesk.Footing {
         var out = WakeDesk.Footing()
         guard let store = try? Store.open(paths),
-              let known = try? store.read({ tx -> (TaskRecord, Date?)? in
+              let known = try? store.read({ tx -> (TaskRecord, Date?, String?)? in
                   guard let record = try tx.record(id) else { return nil }
-                  return (record, try WakeDesk.lastRead(tx, .of(record)))
+                  return (record, try WakeDesk.lastRead(tx, .of(record)), try tx.get(Engine.Execution.self, id)?.item)
               }) else { return out }
-        let (record, read) = known
+        let (record, read, item) = known
         out.preamble = preamble(record)
-        out.goal = record.team.flatMap { goal($0.project) }
+        // T-G02: a task's own goal first, its project's beside it.
+        out.goal = TaskGoal.told(own: item.flatMap(itemGoal), project: record.team.flatMap { goal($0.project) })
         let (session, left) = nextSession(of: record, prompt: record.spec.adapter == .claude ? out.preamble ?? record.spec.appendSystemPrompt : nil)
         out.session = session
         let current = record.team.flatMap { RoleFiles.fingerprint(folder: record.spec.folder, role: $0.role) }

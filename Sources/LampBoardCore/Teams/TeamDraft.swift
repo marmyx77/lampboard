@@ -90,6 +90,14 @@ public struct TeamDraft: Sendable, Equatable {
                   roles: [Role(slug: "lead", name: "Lead", instructions: "You lead the work of \(name): you take each task, do it, and say what you did.")])
     }
 
+    /// A new project's first agent (T-O10): one lead role, its chief of staff, whose entry
+    /// file is the chief-of-staff persona; it leads the first conversation.
+    public static func chief(name: String) -> TeamDraft {
+        let persona = InterviewText.persona(agent: nil, organization: name)["AGENTS.md"] ?? ""
+        return TeamDraft(name: name, description: "The team of \(name).", mode: .flat,
+                         roles: [Role(slug: "chief", name: FirstTaskBrief.defaultName, instructions: persona)])
+    }
+
     public var on: [Role] { roles.filter(\.on) }
 
     /// The role at the top of the chart: the director in Org chart, else the first role on.
