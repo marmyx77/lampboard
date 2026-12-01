@@ -71,6 +71,9 @@ public enum RoleCommand {
             config.model = team.model ?? ""
             config.effort = team.effort ?? ""
             config.settings = team.settings
+        } else if config.agent == .nous {
+            // Its program and its provider are the team's settings, as its runs are given them.
+            config.settings = team.settings
         }
         if let configDir = team.configDir, let name = accountVariable(config.agent) { config.environment[name] = configDir }
         config.project = project
@@ -91,6 +94,7 @@ public enum RoleCommand {
         switch agent {
         case .codex: return "CODEX_HOME"
         case .claude: return "CLAUDE_CONFIG_DIR"
+        case .nous: return NousNames.home
         default: return nil
         }
     }

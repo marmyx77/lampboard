@@ -21,7 +21,9 @@ extension TaskExecutor {
     static func session(_ record: TaskRecord, _ result: TaskResult, succeeded: Bool, kept: Engine.Session?, run: Engine.Run, now: Date) -> Engine.Session {
         let before = kept?.session ?? run.sessionBefore
         let gone = result.failure?.code?.dropsSession ?? (result.failure?.category == .unknownSession)
-        let next = NextSession.resolve(.init(clear: gone, session: result.session.map { .said($0) } ?? .unsaid), succeeded: succeeded,
+        // An agent whose ids have a form keeps a good one through a failed run (E-H4).
+        let form: NextSession.Form = AgentRegistry.builtIn.first { $0.type == record.spec.adapter }?.session == .dated ? .dated : .anything
+        let next = NextSession.resolve(.init(clear: gone, session: result.session.map { .said($0) } ?? .unsaid), form: form, succeeded: succeeded,
                                        previous: .init(params: before.map(NextSession.params), displayId: before, session: before))
         return Engine.Session(scope: scope(record), adapter: record.spec.adapter.rawValue, session: next.session,
                               params: next.params.map { .object($0) }, run: run.id, error: succeeded ? nil : result.failure?.detail,

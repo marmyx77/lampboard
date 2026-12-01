@@ -18,6 +18,8 @@ public enum ProbeEnvironment {
                           "ANTHROPIC_BEDROCK_BASE_URL", "AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY",
                           "AWS_SESSION_TOKEN", "AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION",
                           "CODEX_HOME", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"]
+        // Nous Research's agent: its own folder, and the keys of the providers it takes (E-H8).
+        + [NousNames.home, "OPENROUTER_API_KEY", "ZAI_API_KEY", "KIMI_API_KEY", "MINIMAX_API_KEY"]
     // theirs: packages/adapters/claude-local/src/server/probe-env.ts#resolveTrustedExecutable at dadbc495
     /// The program on the trusted `PATH`, then in the trusted home's `.local/bin`
     /// (where the agents' installers put it). A name with a `/` is never a

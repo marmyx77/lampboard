@@ -243,7 +243,7 @@ enum TeamsSuite {
             let ask = mutate("front-desk", ".lampboard.yaml") { _ in
                 "mode: flat\naccount: default\nroles:\n  front-desk:\n    permissions: ask\n    agent: robot\n    every: 5\n    tokens: -3\n" }
             t.expectEqual(said(check(ask, folder: "front-desk")), [
-                ".lampboard.yaml: roles.front-desk.agent must be one of claude, codex, gemini, consult, antigravity, opencode, command",
+                ".lampboard.yaml: roles.front-desk.agent must be one of claude, codex, gemini, consult, antigravity, opencode, command, \(NousNames.word)",
                 ".lampboard.yaml: roles.front-desk.tokens must be a whole number of tokens a week",
                 ".lampboard.yaml: roles.front-desk.every: only a timer role wakes every so often",
                 ".lampboard.yaml: roles.front-desk.permissions: ask is only for a role in a session open in front of the person; skip or deny",

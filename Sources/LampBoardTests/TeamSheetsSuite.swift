@@ -171,7 +171,7 @@ enum TeamSheetsSuite {
             t.expectEqual(AgentChoice.offered(installed: ["claude", "agy", "opencode"]), [.claude, .antigravity, .opencode, .command])
             t.expectEqual(AgentChoice.offered(installed: ["claude", "codex"]), [.claude, .command, .codex])
             t.expectEqual(AgentChoice.offered(installed: ["claude"], current: .opencode), [.claude, .opencode, .command])
-            t.expectEqual(AgentChoice.allCases.map(\.label), ["Claude Code", "Antigravity", "opencode", "Your command", "Codex", "Gemini CLI"])
+            t.expectEqual(AgentChoice.allCases.map(\.label), ["Claude Code", "Antigravity", "opencode", "Your command", "Codex", "Gemini CLI", NousNames.label])
             // Chosen once and taken away since: it stays in the list and says so (E-P4).
             t.expectEqual(AgentChoice.opencode.title(installed: ["claude"]), "opencode (not installed)")
             t.expectEqual([AgentChoice.opencode.title(installed: ["opencode"]), AgentChoice.opencode.title(installed: []), AgentChoice.command.title(installed: ["claude"])],

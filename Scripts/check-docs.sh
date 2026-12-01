@@ -583,6 +583,12 @@ head_ "No private names in tracked files"
 #
 # One exception, as small as it can be made: the author's name on a copyright
 # line of LICENSE, NOTICE and README.md, where the licence requires it.
+#
+# And one more, decided by the person on 01/12/2026, as narrow: the public name
+# of Nous Research's agent is said in that agent's own files and its help page,
+# and nowhere else. The word is named here by its fingerprint, never spelled; the
+# places by their paths. Only that word is let there: any other private word in
+# those files is red as everywhere, and that word anywhere else is red too.
 PRIVATE=0
 python3 - <<'NAMESPY' || PRIVATE=$?
 import hashlib, re, subprocess, sys
@@ -590,6 +596,12 @@ import hashlib, re, subprocess, sys
 PRINTS = "Scripts/private-names.sha256"
 COPYRIGHT_FILES = {"LICENSE", "NOTICE", "README.md"}
 MASK = "•••"
+EXEMPT = {
+    "2ec1766d6f847b2a80e00fdc227f7134796672994ff756e8fb6c79d9d5cd45c7": (
+        "Sources/LampBoardCore/Agents/Nous/", "Sources/LampDKit/Agents/Nous/",
+        "Sources/LampBoardTests/Nous/", "Sources/LampDTests/Nous/", "docs/guides/nous-agent.md",
+    ),
+}
 
 try:
     lines = open(PRINTS, encoding="utf-8").read().splitlines()
@@ -603,22 +615,25 @@ if not salt or not prints:
           " - nothing was examined", file=sys.stderr)
     sys.exit(2)
 
-def private(word):
-    return hashlib.sha256((salt + word.lower()).encode()).hexdigest() in prints
+def private(word, path=None):
+    found = hashlib.sha256((salt + word.lower()).encode()).hexdigest()
+    if found not in prints:
+        return False
+    return path is None or not any(path == place or (place.endswith("/") and path.startswith(place)) for place in EXEMPT.get(found, ()))
 
 # A word, and the parts of it a camelCase or ALLCAPS identifier is made of:
 # `someNameAdapter` hides `name` from a tokenizer that only splits on symbols.
 WORD = re.compile(r"[A-Za-z0-9]+")
 PART = re.compile(r"[A-Z]?[a-z0-9]+|[A-Z]+(?![a-z])")
 
-def spans(line):
+def spans(line, path=None):
     found = []
     for word in WORD.finditer(line):
-        if private(word.group(0)):
+        if private(word.group(0), path):
             found.append(word.span())
             continue
         for part in PART.finditer(word.group(0)):
-            if private(part.group(0)):
+            if private(part.group(0), path):
                 found.append((word.start() + part.start(), word.start() + part.end()))
     return found
 
@@ -638,7 +653,7 @@ if not files:
 
 hits, read = [], 0
 for path in files:
-    found = spans(path)
+    found = spans(path, path)
     if found:
         hits.append(f"{masked(path, found)}: the path itself carries a private name")
     try:
@@ -649,7 +664,7 @@ for path in files:
     for number, line in enumerate(text.splitlines(), 1):
         if path in COPYRIGHT_FILES and "Copyright" in line:
             continue
-        found = spans(line)
+        found = spans(line, path)
         if found:
             hits.append(f"{path}:{number} carries a private name: {masked(line, found)}")
 

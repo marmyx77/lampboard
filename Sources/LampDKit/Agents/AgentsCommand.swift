@@ -135,6 +135,7 @@ extension ProbeConfig {
         case .claude: agent = .claude
         case .codex: agent = .codex
         case .gemini: agent = .gemini
+        case .nous: agent = .nous
         default: agent = .command
         }
     }
