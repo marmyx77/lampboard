@@ -31,7 +31,7 @@ enum ReportLoopSuite {
 
     static func with(_ request: String, _ fields: String) -> String { request.replacingOccurrences(of: #"{"kind""#, with: "{" + fields + #","kind""#) }
 
-    static let suite = TestSuite("lampd: reports that close the loop", addressed + continued + suggested + returned + reviewed)
+    static let suite = TestSuite("lampd: reports that close the loop", addressed + continued + suggested + returned + reviewed + reached)
 
     // MARK: A-I21
 
@@ -309,6 +309,74 @@ enum ReportLoopSuite {
             t.expectEqual(lampd.run(["item", "product", "remove", "--product", product]).code, 0)
             t.expectEqual(lampd.run(["item", "product", "list", "--item", "w"]).out.trimmed, "[]")
             t.expectEqual(lampd.run(["item", "product", "remove", "--product", product]).code, 1)
+        },
+    ]
+
+    // MARK: G3, G8
+
+    /// A conversation the person started as `claude --name shop-analyst`, with its box.
+    static func named(_ h: AnswerCourierSuite.Home, name: String) {
+        let pid = getpid(), start = SessionBoxes.startTime(pid: Int(pid)) ?? "unknown"
+        let file = #"{"pid":\#(pid),"sessionId":"\#(AnswerCourierSuite.session)","cwd":"/work/shop","name":"\#(name)","procStart":"\#(start)","peerProtocol":1,"messagingSocketPath":"\#(h.socket)","status":"idle"}"#
+        _ = FileManager.default.createFile(atPath: h.sessions + "/\(pid).json", contents: Data(file.utf8), attributes: [.posixPermissions: 0o644])
+        let key = #"{"peerToken":"\#(AnswerCourierSuite.token)","procStart":"\#(start)"}"#
+        _ = FileManager.default.createFile(atPath: h.sessions + "/\(pid).0a1b2c.key", contents: Data(key.utf8), attributes: [.posixPermissions: 0o600])
+    }
+
+    static func team(_ h: AnswerCourierSuite.Home, config: String? = nil) {
+        try? FileManager.default.createDirectory(atPath: (h.paths.teamsFile as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        _ = FileManager.default.createFile(atPath: h.paths.teamsFile, contents: Data(#"{"shop":{"mode":"org","director":"director","roles":["director","analyst"],"folder":"/work/shop"}}"#.utf8))
+        if let config { _ = FileManager.default.createFile(atPath: h.paths.configFile, contents: Data(config.utf8)) }
+    }
+
+    /// A question of the analyst's, filed with no conversation, answered on the phone.
+    static func analystAsks(_ h: AnswerCourierSuite.Home) {
+        let t0 = Date()
+        for words in [["new", "--kind", "question", "--project", "shop", "--role", "analyst", "--title", "Which week?", "--id", "aq", "--option", "a=This", "--option", "b=Next"],
+                      ["answer", "--item", "aq", "--device", "phone", "--option", "a"]] {
+            if case .wrote(let events, _) = RegistroCommand.voce(words, now: t0) { try? h.store.append(events) }
+        }
+    }
+
+    static let reached: [TestCase] = [
+        TestCase("G8: the person's answer to a role reaches the conversation started under the role's name, not «did not arrive»") { t in
+            let h = AnswerCourierSuite.home()
+            guard let box = AnswerCourierSuite.FakeBox(path: h.socket) else { return t.fail("no fake box") }
+            defer { box.stop() }
+            team(h)
+            named(h, name: "shop-analyst")
+            analystAsks(h)
+            let state = h.store.state()
+            t.expectEqual(ItemReach(paths: h.paths, state: state).route(state["aq"]!).kind, .live)
+            _ = AnswerCourier(paths: h.paths).run(now: Date())
+            t.expectEqual(box.settle(1).count, 1)
+            t.expectEqual(h.store.state()["aq"]?.delivery.delivered, true)
+        },
+        TestCase("G8: another name is not the role's; with the roles run by lampd the answer waits for its next run") { t in
+            let h = AnswerCourierSuite.home()
+            team(h, config: #"{"executor":true,"teams":["shop"]}"#)
+            named(h, name: "shop-other")
+            analystAsks(h)
+            var state = h.store.state()
+            t.expectEqual(ItemReach(paths: h.paths, state: state).route(state["aq"]!).kind, .none)
+            _ = try? Store.open(h.paths).write { try $0.set(RoleSwitch.name, to: RoleSwitch.on, by: "check") }
+            state = h.store.state()
+            t.expectEqual(ItemReach(paths: h.paths, state: state).route(state["aq"]!).kind, .wake)
+        },
+        TestCase("G3: work the director assigns to a role whose conversation is known is carried into it") { t in
+            guard let lampd = A.home(t) else { return }
+            let h = AnswerCourierSuite.Home(root: lampd.home, paths: Q.desk(lampd).paths)
+            try? FileManager.default.createDirectory(atPath: h.sessions, withIntermediateDirectories: true)
+            guard let box = AnswerCourierSuite.FakeBox(path: h.socket) else { return t.fail("no fake box") }
+            defer { box.stop() }
+            named(h, name: "shop-qa")
+            DecisionCircuitSuite.piece(lampd, "job")
+            let out = lampd.run(["work", "assign", "--item", "job", "--to", "qa"])
+            t.expectEqual(out.code, 0, out.out)
+            t.expectEqual(Q.state(lampd)["job"]?.givenTo, "shop/qa")
+            _ = AnswerCourier(paths: h.paths).run(now: Date())
+            t.expectEqual(box.settle(1).count, 1)
+            t.expect(Q.state(lampd)["job"]?.gift.delivered == true, "handed")
         },
     ]
 }

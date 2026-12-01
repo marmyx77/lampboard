@@ -65,8 +65,12 @@ public struct ItemReach: Sendable {
         self.ran = ran
         self.holds = holds
         self.awaited = config.executor ? awaited : []
-        woken = config.executor ? Set(teams.projects.compactMap { project, team in
-            config.teams.contains(project) && team.mode == .org ? team.director.map { "\(project)/\($0)" } : nil
+        // And, when the person lets lampd run the roles, each of them: its next run reads what waits (G8).
+        let roles = config.executor && TeamWaker.runsRoles(paths)
+        woken = config.executor ? Set(teams.projects.flatMap { project, team -> [String] in
+            guard config.teams.contains(project) else { return [] }
+            let director = team.mode == .org ? team.director.map { ["\(project)/\($0)"] } ?? [] : []
+            return director + (roles ? (team.roles ?? []).map { "\(project)/\($0)" } : [])
         }) : []
     }
 
@@ -136,7 +140,13 @@ public struct ItemReach: Sendable {
         let wrote = state.all.last { $0.item.owner.project == project && $0.item.owner.role == role && $0.item.owner.liveSession != nil }?
             .item.owner.liveSession
         let candidates = [wrote, ran["\(project)/\(role)"]].compactMap { $0 }
-        return candidates.first { live($0) != nil } ?? candidates.first
+        return candidates.first { live($0) != nil } ?? named(project: project, role: role) ?? candidates.first
+    }
+
+    /// The conversation the person started for a role under its name, `claude --name
+    /// <project>-<role>`, running now (G8, G3): the role's own when lampd knows no other.
+    func named(project: String, role: String) -> String? {
+        running.first { $0.name == "\(project)-\(role)" }?.id
     }
 
     /// The conversation a gift goes to: `project/role`, `project#session`, or a
