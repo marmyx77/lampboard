@@ -1,11 +1,11 @@
 # Code map
 
-~304,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~304,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  87,359 lines · 600 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  87,448 lines · 601 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    54,190 lines · 273 files   shell: AppKit, network, windows
   LampBoardTests/  51,116 lines · 269 files   3413 cases, instantaneous
   LampBoardE2E/    9,912 lines · 39 files   330 cases, the real binary
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         45,839 lines · 358 files   lampd: the Linux machine's service
+  LampDKit/         45,914 lines · 359 files   lampd: the Linux machine's service
   LampD/              1,022 lines · 6 files   lampd's command line
-  LampDTests/         46,364 lines · 176 files   lampd's suite, on Linux
+  LampDTests/         46,492 lines · 177 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2350,6 +2350,9 @@ A session's own question (AskUserQuestion, held by the gate) as the Inbox's card
 ### `RequiredReview.swift`
 The person's review a task needs (A-I41): its deliverables, what is required as one hash, who may change it, and what is still wanting of the newest card of each.
 
+### `MergeConfirmation.swift`
+A confirmation that asks only to merge pull requests (A-I29): the pull requests it names, by address or `owner/repo#n`, when every word it is trusted with is a merge's, and none otherwise. Ported from Paperclip.
+
 ### `WorkReviewRule.swift`
 Who may give the verdict on a piece of work in review (A-I27): `anyone`, `not_creator` (not the role that handed it over) or `human_only`, which request is a verdict, what it adds to a request's own rule, and who may loosen it. Kept and read again at every verdict by `WorkReviewDesk`. Ported from Paperclip.
 
@@ -4594,7 +4597,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroStore.swift` | the Registro's file, `registro.jsonl`: events appended under a lock and synced, never rewritten, a line it cannot read skipped and counted; STOP and «away» as files the guard reads even when the service does not answer; the guard's categories a project's folder switched off (`guard.json`) |
 | `RegistroCommand.swift` | `lampd item` (`new`, `show` — the asking agent reads its answer, and whether it reached its conversation —, `list` — the director reads its roles' blocked items —, `digest` — what changed of class, exit 3 when nothing did —, `probe`, `answer`, `seen`, `resolve`, `withdraw`, `snooze`, `give`, `close`, `message`, `relink`, `note`) as agents, adapters and scripts write; a proposal without its deadline and an only-you default refused; a role proposal with a default, a deadline or an act refused, its payload (`--proposal <json>`) checked and kept; an Org chart team's routing (`teams.json`); the Inbox as text; `item gone --owner` passes a vanished owner's items to the director or the person (P14) |
 | `RegistroCommand+New.swift` · `RegistroCommand+Action.swift` · `RegistroCommand+Show.swift` · `RegistroCommand+Stats.swift` · `Options.swift` | `item new` and its shape; the person's action in the command's words and the id it names; what the command prints; `item stats`; `--name value` read |
-| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `ItemDesk+Step.swift` · `CardProof.swift` · `PatternChild.swift` · `WorkReviewDesk.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a card's step, sealed by lampd, run as the person for its own project, `item step`, and its task dropped, `item drop` (D346); a form's patterns in a child of `lampd` that is killed at its second (D237); who may give the verdict on work in review, read in the write of each verdict, `work review-policy`, and review cards each reviewer answers on their own (A-I27) |
+| `RequestDesk.swift` · `RequestDesk+Leave.swift` · `RequestDesk+Task.swift` · `RequestDesk+Target.swift` · `RequestDesk+Again.swift` · `RequestDesk+Withdraw.swift` · `RequestDesk+Stale.swift` · `RequestDesk+Word.swift` · `PlanReview.swift` · `TargetReader.swift` · `RequestAsker.swift` · `RequestCommand.swift` · `ItemDesk+Request.swift` · `ItemDesk+Step.swift` · `CardProof.swift` · `PatternChild.swift` · `WorkReviewDesk.swift` · `MergedConfirmations.swift` | a request filed, answered, skipped, set aside, or closed by another road: one write of the store's with what the Registro says of it; `item new --request`, `item respond`, `item skip`, `item dismiss`; a card's step, sealed by lampd, run as the person for its own project, `item step`, and its task dropped, `item drop` (D346); a form's patterns in a child of `lampd` that is killed at its second (D237); who may give the verdict on work in review, read in the write of each verdict, `work review-policy`, and review cards each reviewer answers on their own (A-I27); a confirmation that only asks to merge, said yes to by the round as `system:pr-merged` once every pull request it names is merged, a state kept five minutes (A-I29) |
 | `DecisionDesk.swift` · `DecisionDesk+Run.swift` · `DecisionDesk+Expiry.swift` · `DecisionEffects.swift` · `DecisionRights.swift` · `DecisionSigning.swift` · `BundleCommand.swift` | a decision proposed and signed, chosen, each of its effects done once in a transaction of its own with its rights read there, gone on with when a process was killed, expired when nobody chose; several in one write (D275–D277) |
 | `ItemFilesCommand.swift` | `item attach` and `item file` |
 | `ProductDesk.swift` · `ProductCommand.swift` · `ProductDeliver.swift` · `LiveProductReader.swift` · `ProductReview.swift` · `ReviewVerdict.swift` · `ItemDesk+Review.swift` | an item's products in the store: `item product add\|update\|move\|list`, one primary a type, the same external id the same product; what a run made put on its item at its end; a file delivered with its receipt (`item deliver`); the person's verdict on work in review, `work verdict` and the apps' `approve`, `request_changes`, `send_back`, and what each row's `review` says |
