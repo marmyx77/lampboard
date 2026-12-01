@@ -140,6 +140,8 @@ public struct ProductGallery: Sendable, Equatable {
     public let projects: [String]
     /// Every role whose runs made something, for the agent filter, in order.
     public let agents: [String]
+    /// The kinds of what was made, for the kind filter, in the order of `ProductArt.Kind`.
+    public let kinds: [String]
 
     /// Noise is not shown: a draft is not made yet, and what was archived was put away (company-artifacts.ts).
     static let hidden: Set<String> = [ProductState.draft.rawValue, ProductState.archived.rawValue]
@@ -147,21 +149,22 @@ public struct ProductGallery: Sendable, Equatable {
     // theirs: server/src/services/company-artifacts.ts#buildArtifactGroups at dadbc495
     /// - Parameters:
     ///   - project: only this project's; nil, all.
-    ///   - search: words its title or its item's title holds, whatever their case.
+    ///   - search: words its title, its file's name or its item's title holds, whatever their case.
     ///   - agent: only what this role's runs made (theirs: `agentId`, the artifact's `createdByAgent`).
     public init(_ rows: [RegistroInboxJSON.RowPayload], project: String? = nil, kind: String? = nil, search: String = "", agent: String? = nil) {
         var seen: Set<String> = []
-        var all: [Group] = [], projects: Set<String> = [], agents: Set<String> = []
+        var all: [Group] = [], projects: Set<String> = [], agents: Set<String> = [], kinds: Set<String> = []
         let words = search.trimmed.lowercased()
         for row in rows where seen.insert(row.id).inserted {
             let made = (row.facts?.review?.products ?? []).filter { !Self.hidden.contains($0.status) }
             guard !made.isEmpty else { continue }
             projects.insert(row.project)
             agents.formUnion(made.compactMap(\.by))
+            kinds.formUnion(made.map(\.kind))
             if let project, row.project != project { continue }
             let kept = Self.once(made).filter { product in
                 (kind == nil || product.kind == kind) && (agent == nil || product.by == agent)
-                    && (words.isEmpty || product.title.lowercased().contains(words) || row.title.lowercased().contains(words))
+                    && (words.isEmpty || [product.title, product.file ?? "", row.title].contains { $0.lowercased().contains(words) })
             }
             guard !kept.isEmpty else { continue }
             // theirs: server/src/services/company-artifacts.ts#sortArtifacts at dadbc495
@@ -171,6 +174,8 @@ public struct ProductGallery: Sendable, Equatable {
         groups = all.sorted { $0.latest != $1.latest ? $0.latest > $1.latest : $0.id > $1.id }
         self.projects = projects.sorted()
         self.agents = agents.sorted()
+        let order = ProductArt.Kind.allCases.map(\.rawValue)
+        self.kinds = kinds.sorted { (order.firstIndex(of: $0) ?? order.count, $0) < (order.firstIndex(of: $1) ?? order.count, $1) }
     }
 
     // theirs: server/src/services/company-artifacts.ts (work product attachments deduplicated) at dadbc495
@@ -187,6 +192,13 @@ public struct ProductGallery: Sendable, Equatable {
     }
 
     public var count: Int { groups.reduce(0) { $0 + $1.products.count } }
+
+    /// A kind as the filter names it, as the mock's «All kinds» does (m3).
+    public static func kindTitle(_ kind: String) -> String {
+        let titles = ["document": "Document", "pdf": "PDF", "slides": "Slides", "sheet": "Table", "archive": "Archive", "code": "Code",
+                      "file": "File", "link": "Link", "image": "Picture", "video": "Video"]
+        return titles[kind] ?? kind.prefix(1).uppercased() + kind.dropFirst()
+    }
 
     /// What the person starred, by row, with when: what `page(_:_:starred:)` orders the starred view by.
     public static func stars(_ rows: [RegistroInboxJSON.RowPayload]) -> [String: Date] {

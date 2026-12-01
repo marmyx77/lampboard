@@ -57,6 +57,38 @@ enum MadePageSuite {
             t.expectEqual(last.groups.map(\.id), ["i0"])
             t.expectNil(last.next)
         },
+        // theirs: server/src/__tests__/company-artifacts-service.test.ts › companyArtifactsService › supports project, kind, search, and cursor filters
+        TestCase("A-W11 company :498 by kind and by words: its title, its file's name or its item's, whatever their case; the kinds there are, each named; paged the same way") { t in
+            func one(_ id: String, kind: String, title: String, file: String?, minutes: Double) -> ItemReview.Product {
+                var out = C.product(id, .active, title: title, kind: kind, minutes: minutes)
+                out.file = file
+                return out
+            }
+            let rows = [
+                C.row(ItemReview(products: [one("n", kind: "document", title: "Basket notes", file: "basket-notes.md", minutes: 1),
+                                            one("s", kind: "image", title: "Small screen", file: "basket-small-screen.png", minutes: 2)]), id: "b", project: "shop", title: "New basket page"),
+                C.row(ItemReview(products: [one("l", kind: "sheet", title: "Links", file: "links.csv", minutes: 3),
+                                            one("c", kind: "code", title: "Checker", file: "check.swift", minutes: 4)]), id: "k", project: "docs", title: "Links check"),
+            ].compactMap { $0 }
+            func ids(_ kind: String? = nil, _ search: String? = nil, limit: Int? = nil) -> [String] {
+                guard let query = try? GalleryQuery.read(kind: kind, search: search, limit: limit).get() else { return ["refused"] }
+                return ProductGallery.page(rows, query).groups.flatMap { $0.products.map(\.id) }
+            }
+            t.expectEqual(ids("image"), ["s"])
+            t.expectEqual(ids("sheet"), ["l"])
+            t.expectEqual(ids("all"), ["c", "l", "s", "n"])
+            t.expectEqual(ids(nil, "LINKS.CSV"), ["l"], "a file's name")
+            t.expectEqual(ids(nil, "small"), ["s"], "a title")
+            t.expectEqual(ids(nil, "basket"), ["s", "n"], "its item's title")
+            t.expectEqual(ids("document", "basket"), ["n"], "both")
+            t.expectEqual(ids("video"), [])
+            t.expectEqual(ids("document", limit: 1), ["n"])
+            let all = ProductGallery(rows)
+            t.expectEqual(all.kinds, ["document", "sheet", "code", "image"], "in the order of the kinds, only those there")
+            t.expectEqual(all.kinds.map(ProductGallery.kindTitle), ["Document", "Table", "Code", "Picture"])
+            t.expectEqual(ProductGallery.kindTitle("pdf"), "PDF")
+            t.expectEqual(ProductGallery.kindTitle("whatever"), "Whatever")
+        },
         // theirs: server/src/__tests__/company-artifacts-service.test.ts › companyArtifactsService › filters every artifact source by the agent it is attributed to
         TestCase("company :539: by the agent whose run made it; what no run made is nobody's; the agents to choose from") { t in
             let all = rows(4) + [C.row(ItemReview(products: [made("mine", minutes: 9)]), id: "m", project: "shop")].compactMap { $0 }

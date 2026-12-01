@@ -253,12 +253,16 @@ extension HubInboxFeed {
     var madeReport: [String: Any] {
         let shown = made.shown(rows), stars = ProductGallery.stars(rows)
         return ["starred": made.starred, "agent": made.agent ?? NSNull(), "project": made.project ?? NSNull(), "pages": made.pages, "more": shown.next,
+                "kind": made.kind ?? NSNull(), "search": made.search, "kinds": ProductGallery(rows).kinds,
                 "agents": ProductGallery(rows).agents,
                 "groups": shown.groups.map { group in group.id + (stars[group.id] != nil ? " *" : "") + " | " + group.products.map { $0.title + ($0.by.map { " by " + $0 } ?? "") }.joined(separator: ", ") }]
     }
 
-    /// `{"starred": true}`, `{"agent": "qa"}`, `{"project": "shop"}`, `{"more": true}`, `{"star": id, "off": true}`.
+    /// `{"starred": true}`, `{"agent": "qa"}`, `{"project": "shop"}`, `{"kind": "image"}`, `{"search": words}`,
+    /// `{"more": true}`, `{"star": id, "off": true}`.
     func madeTest(_ look: [String: Any]) {
+        if let kind = look["kind"] as? String { made.kind = kind.isEmpty ? nil : kind; made.pages = 1 }
+        if let words = look["search"] as? String { made.search = words; made.pages = 1 }
         if let starred = look["starred"] as? Bool { made.starred = starred; made.pages = 1 }
         if let agent = look["agent"] as? String { made.agent = agent.isEmpty ? nil : agent; made.pages = 1 }
         if let project = look["project"] as? String { made.project = project.isEmpty ? nil : project; made.pages = 1 }
