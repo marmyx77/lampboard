@@ -174,7 +174,9 @@ enum RunTokenCircuitSuite {
             let p = ExecutorSuite.home()
             defer { try? FileManager.default.removeItem(atPath: p.home) }
             guard running(p) != nil else { return t.fail("no token") }
-            for verb in RunScope.itemVerbs where verb != "product" {
+            t.expect(RunBinding.writes(["item", "tidy", "archive", "--item", "x"]) && RunBinding.writes(["item", "tidy", "propose"]), "tidying writes")
+            t.expect(!RunBinding.writes(["item", "tidy", "policy"]) && !RunBinding.writes(["item", "tidy", "candidates"]), "its policy and its scan read")
+            for verb in RunScope.itemVerbs where verb != "product" && verb != "tidy" {
                 let reads = ["list", "show", "prior", "stats", "revision"].contains(verb)
                 t.expectEqual(RunBinding.writes(["item", verb]), !reads, verb)
                 t.expectEqual(check(p, "item \(verb) --project shop --item none", seen(unit: "t1"))?.contains("carries its token") == true, !reads, verb)

@@ -186,7 +186,7 @@ Verify writes — never infer them.
 - In a run `lampd` started, only your project's items are yours, and what was given to your
   role: say `--project`, and take a refusal as one. What a run may call is this and no more:
   `lampd skill`, and `lampd item` `deliver`, `list`, `monitor`, `new`, `note`, `prior`, `probe`, `product`,
-  `reply`, `require`, `resolve`, `resubmit`, `revision`, `say`, `show`, `stats`, `withdraw`.
+  `reply`, `require`, `resolve`, `resubmit`, `revision`, `say`, `show`, `stats`, `tidy`, `withdraw`.
   Besides, `lampd work`, and of a routine your own `lampd routine report`, `offer` and `standing`.
 - A key is never in an item, a file, a commit or a message: ask for the step that saves it,
   `--do '{"text":"Save it","command":"gh secret set NAME"}'`.
