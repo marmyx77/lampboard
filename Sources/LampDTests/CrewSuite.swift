@@ -24,7 +24,7 @@ enum CrewSuite {
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: c.binary)
         process.arguments = ["mac-link"]
-        process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_SYSTEMD_RUN": c.home + "/bin/systemd-run",
+        process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_CLAUDE_ENGINE": "cli", "LAMPD_SYSTEMD_RUN": c.home + "/bin/systemd-run",
                                "LAMPD_SYSTEMCTL": c.home + "/bin/systemctl", "TZ": "UTC"].merging(environment) { _, new in new }
         process.standardInput = input
         process.standardOutput = output
@@ -134,6 +134,7 @@ enum CrewSuite {
                 .init(.takeOut, project: "shop", task: "work"), .init(.putBack, project: "shop", task: "work"),
                 .init(.quiet, project: "shop", role: "ceo", run: "work#1"), .init(.discard, project: "shop", role: "ceo", wake: "w"), .init(.wake, project: "shop", role: "ceo"),
                 .init(.give, project: "shop", role: "ceo", text: "Do it"), .init(.may, project: "shop", role: "ceo", text: "propose", on: false), .init(.test, project: "shop", role: "ceo"),
+                .init(.engine, project: "shop", role: "ceo", text: "cli"),
                 .init(.write, project: "shop", role: "ceo", text: "Mine", path: "notes.md"), .init(.restore, project: "shop", role: "ceo", seq: 1),
                 .init(.duplicate, project: "shop", role: "ceo"), .init(.purge, project: "shop", role: "ceo"), .init(.revise, project: "shop", role: "ceo", text: "Less"),
                 .init(.draftNew, project: "shop", text: "Returns", draft: "d1"), .init(.draftSet, project: "shop", text: "{}", draft: "d1"), .init(.draftTest, project: "shop", draft: "d1"),

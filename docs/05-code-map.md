@@ -1,12 +1,12 @@
 # Code map
 
-~305,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~307,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  87,603 lines · 602 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    54,190 lines · 273 files   shell: AppKit, network, windows
+  LampBoardCore/  87,928 lines · 604 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    54,219 lines · 273 files   shell: AppKit, network, windows
   LampBoardTests/  51,238 lines · 270 files   3421 cases, instantaneous
   LampBoardE2E/    9,912 lines · 39 files   330 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         46,248 lines · 362 files   lampd: the Linux machine's service
-  LampD/              1,022 lines · 6 files   lampd's command line
-  LampDTests/         46,842 lines · 180 files   lampd's suite, on Linux
+  LampDKit/         47,113 lines · 367 files   lampd: the Linux machine's service
+  LampD/              1,031 lines · 6 files   lampd's command line
+  LampDTests/         47,360 lines · 183 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2653,6 +2653,12 @@ What the person lets a role's runs do, as a command line; the root one confined 
 ### `RunMail.swift`
 A message to a run that goes: its line, its echo; a tool that had not answered (D396).
 
+### `ClaudeEngine.swift` · `AcpPlan.swift`
+How Claude Code is run (E-E33): ACP by default, the command line when it is said, never one
+for the other; the bridge pinned (`claude-agent-acp` 0.107.3); what a failure of the bridge is
+(a sign-in, a quota); the lines the engine adds to the stream. The plan: the CLI's own words
+read into an ACP session, a word it cannot give refusing the run, every ask refused.
+
 ### `RunActivity.swift`
 Whether a silent run works: two samples of its processes compared, time, disk and who they
 are (D216).
@@ -4667,6 +4673,8 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the run's own deadline (`timeoutSeconds`); the result in the contract, exit 0 pass, 1 fail, 3 can't tell |
 | `Agents/AgentAdapter.swift` · `ClaudeAgent.swift` · `ProcessAgent.swift` · `HTTPAgent.swift` · `CodexAgent.swift` | the executor's agents (D262): what is asked of each and how each is run; `Agents.builtIn` is the one list. An address is asked with the system's `curl`, its addresses pinned (D265); Codex on the person's own home (D263) |
+| `Acp/AcpRun.swift` · `Acp/AcpDriver.swift` · `Acp/AcpChannel.swift` | `lampd task acp` (E-E33): a run's Claude Code over ACP behind the CLI's own stream-json, the bridge in the run's group; steered, cancelled, its mode held, confined as the CLI is |
+| `Acp/AcpLaunch.swift` · `Acp/RoleEngines.swift` | where the ACP engine's parts are, and why it cannot start; a role's engine, the person's word (`lampd role engine`) |
 | `Agents/AgentFolders.swift` · `Agents/AgentsCommand.swift` | the person's own agents, read from their folders; `lampd agents --runs` (what the executor can run here, installed or not); no sandbox is not an agent's to ask |
 | `Agents/RunTokens.swift` · `Agents/RunBinding.swift` · `Store/StoreMigrations+Agents.swift` | a run's token (D267): made as the unit starts it, told to its process, its digest and its process in the store (steps 80, 82); which run a command is in when its cgroup does not say, and that a token is used in its own |
 | `Agents/AgentGrants.swift` · `TeamWaker+Grants.swift` | what the person lets run (D262, step 81): a role by this agent, a folder's agent as its files are; `lampd agents allow`; the item that asks them |
@@ -4807,7 +4815,8 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/run-remote.sh` | the same gate on the test Mac: pushes the branch to a bare repository there, runs `test.sh` in a worktree of its own under a lock and a time limit; where that Mac is lives in the git-ignored `.env.machines` |
 | `Scripts/check-contract.sh` | the assumptions about Claude Code, static or `--live`; `--record` re-records the golden baseline; `--node` on a Linux machine, from lampd's copy, without running Claude Code for its version |
 | `Scripts/lampd-build.sh` | `lampd` as one static Linux binary, with the Static Linux SDK in the `swift` image pinned by digest (D178). Exits 3 without docker |
-| `Scripts/lampd-install.sh` | installs `lampd` for this account from this checkout: the binary and its link, the contract's runner, the units and `deploy/tmux/lampboard.conf` (as `~/.config/lampd/tmux.conf`, read by a line of the person's own `~/.tmux.conf`, never written) marked with their commit; refuses a unit it did not write; `--uninstall` |
+| `Scripts/lampd-install.sh` | installs `lampd` for this account from this checkout: the binary and its link, the contract's runner, the units and `deploy/tmux/lampboard.conf` (as `~/.config/lampd/tmux.conf`, read by a line of the person's own `~/.tmux.conf`, never written) marked with their commit; refuses a unit it did not write; the ACP bridge, or says how to run Claude on the command line; `--uninstall` |
+| `Scripts/acp-bridge-install.sh` · `deploy/acp/package.json` · `package-lock.json` | the ACP bridge (D405) into a folder of lampd's own: its npm hash the pinned one or nothing is fetched, every package of the lock checked by `npm ci`, no install script, no platform binary |
 | `Scripts/test-inbox-e2e.sh` | the Hub's Inbox on its own: every path of the approved mock's test, and the conversation opened from an item; the piece `bite.sh` attacks |
 | `Scripts/test-hub-column-e2e.sh` | the Hub's column on its own: what its rows say on hover, and LampMaster's way in with no row; the piece `bite.sh` attacks |
 | `Scripts/test-parity-e2e.sh` | the Mac app's parity with `lampd`'s golden files on its own (`LampBoardE2E parity`), each recorded session with a process, through two sweeps; exits 3 off a Mac; attacked by `bite.sh --parity` |

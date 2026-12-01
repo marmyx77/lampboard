@@ -7,9 +7,25 @@ struct ClaudeAgent: AgentAdapter {
 
     func run(_ call: AgentCall) -> TaskResult {
         guard let claude = call.claude else { return unrun(call, "no claude on this machine", cause: "agent_missing") }
-        return ClaudeRunner(spec: call.spec, process: call.process, claude: claude, deadline: call.deadline, limits: call.limits,
-                            started: call.started, now: call.now, checkpoint: call.checkpoint, history: call.history, mailbox: call.mailbox,
-                            poisoned: call.poisoned, installed: call.installed).run()
+        if let said = call.spec.text(ClaudeEngine.setting), ClaudeEngine(rawValue: said) == nil {
+            return unrun(call, "settings.\(ClaudeEngine.setting) is acp or cli")
+        }
+        var runner = ClaudeRunner(spec: call.spec, process: call.process, claude: claude, deadline: call.deadline, limits: call.limits,
+                                  started: call.started, now: call.now, checkpoint: call.checkpoint, history: call.history, mailbox: call.mailbox,
+                                  poisoned: call.poisoned, installed: call.installed)
+        // ACP unless the CLI is said; one that cannot start is never run on the other (E-N8).
+        if ClaudeEngine.selection(call.spec).engine == .acp {
+            switch launch(call) {
+            case .failure(let unavailable): return unrun(call, unavailable.description, cause: AcpLaunch.cause)
+            case .success(let found): runner.acp = found
+            }
+        }
+        return runner.run()
+    }
+
+    /// How the ACP engine is found: injected, so a test runs its own bridge.
+    var launch: (AgentCall) -> Result<AcpLaunch, AcpUnavailable> = { call in
+        AcpLaunch.find(lampd: call.lampd, environment: call.environment)
     }
 }
 

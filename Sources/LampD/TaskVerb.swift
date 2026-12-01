@@ -74,6 +74,15 @@ func taskVerb() {
         let said = executor().say(text, to: id, now: arguments.contains("--now"), at: Date())
         if !said.hasPrefix("said ") { fail(said, code: 1) }
         print(said)
+    case "acp":
+        // A run's Claude Code over ACP, as its runner starts it; not for the person (E-E33).
+        exit(AcpRun.main(Array(arguments.dropFirst(2)), environment: environment))
+    case "cancel-turn":
+        guard let id = option("id") else { fail("task cancel-turn --id <task>") }
+        if let refusal = GrantCommand.refusal(Caller.current(environment: environment), "cancels a run's turn") { fail(refusal, code: 1) }
+        let said = executor().cancelTurn(of: id, at: Date())
+        if !said.hasPrefix("asked ") { fail(said, code: 1) }
+        print(said)
     case "guard":
         // Beside a run, for when whoever runs it is killed outright; not for the person.
         guard let group = option("group").flatMap(pid_t.init), group > 1, let mark = option("mark"), !mark.isEmpty else { fail("task guard --group <n> --mark <word>") }
