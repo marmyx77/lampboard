@@ -155,14 +155,16 @@ enum MonitorSuite {
             t.expectEqual(desk.all().count, 0)
         },
 
-        TestCase("E-M4: nothing fires by itself: no round, no verb and no timer sweeps the monitors") { t in
+        TestCase("E-M4: one road sweeps the monitors, the engine's look (TaskExecutor.watch); no verb does") { t in
             let root = (#filePath as NSString).deletingLastPathComponent + "/../"
+            var sweepers: [String] = []
             for folder in ["LampDKit", "LampD"] {
                 for case let file as String in FileManager.default.enumerator(atPath: root + folder) ?? .init() where file.hasSuffix(".swift") && !file.hasSuffix("MonitorDesk.swift") {
                     let text = (try? String(contentsOfFile: root + folder + "/" + file, encoding: .utf8)) ?? ""
-                    t.expect(!(text.contains("MonitorDesk(") && text.contains(".sweep(now")), "\(file) sweeps them: its brakes first (T9, R19, Q3, B1)")
+                    if text.contains(".sweep(now") && (text.contains("MonitorDesk(") || text.contains("desk.sweep")) { sweepers.append((file as NSString).lastPathComponent) }
                 }
             }
+            t.expectEqual(sweepers, ["TaskExecutor+Monitors.swift"])
         },
     ])
 }

@@ -38,7 +38,7 @@ enum RetrySuite {
                     t.expectEqual(m.states(), ["failed"], name); t.expectEqual(m.launcher.units.count, 1, name)
                     t.expectEqual(kinds(p, m.runs()[0].id), ["retry.off"], name)
                     t.expectEqual(m.said(), ["item_blocked:b1 held(retry_off)"], name)
-                    t.expectNil(try Store.open(p).read { try EngineClock.next($0, after: t0) }, "no deadline of its own: \(name)")
+                    t.expectNil(try Store.open(p).read { try EngineClock.next($0, after: t0, built: m.executor.brakes) }, "no deadline of its own: \(name)")
                 }
             }
         },

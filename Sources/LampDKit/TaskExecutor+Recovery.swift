@@ -34,7 +34,9 @@ extension TaskExecutor {
         try tx.note(run: run.id, kind: aboutKind, sourceEvent: aboutKind, by: "dispatcher", payload: .object(["items": .array(items.map(Engine.JSON.string))]))
     }
 
-    static func recoveryMoments(_ tx: StoreTransaction, after: Date) throws -> [Date] { try RecoveryDesk.moments(tx, after: after) + monitorMoments(tx, after: after) }
+    static func recoveryMoments(_ tx: StoreTransaction, after: Date, built: Set<RetrySwitch.Brake> = RetrySwitch.built) throws -> [Date] {
+        try RecoveryDesk.moments(tx, after: after, built: built) + monitorMoments(tx, after: after)
+    }
 
     /// At every round, with a `systemd-run` here or not: what waits and nobody takes (E-Q14).
     static func stalled(_ paths: LampDPaths, now: Date) -> [RegistroEvent] { RecoveryDesk(paths: paths).stalled(now: now) }

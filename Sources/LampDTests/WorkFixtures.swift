@@ -54,6 +54,9 @@ enum WorkF {
             executor.bootId = "boot-1"
             executor.dice = { 0.5 }
             launcher.onLaunch = { [control] in control.states[$0.name] = nil }
+            // What recovery may take up is put by each check (D328): a lampd made in this process
+            // before (TaskExecutor.live) leaves its own, which with every brake built lets all pass.
+            RecoveryDesk.allowance = RecoveryDesk.noBrake
         }
         var waker: TeamWaker { TeamWaker(paths: p, executor: executor) }
 

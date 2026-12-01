@@ -139,6 +139,8 @@ enum WorkWakesSuite {
                 t.expectEqual(s.by("ceo", ["assign", "--item", "b", "--to", "ceo"]).code, 0)
                 s.settle(5)
                 t.expectEqual(s.wakes(), ["qa issue_assigned:a held(automatic_off)"])
+                // The brakes of this check: none (D410 builds them all in lampd).
+                s.m.executor.brakes = []
                 s.put(RetrySwitch.name)
                 s.settle(3)
                 t.expectEqual(s.wakes(), ["qa issue_assigned:a held(automatic_off)"], "the word of retries, with no brakes, is not the team's")

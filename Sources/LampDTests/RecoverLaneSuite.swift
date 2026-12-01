@@ -230,10 +230,8 @@ enum RecoverLaneSuite {
 
         // theirs: server/src/services/recovery/successful-run-handoff.test.ts › successful run handoff decision › queues one normal-model corrective wake to the original agent when a successful run has no disposition
         TestCase("E-R16, A-M08: asked once, the same role, with its own report fenced as untrusted, the four ways, and «do not do it again»") { t in
-            let before = RecoveryDesk.allowance
-            RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
-            defer { RecoveryDesk.allowance = before }
             WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
                 _ = halfDone(s)
                 t.expect(s.work("a").hasPrefix("in_progress"), s.work("a"))
                 s.look(400); s.look(400)
@@ -255,11 +253,9 @@ enum RecoverLaneSuite {
 
         // theirs: server/src/services/recovery/successful-run-handoff.test.ts › successful run handoff decision › does not queue when the issue already has a valid disposition
         TestCase("E-R16: not asked when the work has a path: closed, waiting on another, watched by a check, or with the switch off") { t in
-            let before = RecoveryDesk.allowance
-            RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
-            defer { RecoveryDesk.allowance = before }
             for path in ["closed", "monitor", "off"] {
                 WorkWakesSuite.with(t, automatic: path != "off") { s in
+                    RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
                     switch path {
                     case "closed": s.close("a")
                     case "monitor": _ = MonitorCommand.run(paths: s.p, option: { ["item": "a", "in": "86400"][$0] }, clear: false, person: true, role: nil, now: s.now)
@@ -273,10 +269,8 @@ enum RecoverLaneSuite {
         },
 
         TestCase("E-R18: a corrective run that fails is asked again on the ladder, owner-sticky: a minute, then two, at most a tenth more") { t in
-            let before = RecoveryDesk.allowance
-            RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
-            defer { RecoveryDesk.allowance = before }
             WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
                 _ = halfDone(s)
                 s.look(400); s.look(400)
                 // A failure no lane tries again: the ladder's (one a lane retries is the lane's).
