@@ -50,6 +50,9 @@ extension WakeDesk {
         return try start(tx, role)
     }
 
+    /// The person's answer, or what came of a request: about no piece of work, never behind one.
+    static func isAnswer(_ wake: Engine.Wake) -> Bool { [.personAnswered, .interactionResolved, .decisionResolved].contains(reason(wake)) }
+
     /// When the last run that read the wakes and ended well started.
     static func lastRead(_ tx: StoreTransaction, _ scope: Scope) throws -> Date? {
         let started = try tx.query("SELECT max(startedAt) AS at FROM runs WHERE project = ? AND role = ? AND state = 'succeeded'",
@@ -119,7 +122,7 @@ extension WakeDesk {
             if hold(wake) == .stoppedByPerson, !lifted { continue }
             // A run is about one piece of work, or about none: another's waits for its own.
             let key = try taskKey(tx, wake)
-            guard about.allSatisfy({ $0 == key }) else {
+            guard about.allSatisfy({ $0 == key }) || (key == nil && isAnswer(wake)) else {
                 if hold(wake)?.waitsForAnother != true, ![.dependency, .itemHeld].contains(hold(wake)) { try hold(tx, wake, .behind) }
                 continue
             }
@@ -164,7 +167,8 @@ extension WakeDesk {
         let mine = ordered.filter { wake in !manual.contains { $0.id == wake.id } || wake.id == manual.first?.id }
         // And of one piece of work: the first of them says which (E-S1).
         let item = try (manual.first ?? mine.first).flatMap { try taskKey(tx, $0) }
-        let taken = try mine.filter { try taskKey(tx, $0) == item }
+        // An answer is about no piece of work: it goes with whichever run there is (G8, E-W14).
+        let taken = try mine.filter { wake in try taskKey(tx, wake).map { $0 == item } ?? (item == nil || isAnswer(wake)) }
         var record = try role.record(tx)
         record.item = item
         try tx.put(record)
