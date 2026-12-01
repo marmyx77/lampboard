@@ -530,9 +530,7 @@ When you finished a task the person will plausibly want again on a cadence (a we
 digest, a morning look at the numbers), offer once to make it a routine:
 
 ```sh
-lampd routine offer --task "$LAMPBOARD_TASK_ID" --title "Weekly orders digest" \
-  --instructions "Count last week's orders by country and write the totals in one item." \
-  --every weekly --day monday --time 09:00 --message "This looks like a weekly job."
+lampd routine offer --task "$LAMPBOARD_TASK_ID" --title "Weekly orders digest" --instructions "Count last week's orders by country and write the totals in one item." --every weekly --day monday --time 09:00 --message "This looks like a weekly job."
 ```
 
 - Your own task only, and once: never work a routine made, a cancelled task, or a

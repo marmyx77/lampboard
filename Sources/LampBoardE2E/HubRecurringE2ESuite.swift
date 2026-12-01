@@ -18,9 +18,9 @@ enum HubRecurringE2ESuite {
                               "pauseAll", "resumeAll", "run.once", "create.way"], _ routines: [RoutineWire]? = nil, calls: String? = nil, carries: Bool = false) -> Any {
         let all = routines ?? [routine(1, "Check every link"), routine(2, "Weekly sales note", project: "shop", role: "writer", cron: "0 17 * * 5"),
                                routine(3, "Read new papers", project: "research", role: "reading", cron: "0 7 * * 1-5", state: .paused)]
-        var wire = RoutinesWire(at: Date(), can: can, carries: carries, routines: all)
-        wire.calls = calls
-        let text = MacNodeLink.encode(wire) ?? "{}"
+        var said = RoutinesWire(at: Date(), can: can, carries: carries, routines: all)
+        said.calls = calls
+        let text = MacNodeLink.encode(said) ?? "{}"
         let wire = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? [:]
         return ["wire": wire]
     }

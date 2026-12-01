@@ -171,6 +171,29 @@ enum RoutineCircuitSuite {
             }
         },
 
+        TestCase("the person's own road, the Mac's (lampd mac-link under their login): a routine made, turned on and run now is carried out, the clock off; an agent on that road is refused (G4b)") { t in
+            E.with(t) { c in
+                E.agent(c, [CostCircuit.ended(10)])
+                // What `lampd mac-link` does with the Mac's line, as the person its login makes it.
+                let mac = RoutineLink(paths: c.paths, asker: .person)
+                let made = mac.act(RoutineAction(verb: .create, draft: RoutineDraftWire(project: project, title: "Check the sitemap", text: "Count the sitemap's pages.", role: "ceo",
+                                                                                        cron: "*/2 * * * *", zone: "Europe/Rome")))
+                guard let id = made.routine, made.why == nil else { return t.fail("not made: \(made)") }
+                t.expectEqual(try desk(c).routine(id)?.state, .paused, "made off, as the Mac makes it")
+                t.expectNil(mac.act(RoutineAction(verb: .resume, routine: id)).why)
+                t.expectEqual(try desk(c).triggers(id).map { $0.cron ?? "" }, ["*/2 * * * *"])
+                let ran = mac.act(RoutineAction(verb: .run, routine: id))
+                t.expectEqual(ran.runs?.first?.state, .received, "\(ran)")
+                t.expect(c.until(30) { E.round(c); return states(c, id) == ["completed"] }, "carried out with the clock off: \(states(c, id)) \(E.wakes(c))")
+                t.expect(E.told(c).contains("A routine: Check the sitemap"), "\(E.told(c).suffix(300))")
+                t.expect(mac.wire().carries, "and the Mac is told runs are carried out")
+                // Anybody else on that road is told no, and nothing is made.
+                let agent = RoutineLink(paths: c.paths, asker: .agent).act(RoutineAction(verb: .run, routine: id))
+                t.expectEqual(agent.why, "only the person does this from the Mac")
+                t.expectEqual(try desk(c).runs(id).count, 1)
+            }
+        },
+
         TestCase("a routine of a project lampd does not run the roles of fails with why, and wakes nobody") { t in
             E.with(t) { c in
                 E.agent(c, [CostCircuit.ended(10)])
