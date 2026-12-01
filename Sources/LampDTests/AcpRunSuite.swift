@@ -226,6 +226,7 @@ enum AcpRunSuite {
             try? fm.createSymbolicLink(atPath: p.home + "/.local/bin/lampd", withDestinationPath: p.home + "/.local/lib/lampd/9/lampd")
             try? fm.createSymbolicLink(atPath: p.home + "/npm/node_modules/.bin/claude-agent-acp", withDestinationPath: "../@a/bridge/dist/index.js")
             try? fm.createDirectory(atPath: p.configDirectory, withIntermediateDirectories: true)
+            try? fm.createDirectory(atPath: p.stateDirectory, withIntermediateDirectories: true)
             final class Seen: TaskProcess, @unchecked Sendable {
                 var tool = "", args: [String] = []
                 func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
