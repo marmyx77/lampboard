@@ -323,6 +323,8 @@ public struct RequestDesk {
         let entry = RegistroStore(paths: paths).state()[row.item]
         let won = try store.write { tx -> Bool in
             if try RequiredReviewDesk.isTaskClosed(row.item, tx) { throw NotProposed(why: "\(row.item) reviews for a task that has ended") }
+            // The rule of the work it is a verdict on, read in this write (A-I27).
+            if let why = try WorkReviewDesk.answerRefusal(row, device: device, tx, entry: entry) { throw NotProposed(why: why) }
             guard let event = outcome.event else {
                 // Some of it: the request waits for the rest, and its agent has these now.
                 guard try tx.claim(Engine.Request.self, row.item, column: "version", seen: .int(Int64(row.version)),

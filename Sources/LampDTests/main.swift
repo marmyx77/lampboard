@@ -181,6 +181,7 @@ let suites: [TestSuite] = [
     NodeTodaySuite.suite,
     AgentAnswerSuite.suite,
     ReportLoopSuite.suite,
+    ReviewRuleSuite.suite,
     ReviewRoadsSuite.suite,
     AnswerCapSuite.suite,
     AgentPlacesSuite.suite,

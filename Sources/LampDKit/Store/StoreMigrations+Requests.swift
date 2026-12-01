@@ -51,5 +51,12 @@ extension StoreMigrations {
         CREATE TABLE workWaits (item TEXT NOT NULL, waitsFor TEXT NOT NULL, PRIMARY KEY (item, waitsFor)) STRICT;
         CREATE INDEX workWaitsByWaited ON workWaits(waitsFor);
         """),
+        // Who may give the verdict on a piece of work in review, and who handed it over (A-I27).
+        StoreMigration(67, "the review rule of a piece of work", """
+        CREATE TABLE workReviews (
+            item TEXT PRIMARY KEY NOT NULL, policy TEXT NOT NULL CHECK (policy IN ('anyone', 'not_creator', 'human_only')),
+            requester TEXT, requestedAt TEXT, setBy TEXT, at TEXT NOT NULL
+        ) STRICT;
+        """),
     ]
 }
