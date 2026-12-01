@@ -4152,13 +4152,18 @@ s = open(p).read()
 open(p, "w").write(s.replace('saying != item.saying else { return nil }', 'saying != saying else { return nil }', 1))
 PY
 
-# Q6: put off, and asked with other options.
-protect Sources/LampBoardCore/Registro/RegistroFold.swift
+# Q6: put off, and asked with other options. Two rules bring it back: the fold's, for a new
+# shape (D206), and the put-off's own fingerprint, for anything it asks that changed (D351);
+# each alone hid the other's removal, so both are taken out.
+protect Sources/LampBoardCore/Registro/RegistroFold.swift Sources/LampBoardCore/Registro/ItemHide.swift
 suites "lampd: one question, one answer"
-attack_platform Scripts/test-lampd.sh "a question put off staying off when it asks something else" "comes back, with lampd itself" <<'PY'
+attack_platform Scripts/test-lampd.sh "a question put off staying off when it asks something else" "› Q6: a question put off and asked with other options comes back" <<'PY'
 p = "Sources/LampBoardCore/Registro/RegistroFold.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('if item.edition != nil, entry.asked.shapeChanged(by: item) { entry.snoozedUntil = nil }', '', 1))
+p = "Sources/LampBoardCore/Registro/ItemHide.swift"
+s = open(p).read()
+open(p, "w").write(s.replace("if let away = snoozePrint, away != print {", "if let away = snoozePrint, away != print, false {", 1))
 PY
 
 # Z1: a director that failed and is not started again is nobody (D207).
