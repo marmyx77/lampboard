@@ -38,6 +38,7 @@ extension RequestDesk {
     private func holds(_ entry: RegistroState.Entry, _ asker: RequestAsker) -> Bool {
         guard let scope = asker.scope, let role = scope.role else { return false }
         // A gift names its project; an owner gone passes to the director by its role alone.
-        return entry.givenTo == "\(scope.project)/\(role)" || RunScope.isDirector(entry, project: scope.project, role: role)
+        return (entry.item.owner.project == scope.project && AssignedWork.same(entry.givenTo, role, in: scope.project)) || entry.givenTo == "\(scope.project)/\(role)"
+            || RunScope.isDirector(entry, project: scope.project, role: role)
     }
 }

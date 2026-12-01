@@ -26,6 +26,12 @@ extension TaskExecutor {
         }
     }
 
+    /// The item a note is on.
+    static func noted(_ change: RegistroEvent.Change) -> String? {
+        if case .directorNote(let item, _) = change { return item }
+        return nil
+    }
+
     /// `NOTE <item>: <text>` lines in a director's answer: its word on an open
     /// blocked item of its project, which then leaves its digest.
     static func directorNotes(_ text: String, project: String, state: RegistroState) -> [RegistroEvent.Change] {

@@ -15,7 +15,7 @@ extension TaskExecutor {
             guard let known = try tx.get(Engine.Run.self, runId), RunState.movable(by: .claim).contains(known.state),
                   var record = try tx.record(id) else { return nil }
             var rendered = record
-            if record.spec.adapter == .claude, let preamble = footing.preamble { rendered.spec.appendSystemPrompt = preamble }
+            if Self.preambleIsSystem(record.spec.adapter), let preamble = footing.preamble { rendered.spec.appendSystemPrompt = preamble }
             rendered.spec.session = n > 1 ? footing.session : record.spec.session ?? footing.session
             guard let run = try tx.move(Engine.Run.self, runId, seen: known.state, event: .claim, by: "exec", change: {
                 $0.startedAt = tx.at
@@ -56,6 +56,10 @@ extension TaskExecutor {
     }
 
     static let goalLead = "The goal, the person's: "
+
+    /// Whose role words are its system words, not its prompt's: Claude Code's, and the agent
+    /// that applies them afresh at each call (E-H2).
+    static func preambleIsSystem(_ adapter: TaskAdapter) -> Bool { adapter == .claude || adapter == .nous }
 
     /// The instructions with the goal said first, once; as they are when it is said already or there is none.
     static func goalPrompted(_ instructions: String, goal: String?) -> String {

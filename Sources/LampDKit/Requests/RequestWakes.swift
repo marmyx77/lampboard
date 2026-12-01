@@ -83,6 +83,13 @@ enum RequestWakes {
         guard let work = try work(of: row, tx) else { return nil }
         // A review card: its reviewers answer each their own (A-I27).
         if let reviewed = try WorkReviewDesk.answered(tx, row, entry: entry, by: row.resolvedBy ?? "lampd") { return reviewed }
+        // theirs: server/src/services/issue-thread-interactions.ts#rejectRequestConfirmation (shouldResumeReviewedIssue) at dadbc495
+        // A no to a confirmation asked from work in review, which says to go on (or is a plan's): the work is its
+        // role's to do again, so that it can take it and hand it over again (A-I27).
+        if [.requestConfirmation, .requestCheckboxConfirmation].contains(row.kind), row.state == .rejected, work.state == .inReview,
+           row.continuation == .wakeAssignee || entry.item.source.via == "plan" {
+            return try tx.move(Engine.Work.self, work.item, seen: .inReview, version: work.version, event: .release, by: "request rejected").won ?? work
+        }
         guard [.requestConfirmation, .requestCheckboxConfirmation].contains(row.kind), row.state == .accepted, actor(row.resolvedBy ?? "") == .person,
               work.state == .inReview, work.role == entry.item.owner.role else { return work }
         return try tx.move(Engine.Work.self, work.item, seen: .inReview, version: work.version, event: .release, by: "request accepted").won ?? work

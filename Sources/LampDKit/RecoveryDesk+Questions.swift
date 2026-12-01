@@ -134,7 +134,7 @@ extension RecoveryDesk {
         f.isContinuation = PointlessContinuation.isContinuation(WakeDesk.reason(wake)) || WakeDesk.reason(wake) == .assigned
         if let item = wake.item, let entry = state[item] {
             f.itemClosed = !entry.isOpen
-            f.reassigned = AssignedWork.next(entry).map { $0 != wake.role } ?? false
+            f.reassigned = try Self.assignee(tx, item, entry).map { $0 != wake.role } ?? false
         }
         if let before = Self.text(wake, "previousRun"), let last = try tx.get(Engine.Run.self, before) {
             f.newerRun = try !tx.query("SELECT 1 FROM runs WHERE execution = ? AND n > ? AND startedAt > ? LIMIT 1", [.text(last.execution), .int(Int64(last.n)), .text(EngineRowCodec.stamp(wake.requestedAt))]).isEmpty

@@ -37,6 +37,17 @@ enum RetryDesk {
         }
     }
 
+    /// An automatic start of a role on a piece of work whose last run of that role on it failed:
+    /// one more try of it, whatever woke it (a dependency ended again, a part, a stall, a clock),
+    /// counted under the hour of the piece of work as theirs counts every automatic attempt (E-W19).
+    // theirs: server/src/services/recovery/task-automatic-attempts.ts#taskAutomaticAttempts at dadbc495
+    static func isRepeat(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
+        guard run.lane == nil, let project = run.project, let role = run.role, let item = try tx.get(Engine.Execution.self, run.execution)?.item else { return false }
+        let last = try tx.all(Engine.Run.self, where: "project = ? AND role = ? AND id <> ? AND endedAt IS NOT NULL AND execution IN (SELECT id FROM executions WHERE item = ?)",
+                              [.text(project), .text(role), .text(run.id), .text(item)], order: "endedAt DESC, n DESC LIMIT 1").first
+        return last.map { $0.state == .failed || $0.state == .timedOut } ?? false
+    }
+
     static let cardKind = "work.card"
 
     /// The person's own word waits behind this run, for its role: the run is no longer only lampd's.

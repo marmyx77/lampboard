@@ -77,6 +77,9 @@ public struct RegistroRound {
         RoleHireDesk.round(paths: paths, now: now)
         RoleKeeper.round(paths: paths, now: now)
         TeamEdits.round(paths: paths, now: now)
+        // Ask-first actions past their hour, or cut while they ran: settled, never run again (A-I30).
+        _ = try? AskFirstDesk(paths: paths).seal()
+        _ = try? AskFirstDesk(paths: paths).sweep()
         // Old cards move up the ladder, never vanish (A-A06).
         events += AttentionEscalation.round(paths: paths, now: now)
         let config = LampDConfig.load(paths.configFile).config
@@ -148,8 +151,10 @@ public struct RegistroRound {
             let ranAt = ran.all.filter { $0.team == TaskRecord.TeamRef(project: project, role: director) }
                 .compactMap { ran.runs[$0.id]?.last(where: { $0.phase == .finished })?.at }.max()
             guard team.directorSession != nil || ranAt != nil else { continue }
+            let line = Escalations(paths: paths, teams: teams)
             let waiting = state.all.filter {
                 $0.isOpen && $0.item.kind == .blocked && $0.item.owner.project == project && $0.directorNote == nil
+                    && (line.place($0, now: now).map { $0.ladder.contains(director) } ?? true)
             }
             // The director's conversation as it is now: after /clear or a
             // rotation the chain in the Registro names its newer ids (finding 14).

@@ -48,20 +48,32 @@ extension RetrySuite {
         },
 
         // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › records exhaustion before escalating a plan-resume failure
-        TestCase("E-T8: while it counts down nobody is told; tried enough, one card that says how often; it closes when it works") { t in
+        // The role in error is a card of its own (A-A21), as theirs: a failed run puts the agent in
+        // error whatever is scheduled after it (agent-status.ts#settledStatus counts only a running
+        // run), and the feed shows agent_error_alert while it is so (attention.ts, the provider's
+        // usage limit apart). What counts down is not told; the role's state is.
+        // theirs: server/src/services/heartbeat/agent-status.ts#settledStatus at dadbc495
+        TestCase("E-T8: while it counts down no failure is told, only the role's error, as theirs; tried enough, one card that says how often; both close when it works") { t in
             WorkF.with(t) { p in
                 let m = woken(p)
-                _ = m.run(t0 + 70, failure: WorkF.busy)
-                t.expectEqual(problems(m).count, 0, "no alarm while it is tried again")
-                m.look(t0 + 100); _ = m.run(t0 + 101, failure: WorkF.busy)
+                func failures() -> [RegistroState.Entry] { problems(m).filter { $0.item.identityKey?.hasPrefix(AttentionDesk.failedPrefix) == true } }
+                func erring() -> [String] { problems(m).filter { $0.item.identityKey?.hasPrefix(AttentionDesk.rolePrefix) == true }.map { "\($0.item.title): \($0.item.detail ?? "")" } }
                 t.expectEqual(problems(m).count, 0)
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                m.look(t0 + 80)
+                t.expectEqual(failures().count, 0, "no alarm of its failure while it is tried again")
+                t.expectEqual(erring().count, 1, "the role is in error, and says so: \(erring())")
+                m.look(t0 + 100); _ = m.run(t0 + 101, failure: WorkF.busy)
+                t.expectEqual(failures().count, 0)
                 m.look(t0 + 161); _ = m.run(t0 + 162, failure: WorkF.busy)
-                t.expectEqual(problems(m).map { $0.item.title.hasSuffix("(tried 3 times by itself)") }, [true])
-                t.expect(problems(m).first?.item.detail?.hasPrefix("Tried again 2 times by itself, and no more. Last: 529") == true, problems(m).first?.item.detail ?? "")
+                t.expectEqual(failures().map { $0.item.title.hasSuffix("(tried 3 times by itself)") }, [true])
+                t.expect(failures().first?.item.detail?.hasPrefix("Tried again 2 times by itself, and no more. Last: 529") == true, failures().first?.item.detail ?? "")
                 for s in stride(from: 200.0, to: 2000, by: 100) { m.look(t0 + s) }
-                t.expectEqual(problems(m).count, 1, "one")
+                t.expectEqual(failures().count, 1, "one")
+                t.expectEqual(erring().count, 1, "one for the role, beside it")
                 _ = TeamCommand.queueWake(paths: p, project: "shop", role: nil, now: t0 + 2100)
                 m.look(t0 + 2101); _ = m.run(t0 + 2102)
+                m.look(t0 + 2110)
                 t.expectEqual(problems(m).map { "\($0.item.identityKey ?? "-") \($0.item.title)" }, [], "\(m.states()) \(m.said())")
             }
         },

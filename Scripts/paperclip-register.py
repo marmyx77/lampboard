@@ -215,11 +215,15 @@ def ported_files():
 
 
 def named_cases():
-    """(swift file, its case, their file, their title, adapted) for each `// theirs:` line."""
+    """(swift file, its case, their file, their title, adapted) for each `// theirs:` line.
+    Their file and title as the register writes them: a private word is its mark (the
+    one place it may be spelled out is its own agent's files, check-docs.sh)."""
+    mask = masker()
     for path in tracked("Sources", "Apps"):
         if not path.startswith(TESTS) or not path.endswith(".swift"):
             continue
-        yield from theirs_lines(path, text_of(path))
+        for path_, ours, file, titles, adapted in theirs_lines(path, text_of(path)):
+            yield path_, ours, mask(file), [mask(title) for title in titles], adapted
 
 
 CASE_START = re.compile(r'^\s{4,16}\w+\("((?:[^"\\]|\\.)*)"')
@@ -547,14 +551,15 @@ def table_text(lines):
     for line in lines:
         for o in line["ours"]:
             by_path[o["path"]][0].add(line["id"])
-    rows = []
+    rows, mask = [], masker()
     for path in sorted(ported_files()):
         head = header_of(path)
         said = re.search(r"aperclip \(github\.com/paperclipai/paperclip\),?\s*(.*?)\s*(?:MIT, |Copyright)", head) or re.search(r"Paperclip's\s+(.*?)\s*\(MIT", head)
         source = re.sub(r"[ ,]*\bat dadbc495\b", "", said[1]).strip(" .,") if said else "see the file"
         changed = re.search(r"Changed:\s*(.*?)\.?\s*(?:See Ported/PAPERCLIP\.md|$)", head)
         ids = ", ".join(sorted(by_path[path][0])) if path in by_path else ""
-        rows.append(f"| `{path}` | {tidy(source)} | {tidy(changed[1]) if changed else ''} | {ids} |")
+        # A private word of theirs is its mark here too, as in the register.
+        rows.append(mask(f"| `{path}` | {tidy(source)} | {tidy(changed[1]) if changed else ''} | {ids} |"))
     count = collections.Counter(line["how"] for line in lines)
     built = sum(1 for line in lines if line["state"] in BUILT)
     cases = collections.Counter(c["became"] for line in lines for _, c in cases_of(line))

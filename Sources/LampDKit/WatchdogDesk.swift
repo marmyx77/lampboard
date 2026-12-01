@@ -156,12 +156,15 @@ public enum WatchdogCommand {
     /// product a watchdog found, filed apart from the work it watches, with what shows it. Only the
     /// run of the role that watches the work `--from` is part of.
     // theirs: server/src/routes/issues.ts (TASK_WATCHDOG_PRODUCT_BUG_ORIGIN_KIND) at dadbc495
-    public static func bug(paths: LampDPaths, from: String?, title: String?, detail: String?, evidence: [String], role: TaskRecord.TeamRef?, now: Date) -> TeamCommand.Output {
+    /// - Parameter watching: the work the asking run's watchdog wake is about (WatchdogScope.watched);
+    ///   nil when the run is no watchdog's.
+    // theirs: server/src/routes/issues.ts#resolveTaskWatchdogProductBugFollowUp at dadbc495
+    public static func bug(paths: LampDPaths, from: String?, title: String?, detail: String?, evidence: [String], role: TaskRecord.TeamRef?, watching: String?, now: Date) -> TeamCommand.Output {
         guard let from, let title = title?.trimmed.nilIfEmpty else { return .init(text: "item bug --from <item> --title <words> [--detail <words>] [--evidence <link>]…", code: 2) }
-        guard let role else { return .init(text: "only a watchdog's run files a product bug this way", code: 1) }
+        guard let role, let watching else { return .init(text: "only a watchdog's run files a product bug this way", code: 1) }
         guard let store = try? Store.open(paths), let watch = (try? store.read({ tx in try watcher(tx, of: from) })) ?? nil,
-              watch.project == role.project, watch.role == role.role else {
-            return .init(text: "\(role.role) watches no work that \(from) is part of: a product bug of yours goes with lampd item new", code: 1)
+              watch.project == role.project, watch.role == role.role, watch.item == watching else {
+            return .init(text: "\(role.role)'s run watches no work that \(from) is part of: a product bug of yours goes with lampd item new", code: 1)
         }
         if evidence.isEmpty { return .init(text: "--evidence <link>: what shows the bug, once at least", code: 2) }
         let body = [detail?.trimmed.nilIfEmpty, "Found by \(role.role), the watchdog of \(watch.item), while looking at \(from).", "Evidence:"].compactMap { $0 }

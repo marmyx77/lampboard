@@ -203,7 +203,7 @@ extension TaskExecutor {
             row.updatedAt = tx.at
             try tx.save(row)
         }
-        if wrong == nil, left.report.failed == nil {
+        if wrong == nil, left.report.failed == nil, !sharedWindow(run.id, spot: row.spot, now: now) {
             leftProducts(run, commits: left.report.commits.map { ($0.id, $0.title) }, changed: left.report.changed, folder: given.top ?? given.path, now: now)
         }
         FolderFault.reach(.left)

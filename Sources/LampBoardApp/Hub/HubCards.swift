@@ -12,6 +12,10 @@ final class HubCardDesk: ObservableObject {
     @Published var going: [String: Engine.JSON] = [:]
     /// A word about what was just pressed.
     @Published var said: [String: String] = [:]
+    /// The person's word on tidying sent to a machine, shown until the machine says it (D420).
+    var tidySent: [String: InboxTidy.Policy] = [:]
+    /// The cards ticked on a proposal to put them away, by its row, once the person touched one.
+    @Published var tidyChosen: [String: Set<String>] = [:]
     @Published private(set) var wholes: [String: RequestFacts] = [:]
     /// The question to scroll to, each time it changes.
     @Published var jump: (id: String, count: Int)?

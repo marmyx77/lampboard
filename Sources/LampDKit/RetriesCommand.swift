@@ -23,7 +23,7 @@ public enum RetriesCommand {
             default: return ("retries [on|off]", 2)
             }
             let word = Store.exists(paths) ? (try Store.open(paths).read { try $0.setting(RetrySwitch.name) }) : nil
-            return (lines(word: word, missing: missing, waiting: waiting(paths, now: now)).joined(separator: "\n"), 0)
+            return ((lines(word: word, missing: missing, waiting: waiting(paths, now: now)) + taken(paths, now: now)).joined(separator: "\n"), 0)
         } catch {
             return ("not kept: \(error)", 1)
         }
@@ -41,6 +41,21 @@ public enum RetriesCommand {
         }
         out += waiting
         return out
+    }
+
+    /// What the sweep took up by itself in the hour (E-R4…R7): how many, then each, the last
+    /// twenty, with why, which try and how it went. Paperclip reports its invariant sweep the
+    /// same way: counts, and up to twenty issues (assigned-work-sweep.ts, its report, at dadbc495).
+    static func taken(_ paths: LampDPaths, now: Date) -> [String] {
+        guard Store.exists(paths), let store = try? Store.open(paths) else { return [] }
+        let since = EngineRowCodec.stamp(now.addingTimeInterval(-RetryAllowance.window))
+        let rows = (try? store.read { try $0.query("SELECT item, role, violation, attempt, outcome, message FROM recoveryClaims WHERE at > ? ORDER BY at DESC LIMIT 20", [.text(since)]) }) ?? []
+        let count = (try? store.read { try $0.query("SELECT count(*) AS n FROM recoveryClaims WHERE at > ?", [.text(since)]).first?["n"]?.int }) ?? nil
+        guard let count, count > 0 else { return [] }
+        return ["Taken up by itself in the last hour: \(count)"] + rows.map { row in
+            let message = row["message"]?.text ?? ""
+            return "- \(row["item"]?.text ?? "?") (\(row["role"]?.text ?? "?")): \(row["violation"]?.text ?? "?"), try \(row["attempt"]?.int ?? 0), \(row["outcome"]?.text ?? "?") — \(message.count > 160 ? String(message.prefix(157)) + "..." : message)"
+        }
     }
 
     /// The runs that count down to their retry, with their time.

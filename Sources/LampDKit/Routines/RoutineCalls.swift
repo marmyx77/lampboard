@@ -18,7 +18,8 @@ public enum RoutineCalls {
                                     firefliesSignature: request.header("X-Hub-Signature"), timestamp: request.header("X-LampBoard-Timestamp"), idempotencyKey: request.header("Idempotency-Key"),
                                     body: request.body)
         let scope = RoutineDesk.KeyScope(rawValue: request.header("X-LampBoard-Idempotency-Scope") ?? "trigger") ?? .trigger
-        guard let out = try? RoutineDesk(paths: paths, now: now).call(String(bare.dropFirst(prefix.count)), call, scope: scope) else {
+        guard let out = try? RoutineDesk(paths: paths, now: now).call(String(bare.dropFirst(prefix.count)), call, scope: scope,
+                                                                    sourceRunToken: request.header(RoutineDesk.sourceRunHeader)) else {
             return HTTPRequestParser.response(status: 500, reason: "Internal Server Error")
         }
         return HTTPRequestParser.response(status: out.status, reason: [200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 409: "Conflict"][out.status] ?? "Error", body: out.body)

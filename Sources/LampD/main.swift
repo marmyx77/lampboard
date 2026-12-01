@@ -127,7 +127,7 @@ func usage() -> Never {
     print("""
     usage: lampd serve | v1-stdio --device <id> [--role read|action] | devices add|list|revoke |
            status | doctor | usage | look | replay <flow.jsonl> | projects | folders | places | answers | move | name [<name>] |
-           mac-link | routes | rows | release | item | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | catalog | routine | guard | stop | resume | away |
+           mac-link | routes | rows | release | item | interview | work | inbox | today | collect | handoff | tokens | rotation | task run|start|resume|stop|list|live|log|quiet | skill | round | team | role | goal | catalog | routine | guard | stop | resume | away |
            agents | version
     """)
     exit(2)
@@ -152,7 +152,10 @@ if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(p
     ?? bound.refusal ?? WatchdogScope.refusal(arguments, run: bound.scope?.run, paths: paths) { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
 proveRuns()
-if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) ?? RetriesCommand.output(arguments, paths: paths) ?? WatchdogCommand.output(arguments, paths: paths) { said(rules) }
+// Agents putting away the person's cards, and the person's word on it (D420).
+if let tidied = TidyCommand.output(arguments, paths: paths, who: { .init(actor: RoleAssignDesk.current(paths: paths, environment: environment, scope: bound?.scope), asker: RequestAsker.current(environment: environment, scope: bound?.scope), scope: bound?.scope, session: Caller.session(environment: environment)) }, input: { FileHandle.standardInput.readDataToEndOfFile() }) { said(tidied) }
+if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) ?? RetriesCommand.output(arguments, paths: paths) ?? WatchdogCommand.output(arguments, paths: paths)
+    ?? WorkspaceCommand.output(arguments, paths: paths, caller: { Caller.current(environment: environment) }) { said(rules) }
 
 switch arguments.first {
 case "serve":
@@ -184,7 +187,7 @@ case "item", "voce":
         print(digest.lines.joined(separator: "\n"))
         exit(0)
     }
-    if arguments.dropFirst().first == "bug" { let r = WatchdogCommand.bug(paths: paths, from: option("from"), title: option("title"), detail: option("detail"), evidence: WatchdogCommand.evidence(arguments), role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
+    if arguments.dropFirst().first == "bug" { let r = WatchdogCommand.bug(paths: paths, from: option("from"), title: option("title"), detail: option("detail"), evidence: WatchdogCommand.evidence(arguments), role: bound?.scope.flatMap { s in s.role.map { TaskRecord.TeamRef(project: s.project, role: $0) } } ?? MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), watching: WatchdogScope.watched(run: bound?.scope?.run, paths: paths), now: Date()); print(r.text); exit(r.code) }
     if arguments.dropFirst().first == "monitor" { let r = MonitorCommand.run(paths: paths, option: { option($0) }, clear: arguments.contains("--clear"), person: Caller.current(environment: environment) == .person, role: MonitorCommand.role(paths: paths, cgroup: (try? String(contentsOfFile: "/proc/self/cgroup", encoding: .utf8)) ?? ""), now: Date()); print(r.text); exit(r.code) }
     if let replied = RequestReplyCommand.output(arguments, paths: paths, scope: bound?.scope, input: { FileHandle.standardInput.readDataToEndOfFile() }) { said(replied) }
     if arguments.dropFirst().first == "list" {
@@ -312,9 +315,19 @@ case "item", "voce":
     // A run's item is its role's, said or not.
     if words.first == "new" || words.first?.hasPrefix("--") == true, option("role") == nil, let role = asker.scope?.role { words += ["--role", role] }
     var asked: ItemRequest?
+    // The run that has a piece of work says it is done; another's is refused (Paperclip's assignee, by its run).
+    var hold: WorkCloser.Hold?
+    if words.first == "resolve", let id = option("item") {
+        switch WorkCloser.verdict(id, scope: RunScope.proved(environment: environment, paths: paths), paths: paths) {
+        case .holder(let held): hold = held
+        case .refused(let why): fail("\(id): \(why)", code: 1)
+        case .unknown: break
+        }
+    }
     func made(_ words: [String]) -> RegistroCommand.Outcome {
         RegistroCommand.voce(words, now: Date(), teams: teams, inSession: inSession, state: store.state(),
-                             format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), filer: filer)
+                             format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), hold: hold,
+                             byPerson: !inSession && Caller.current(environment: environment) == .person, filer: filer)
     }
     if arguments.dropFirst().first == "new", option("bundle") != nil {
         switch BundleCommand.run(words, desk: RequestDesk(paths: paths), asker: asker, now: Date(), input: { FileHandle.standardInput.readDataToEndOfFile() }, item: made) {
@@ -375,6 +388,7 @@ case "item", "voce":
             try? store.append(event)
         }
         _ = try? RequestDesk(paths: paths).reconcile(store.state(), now: Date())
+        if hold != nil || words.first == "resolve" { WorkCloser.follow(paths: paths, now: Date()) }
     }
 
 case "language":
@@ -492,7 +506,12 @@ case "interview":
     let interviewAsker = provedRun.flatMap { run in run.role.map { RoutineAsker.role(project: run.project, role: $0) } } ?? .current(paths: paths)
     let output = InterviewCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, asker: interviewAsker,
                                       task: provedRun?.run.map { String($0.split(separator: "#").first ?? "") } ?? RoutineAsker.currentTask(),
-                                      launch: { spec, team in TaskExecutor.live(paths: paths, config: config, environment: environment)?.start(spec, origin: .person, team: team, now: Date()).line ?? InterviewCommand.waits(spec, team) })
+                                      launch: InterviewDesk.launch({ TaskExecutor.live(paths: paths, config: config, environment: environment) }))
+    if output.code == 2 { fail(output.text) }
+    print(output.text)
+    exit(output.code)
+case "action":
+    let output = AskFirstCommand.run(arguments, paths: paths, input: { FileHandle.standardInput.readDataToEndOfFile() }, environment: environment)
     if output.code == 2 { fail(output.text) }
     print(output.text)
     exit(output.code)

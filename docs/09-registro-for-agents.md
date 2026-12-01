@@ -47,7 +47,12 @@ whose answer changes nothing you would do next, or one whose answer is in the fo
   longer matters, take it back with `lampd item withdraw`.
 - Only the person answers an item. No agent answers one for them, not the one that asked,
   not the director, not a check on somebody else's behalf; `lampd guard` refuses it. An
-  agent settles an item (`lampd item resolve`) only when the person's word is the last on it.
+  agent settles an item (`lampd item resolve`) only when the person's word is the last on it,
+  or when it is the run that has it as its work: that run says it is done with
+  `lampd item resolve --item <id> --by <role> --result "<what came of it>"`, and the work is
+  done. Another role's run, and a run about other work, are refused. A question or a step
+  only the person takes stays theirs even as work, unless they handed it over: their answer
+  settles it.
   The one exception is a request that says agents may answer it (*Another agent's request*).
 
 ## A request: the answer in a shape
@@ -178,8 +183,8 @@ Verify writes — never infer them.
 - Read it back when the next step depends on it: `lampd item show --item <id>`.
 - In a run `lampd` started, only your project's items are yours, and what was given to your
   role: say `--project`, and take a refusal as one. What a run may call is this and no more:
-  `lampd skill`, and `lampd item` `deliver`, `list`, `monitor`, `new`, `note`, `prior`, `probe`, `product`,
-  `reply`, `require`, `resolve`, `resubmit`, `revision`, `say`, `show`, `stats`, `withdraw`.
+  `lampd skill`, and `lampd item` `bug`, `deliver`, `list`, `monitor`, `new`, `note`, `prior`, `probe`, `product`,
+  `reply`, `require`, `resolve`, `resubmit`, `revision`, `say`, `show`, `stats`, `tidy`, `withdraw`.
   Besides, `lampd work`, and of a routine your own `lampd routine report`, `offer` and `standing`.
 - A key is never in an item, a file, a commit or a message: ask for the step that saves it,
   `--do '{"text":"Save it","command":"gh secret set NAME"}'`.
@@ -214,7 +219,8 @@ then hand it over. Each answers their own card: the work is done when the last s
 waits, and comes back to you as to do on any no. A refusal by the rule ends with
 `review_policy_denied`. `lampd work review` refuses work nobody would look at
 (`invalid_issue_disposition`) and names what would: a review the person must give, a question or
-request of your run's, the person's own work, a check set on it.
+request of your run's, the person's own work, a check set on it, the work itself a question to
+the person.
 
 A `request_confirmation` whose words ask only to merge pull requests («Merge
 https://github.com/acme/shop/pull/12», «Ready to merge acme/shop#12») is said yes to by lampd
@@ -344,8 +350,8 @@ strong match is put beside the question by itself.
 The person's words on an item come as `Message from the person on <id>…`, with the path of
 each picture. Answer with `lampd item say --item <id> --text "…"`, and `--back` when it is
 their turn again. `lampd item resolve --item <id> --result "<what came of it>"` settles it:
-it is taken only after the person's words on that item, and refused once you asked
-something else. Written again with its `--identity` and other words, options or steps, an open
+it is taken only after the person's words on that item (or, on your own work, from the
+run that has it), and refused once you asked something else. Written again with its `--identity` and other words, options or steps, an open
 item asks the new thing: the person sees it, and an answer to the old one is refused. Time settles nothing: with no word you are reminded once, two
 hours after you took it up, and the person sees *no word back*. Reply in the language of
 their message; a new item is written in the language the command asks for.
@@ -398,10 +404,64 @@ A project installs the hook as `PreToolUse` with the command
 `sh -c '"$HOME/.local/bin/lampd" guard 2>/dev/null; exit 0'`, so that a `lampd`
 that cannot answer never blocks the work.
 
+### Ask first, then lampd runs it
+
+Where the person turned ask-first actions on, a call that changes something outside your
+folder's work — a deploy, a merge, a migration — is asked for, not run. Give the call as
+words, never as a shell line; lampd stores and signs it, and the person approves that very
+call on its card:
+
+```sh
+printf '%s' '{"tool":"deploy","argv":["./deploy.sh","--env","staging"],"cwd":"'"$PWD"'","summary":"Ship the fix for the order page."}' | lampd action ask
+```
+
+It answers `pending`: end your run. On the person's yes lampd runs exactly those words,
+once, in that folder; on a no, or after an hour, it does not. You are woken once with what
+became of every call your run asked. Never run the call yourself meanwhile. Where they are
+off, `lampd action ask` says so and keeps nothing: ask the person in words instead.
+
+## Tidying the person's Inbox
+
+When a card in front of the person is about something you have already solved, put it away rather
+than leave it there. It is reversible: the card is not closed, it says who put it away and why, the
+person can bring it back, and it comes back by itself the moment it changes.
+
+```
+lampd item tidy policy                                      # may agents put cards away here, and which
+lampd item tidy archive --item <id> --reason "Fixed in run 3: the check passes again"
+lampd item tidy restore --item <id>
+```
+
+The person decides whether agents may (`open`, an `allowlist` of `project/role`, or `disabled`);
+you read it and never set it. A refusal starts with its code: `inbox_management_disabled` and
+`inbox_agent_not_allowed` mean ask instead; `inbox_card_kept_by_person` means the person said keep.
+In a run, only your own project's cards.
+
+To garden many cards at once, scan, propose, and let the person choose:
+
+1. `lampd item tidy candidates --project <p> [--stale-days 60]` puts every open card in one bucket:
+   A (its task is closed, its problem fixed) and B (nothing for 60 days) are proposed ticked, C
+   (quiet, but tasks wait on it) unticked, D is kept and never proposed. Unknown safety is a keep:
+   never move a D card into a proposal.
+2. `lampd item tidy propose --project <p> --cards -` with
+   `{"cards":[{"item":"<id>","reason":"<why>","ticked":true}]}` on the standard input: at most 50,
+   each with its own reason, C cards with `"ticked":false`. The person ticks which go. Cards they
+   left out before start unticked: do not propose them again ticked.
+3. You are told how it ended. All of the ticked cards are put away exactly as they were proposed,
+   or none: `archive_proposal_stale` names the card that changed. Scan again and propose again on
+   how they are now; never put away one by one what the person did not choose.
+
+Never close, settle, snooze or withdraw the person's cards to tidy them: putting away is the one
+road, and it is theirs to undo.
+
 ## In an Org chart team
 
 A role's questions and steps for the person go to the director as `blocked` items.
-The director tries first; it brings to the person only what is theirs. A step only
+The director tries first; it brings to the person only what is theirs. When roles say whom they
+answer to, a block goes up that line instead: the role's manager has it for half an
+hour, then that one's manager, then the director, and at the top the person. A manager
+woken for what its reports passed up answers each with `NOTE <item-id>: <its word>` in
+its final answer; what it says nothing of goes on up. A step only
 the person can take reaches them by itself after half an hour, with the director's
 note (`lampd item note --item <id> --text …`). The director reads what waits for it
 with `lampd item list --project <folder> --kind blocked --open`. Whatever wakes the
@@ -533,6 +593,18 @@ A routine is work the person set to come back: by a clock, by a call from outsid
 when they press Run now. When one wakes you (`routine_run`), its words are under «Said
 to you»: do what they say, then end your run. How your run ends is how that run of the
 routine ends; there is nothing else to close.
+
+### Calling a routine from your run
+
+When the person gave you a routine's address to call, send your run's token with it:
+the run it makes is then known as caused by yours, on its page and up the chain.
+
+```sh
+curl -X POST -H "Authorization: Bearer $KEY" -H "X-LampBoard-Source-Run-Token: $LAMPBOARD_RUN_TOKEN" http://127.0.0.1:<port>/r/<address>
+```
+
+A token of a run that ended, of another project, or not yours is refused with 401, and
+nothing is made. What the body says of who caused it is not read.
 
 ### Standing checks
 

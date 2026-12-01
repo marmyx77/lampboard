@@ -409,6 +409,10 @@ enum RecoverLaneSuite {
                 t.expect(cards.first?.item.detail?.contains("whose role, cto") == true, cards.first?.item.detail ?? "")
                 t.expect(cards.first?.item.detail?.contains("ceo is the one to look at it") == true, cards.first?.item.detail ?? "")
                 t.expectEqual(s.m.wakes().filter { $0.reason == WakeReason.graphBackstop.rawValue }.count, 0, "a finding wakes nobody: Paperclip names the owner and spends nothing")
+                // In the person's Inbox at once, though it names the director: Paperclip lists a
+                // liveness finding in the board's inbox as found, with its owner.
+                let inbox = ItemReach.inbox(paths: s.p, state: s.m.registro(), now: s.now, heartbeat: s.now)
+                t.expectEqual(inbox.rows.filter { $0.id == cards.first?.item.id }.map(\.section), [.broken], "\(inbox.rows.map { "\($0.id) \($0.section)" })")
                 // b given to a role that is there: a path again, the card goes.
                 sql(s.p, "UPDATE work SET role = 'qa' WHERE item = 'b'")
                 s.look(100)
@@ -437,6 +441,8 @@ enum RecoverLaneSuite {
                 s.put(RetrySwitch.name); s.look(100); s.look(100)
                 t.expectEqual(s.m.wakes().filter { $0.reason == WakeReason.graphBackstop.rawValue }.count, 0, "nobody is woken by a finding")
                 t.expectEqual(s.m.registro().all.filter { $0.isOpen && $0.item.title == "Blocked with nobody to move it" }.count, 1, "said once")
+                let inbox = ItemReach.inbox(paths: s.p, state: s.m.registro(), now: s.now, heartbeat: s.now)
+                t.expectEqual(inbox.rows.filter { $0.id == cards.first?.item.id }.map(\.section), [.broken], "in the Inbox at once: \(inbox.rows.map { "\($0.id) \($0.section)" })")
             }
         },
 
@@ -568,15 +574,16 @@ enum RecoverLaneSuite {
             WorkF.with(t) { p in
                 try watched(p)
                 let ceo = TaskRecord.TeamRef(project: "shop", role: "ceo")
-                let filed = WatchdogCommand.bug(paths: p, from: "b", title: "Checkout drops the coupon", detail: "Seen on every order.", evidence: ["https://example.com/log/1"], role: ceo, now: t0 + 60)
+                let filed = WatchdogCommand.bug(paths: p, from: "b", title: "Checkout drops the coupon", detail: "Seen on every order.", evidence: ["https://example.com/log/1"], role: ceo, watching: "a", now: t0 + 60)
                 t.expectEqual(filed.code, 0, filed.text)
                 let bug = RegistroStore(paths: p).state().all.first { $0.item.title == "Checkout drops the coupon" }
                 t.expect(bug?.item.kind == .problem && bug?.item.source.via == "watchdog" && bug?.item.related == ["b"], "\(String(describing: bug?.item))")
                 t.expect(bug?.item.detail?.contains("https://example.com/log/1") == true, bug?.item.detail ?? "")
                 t.expectEqual(try Store.open(p).read { try $0.query("SELECT 1 FROM workLinks WHERE item = ?", [.text(bug?.item.id ?? "")]) }.count, 0, "not part of the watched work")
-                t.expectEqual(WatchdogCommand.bug(paths: p, from: "b", title: "X", detail: nil, evidence: ["https://example.com"], role: .init(project: "shop", role: "qa"), now: t0).code, 1, "qa watches nothing")
-                t.expectEqual(WatchdogCommand.bug(paths: p, from: "b", title: "X", detail: nil, evidence: [], role: ceo, now: t0).code, 2, "no evidence")
-                t.expectEqual(WatchdogCommand.bug(paths: p, from: "b", title: "X", detail: nil, evidence: ["https://example.com"], role: nil, now: t0).code, 1, "not a run")
+                t.expectEqual(WatchdogCommand.bug(paths: p, from: "b", title: "X", detail: nil, evidence: ["https://example.com"], role: .init(project: "shop", role: "qa"), watching: "a", now: t0).code, 1, "qa watches nothing")
+                t.expectEqual(WatchdogCommand.bug(paths: p, from: "b", title: "X", detail: nil, evidence: [], role: ceo, watching: "a", now: t0).code, 2, "no evidence")
+                t.expectEqual(WatchdogCommand.bug(paths: p, from: "b", title: "X", detail: nil, evidence: ["https://example.com"], role: nil, watching: nil, now: t0).code, 1, "not a run")
+                t.expectEqual(WatchdogCommand.bug(paths: p, from: "b", title: "X", detail: nil, evidence: ["https://example.com"], role: ceo, watching: nil, now: t0).code, 1, "ceo's run that is no watchdog's")
             }
         },
         TestCase("A-M14: the command line the watchdog's prompt teaches is the one the parser takes and the usage shows, with --evidence repeated; the real binary does not call it unknown") { t in
@@ -593,7 +600,7 @@ enum RecoverLaneSuite {
                 t.expect(usage.contains("--evidence <link>…") && taught.contains("--evidence <link>"), usage)
                 let real = RecoverLaneSuite.binary(p, words)
                 t.expect(!real.out.contains("unknown option") && real.out.contains("only a watchdog's run"), real.out)
-                let filed = WatchdogCommand.bug(paths: p, from: "b", title: "Checkout drops the coupon", detail: nil, evidence: WatchdogCommand.evidence(words), role: .init(project: "shop", role: "ceo"), now: t0 + 60)
+                let filed = WatchdogCommand.bug(paths: p, from: "b", title: "Checkout drops the coupon", detail: nil, evidence: WatchdogCommand.evidence(words), role: .init(project: "shop", role: "ceo"), watching: "a", now: t0 + 60)
                 t.expectEqual(filed.code, 0, filed.text)
                 let bug = RegistroStore(paths: p).state().all.first { $0.item.title == "Checkout drops the coupon" }
                 t.expect(bug?.item.detail?.contains("- https://example.com/log/1\n- https://example.com/log/2") == true, bug?.item.detail ?? "none")

@@ -186,6 +186,10 @@ enum HubTestNode {
     /// Whether a host is the tests' own: only `ProjectSource.sshData` may reach it, in its home.
     static func isTestHost(_ host: String) -> Bool { host == self.host }
 
+    /// A machine the Hub may send to: one whose lampd answers its tunnel, or the tests' own,
+    /// which has no tunnel and is reached on its Mac link alone.
+    static func reachable(_ host: String, healthy: Set<String>?) -> Bool { healthy?.contains(host) == true || isTestHost(host) }
+
     /// The tests' Mac link there: its lampd's `mac-link` in its home, with no tunnel
     /// and no forward; `systemd-run` and `systemctl` named as the home's own `bin/refused`,
     /// so that nothing it is asked starts a unit on that machine.

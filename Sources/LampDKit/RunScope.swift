@@ -99,15 +99,21 @@ public struct RunScope: Sendable, Equatable {
     /// Not `resolve`: the person's yes or no is never a run's. `close` only once the person said
     /// yes or no (`FirstTaskGate.mayClose`, Paperclip's onboardingFirstTaskCompletionAllowed).
     public static let interviewVerbs: [String] = ["ask", "plan", "propose", "close", "show", "state", "skill"]
+    /// An ask-first action is asked by the run's own token, and read back by it (A-I30); approving it is the person's.
+    static let actionVerbs: Set<String> = ["action ask", "action show"]
     static let byItem: Set<String> = ["say", "resolve", "withdraw", "note", "show", "revision", "deliver", "resubmit", "require", "monitor"]
+    /// The person's cards an agent puts away under their policy, or proposes to (D420).
+    static let tidy: Set<String> = ["tidy"]
     static let byProject: Set<String> = ["new", "probe", "list", "prior", "stats"]
     /// By an item or by a product of one.
     static let byProduct: Set<String> = ["product"]
     /// Another's request, of any project: whether it may is the request's own rule (A-I20).
     static let byRequest: Set<String> = ["reply"]
+    /// A product bug a watchdog found: whether this run may file it is the watchdog's own rule.
+    static let byWatchdog: Set<String> = ["bug"]
     /// The one list: what a run is refused, what its program may call without asking, and what
     /// docs/09 says are read from here.
-    public static let itemVerbs: [String] = byItem.union(byProject).union(byProduct).union(byRequest).sorted()
+    public static let itemVerbs: [String] = byItem.union(byProject).union(byProduct).union(byRequest).union(tidy).union(byWatchdog).sorted()
 
     /// Why this command is not the run's, or nil. Looks at nothing it does not have to.
     /// - Parameters:
@@ -125,6 +131,8 @@ public struct RunScope: Sendable, Equatable {
         // The role's own first task (T-O04): its questions, plan, proposals and the person's word
         // brought; `lampd interview` takes them only from the run of that very task.
         if verb.path.first == "interview", verb.path.count == 2, Self.interviewVerbs.contains(verb.path[1]) { return nil }
+        // An ask-first action is asked by the run's own token, and read back by it (A-I30).
+        if Self.actionVerbs.contains(name) { return nil }
         if project.isEmpty { return "this run is not known here: nothing of the Registro is its own" }
         guard verb.path.first == "item", !AgentCommands.notTheirs.contains(name) else {
             return "\(name) is not a run's: it is the person's, or the machine's"
@@ -137,6 +145,12 @@ public struct RunScope: Sendable, Equatable {
             return item.flatMap { refusal(item: $0, state()) }
         }
         if Self.byRequest.contains(what) { return nil }
+        // Tidying (D420): its own project's cards, said by `TidyDesk`; the policy is read, and set by the person alone.
+        if what == "tidy" { return tidyRefusal(verb.path.last ?? "", o, state) }
+        // A product bug a watchdog found: whether this run may file it is the watchdog's own rule
+        // (WatchdogCommand.bug: its run's wake is the watch of that work), as Paperclip's
+        // resolveTaskWatchdogProductBugFollowUp asks the run's watchdog scope.
+        if Self.byWatchdog.contains(what) { return nil }
         // The requests of every project it may answer: only those are listed.
         if what == "list", o.flag("answerable") { return nil }
         if Self.byProject.contains(what) { return refusal(project: o.value("project"), name, o, state) }
@@ -146,6 +160,14 @@ public struct RunScope: Sendable, Equatable {
             return o.value("item").flatMap { refusal(item: $0, state()) }
         }
         return "\(name) is not one a run uses"
+    }
+
+    private func tidyRefusal(_ verb: String, _ o: Options, _ state: () -> RegistroState) -> String? {
+        switch verb {
+        case "archive", "restore": return o.value("item").flatMap { refusal(item: $0, state()) }
+        case "propose", "candidates": return o.value("project").flatMap { $0 == project ? nil : "this run is \(project)'s: \($0) is another project" }
+        default: return nil
+        }
     }
 
     private func refusal(project named: String?, _ name: String, _ o: Options, _ state: () -> RegistroState) -> String? {
@@ -167,13 +189,14 @@ public struct RunScope: Sendable, Equatable {
 
     /// Passed to this role when its owner was gone: `item gone` writes the director's name alone.
     static func isDirector(_ entry: RegistroState.Entry, project: String, role: String) -> Bool {
-        entry.ownerGoneTo == "\(project)/\(role)" || (entry.ownerGoneTo == role && entry.item.owner.project == project)
+        entry.ownerGoneTo == "\(project)/\(role)" || (entry.item.owner.project == project && AssignedWork.same(entry.ownerGoneTo, role, in: project))
     }
 
     /// Given to its role, or passed to it when its owner was gone.
     private func addressed(_ entry: RegistroState.Entry) -> Bool {
         guard let role else { return false }
-        return entry.givenTo == "\(project)/\(role)" || Self.isDirector(entry, project: project, role: role)
+        return (entry.item.owner.project == project && AssignedWork.same(entry.givenTo, role, in: project)) || entry.givenTo == "\(project)/\(role)"
+            || Self.isDirector(entry, project: project, role: role)
     }
 }
 

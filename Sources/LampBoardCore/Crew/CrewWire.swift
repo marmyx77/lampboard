@@ -40,13 +40,15 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         /// What this role watches (A-M15): a piece of work set or taken off; `path` is its item,
         /// `text` the person's words, `on` false to take it off.
         case watchdog
+        /// The project's setup and services (E-K7, D411): read; let as the project declares it (`on`) or turned off.
+        case setup, setupLet = "setup_let"
         /// A role being set up (`lampd role draft`).
         case draftNew = "draft_new", draftSet = "draft_set", draftTest = "draft_test", draftFinish = "draft_finish", draftDrop = "draft_drop"
 
-        public var isRead: Bool { [.team, .role, .log, .files, .file, .history].contains(self) }
+        public var isRead: Bool { [.team, .role, .log, .files, .file, .history, .setup].contains(self) }
         /// It is of the project, or names something else than a role.
         var needsRole: Bool {
-            ![.team, .log, .stop, .again, .quiet, .takeOut, .putBack, .save, .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop, .roles, .login].contains(self)
+            ![.team, .log, .stop, .again, .quiet, .takeOut, .putBack, .save, .draftNew, .draftSet, .draftTest, .draftFinish, .draftDrop, .roles, .login, .setup, .setupLet].contains(self)
         }
     }
 
@@ -125,7 +127,7 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         case .engine: if !["acp", "cli", "default"].contains(text ?? "") { return "an engine is acp, cli or default" }
         case .login: if (text ?? "").isEmpty { return "start, cancel, or a code" }
         case .model: if !(text == "default" || RoleModel.isName(text ?? "")) { return "a model is a name, or default" }
-        case .roles: if on == nil { return "on or off" }
+        case .roles, .setupLet: if on == nil { return "on or off" }
         case .clock: if text.flatMap(CrewClock.Setting.read) == nil { return "a clock is minutes between 1 and a week, with runs and cents a day" }
         case .save: if change == nil { return "save has no change" }
         case .restore: if seq == nil { return "restore names a change" }
@@ -176,6 +178,8 @@ public struct CrewAnswer: Codable, Equatable, Sendable {
     public var history: [CrewRevision]?
     /// Refused because somebody changed it first.
     public var stale: Bool?
+    /// The project's setup (E-K7).
+    public var setup: CrewSetup?
 
     public init(id: String, ok: Bool, words: String? = nil) {
         self.id = id; self.ok = ok; self.words = words

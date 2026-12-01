@@ -81,6 +81,9 @@ public struct RegistroInbox: Sendable {
         public var review: @Sendable (RegistroState.Entry) -> ItemReview? = { _ in nil }
         /// The pictures this machine keeps with the item, oldest first (A-A26).
         public var files: @Sendable (RegistroState.Entry) -> [ItemFile] = { _ in [] }
+        /// Where a role's blocked item stands on its reporting line (T-C15); nil where nobody knows
+        /// the line, and the director alone is its filter (Q8).
+        public var escalation: @Sendable (RegistroState.Entry) -> EscalationLine.Place? = { _ in nil }
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
@@ -109,6 +112,8 @@ public struct RegistroInbox: Sendable {
     public static let netDelay: TimeInterval = 30 * 60
     /// The director's window on a step only the person can take (Q8b).
     public static let directorWindow: TimeInterval = 30 * 60
+    /// The key of a liveness finding's card (WorkGraph.key).
+    public static let livenessPrefix = "harness_liveness:"
     /// A beat older than this, and the top line says it can't check.
     public static let heartbeatLimit: TimeInterval = 10 * 60
 
@@ -224,6 +229,7 @@ public struct RegistroInbox: Sendable {
         if case .role(let key) = audience.who { row.facts?.audience = key }
         row.facts?.excerpt = AttentionExcerpt.of(entry.item.detail)
         row.facts?.task = context.task(entry)
+        if let place = context.escalation(entry) { row.facts?.passedUp = EscalationLine.words(place, from: entry.item.owner.role) }
         // Its real pictures, never the names it asks of the person (A-A26).
         let pictures = Self.pictures(entry, kept: context.files(entry))
         let drawn = Array(pictures.prefix(AttentionExcerpt.images))
@@ -317,7 +323,10 @@ public struct RegistroInbox: Sendable {
 
         switch item.kind {
         case .problem:
-            let phase = entry.probe.phase(now: now, every: item.probeEvery, closed: false)
+            // A liveness finding is found, not suspected: the walk is its own check, so it is never
+            // «being checked» (Paperclip lists it in the board's inbox as found), and nobody is woken by it.
+            let found = item.identityKey?.hasPrefix(Self.livenessPrefix) == true
+            let phase = found ? .broken : entry.probe.phase(now: now, every: item.probeEvery, closed: false)
             guard phase != .checking else { return nil }
             // The director's to work first: the person's only when it stays broken past the director's window (G6).
             if Self.forDirector(entry, context), !Self.pastDirector(entry, now: now) { return nil }
@@ -341,7 +350,13 @@ public struct RegistroInbox: Sendable {
             // To the director, never the Inbox; only a step only the person can
             // take reaches them, after the director's window, or at once with
             // a deadline when the director is down.
-            guard item.gesture else { return nil }
+            guard item.gesture else {
+                // Up the role's reporting line, a manager after the other; at the top, the person (T-C15).
+                guard context.escalation(entry)?.withPerson == true else { return nil }
+                row.section = .needsYou
+                row.mark = .amber
+                return row
+            }
             let down = context.directorsDown.contains(item.owner.project)
             if down {
                 guard item.deadline != nil else { return nil }
@@ -362,6 +377,10 @@ public struct RegistroInbox: Sendable {
 
     /// A problem a director `lampd` wakes is meant for: suggested to it, or written as its own.
     static func forDirector(_ entry: RegistroState.Entry, _ context: Context) -> Bool {
+        // Work blocked with nobody to move it is the person's at once, whoever it names (E-R13,
+        // E-R14): Paperclip lists a liveness finding in the board's inbox with its owner, and
+        // never waits on that owner first.
+        if entry.item.identityKey?.hasPrefix(Self.livenessPrefix) == true { return false }
         let project = entry.item.owner.project
         let named = [entry.item.owner.role, entry.item.suggested].compactMap { $0 }.map { $0.contains("/") ? $0 : "\(project)/\($0)" }
         return named.contains { $0.hasPrefix(project + "/") && context.directors.contains($0) }
@@ -445,6 +464,9 @@ public enum RegistroInboxJSON {
         /// This machine's sequence: the Registro's events read for it. A client keeps the newest
         /// of a machine and drops a late, older one, which would bring an answered row back (A-U17).
         public var seq: Int?
+        /// Whether agents may put the person's cards away here, and the roles they may name (D420).
+        public var tidy: InboxTidy.Policy?
+        public var tidyRoles: [String]?
     }
 
     public struct Counts: Codable, Sendable, Equatable {
@@ -645,6 +667,7 @@ extension RegistroInboxJSON {
         var counts: Counts?
         var cans: [Set<String>] = []
         var languages: Set<String> = []
+        var tidies: [InboxTidy.Policy] = []
         for host in inboxes.keys.sorted() {
             let inbox = inboxes[host]!
             needsYou += inbox.needsYou
@@ -657,6 +680,7 @@ extension RegistroInboxJSON {
             if let own = inbox.counts { counts = (counts ?? Counts()) + own }
             cans.append(Set(inbox.can ?? []))
             if let language = inbox.language { languages.insert(language) }
+            if let tidy = inbox.tidy, !tidies.contains(tidy) { tidies.append(tidy) }
             if let at = inbox.heartbeat { beat = beat.map { min($0, at) } ?? at } else { cantCheck = true }
             rows += inbox.rows.map { hosted($0, host) }
         }
@@ -690,6 +714,6 @@ extension RegistroInboxJSON {
                        // Only what every machine takes.
                        can: cans.dropFirst().reduce(cans.first ?? []) { $0.intersection($1) }.sorted(),
                        // Said only where the machines agree.
-                       language: languages.count == 1 ? languages.first : nil)
+                       language: languages.count == 1 ? languages.first : nil, tidy: tidies.count == 1 ? tidies.first : nil)
     }
 }

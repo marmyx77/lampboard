@@ -23,11 +23,14 @@ public enum PersonOnly {
         case ("team", "roles") where arguments.contains("on") || arguments.contains("off"): what = "say whether a team's roles start by themselves"
         case ("item", "step"): what = "run a card's step"
         case ("item", "drop"): what = "drop a card's task"
+        case ("action", let verb?) where ["approve", "decline", "forget"].contains(verb): what = "approve or decline an agent's action"
         case ("away", _): what = "say where they are"
         case ("retries", let verb?) where verb == "on" || verb == "off": what = "let lampd try work again by itself"
         case ("item", "watchdog"): what = "set who watches a piece of work"
         case ("places", let verb?) where verb != "list": what = "change where an agent's files may come from"
         case ("answers", let verb?) where verb != "list": what = "change who may answer a project's requests"
+        // Whether agents may put the person's cards away is the person's word (D420).
+        case ("item", "tidy") where arguments.dropFirst(2).first == "policy" && arguments.contains("--mode"): what = "say whether agents may put their cards away"
         default: return nil
         }
         return refusal(caller(), to: what)

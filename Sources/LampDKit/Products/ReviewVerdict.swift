@@ -27,6 +27,14 @@ public struct ReviewVerdict {
         guard let entry = RegistroStore(paths: paths).state()[item] else { throw Refused(description: "no such item: \(item)") }
         guard Store.exists(paths) else { throw Refused(description: "\(item) has nothing waiting for a look") }
         let store = try Store.open(paths)
+        // Its one request asks the person: the verdict is the answer to it (A-I27). Then what it left in review takes the verdict.
+        var answered: String?
+        if let asked = try store.read({ try Self.persons(item, $0) }) {
+            let words = try answer(asked, action, note: note, by: by, now: now)
+            answered = words
+            let state = try store.read { try $0.get(Engine.Work.self, item)?.state }
+            if state != .inReview { return words + (state.map { "; \(item) is \($0.rawValue)" } ?? "") }
+        }
         let said = try store.write { tx -> String in
             let work = try tx.get(Engine.Work.self, item)
             let products = try tx.all(Engine.Product.self, where: "item = ?", [.text(item)], order: "createdAt, id")
@@ -36,7 +44,7 @@ public struct ReviewVerdict {
                 guard work.state == .inReview else { throw Refused(description: "\(item) is \(work.state.rawValue), not in review: nothing was done") }
                 // Looked after elsewhere, it is answered there: only a stalled review takes a verdict here (A-A18).
                 // theirs: server/src/services/stalled-review-decisions.ts#stalledReviewDecisionService.decide (reviewAttention.state !== "stalled") at dadbc495
-                if let found = try ReviewPath.of(tx, item: item, now: now) { throw Refused(description: "\(item) is looked after already: \(found.words). Nothing was done.") }
+                if answered == nil, let found = try ReviewPath.of(tx, item: item, now: now) { throw Refused(description: "\(item) is looked after already: \(found.words). Nothing was done.") }
                 // Its own rule, read in this write (A-I27).
                 if let why = WorkReviewRule.refusal(.person, try WorkReviewDesk.standing(tx, item)) { throw Refused(description: "\(why) (\(WorkReviewRule.code))") }
             } else if looked.isEmpty {
@@ -48,6 +56,7 @@ public struct ReviewVerdict {
                 // Refused by what it needs (a review the person must give, A-I41): said as it is, never as a race.
                 if case .refused(_, let why) = outcome { throw Refused(description: "\(item) is not done: \(why). Nothing was done.") }
                 guard let moved = outcome.won else { throw Refused(description: "\(item) was moved a moment ago: look again") }
+                if moved.state == .done { try CheckoutDesk.done(tx, item) }
                 done.append("\(item) is \(moved.state.rawValue)")
             }
             for product in looked {
@@ -73,6 +82,27 @@ public struct ReviewVerdict {
             return done.joined(separator: "; ")
         }
         _ = try? store.flush([.registro])
-        return said
+        return ([answered].compactMap { $0 } + [said]).joined(separator: "; ")
+    }
+
+    // theirs: server/src/services/issue-thread-interactions.ts#rejectRequestConfirmation, #acceptRequestConfirmation at dadbc495
+    /// The one request pending on this work, a confirmation the person is asked; nil when there is none,
+    /// or more than one, or it asks somebody else: those are answered where they are.
+    static func persons(_ item: String, _ tx: StoreTransaction) throws -> Engine.Request? {
+        let pending = try tx.all(Engine.Request.self, where: "state = 'pending'", order: "createdAt, item").filter { try RequestWakes.work(of: $0, tx)?.item == item }
+        guard pending.count == 1, let row = pending.first, row.addressee == nil, row.kind == .requestConfirmation,
+              try tx.get(Engine.Work.self, item)?.state == .inReview else { return nil }
+        return row
+    }
+
+    /// The verdict said as the answer to that request: a yes for approve, a no with the note for the rest.
+    private func answer(_ row: Engine.Request, _ action: Action, note: String?, by: String, now: Date) throws -> String {
+        let reason = note ?? "Sent back to you: go on with it."
+        let response: Engine.JSON = action == .approve ? .object(["decision": .string("accept")]) : .object(["decision": .string("reject"), "reason": .string(reason)])
+        switch try RequestDesk(paths: paths).respond(row.item, response, device: by, now: now) {
+        case .taken: return "\(row.item) is \(action == .approve ? "accepted" : "rejected")"
+        case .already: throw Refused(description: "\(row.item) was answered a moment ago: look again")
+        case .refused(let why): throw Refused(description: "\(row.item) is not answered: \(why). Nothing was done.")
+        }
     }
 }

@@ -4,8 +4,30 @@ import Foundation
 /// Each is offered only when the machine has its program; Codex only when it
 /// is installed. A role's lamp reads working, waiting and ready only for the
 /// agents whose transcripts LampBoard reads; the others show open or closed.
-public enum AgentChoice: String, CaseIterable, Sendable, Codable {
+public enum AgentChoice: CaseIterable, Sendable, Hashable, RawRepresentable, Codable {
     case claude, antigravity, opencode, command, codex, gemini
+    /// Nous Research's agent: its names are its own files' (`NousNames`).
+    case nous
+
+    public init?(rawValue: String) {
+        guard let found = Self.allCases.first(where: { $0.rawValue == rawValue }) else { return nil }
+        self = found
+    }
+    public var rawValue: String {
+            // A pattern, not ==: its equality is its raw value's.
+            if case .nous = self { return NousNames.word }
+            return "\(self)"
+        }
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        guard let found = Self(rawValue: raw) else { throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "no agent called \(raw)")) }
+        self = found
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
 
     public init(_ agent: RoleSettings.Agent) {
         switch agent {
@@ -15,6 +37,7 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         case .antigravity: self = .antigravity
         case .opencode: self = .opencode
         case .command: self = .command
+        case .nous: self = .nous
         }
     }
 
@@ -27,6 +50,7 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         case .command: return .command
         case .codex: return .codex
         case .gemini: return .gemini
+        case .nous: return .nous
         }
     }
 
@@ -38,6 +62,7 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         case .command: return "Your command"
         case .codex: return "Codex"
         case .gemini: return "Gemini CLI"
+        case .nous: return NousNames.label
         }
     }
 
@@ -50,6 +75,7 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         case .command: return nil
         case .codex: return "codex"
         case .gemini: return "gemini"
+        case .nous: return NousNames.program
         }
     }
 
@@ -61,8 +87,8 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
         case .antigravity: return .antigravity
         case .opencode: return .opencode
         case .codex: return .codex
-        // New session does not start it yet: a role does.
-        case .command, .gemini: return nil
+        // New session does not start them yet: a role does.
+        case .command, .gemini, .nous: return nil
         }
     }
 
@@ -82,12 +108,12 @@ public enum AgentChoice: String, CaseIterable, Sendable, Codable {
     public var readsState: Bool { self == .claude || self == .codex }
 
     /// The choices for a machine with these programs. Claude Code and the
-    /// person's command are always there; Codex only when it is installed.
+    /// person's command are always there; Codex and Nous Research's agent only when installed.
     /// `current` stays in the list, so a team written elsewhere still reads.
     public static func offered(installed: Set<String>, current: AgentChoice? = nil) -> [AgentChoice] {
         allCases.filter { choice in
             choice == current || choice == .claude || choice == .command || choice.program.map(installed.contains) == true
-                || (choice != .codex && installed.isEmpty)
+                || (choice != .codex && choice != .nous && installed.isEmpty)
         }
     }
 }

@@ -42,7 +42,13 @@ enum AgentSkillSuite {
 
     static func invocation(resume: String? = nil) -> TaskInvocation {
         TaskInvocation(tool: "/usr/bin/claude", arguments: ["-p", "--output-format", "stream-json", "--allowedTools", "Read,Edit"]
-                        + (resume.map { ["--resume", $0] } ?? []), directory: "/tmp", environment: ["PATH": "/usr/bin"], input: Data("Do it.".utf8))
+                        + (resume.map { ["--resume", $0] } ?? []), directory: "/tmp", environment: ["PATH": "/usr/bin"], input: Data("Do it.".utf8),
+                       adapter: .claude)
+    }
+
+    /// The word after a flag, wherever it stands.
+    static func value(_ flag: String, in arguments: [String]) -> String? {
+        arguments.firstIndex(of: flag).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil }
     }
 
     static let session = "0f9a1b2c-3d4e-4f50-8a61-72839405a6b7"
@@ -104,7 +110,7 @@ enum AgentSkillSuite {
             _ = try? SkilledProcess(inner, skill: one, selfPath: nil) { _ in }.run(invocation(), deadline: 1) { _ in false }
             _ = try? SkilledProcess(inner, skill: two, selfPath: nil) { _ in }.run(invocation(resume: session), deadline: 1) { _ in false }
             _ = try? SkilledProcess(inner, skill: two, selfPath: nil) { _ in }.run(invocation(), deadline: 1) { _ in false }
-            let given = inner.seen.map { ($0.arguments.last.map { ($0 as NSString).lastPathComponent }) ?? "" }
+            let given = inner.seen.map { (value("--add-dir", in: $0.arguments).map { ($0 as NSString).lastPathComponent }) ?? "" }
             t.expectEqual(given, [one.version, one.version, two.version])
         },
 
@@ -145,7 +151,7 @@ enum AgentSkillSuite {
         TestCase("what changes in a run: the folder, the tools, the search path; the contract on a fresh one only") { t in
             let process = SkilledProcess(Inner(), skill: AgentSkill(paths: paths("/h")), selfPath: "/opt/l/lampd") { _ in }
             let fresh = process.equipped(invocation(), folder: "/h/skill/v1")
-            t.expectEqual(Array(fresh.arguments.suffix(2)), ["--add-dir", "/h/skill/v1"])
+            t.expectEqual(value("--add-dir", in: fresh.arguments), "/h/skill/v1")
             t.expect(fresh.arguments.contains { $0.hasPrefix("Read,Edit,Bash(lampd item ") && $0.contains("Bash(lampd item new:*),") }, "\(fresh.arguments)")
             t.expectEqual(fresh.environment["PATH"] ?? nil, "/opt/l:/usr/bin")
             let text = String(decoding: fresh.input, as: UTF8.self)
@@ -287,7 +293,10 @@ enum AgentSkillSuite {
 
         TestCase("a verb added to lampd is no run's until it is put on its list: every verb of the table, one by one") { t in
             let scope = RunScope(project: "shop"), theirs: Set<String> = ["guard", "skill", "version", "--version", "work"]
-            let routines = Set(["routine offer", "routine report", "routine standing"])
+            // A first task's own verbs (T-O04) are let in here, as a role's routine words are, and taken by
+            // `lampd interview` only from a run of that first task, its own or one woken about it (T-O14);
+            // an ask-first action is asked and read back by the run's own token (A-I30).
+            let routines = Set(["routine offer", "routine report", "routine standing"] + RunScope.interviewVerbs.map { "interview \($0)" }).union(RunScope.actionVerbs)
             for verb in LampDArguments.verbs where verb.path.first != "item" {
                 let why = scope.refusal(verb.path, state: { RegistroState() }, product: { _ in nil })
                 t.expectEqual(why == nil, theirs.contains(verb.path.first ?? "") || routines.contains(verb.path.joined(separator: " ")), "\(verb.path): \(why ?? "let in")")
@@ -365,7 +374,7 @@ enum AgentSkillSuite {
             let around = (path as NSString).deletingLastPathComponent
             t.expectEqual(try? FileManager.default.contentsOfDirectory(atPath: around), ["lampboard"])
             t.expectEqual((try? FileManager.default.subpathsOfDirectory(atPath: path))?.sorted(),
-                          ["SKILL.md", "references", "references/commands.md", "references/examples.md", "references/tasks.md", "references/teams.md"])
+                          ["SKILL.md", "references", "references/commands.md", "references/examples.md", "references/tasks.md", "references/teams.md", "references/tidy.md"])
             let printed = lampd.run(["skill"]).out
             let written = FileManager.default.contents(atPath: path + "/SKILL.md").map { String(decoding: $0, as: UTF8.self) } ?? ""
             t.expect(printed == written + "\n", "printed \(printed.count), written \(written.count)")

@@ -118,3 +118,56 @@ enum GrantClosedSuite {
         },
     ])
 }
+
+/// E-T10 through the retries themselves (the collaudo, 01/12): a Codex run that named its thread
+/// and failed for a passing reason is tried again on that thread first, said so, then down the ladder.
+enum CodexLadderSuite {
+    static let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    static let suite = TestSuite("lampd: Codex's retry ladder, from a real failure (E-T10)", [
+        // theirs: server/src/__tests__/heartbeat-retry-scheduling.test.ts › heartbeat bounded retry scheduling › advances codex transient fallback stages across bounded retry attempts
+        TestCase("a Codex run given a piece of work names its thread and is cut: its retries go on in that thread, «same_session» then «safer_invocation», each row with the session it began with") { t in
+            WorkF.with(t) { p in
+                ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop"]}"#)
+                ExecutorSuite.shop(p, adapter: "", adapterKind: "codex")
+                let f = FakeCodex.folder(FakeClaude.say(FakeCodex.thread()) + "\n" + FakeClaude.say(FakeCodex.failed("We\u{2019}re currently experiencing high demand, which may cause temporary errors.")) + "\nexit 1")
+                defer { try? FileManager.default.removeItem(atPath: f) }
+                let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+                setenv("PATH", f + "/bin:" + path, 1)
+                defer { setenv("PATH", path, 1) }
+                let m = WorkF.Machine(p)
+                m.executor.brakes = Set(RetrySwitch.Brake.allCases)
+                WorkF.switchOn(p)
+                WorkF.item(p, "b1", at: t0)
+                // As in the box: the piece of work was given to the role, a wake that starts a fresh session.
+                try? Store.open(p).write { tx in
+                    _ = try WakeDesk.request(tx, WakeDesk.make(.init(project: "shop", role: "ceo"), .assigned, source: .assignment, item: "b1", by: .person, "you", key: "given-b1", at: t0))
+                }
+                m.look(t0 + 1); m.look(t0 + 61)
+                func exec(_ at: Date) -> TaskResult? {
+                    guard let command = m.launcher.units.last?.command, command.count > 6, let n = Int(command[6]) else { return nil }
+                    let result = m.executor.exec(id: command[4], run: n, process: LiveTaskProcess(), claude: nil, home: p.home, now: { at })
+                    m.control.states[m.launcher.units.last!.name] = .inactive
+                    return result
+                }
+                let first = exec(t0 + 70)
+                t.expect(FakeCodex.read(f, "stdin").contains("issue_assigned"), "woken by the piece of work given to it")
+                t.expectEqual(first?.session, FakeCodex.session, "the thread it named is kept on its failure: \(first?.failure?.detail ?? "")")
+                t.expectEqual(m.runs().last?.lane, .transient)
+                guard let due = m.runs().last?.notBefore else { return t.fail("no retry scheduled: \(m.states())") }
+                m.look(due)
+                let again = exec(due + 1)
+                t.expectEqual(m.runs()[1].sessionBefore, FakeCodex.session, "its row: the thread it goes on from")
+                t.expect(FakeCodex.args(f).suffix(3) == ["resume", FakeCodex.session, "-"], "\(FakeCodex.args(f))")
+                t.expect(again?.run?.notes?.contains("Codex retry: same_session") == true, "\(again?.run?.notes ?? [])")
+                guard let later = m.runs().last?.notBefore, m.runs().last?.attempt == 2 else { return t.fail("no second retry: \(m.states())") }
+                m.look(later)
+                let safer = exec(later + 1)
+                t.expectEqual(m.runs()[2].sessionBefore, FakeCodex.session)
+                t.expect(FakeCodex.args(f).suffix(3) == ["resume", FakeCodex.session, "-"], "\(FakeCodex.args(f))")
+                t.expect(safer?.run?.notes?.contains("Codex retry: safer_invocation") == true, "\(safer?.run?.notes ?? [])")
+                t.expectEqual(m.states(), ["failed", "failed", "failed"], "two retries, as there, then exhausted")
+            }
+        },
+    ])
+}

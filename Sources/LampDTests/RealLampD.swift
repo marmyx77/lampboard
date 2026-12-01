@@ -34,13 +34,15 @@ final class RealLampD {
         Self.run(binary, args, home: home, session: session, input: input, cwd: cwd)
     }
 
+    /// - Parameter extra: more of its environment, as a run is told it (D420's proposals).
     static func run(_ tool: String, _ args: [String], home: String, path: String = "/usr/bin:/bin", session: String? = nil,
-                    input: String = "", cwd: String? = nil) -> Out {
+                    input: String = "", cwd: String? = nil, extra: [String: String] = [:]) -> Out {
         let process = Process(), out = Pipe(), err = Pipe(), stdin = Pipe()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = args
         var environment = ["HOME": home, ClaudeEngine.machineVariable: "cli", "LAMPBOARD_HOME": home, "PATH": path]
         environment["CLAUDE_CODE_SESSION_ID"] = session
+        environment.merge(extra) { _, new in new }
         process.environment = environment
         process.standardInput = stdin
         process.standardOutput = out

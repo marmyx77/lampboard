@@ -27,7 +27,8 @@ public enum RoleCommand {
     }
 
     static func line(_ s: RoleStanding, _ gate: RoleGate) -> String {
-        var out = "\(s.id): \(s.state.rawValue)"
+        // T-L20: a role whose last run failed reads as its JSON shows it, as Paperclip's status does.
+        var out = "\(s.id): \(s.status == .error ? RoleLifecycle.Status.error.rawValue : s.state.rawValue)"
         if !s.state.mayBePurged, let held = RoleHold.sentence(s.holds(with: gate.switches(s.project))) { out += ". " + held }
         if let why = s.operation?.pendingReason, s.state.isPending { out += ". Waiting: " + why }
         if let error = s.error { out += ". " + error }
@@ -71,6 +72,9 @@ public enum RoleCommand {
             config.model = team.model ?? ""
             config.effort = team.effort ?? ""
             config.settings = team.settings
+        } else if config.agent == .nous {
+            // Its program and its provider are the team's settings, as its runs are given them.
+            config.settings = team.settings
         }
         if let configDir = team.configDir, let name = accountVariable(config.agent) { config.environment[name] = configDir }
         config.project = project
@@ -91,6 +95,7 @@ public enum RoleCommand {
         switch agent {
         case .codex: return "CODEX_HOME"
         case .claude: return "CLAUDE_CONFIG_DIR"
+        case .nous: return NousNames.home
         default: return nil
         }
     }

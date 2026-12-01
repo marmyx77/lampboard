@@ -16,6 +16,8 @@ extension TaskExecutor {
         case ended(String)
         case stale(CheckoutDesk.Stale)
         case folder(String)
+        /// Its role's home is another run's still (E-T17).
+        case home(AgentHomeBusy.Turn)
         case draining
         case rejected(String)
         case gone(RunState?)
@@ -32,9 +34,10 @@ extension TaskExecutor {
             // The windows may be asked of the provider: never inside a transaction.
             let windows = read ?? self.windows(known.spec)
             let gate = known.team.flatMap { roleGate($0.project, $0.role) }
+            let homeBusy = known.team.flatMap { homeOf($0) }?.isBusy ?? false
             // E-Q11: a run that has said its end may still have something alive in its unit.
             if let unit = unitStillThere(before: run, known) { throw Held.predecessor(unit) }
-            claimed = try ledger.transact(now: now) { tx in try claimForLaunch(tx, run, windows: windows, gate: gate) }
+            claimed = try ledger.transact(now: now) { tx in try claimForLaunch(tx, run, windows: windows, gate: gate, homeBusy: homeBusy) }
         } catch let held as Held {
             return refused(run, held, now: now)
         } catch {
@@ -137,7 +140,7 @@ extension TaskExecutor {
     }
 
     /// `queued` → `launching`, with every gate asked in the same transaction.
-    private func claimForLaunch(_ tx: StoreTransaction, _ id: String, windows: ExecutorCaps.Windows, gate: String?) throws -> Launchable {
+    private func claimForLaunch(_ tx: StoreTransaction, _ id: String, windows: ExecutorCaps.Windows, gate: String?, homeBusy: Bool = false) throws -> Launchable {
         if draining() { throw Held.draining }
         guard let run = try tx.get(Engine.Run.self, id), run.state == .queued else { throw Held.gone(try tx.get(Engine.Run.self, id)?.state) }
         guard var record = try tx.record(run.execution) else { throw Held.rejected("its task's line cannot be read") }
@@ -152,6 +155,7 @@ extension TaskExecutor {
         // E-Q7: what can never start is said now, not at every pass.
         if let problem = rejection(record) { throw Held.rejected(problem) }
         if let why = try folderHeld(tx, run, record) { throw Held.folder(why) }
+        if record.team != nil, let turn = try AgentHomeBusy.turn(tx, run: run.id, busy: homeBusy) { throw Held.home(turn) }
         let checkout = CheckoutDesk(paths: paths)
         if let why = try checkout.held(tx, run, record) { throw Held.heldBack(why) }
         if let gone = try checkout.gone(tx, run, record) { throw Held.stale(gone) }
@@ -211,6 +215,14 @@ extension TaskExecutor {
             _ = try? cancelQueued(run, status: .done, reason: why, code: "role_ended", now: now)
             return .refused(why)
         case .draining: return .refused("\(run) waits: lampd is stopping")
+        case .home(.wait(let until, let count, let fresh)):
+            // Uncharged: no attempt is spent, the run stays in its line until its time.
+            if fresh { AgentHomeBusy.keep(paths, run: run, until: until, count: count, now: now) }
+            return .refused("\(run) waits: its role's home is busy (deferral \(count) of \(AgentHomeBusy.maxDeferrals))")
+        case .home(.refuse(let why)):
+            guard let record = try? cancelQueued(run, status: .failed, reason: why, code: AgentHomeBusy.code, now: now) else { return .refused("\(run) was moved by somebody else") }
+            try? RegistroStore(paths: paths).append([RegistroEvent(at: now, .created(rejectedItem(record, why: why, now: now)))])
+            return .refused(why)
         case .folder(let why):
             // Written after the rollback: who waits first goes first.
             folderWaits(run, now: now)

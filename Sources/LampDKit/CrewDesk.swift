@@ -65,6 +65,7 @@ public struct CrewDesk {
         case .history:
             guard let desk = TeamDesk(paths: paths, project: ask.project) else { return no(ask, "\(ask.project) has no team on this machine") }
             do { out.history = try history(desk, ask.role ?? "", before: ask.seq) } catch { return no(ask, "\(error)") }
+        case .setup: out.setup = WorkspaceCommand.setup(ask.project, paths: paths)
         default: return no(ask, "not read")
         }
         return out
@@ -119,6 +120,11 @@ public struct CrewDesk {
     private func act(_ ask: CrewAsk) -> CrewAnswer {
         switch ask.verb {
         case .pause, .resume, .terminate, .retry: return life(ask)
+        case .setupLet:
+            var answer = said(ask, WorkspaceCommand.output(["workspace", ask.on == true ? "allow" : "off", "--project", ask.project], paths: paths, caller: { caller }, now: now())
+                ?? .init(text: "not done", code: 2), fine: [0, 1])
+            answer.setup = WorkspaceCommand.setup(ask.project, paths: paths)
+            return answer
         case .stop, .again, .takeOut, .putBack: return run(ask)
         case .quiet: return quiet(ask)
         case .discard: return discard(ask)
@@ -145,7 +151,7 @@ public struct CrewDesk {
         case .clock: return clock(ask)
         case .watchdog:
             return said(ask, WatchdogCommand.run(paths: paths, item: ask.path, role: ask.role, instructions: ask.text, clear: ask.on == false, now: now()), fine: [0])
-        case .team, .role, .log, .files, .file, .history: return no(ask, "not done")
+        case .team, .role, .log, .files, .file, .history, .setup: return no(ask, "not done")
         }
     }
 

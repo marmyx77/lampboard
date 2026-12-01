@@ -91,6 +91,7 @@ enum WorkReviewDesk {
             return try tx.move(Engine.Work.self, work.item, seen: .inReview, version: work.version, event: .release, by: "review card accepted").won ?? work
         }
         guard let done = try tx.move(Engine.Work.self, work.item, seen: .inReview, version: work.version, event: .finish, by: "review card accepted").won else { return work }
+        try CheckoutDesk.done(tx, work.item)
         // Work in review is an open item: its close goes with it, as the person's approve does.
         try tx.post(RegistroEvent(at: tx.at, .closed(item: work.item, reason: .done, by: by)))
         return done

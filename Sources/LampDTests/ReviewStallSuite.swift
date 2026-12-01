@@ -14,6 +14,11 @@ enum ReviewStallSuite {
 
     static func review(_ lampd: RealLampD, _ item: String = "w") -> ItemReview? { ReviewFacts.read(Q.desk(lampd).paths)[item] }
     static func sql(_ lampd: RealLampD, _ text: String) { DecisionCircuitSuite.sql(lampd, text) }
+    static let goOn = #""continuationPolicy":"wake_assignee""#
+    /// Its run going again, as this check's own process: the caller of the lampd it calls.
+    static func running(_ lampd: RealLampD) {
+        sql(lampd, "UPDATE runs SET state = 'running', endedAt = NULL, project = 'shop', role = 'engineer', pid = \(getpid()), processStart = '\(RunIdentity.of(getpid()).column ?? "")' WHERE execution = 'e1'")
+    }
 
     static let suite = TestSuite("lampd: a review nothing looks after", [
 
@@ -68,6 +73,54 @@ enum ReviewStallSuite {
             t.expectEqual(review(lampd)?.stalled, true)
             t.expectEqual(lampd.run(["work", "verdict", "--item", "w", "--approve"]).code, 0)
             t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .done)
+        },
+        // theirs: server/src/__tests__/issue-dependency-wakeups-routes.test.ts › issue dependency wakeups in issue routes › wakes dependents when the final blocker transitions to done
+        TestCase("A-A18, E-W16: the person's approve completes the work as resolve does: its moment of done is written, and what waits on it is woken") { t in
+            guard let lampd = A.home(t) else { return }
+            DecisionCircuitSuite.piece(lampd, "p")
+            ReviewRuleSuite.reviewing(lampd)
+            let depends = lampd.run(["work", "depends", "--item", "p", "--on", "w"])
+            t.expectEqual(depends.code, 0, depends.out + depends.err)
+            let approve = lampd.run(["work", "verdict", "--item", "w", "--approve"])
+            t.expectEqual(approve.code, 0, approve.out + approve.err)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .done)
+            let doneAt = try? Q.store(lampd)?.read { try $0.fact("w")["doneAt"]?.text }
+            t.expect(doneAt != nil, "no doneAt for w")
+            // The engine's own look at what waited (E-W16), as its clock runs it between two rounds.
+            _ = try? TaskLedger(paths: Q.desk(lampd).paths).transact(now: Date()) { tx in try WakeRound.dependencies(tx, enabled: ["shop"], automatic: false) }
+            let woken = R.wakes(lampd, "ceo").filter { $0.reason == WakeReason.blockersResolved.rawValue && $0.item == "p" }
+            t.expectEqual(woken.count, 1, "\(R.wakes(lampd, "ceo").map { "\($0.reason) \($0.item ?? "-")" })")
+        },
+        // theirs: server/src/services/issue-thread-interactions.ts#rejectRequestConfirmation (shouldResumeReviewedIssue: in_review, wake_assignee -> todo) at dadbc495
+        TestCase("A-I27, a no that says go on: the work in review is its role's to do again; it takes it and hands it over again") { t in
+            guard let lampd = A.home(t) else { return }
+            ReviewRuleSuite.reviewing(lampd)
+            t.expectEqual(R.ask(lampd, "q1", R.with(Q.confirm, goOn)).code, 0)
+            t.expectEqual(Q.respond(lampd, "q1", #"{"decision":"reject","reason":"Say by noon."}"#).code, 0)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "w").map { "\($0.state.rawValue) \($0.role ?? "-")" }, "todo engineer")
+            t.expect(R.wakes(lampd, "engineer").contains { $0.reason == WakeReason.interactionResolved.rawValue && R.text($0).contains("Say by noon.") }, "\(R.wakes(lampd, "engineer").map(\.reason))")
+            running(lampd)
+            let take = A.asRun(lampd, project: "shop", role: "engineer", run: "e1#1", ["work", "take", "--item", "w"])
+            t.expectEqual(take.code, 0, take.out + take.err)
+            let again = A.asRun(lampd, project: "shop", role: "engineer", run: "e1#1", ["work", "review", "--item", "w"])
+            t.expectEqual(again.code, 0, again.out + again.err)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .inReview)
+        },
+        // theirs: server/src/services/stalled-review-decisions.ts#stalledReviewDecisionService.decide (changes -> todo) at dadbc495
+        TestCase("A-I27, the person's verdict on work whose one request asks the person: it is the answer to that request, the note its reason; the role is woken with it") { t in
+            for policy in [goOn, nil] {
+                guard let lampd = A.home(t) else { return }
+                ReviewRuleSuite.reviewing(lampd)
+                t.expectEqual(R.ask(lampd, "q1", policy.map { R.with(Q.confirm, $0) } ?? Q.confirm).code, 0)
+                let changes = lampd.run(["work", "verdict", "--item", "w", "--changes", "--note", "Say by noon."])
+                t.expectEqual(changes.code, 0, changes.out + changes.err)
+                let q1 = try? Q.store(lampd)?.read { try $0.get(Engine.Request.self, "q1") }
+                t.expectEqual(q1.map { "\($0.state.rawValue) \(RequestWakes.field($0.result, "reason") ?? "-")" }, "rejected Say by noon.")
+                t.expectEqual(DecisionCircuitSuite.work(lampd, "w").map { "\($0.state.rawValue) \($0.role ?? "-")" }, "todo engineer")
+                let woken = R.wakes(lampd, "engineer").filter { [WakeReason.interactionResolved.rawValue, WakeReason.changesRequested.rawValue].contains($0.reason) }
+                t.expectEqual(woken.count, 1, "\(woken.map(\.reason))")
+                t.expect(woken.contains { R.text($0).contains("Say by noon.") || $0.reason == WakeReason.changesRequested.rawValue }, "\(woken.map(R.text))")
+            }
         },
     ])
 }

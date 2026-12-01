@@ -81,6 +81,7 @@ struct GrantedProcess: TaskProcess {
             }
         }
         if isGemini { granted.arguments = GeminiInvocation.granted(granted.arguments, grant) }
+        if invocation.adapter == .nous { granted.arguments = NousInvocation.granted(granted.arguments, grant) }
         // Confined by bubblewrap, whichever the agent; one that cannot be is not started (fail closed).
         if grant.confine == .folder { granted = try confined(granted, isClaude: isClaude, isGemini: isGemini, mcpFile: mcpFile) }
         var output = try inner.run(granted, deadline: deadline, line: line)
@@ -100,12 +101,15 @@ struct GrantedProcess: TaskProcess {
             paths += [.init(home + "/.local/share/claude", writable: false), .init(home + "/.local/bin", writable: false), .init(home + "/.gitconfig", writable: false)]
         }
         if isGemini { paths += Self.geminiPaths(tool: invocation.tool, home: home, environment: ProcessInfo.processInfo.environment) }
+        if invocation.adapter == .nous { paths += Self.nousPaths(tool: invocation.tool, home: home, environment: invocation.environment) }
         if let mcpFile { paths.append(.init(mcpFile, writable: false)) }
         if let lampd { paths += lampd.paths }
         // On ACP (E-E33): lampd, which speaks for the run, the bridge's package and node, read
         // only; confined as the command line is, where theirs leaves ACP unconfined.
         if AcpLaunch.isAcp(invocation) { paths += AcpLaunch.confinedPaths(invocation) }
         if let scratch = invocation.environment[RunVariables.scratch] ?? nil { paths.append(.init(scratch, writable: true)) }
+        // Its role's home, lampd's own folder for it (E-K6).
+        if let home = invocation.environment[AgentHome.variable] ?? nil, home.hasPrefix("/") { paths.append(.init(home, writable: true)) }
         let fm = FileManager.default
         var out = invocation
         out.tool = bwrap

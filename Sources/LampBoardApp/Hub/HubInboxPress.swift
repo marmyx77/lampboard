@@ -59,10 +59,12 @@ extension HubInboxFeed {
         case .next: next()
         case .did: if act(id, .did) { checking = item(row).row.facts?.check?.command != nil ? id : nil }
         case .drop:
-            if act(id, .drop) { tell("Asked of \(Self.split(id)?.host ?? "its machine"). Dropped: nothing starts it again.") }
+            let declines = item(row).cardStep?.dropLabel == "Decline"
+            if act(id, .drop) { tell("Asked of \(Self.split(id)?.host ?? "its machine"). " + (declines ? "Declined: it does not run, and its agent is told." : "Dropped: nothing starts it again.")) }
         case .step:
-            // Asked once: the card goes when its machine says a newer run started.
-            if act(id, .step) { tell("Asked of \(Self.split(id)?.host ?? "its machine"). The card goes when a newer run starts.") }
+            // Asked once: the card goes when its machine says a newer run started, or, for an action, when it ran (A-I30).
+            let approves: Bool = { if case .approve? = item(row).cardStep { return true }; return false }()
+            if act(id, .step) { tell("Asked of \(Self.split(id)?.host ?? "its machine"). " + (approves ? "It runs once; what came of it shows on the card." : "The card goes when a newer run starts.")) }
         case .tick(let step, let on): act(id, .tick, step: step, on: on)
         case .snooze(let until): snooze(until: until)
         case .wake: act(id, .wake)

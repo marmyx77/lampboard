@@ -214,7 +214,10 @@ was skipped or cancelled.
 `source` is `timer`, `assignment`, `on_demand`, `automation`. `reason` is one of `WakeReason`
 (E-W2). `role` is a role, or `task:<execution>` for a task of no team. `holdReason` is one of
 `WakeAdmission.Hold`: `retry_off` and `stopped_by_person` wait for another cause or the
-person, the others for what they name.
+person, the others for what they name. A run that began and failed leaves what it carried
+`retry_off`, whatever its agent got to (one that could not start among them): only a retry
+takes it on. The person's `lampd retries on` takes up, at the next look and once, what was
+held so while the word was off (D410, E-W19).
 
 ### `work`
 

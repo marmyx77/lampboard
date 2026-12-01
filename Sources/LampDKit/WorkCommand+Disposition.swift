@@ -1,7 +1,8 @@
 // The disposition gate ported from Paperclip (github.com/paperclipai/paperclip),
 // server/src/routes/issues.ts (`assertAgentInReviewDisposition`, the valid review paths) at
 // dadbc495. MIT, Copyright (c) 2025 Paperclip AI. Changed: lampd's paths — a review the person
-// must give, a question or request this run asked, the person's own work, a check set on it.
+// must give, a question or request this run asked, the person's own work, a check set on it, the
+// work itself a question to the person that they did not hand over (their pending interaction).
 // See Ported/PAPERCLIP.md.
 import Foundation
 import LampBoardCore
@@ -10,7 +11,7 @@ import LampBoardCore
 extension WorkCommand {
 
     static let reviewPaths = ["a review the person must give (lampd item require)", "a question or request of this run's about it (lampd item new, lampd item request)",
-                              "the person's own work", "a check set on it (lampd item monitor)"]
+                              "the person's own work", "a check set on it (lampd item monitor)", "the work itself a question to the person, which only their answer settles"]
 
     /// Why a run may not send this to review; nil when somebody has the next step.
     static func noReviewPath(_ tx: StoreTransaction, _ item: String, run id: String, state: RegistroState) throws -> String? {
@@ -19,6 +20,9 @@ extension WorkCommand {
         if try !tx.query("SELECT 1 FROM requests WHERE sourceRun = ? AND state IN ('pending', 'accepted', 'answered')", [.text(id)]).isEmpty { return nil }
         let entry = state[item]
         if entry?.item.owner.role == nil { return nil }
+        // It asks the person and they did not hand it over: their answer is the next step (WorkCloser).
+        let handed = try tx.fact(item)["assignedBy"]?.text == WorkCaller.person.name
+        if let entry, entry.isOpen, entry.asksThePerson, entry.settleRefusal(holder: true, handedOver: handed) != nil { return nil }
         if let run = try tx.get(Engine.Run.self, id), let role = run.role, let from = run.startedAt,
            state.all.contains(where: { $0.isOpen && $0.item.author == role && $0.openedAt >= from && [ItemKind.question, .onlyYou].contains($0.item.kind) }) { return nil }
         return "invalid_issue_disposition: nobody would look at \(item) in review. First make one of these, then send it: " + reviewPaths.joined(separator: "; ")

@@ -93,6 +93,15 @@ public struct ItemReach: Sendable {
         return RegistroInbox(state: state, context: context)
     }
 
+    /// The Inbox as it travels to the person's devices, with the person's word on tidying (D420).
+    public static func payload(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInboxJSON.Payload {
+        var payload = RegistroInboxJSON.payload(inbox(paths: paths, state: state, now: now, heartbeat: heartbeat))
+        let tidy = TidyDesk(paths: paths)
+        payload.tidy = tidy.policy()
+        payload.tidyRoles = tidy.roles()
+        return payload
+    }
+
     static func context(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInbox.Context {
         let config = LampDConfig.load(paths.configFile).config
         let reach = ItemReach(paths: paths, state: state, config: config)
@@ -114,6 +123,7 @@ public struct ItemReach: Sendable {
         context.task = { [waited = reach.waitedBy] in waited[$0.item.id] }
         context.review = { reviews[$0.item.id] }
         context.files = { [files = ItemFiles(paths: paths)] in files.kept(item: $0.item.id) }
+        context.escalation = { [line = Escalations(paths: paths)] in line.place($0, now: now) }
         return context
     }
 
@@ -222,7 +232,7 @@ public struct ItemReach: Sendable {
 
     /// Whether an item's words go to this role of its project.
     func answers(_ role: String, for entry: RegistroState.Entry) -> Bool {
-        if let to = entry.ownerGoneTo { return to == role }
+        if let to = entry.ownerGoneTo { return AssignedWork.same(to, role, in: entry.item.owner.project) }
         return entry.item.owner.role.map { $0 == role } ?? (entry.item.owner.chain.isEmpty && teams.projects[entry.item.owner.project]?.director == role)
     }
 

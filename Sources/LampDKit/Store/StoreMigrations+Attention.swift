@@ -1,7 +1,7 @@
 import Foundation
 
 extension StoreMigrations {
-    /// Steps 85–89: lane 8, attention.
+    /// Steps 85–87: lane 8, attention (88–89 are lane last's).
     static let attention: [StoreMigration] = [
         // The key of the one card of an account's limit, claimed in the write that makes it (D369):
         // two that meet the same limit at the same moment take the same key.

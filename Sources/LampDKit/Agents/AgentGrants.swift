@@ -64,11 +64,19 @@ public struct AgentGrants {
 
     func grant(_ team: TeamsConfig.Team, adapter: TaskAdapter) -> AgentGrant? {
         let ownCommand = adapter == .command || adapter == .process
-        return grant(adapter: adapter, command: ownCommand ? team.command : nil, settings: team.settings, configDir: adapter == .claude ? nil : team.configDir)
+        return grant(adapter: adapter, command: ownCommand ? team.command : Self.program(adapter, team.settings), settings: team.settings,
+                     configDir: adapter == .claude ? nil : team.configDir)
     }
 
     func grant(_ spec: TaskSpec) -> AgentGrant? {
-        grant(adapter: spec.adapter, command: spec.command, settings: spec.settings, configDir: spec.adapter == .claude ? nil : spec.configDir)
+        grant(adapter: spec.adapter, command: spec.command ?? Self.program(spec.adapter, spec.settings), settings: spec.settings,
+              configDir: spec.adapter == .claude ? nil : spec.configDir)
+    }
+
+    /// A built-in agent's own program, when the settings name one: what is let is that file as it is.
+    static func program(_ adapter: TaskAdapter, _ settings: [String: Engine.JSON]?) -> String? {
+        guard adapter == .nous, case .string(let path)? = settings?["program"] else { return nil }
+        return path
     }
 
     /// Nil when its executable cannot be read.

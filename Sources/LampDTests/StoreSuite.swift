@@ -10,16 +10,16 @@ enum StoreSuite {
 
     static let t0 = StoreChild.t0
 
-    /// Two steps no release has, for a migration to be caught in the middle of.
+    /// Two steps no release has, above every lane's range, for a migration to be caught in the middle of.
     static let later = [
-        StoreMigration(90, "a later one", "CREATE TABLE later (id TEXT PRIMARY KEY NOT NULL) STRICT; CREATE INDEX laterById ON later(id); INSERT INTO later VALUES ('one');"),
-        StoreMigration(91, "the one after", "ALTER TABLE later ADD COLUMN more TEXT;"),
+        StoreMigration(990, "a later one", "CREATE TABLE later (id TEXT PRIMARY KEY NOT NULL) STRICT; CREATE INDEX laterById ON later(id); INSERT INTO later VALUES ('one');"),
+        StoreMigration(991, "the one after", "ALTER TABLE later ADD COLUMN more TEXT;"),
     ]
 
     /// The steps this lampd has, every lane's: no case counts them.
     static let steps = StoreMigrations.all.map(\.number)
     /// A step no lane has, below `later`'s: the highest free one.
-    static let free = (1..<90).last { !steps.contains($0) }!
+    static let free = (1..<990).last { !steps.contains($0) }!
 
     static func home() -> LampDPaths {
         let path = NSTemporaryDirectory() + "store-\(UUID().uuidString)"
@@ -165,7 +165,7 @@ enum StoreSuite {
             with(t) { p in
                 try seed(try Store.open(p, migrations: StoreMigrations.all + later), ["a"])
                 let newer = error { _ = try Store.open(p) }
-                t.expect(newer == .newer(unknown: [90, 91], path: Store.file(p)), "\(String(describing: newer))")
+                t.expect(newer == .newer(unknown: [990, 991], path: Store.file(p)), "\(String(describing: newer))")
                 t.expect(EngineHealth.refusal(p)?.contains("newer lampd") == true, "the engine says why")
                 // And what uses it: no task is started, no wake let go; what is shown comes from the files.
                 let ledger = TaskLedger(paths: p)
@@ -217,9 +217,9 @@ enum StoreSuite {
             with(t) { p in
                 try seed(try Store.open(p), ["a"])
                 let store = try Store.open(p, migrations: StoreMigrations.all + later)
-                t.expectEqual(try store.appliedSteps(), steps + [90, 91], "both")
+                t.expectEqual(try store.appliedSteps(), steps + [990, 991], "both")
                 let copies = try FileManager.default.contentsOfDirectory(atPath: Store.backups(p))
-                t.expect(copies.count == 1 && copies[0].hasSuffix("-before-90.db"), "\(copies)")
+                t.expect(copies.count == 1 && copies[0].hasSuffix("-before-990.db"), "\(copies)")
                 let copy = try SQLiteConnection(path: Store.backups(p) + "/" + copies[0], create: false)
                 t.expectEqual(try copy.run("SELECT number FROM migrations").compactMap { $0["number"]?.int }.sorted(), steps, "as it was")
                 t.expectEqual(try copy.run("SELECT id FROM runs").compactMap { $0["id"]?.text }, ["a#1"], "with its rows")
@@ -227,8 +227,8 @@ enum StoreSuite {
                 t.expectEqual(try FileManager.default.contentsOfDirectory(atPath: Store.backups(p)).filter { $0.hasSuffix(".db") }.count, 1, "opened again, nothing is applied")
                 // A step of another lane's, with a lower number, coming after: applied, gaps and all.
                 let late = StoreMigration(free, "late", "CREATE TABLE late (id TEXT PRIMARY KEY NOT NULL) STRICT;")
-                t.expectEqual(try Store.open(p, migrations: StoreMigrations.all + [late] + later).appliedSteps(), (steps + [free, 90, 91]).sorted(), "a lower number, later")
-                let wrong = StoreMigration(95, "wrong", "CREATE TABLE half (id TEXT); INSERT INTO nowhere VALUES (1);")
+                t.expectEqual(try Store.open(p, migrations: StoreMigrations.all + [late] + later).appliedSteps(), (steps + [free, 990, 991]).sorted(), "a lower number, later")
+                let wrong = StoreMigration(995, "wrong", "CREATE TABLE half (id TEXT); INSERT INTO nowhere VALUES (1);")
                 t.expect(error { _ = try Store.open(p, migrations: StoreMigrations.all + [late] + later + [wrong]) } != nil, "refused")
                 let after = try Store.open(p, migrations: StoreMigrations.all + [late] + later)
                 t.expect(try after.read { try $0.query("SELECT 1 FROM sqlite_schema WHERE name = 'half'") }.isEmpty, "none of it stays")

@@ -73,8 +73,20 @@ extension Decision {
         case .unblock:
             out.removes = e.names("removes", 1...100, max: 255) ?? []
             if !e.has("removes") { e.fail("removes", "is needed") }
+        case .archive:
+            // theirs: server/src/routes/decisions.ts (archive-proposals: at most 50, each with its reason) at dadbc495
+            out.cards = e.objects("cards", 1...InboxTidy.proposalMost) { c, _ in card(c) }
+            if !e.has("cards") { e.fail("cards", "is needed") }
+            e.unique("cards", out.cards.map(\.item), "A card is named once")
+            if out.cards.first?.item != item { e.fail("item", "is the first card's") }
+            if staleness != .strict { e.fail("staleness", "is strict: cards are put away as they were proposed") }
         }
         return out
+    }
+
+    private static func card(_ c: RequestShape) -> DecisionEffect.Card {
+        DecisionEffect.Card(item: c.text("item", max: 255, min: 1, needed: true) ?? "", reason: c.text("reason", max: 500, min: 1, needed: true) ?? "",
+                            ticked: c.flag("ticked") ?? true)
     }
 
     private static func draft(_ d: RequestShape) -> DecisionEffect.Draft {

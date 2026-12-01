@@ -25,8 +25,11 @@ extension RoutineDesk {
 
     /// A call on an address: judged, written down, and a run received of it. It
     /// starts nothing: what carries runs out is asked for apart.
-    /// - Parameter causedBy: the engine's run that made the call, when its token said so.
-    public func call(_ address: String, _ call: WebhookAuth.Call, scope: KeyScope = .trigger, causedBy: String? = nil) throws -> Answer {
+    /// - Parameters:
+    ///   - causedBy: the engine's run that made the call, as a caller of this process knows it.
+    ///   - sourceRunToken: the token of the run that made the call (`sourceRunHeader`): a run of the
+    ///     routine's project that goes on is its cause; any other token is refused before work is made (T-R24).
+    public func call(_ address: String, _ call: WebhookAuth.Call, scope: KeyScope = .trigger, causedBy: String? = nil, sourceRunToken: String? = nil) throws -> Answer {
         guard RoutineKeys.isAddress(address), let id = try store.read({ try $0.query("SELECT \"trigger\" AS t FROM routineTriggerDetails WHERE publicId = ?", [.text(address)]).first?["t"]?.text }),
               let t = try trigger(id), t.kind == .webhook, let routine = try routine(t.routine) else { return .no(404, "Routine trigger not found") }
         let d = try detail(trigger: id)
@@ -48,7 +51,14 @@ extension RoutineDesk {
         if delivery.ignored { return .said("ignored") }
         let isTest = try d.testing || tested(id, delivery.key)
         if isTest { return try test(id, delivery, at) }
-        return try receive(routine, t, delivery, scope, causedBy, at)
+        // What the body says of who caused it is the sender's word, and not read (theirs: provenance is the token's alone).
+        switch creationRun(sourceRunToken, routine: routine) {
+        case .failure(let refusal):
+            try store.write { try record($0, id, .rejected, at, why: "its run token: \(refusal.description)") }
+            return .no(refusal.status, refusal.description)
+        case .success(let run):
+            return try receive(routine, t, delivery, scope, run ?? causedBy, at)
+        }
     }
 
     /// The last call there was: in test the real one is carried along.

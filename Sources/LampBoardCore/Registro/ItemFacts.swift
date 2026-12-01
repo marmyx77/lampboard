@@ -83,6 +83,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     }
 
     public var openedAt: Date
+    /// Who a role's blocked item went up to, and who has it now (T-C15); absent from an older `lampd`.
+    public var passedUp: String?
     /// The stable name of who answers for it, and its short one.
     public var owner: String
     public var ownerName: String
@@ -155,6 +157,10 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     /// Put away until it changes: when, and by whom.
     public var archivedAt: Date?
     public var archivedBy: String?
+    /// Put away by an agent, or on its proposal (D420): why, in which run, by which road.
+    public var archivedWhy: String?
+    public var archivedRun: String?
+    public var archivedHow: String?
     /// Never put away by itself; else when it will be.
     public var kept: Bool?
     public var archivesAt: Date?
@@ -275,6 +281,9 @@ extension ItemFacts {
         facts.cameBackAt = entry.cameBackAt
         facts.archivedAt = entry.archive?.at
         facts.archivedBy = entry.archive?.by
+        facts.archivedWhy = entry.archive?.why
+        facts.archivedRun = entry.archive?.run
+        facts.archivedHow = entry.archive?.how
         facts.kept = entry.keptAt == nil ? nil : true
         facts.archivesAt = entry.archivesAt.flatMap { context.now.timeIntervalSince(entry.changedAt) >= ItemArchive.agingAfter ? $0 : nil }
         facts.waiting = item.waiting?.rawValue
@@ -480,7 +489,13 @@ extension ItemFacts {
         if entry.isOpen, let step = CardStep.of(item), context.proven(item) {
             if step.runs { out.append(.step) }
             // «Drop it» beside the step of a run's card (mock 2).
-            if step.task != nil { out.append(.drop) }
+            if step.drops { out.append(.drop) }
+        }
+        // An ask-first action is approved or declined, never done, given or answered in words (A-I30).
+        if case .approve? = CardStep.of(item) {
+            let undecided: Set<RegistroAction.Verb> = [.give, .done, .did, .answer, .snooze]
+            out.removeAll { undecided.contains($0) }
+            return out
         }
         let undoable = item.kind == .decided && session != nil
         switch row.section {

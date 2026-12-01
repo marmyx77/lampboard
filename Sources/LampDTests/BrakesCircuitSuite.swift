@@ -1,0 +1,300 @@
+import Foundation
+import LampBoardCore
+@testable import LampDKit
+import TestKit
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(Darwin)
+import Darwin
+#endif
+
+/// The brakes, with real processes (E-W19, D410): `lampd serve` itself, a `systemd-run` that is
+/// a script, and a stand-in agent that fails every time. What a storm is, counted on the clock:
+/// so many runs of one role on one piece of work in so many seconds. Retries off unless the
+/// case turns them on, as they come.
+enum BrakesCircuitSuite {
+
+    static let t0 = WorkF.t0
+
+    /// A team of a director, dev and qa, run by the stand-in; a lampd serving it, looking every second.
+    final class Box {
+        let c: CostCircuit
+        var p: LampDPaths { c.paths }
+        private var service: Process?
+
+        /// - Parameter starts: false, the agent is not executable: each run of it cannot start.
+        init?(_ t: Assertions, starts: Bool = true) {
+            guard let c = CostCircuit.make(t) else { return nil }
+            self.c = c
+            ExecutorSuite.config(c.paths, #"{"executor":true,"registro":true,"teams":["shop"],"probeInterval":1}"#)
+            agent(executable: starts)
+            let team = #"{"shop":{"mode":"org","director":"ceo","account":"default","folder":"\#(c.folder)","adapter":"command","command":"\#(c.home)/bin/agent","roles":["ceo","dev","qa"]}}"#
+            TeamSuite.teams(c.paths, team)
+            AgentGrants(paths: c.paths).seed(now: Date())
+            CheckoutSuite.letRoles(c.paths, TeamsConfig.load(c.paths.teamsFile).projects["shop"]!, ["dev", "qa"])
+            for id in ["a20", "b20", "a21", "b21", "c22"] { WorkF.item(c.paths, id, at: Date()) }
+            try? Store.open(c.paths).write { try $0.set(RoleSwitch.name(project: "shop"), to: RoleSwitch.on, by: "person") }
+        }
+
+        deinit {
+            stop()
+            c.remove()
+        }
+
+        /// The stand-in: it fails every time. Woken about a20, it first takes it and says it waits for
+        /// b20 again, as a role that could not get on would.
+        func agent(executable: Bool = true) {
+            let body = """
+                #!/bin/bash
+                export HOME='\(c.home)' LAMPBOARD_HOME='\(c.home)'
+                spec=$(cat)
+                echo "$(date +%s.%N) $LAMPBOARD_TASK_ID" >> '\(c.home)/agent.log'
+                for pair in a20:b20; do
+                  item=${pair%%:*}; on=${pair##*:}
+                  case "$spec" in *"$item"*)
+                    '\(c.binary)' work take --item "$item" >> '\(c.home)/agent.said' 2>&1
+                    '\(c.binary)' work block --item "$item" --on "$on" >> '\(c.home)/agent.said' 2>&1;;
+                  esac
+                done
+                printf '{"id":"%s","outcome":"fail","text":"box no","session":null,"failure":{"category":"other","detail":"box no"},"tokens":{"input":30,"cacheWrite":0,"cacheRead":0,"output":5,"calls":1},"products":[],"costUsd":0}\\n' "$LAMPBOARD_TASK_ID"
+                exit 1
+
+                """
+            _ = FileManager.default.createFile(atPath: c.home + "/bin/agent", contents: Data(body.utf8), attributes: [.posixPermissions: executable ? 0o755 : 0o644])
+        }
+
+        func serve() {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", "exec \"$0\" serve >> \"$1\" 2>&1", c.binary, c.home + "/serve.log"]
+            process.environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_CLAUDE_ENGINE": "cli",
+                                   "LAMPD_SYSTEMD_RUN": c.home + "/bin/systemd-run", "LAMPD_SYSTEMCTL": c.home + "/bin/systemctl", "TZ": "UTC"]
+            process.standardInput = FileHandle.nullDevice
+            try? process.run()
+            service = process
+        }
+
+        func stop() {
+            guard let service, service.isRunning else { return }
+            kill(service.processIdentifier, SIGTERM)
+            if !c.until(15, { !service.isRunning }) { kill(service.processIdentifier, SIGKILL) }
+            service.waitUntilExit()
+            self.service = nil
+        }
+
+        @discardableResult
+        func person(_ words: [String]) -> String {
+            let out = c.lampd(words)
+            return "[\(out.code)] " + out.out + out.err
+        }
+
+        /// The runs of a role about a piece of work, or of every piece, oldest first.
+        func runs(_ role: String, _ item: String? = nil) -> [Engine.Run] {
+            (try? Store.open(p).read { tx in
+                try tx.all(Engine.Run.self, where: "project = 'shop' AND role = ?", [.text(role)], order: "createdAt, n").filter { run in
+                    try item == nil || tx.get(Engine.Execution.self, run.execution)?.item == item
+                }
+            }) ?? []
+        }
+
+        func wakes(_ role: String, _ item: String) -> [String] {
+            ((try? Store.open(p).read { try $0.all(Engine.Wake.self, where: "project = 'shop' AND role = ? AND item = ?", [.text(role), .text(item)], order: "requestedAt, rowid") }) ?? [])
+                .map { "\($0.reason) \($0.state.rawValue)\($0.holdReason.map { "(\($0))" } ?? "")" }
+        }
+
+        /// What it did, to read when a case is red.
+        var said: String {
+            let lines = { (name: String) in ((try? String(contentsOfFile: self.c.home + "/" + name, encoding: .utf8)) ?? "").split(separator: "\n").suffix(12).joined(separator: "\n") }
+            return "agent:\n\(lines("agent.said"))\nserve:\n\(lines("serve.log"))"
+        }
+
+        /// Watches for so long, and says the runs of a role on a piece of work that began in it.
+        func watch(_ seconds: TimeInterval, _ role: String, _ item: String? = nil) -> [Engine.Run] {
+            let before = Set(runs(role, item).map(\.id))
+            usleep(UInt32(seconds * 1_000_000))
+            return runs(role, item).filter { !before.contains($0.id) }
+        }
+    }
+
+    static func with(_ t: Assertions, starts: Bool = true, _ body: (Box) throws -> Void) {
+        guard let box = Box(t, starts: starts) else { return }
+        do { try body(box) } catch { t.fail("threw: \(error)") }
+    }
+
+    static func line(_ runs: [Engine.Run]) -> String {
+        runs.map { "\($0.id) \($0.state.rawValue)\($0.errorCode.map { " " + $0 } ?? "")" }.joined(separator: ", ")
+    }
+
+    /// Runs of qa on a piece of work, once the person has given it and what it waits for has ended.
+    static func given(_ b: Box, _ item: String, waitsFor other: String? = nil) {
+        b.serve()
+        if let other { b.person(["work", "depends", "--item", item, "--on", other]) }
+        b.person(["work", "assign", "--item", item, "--to", "qa"])
+        if let other {
+            usleep(3_000_000)
+            b.c.close(other)
+        }
+    }
+
+    static let suite = TestSuite("lampd: the brakes, with real processes and an agent that always fails", [
+
+        // The collaudo box on 472cc8cf: 13 runs of qa in two minutes, one every 8 s, each «released»,
+        // each admitted work.automatic: what the person gave, and what it waited for ended, went again
+        // at once after every run that failed before its agent did anything.
+        // Theirs says why the breaker is there: «one production task ran 11,000+ failed runs this way».
+        // theirs: server/src/services/recovery/dependency-wake-circuit-breaker.ts#decideDependencyWakeCircuit at dadbc495
+        TestCase("E-W19 storm: what it waited for ended, its role's run fails; retries off, no second run of it in 30 s") { t in
+            with(t, starts: false) { b in
+                given(b, "a20", waitsFor: "b20")
+                let storm = b.watch(30, "qa", "a20")
+                t.expect(!storm.isEmpty, "it ran once: \(b.wakes("qa", "a20"))\n\(b.said)")
+                t.expect(storm.count <= 1, "\(storm.count) runs of qa on a20 in 30 s: \(line(storm))\n\(b.wakes("qa", "a20"))")
+                t.expect(b.wakes("qa", "a20").allSatisfy { $0.hasSuffix("held(retry_off)") }, "what woke it waits for the person: \(b.wakes("qa", "a20"))")
+            }
+        },
+
+        TestCase("E-W19: a role's run that fails and says its work waits again for what has ended: woken by nothing, retries off") { t in
+            with(t) { b in
+                given(b, "a20", waitsFor: "b20")
+                let runs = b.watch(30, "qa", "a20")
+                t.expectEqual(runs.count, 1, "\(line(runs))\n\(b.wakes("qa", "a20"))\n\(b.said)")
+                t.expect(b.said.contains("a20 waits for b20"), b.said)
+            }
+        },
+
+        TestCase("could_not_start, retries off: not tried again by itself; what woke it waits for the person") { t in
+            with(t, starts: false) { b in
+                given(b, "c22")
+                let runs = b.watch(30, "qa", "c22")
+                t.expectEqual(runs.map { $0.errorCode ?? "-" }, ["could_not_start"], "\(line(runs))\n\(b.wakes("qa", "c22"))")
+                t.expect(b.wakes("qa", "c22").allSatisfy { $0.hasSuffix("held(retry_off)") }, "\(b.wakes("qa", "c22"))")
+            }
+        },
+
+        // A spawn error is theirs a bootstrap failure, providerWorkStarted false, and its lane the preparation's.
+        // theirs: server/src/adapters/process/execute.ts#executeProcess at dadbc495
+        // theirs: server/src/services/heartbeat/retries.ts#usesServerRestartLane at dadbc495
+        TestCase("could_not_start, retries on: as theirs, the preparation lane: tried again at once, then thirty seconds after; never at every look") { t in
+            with(t, starts: false) { b in
+                b.person(["retries", "on"])
+                given(b, "c22")
+                let runs = b.watch(20, "qa", "c22")
+                let ran = runs.filter { $0.state != .scheduled }
+                t.expectEqual(ran.map { $0.errorCode ?? "-" }, ["could_not_start", "could_not_start"], "the first, and once at once: \(line(runs))")
+                t.expectEqual(ran.last?.lane, .preparation, "\(line(runs))")
+                let next = runs.first { $0.state == .scheduled }
+                t.expectEqual(next?.lane, .preparation, "\(line(runs))")
+                let wait = next.flatMap { run in run.notBefore.map { $0.timeIntervalSince(run.createdAt) } } ?? 0
+                t.expect(wait >= 24 && wait <= 36, "thirty seconds, within a fifth: \(wait)")
+            }
+        },
+
+        // D410: «With it off, all of them are written, held, and wait for the person»; on, they go.
+        TestCase("D410: what a failed run left held while retries were off is taken up at the next look once the person says on, once") { t in
+            with(t) { b in
+                given(b, "a21")
+                t.expect(b.c.until(30) { b.runs("qa", "a21").contains { $0.state.isEnded } && b.wakes("qa", "a21").allSatisfy { $0.hasSuffix("held(retry_off)") } },
+                         "failed, its wakes held: \(b.wakes("qa", "a21"))\n\(b.said)")
+                let before = b.runs("qa", "a21").count
+                b.person(["retries", "on"])
+                t.expect(b.c.until(20) { b.runs("qa", "a21").count > before }, "taken up: \(b.wakes("qa", "a21"))")
+                let again = b.watch(20, "qa", "a21")
+                t.expect(again.isEmpty, "once: its own failure is not taken up again by itself: \(line(again))")
+            }
+        },
+    ])
+
+    // theirs: server/src/services/recovery/task-automatic-attempts.ts#taskAutomaticAttempts at dadbc495
+    // theirs: server/src/services/recovery/assigned-work-invariant.ts#CONTINUATION_CAP at dadbc495
+    static let cap = TestSuite("lampd: a piece of work tried again and again", [
+        TestCase("E-W19, E-T9: a role whose run on a piece of work failed starts on it again by itself six times in an hour, whatever wakes it; the seventh waits") { t in
+            WorkF.with(t) { p in
+                CheckoutSuite.team(p, items: ["i1"])
+                try Store.open(p).write { try $0.set(RoleSwitch.name(project: "shop"), to: RoleSwitch.on, by: "person") }
+                _ = WorkCommand.run(["assign", "--item", "i1", "--to", "qa"], paths: p, caller: .person, now: t0)
+                let m = RetrySuite.machine(p)
+                m.control.other = .inactive
+                // Each woken by what it waited for, which ended again: no repair, no card, lampd's own wake.
+                func run(_ n: Int, state: RunState) throws {
+                    let id = "w\(n)"
+                    try Store.open(p).write { tx in
+                        var record = TaskRecord(id: id, spec: RunSuite.spec(p, id), origin: .auto, team: .init(project: "shop", role: "qa"), status: .ready, at: t0)
+                        record.item = "i1"
+                        try tx.put(record)
+                        var row = Engine.Run(execution: id, n: 1, project: "shop", role: "qa", state: state, unit: "lampboard-task-\(id)", account: "a", at: t0 + Double(n) * 60)
+                        row.queuedAt = row.createdAt
+                        if state != .queued { row.startedAt = row.createdAt; row.endedAt = row.createdAt + 5 }
+                        try tx.insert(row)
+                        if state != .queued { try tx.note(run: row.id, kind: RetryDesk.automaticKind, sourceEvent: RetryDesk.automaticKind, by: "check") }
+                        let wake = WakeDesk.make(.init(project: "shop", role: "qa"), .blockersResolved, source: .automation, item: "i1", by: .lampd, "work",
+                                                 key: "dependency:i1:\(n)", at: row.createdAt)
+                        try tx.insert(wake)
+                        try WakeDesk.attach(tx, wake, to: row.id)
+                    }
+                }
+                try run(1, state: .failed)
+                for n in 2...7 {
+                    try run(n, state: .queued)
+                    m.executor.dispatchDue(now: t0 + Double(n) * 60 + 1, enabled: ["shop"])
+                    t.expectEqual(m.launcher.units.count, n - 1, "the \(n)th goes: \(m.runs().map { "\($0.id) \($0.state) \($0.errorCode ?? "") \($0.detail ?? "")" })")
+                    try Store.open(p).write { try $0.query("UPDATE runs SET state = 'failed', startedAt = ?, endedAt = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + Double(n) * 60 + 1)), .text(EngineRowCodec.stamp(t0 + Double(n) * 60 + 2)), .text("w\(n)#1")]) }
+                }
+                try run(8, state: .queued)
+                m.executor.dispatchDue(now: t0 + 1200, enabled: ["shop"])
+                t.expectEqual(m.launcher.units.count, 6, "the seventh try in an hour waits")
+                t.expectEqual(m.runs().first { $0.execution == "w8" }?.state, .queued, "waiting, not given up")
+                m.executor.dispatchDue(now: t0 + 120 + 3600 + 1, enabled: ["shop"])
+                t.expectEqual(m.launcher.units.count, 7, "when the oldest leaves the hour")
+            }
+        },
+
+        // theirs: server/src/__tests__/heartbeat-issue-liveness-escalation.test.ts › heartbeat issue graph liveness escalation › wakes again once the failure backoff has passed
+        TestCase("E-W19, D410: retries off, a role whose run failed after what it waited for ended is not woken by it again, at 1, 5 or 25 minutes; the person's word on asks once") { t in
+            WorkCausesSuite.with(t, automatic: false) { s in
+                _ = s.person(["assign", "--item", "b", "--to", "cto", "--backlog"])
+                WorkCausesSuite.waiting(s, "a", "qa", on: ["b"], by: "shop/ceo")
+                s.close("b")
+                try Store.open(s.p).write { try $0.query("UPDATE work SET state = 'todo' WHERE item = 'b'") }
+                func count() -> Int { WorkCausesSuite.resolved(s, "qa").count }
+                var seen = 0, starts = 0
+                let begun = s.now
+                // Every ten seconds for two hours: each run fails, and another says it waits again.
+                while s.now < begun + 7200 {
+                    s.now += 10
+                    s.m.look(s.now)
+                    guard count() > seen else { continue }
+                    seen = count()
+                    starts += 1
+                    try Store.open(s.p).write { tx in
+                        try tx.query("UPDATE wakes SET state = 'cancelled' WHERE role = 'qa' AND state <> 'cancelled'")
+                        try tx.query("UPDATE runs SET state = 'cancelled' WHERE role = 'qa' AND state IN ('queued', 'launching', 'launched')")
+                        let id = "f\(seen)"
+                        var row = Engine.Execution(id: id, origin: "auto", status: "failed", spec: ExecutorSuite.spec(s.p, id: id), createdAt: s.now, updatedAt: s.now)
+                        row.project = "shop"; row.role = "qa"; row.item = "a"
+                        try tx.insert(row)
+                        var run = Engine.Run(execution: id, n: 1, project: "shop", role: "qa", state: .failed, unit: id, account: "a", at: s.now)
+                        // Ended after what it waited for did, as a run woken by it.
+                        run.startedAt = s.now
+                        run.endedAt = s.now + 1
+                        try tx.insert(run)
+                        try tx.query("UPDATE work SET state = 'blocked' WHERE item = 'a'")
+                        try tx.fact("a", [("blockedAt", .text(EngineRowCodec.stamp(s.now))), ("blockedBy", .text("shop/ceo"))])
+                    }
+                }
+                t.expectEqual(starts, 1, "woken once, by what ended; its failure waits for the person: \(WorkCausesSuite.resolved(s, "qa"))")
+                s.put(RetrySwitch.name)
+                s.m.executor.brakes = Set(RetrySwitch.Brake.allCases)
+                s.now += 10
+                s.m.look(s.now)
+                t.expectEqual(count(), seen + 1, "on: asked again, its wait long past")
+            }
+        },
+    ])
+}
+
+extension CostCircuit {
+    /// The item closed in the Registro, as the person or a role's word would.
+    func close(_ item: String) { try? RegistroStore(paths: paths).append([RegistroEvent(at: Date(), .resolved(item: item, by: "dev", result: nil))]) }
+}

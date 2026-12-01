@@ -75,12 +75,14 @@ public struct WakePayload: Codable, Equatable, Sendable {
     }
 
     /// What a digest of the project's items says to a role, as data.
-    public static func of(_ state: RegistroState, project: String, role: String, since: Date?, digest: [String]) -> WakePayload {
+    /// - Parameter addressed: whether a blocked item is this role's to answer now (T-C15).
+    public static func of(_ state: RegistroState, project: String, role: String, since: Date?, digest: [String],
+                          addressed: (RegistroState.Entry) -> Bool = { _ in true }) -> WakePayload {
         func item(_ entry: RegistroState.Entry, _ why: String, answer: String? = nil) -> Item {
             Item(id: entry.item.id, kind: entry.item.kind.rawValue, title: Untrusted.line(entry.item.title), why: why, answer: answer.map(Untrusted.line))
         }
         let mine = state.all.filter { $0.item.owner.project == project }
-        var out = mine.filter { $0.isOpen && $0.item.kind == .blocked && $0.directorNote == nil }.map { item($0, "blocked") }
+        var out = mine.filter { $0.isOpen && $0.item.kind == .blocked && $0.directorNote == nil && addressed($0) }.map { item($0, "blocked") }
         out += mine.filter { $0.isOpen && $0.ownerGoneTo != nil && $0.ownerGoneTo != "you" }.map { item($0, "passed") }
         out += mine.filter { RegistroDigest.givenToDirector($0, director: role) }.map { item($0, "given") }
         out += RegistroDigest.answered(state, project: project, since: since).map { item($0, "answered", answer: $0.answer) }

@@ -98,6 +98,16 @@ public enum LampDArguments {
         Verb(path: ["item", "reopen"], values: ["item", "device"], usage: "item reopen --item id"),
         Verb(path: ["item", "archive"], values: ["item", "device"], usage: "item archive --item id --device d   (the person puts it away until it changes)"),
         Verb(path: ["item", "restore"], values: ["item", "device"], usage: "item restore --item id   (what was put away, back)"),
+        // An agent's tidying of the person's cards, and the person's word on it (D420).
+        Verb(path: ["item", "tidy", "policy"], values: ["mode", "allow"], repeated: ["allow"],
+             usage: "item tidy policy [--mode open|allowlist|disabled [--allow project/role]…]   (whether agents may put the person's cards away; setting it is the person's alone)"),
+        Verb(path: ["item", "tidy", "archive"], values: ["item", "reason"], freeText: true,
+             usage: "item tidy archive --item id --reason <why>   (an agent puts a card of the person's away, under their policy; it comes back when it changes)"),
+        Verb(path: ["item", "tidy", "restore"], values: ["item"], usage: "item tidy restore --item id   (an agent brings back a card it put away)"),
+        Verb(path: ["item", "tidy", "propose"], values: ["project", "cards"], freeText: true,
+             usage: "item tidy propose --project p --cards '{\"cards\":[{\"item\":\"id\",\"reason\":\"why\"}]}'|-   (at most 50 cards; the person chooses which)"),
+        Verb(path: ["item", "tidy", "candidates"], values: ["project", "stale-days"],
+             usage: "item tidy candidates --project p [--stale-days 60]   (each open card in one bucket: A and B proposed ticked, C unticked, D kept)"),
         Verb(path: ["item", "keep"], values: ["item", "device"], usage: "item keep --item id   (never put away by itself)"),
         Verb(path: ["item", "unread"], values: ["item", "device"], usage: "item unread --item id   (its dot again)"),
         Verb(path: ["item", "decide-by"], values: ["item", "by", "as", "device"], usage: "item decide-by --item id --by today|this_week|whenever|yyyy-MM-dd [--as <who you are>]"),
@@ -311,6 +321,11 @@ public enum LampDArguments {
         Verb(path: ["stop"], values: ["project"], usage: "stop [--project p]   (every agent, or one project's team; a turn already running is not interrupted)"),
         Verb(path: ["resume"], values: ["project"], usage: "resume [--project p]"),
         Verb(path: ["retries"], words: 0...1, known: ["on", "off", "status"], usage: "retries [on|off]   (lampd tries failed and lost work again by itself, within its brakes; the person's word)"),
+        Verb(path: ["workspace", "show"], values: ["project"], flags: ["json"], usage: "workspace show --project p [--json]   (a project's setup and services: off, on or changed, what ran, what is red)"),
+        Verb(path: ["workspace", "allow"], values: ["project"], usage: "workspace allow --project p   (yours alone: lets the setup .lampboard/workspace.json says now run around its roles' runs)"),
+        Verb(path: ["workspace", "off"], values: ["project"], usage: "workspace off --project p   (yours alone)"),
+        Verb(path: ["workspace", "log"], values: ["project", "run"], usage: "workspace log --project p [--run r]   (every command and service, and the faults)"),
+        Verb(path: ["workspace", "sweep"], usage: "workspace sweep   (what a crashed run left: stopped, its ports given back, each said)"),
         Verb(path: ["away"], words: 1...1, known: ["on", "off"], usage: "away on|off"),
         Verb(path: ["agents"], flags: ["runs", "json"], usage: "agents [--runs [--json]]"),
         Verb(path: ["agents", "allow"], values: ["agent", "project", "role"],
@@ -320,7 +335,7 @@ public enum LampDArguments {
              usage: "agents test --spec <file.json> [--no-hello] [--json]   (starts the agent once and spends; --no-hello does not)"),
         Verb(path: ["version"], usage: "version"),
         Verb(path: ["--version"], usage: "--version"),
-    ] + CatalogCommand.verbs + SkillCommand.verbs + TeamFolderCommand.verbs + RoutineCommand.verbs + InterviewCommand.verbs
+    ] + CatalogCommand.verbs + SkillCommand.verbs + TeamFolderCommand.verbs + RoutineCommand.verbs + InterviewCommand.verbs + AskFirstCommand.verbs
 
     /// The verb's row and its own arguments; `item --kind …` is `item new`, `voce` is `item`.
     static func find(_ arguments: [String]) -> (verb: Verb, rest: [String])? {

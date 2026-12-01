@@ -412,7 +412,7 @@ public struct ItemWords: Sendable {
         var out: [String] = []
         if row.section == "needsYou", row.count > 1 { out.append("Asked \(row.count) times.") }
         if let gone = row.ownerGoneTo { out.append("Owner gone: its agent is no longer running. This item goes to \(gone).") }
-        if let note = row.directorNote { out.append("The manager: \(note)") }
+        if let note = row.directorNote { out.append("The manager: \(note)") } else if let up = row.facts?.passedUp { out.append(up) }
         if row.directorUnseen { out.append("The manager has not seen this: it is not answering.") }
         return out
     }

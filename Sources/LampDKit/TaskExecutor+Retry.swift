@@ -129,7 +129,7 @@ extension TaskExecutor {
         if let why = Concurrency.full(try RetryDesk.counts(tx, run, record)) { return why }
         guard try RetryDesk.isAutomatic(tx, run) else { return nil }
         if let limit = try LimitDesk.limit(tx, account: run.account, model: record.spec.model, now: tx.at) { return AccountLimit.words(limit) }
-        let repair = try RetryDesk.isRepair(tx, run)
+        let repair = try RetryDesk.isRepair(tx, run) || RetryDesk.isRepeat(tx, run)
         let card = try RetryDesk.isCardStart(tx, run)
         // What nothing scheduled is counted here: recovery's, an agent's, a role's cards' (E-T9, D329).
         // The person's word waiting behind it: the role goes now, and the word after it (D329).

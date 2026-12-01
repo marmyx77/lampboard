@@ -132,6 +132,8 @@ public final class LampDService: @unchecked Sendable {
     }
 
     private func lookOnce() {
+        // What runs asked first since the last look, sealed with lampd's key and carded (A-I30).
+        _ = try? AskFirstDesk(paths: paths).seal()
         let look = probe.look()
         if let problem = look.problem { log.write("look: \(problem)") }
         source.absorb(look)

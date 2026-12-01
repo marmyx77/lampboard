@@ -116,7 +116,8 @@ extension RequestCard {
             out.append(CardNote(.warn, .know, "\(about?.name ?? "It") changed after this question", "Nothing was approved, and a yes to it is off. Ask \(name) on what is there now.",
                                 button: ("Ask \(name) again", .askAgain)))
         }
-        if let first = movedItems.first {
+        // A proposal to put cards away says it in its own words, above its cards (D420).
+        if let first = movedItems.first, !isTidy {
             let off = options.filter { $0.off != nil }.count
             out.append(CardNote(.warn, .know, "\(title(first)) changed after this was proposed",
                                 off == 0 ? "No choice depends on it as it was." : "\(off == 1 ? "One choice is" : "\(off) choices are") off until \(name) proposes again.",

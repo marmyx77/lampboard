@@ -126,6 +126,7 @@ public struct TaskSpec: Codable, Sendable, Equatable {
         case .http: return HTTPTaskRun.problem(self)
         case .codex: return CodexInvocation.problem(self)
         case .gemini: return GeminiInvocation.problem(self)
+        case .nous: return NousInvocation.problem(self)
         default: return nil
         }
     }

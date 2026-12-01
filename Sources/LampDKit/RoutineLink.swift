@@ -130,7 +130,7 @@ public struct RoutineLink {
         let values = RoutineOrder(r.payload)?.variables.mapValues(\.words) ?? [:]
         let why = [.finished, .joined].contains(state) ? nil : state == .skipped ? skipped(shown.detail, r.error) : [.acted, .nothingNeeded, .failed, .notStarted].contains(state) ? shown.detail : nil
         return RoutineRunWire(id: r.id, state: state, at: r.dueAt ?? r.createdAt, ended: r.endedAt, why: why, by: r.trigger == nil ? (shown.by.isEmpty ? "hand" : shown.by) : nil, values: values, item: r.item,
-                              passed: shown.passedAt)
+                              passed: shown.passedAt, cause: shown.chain.flatMap(RoutineAncestry.words))
     }
 
     /// The reason alone: the page says «Skipped» beside it.

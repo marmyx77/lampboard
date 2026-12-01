@@ -415,33 +415,50 @@ enum ReportLoopSuite {
             t.expectEqual(Q.state(lampd)["job"]?.closed?.reason, .resolved)
         },
         TestCase("G3, E-R16: work carried into a role's known conversation by its run is not done by the carrying: the item stays open, the work in hand, the missing word asked") { t in
-            // What a run's end asks for is looked at at once, as lane A's brake lets it.
-            let brake = RecoveryDesk.allowance
-            RecoveryDesk.allowance = RecoverySuite.hourly
-            defer { RecoveryDesk.allowance = brake }
-            WorkWakesSuite.with(t) { s in
-                // qa ran once: its conversation is known.
-                _ = s.person(["assign", "--item", "b", "--to", "qa"])
-                s.settle(4)
-                t.expectEqual(s.m.registro()["b"]?.givenTo, nil, "not known yet: no gift")
-                _ = s.person(["assign", "--item", "a", "--to", "qa"])
-                t.expectEqual(s.m.registro()["a"]?.givenTo, "shop/qa")
-                // Its run reads it and says only that it looked: no word anybody else can read.
-                let before = s.runs("qa").count
-                for _ in 0..<4 where s.runs("qa").filter({ $0 == "qa succeeded" }).count == before { s.settle(1) }
-                s.look(10)
-                let a = s.m.registro()["a"]
-                t.expect(a?.gift.delivered == true, "its run had it")
-                t.expect(a?.isOpen == true, "closed as \(String(describing: a?.closed?.reason))")
-                t.expect(!s.work("a").hasPrefix("done"), s.work("a"))
-                let asked = s.m.wakes().filter { $0.actor == RecoveryDesk.actor && $0.item == "a" }
+            carried(t, retries: true) { s, asked in
                 t.expect(!asked.isEmpty && asked.allSatisfy { ![.cancelled, .skipped].contains($0.state) }, "\(s.m.said()) \(RecoverySuite.ends(s.m)) \(s.m.runs().map { "\($0.role ?? "-") \($0.state)" })")
-                t.expect(!s.m.runs().contains { $0.errorCode == "item_closed" }, "\(s.m.runs().map { "\($0.state) \($0.errorCode ?? "-")" })")
-                // Its role's own word ends it.
-                s.close("a")
-                s.look(10)
-                t.expect(s.work("a").hasPrefix("done"), s.work("a"))
+            }
+        },
+        TestCase("G3, E-R16, D410: the same with retries off: nothing is asked of the role, and its run's end says so") { t in
+            carried(t, retries: false) { s, asked in
+                t.expectEqual(asked.map(\.id), [], "recovery asked a wake with retries off")
+                let ends = RecoverySuite.ends(s.m)
+                // The missing word it would have asked for is said, with the word that held it.
+                t.expect(ends.contains("off: word asked") && !ends.contains("word asked"), "\(ends)")
             }
         },
     ]
+
+    /// qa's conversation is known, `a` is given to it and carried in by its run, which says only that it looked;
+    /// `retries` is the person's word (D410), put as the recovery checks put it. Then its own word ends it.
+    static func carried(_ t: Assertions, retries: Bool, _ check: (WorkWakesSuite.Team, [Engine.Wake]) -> Void) {
+        let brake = RecoveryDesk.allowance
+        defer { RecoveryDesk.allowance = brake }
+        WorkWakesSuite.with(t, automatic: retries) { s in
+            // What a run's end asks for is looked at at once, as lane A's brake lets it: put after the
+            // machine, which puts no brake at all of its own (D328).
+            RecoveryDesk.allowance = RecoverySuite.hourly
+            // qa ran once: its conversation is known.
+            _ = s.person(["assign", "--item", "b", "--to", "qa"])
+            s.settle(4)
+            t.expectEqual(s.m.registro()["b"]?.givenTo, nil, "not known yet: no gift")
+            _ = s.person(["assign", "--item", "a", "--to", "qa"])
+            t.expectEqual(s.m.registro()["a"]?.givenTo, "shop/qa")
+            // Its run reads it and says only that it looked: no word anybody else can read.
+            let before = s.runs("qa").count
+            for _ in 0..<4 where s.runs("qa").filter({ $0 == "qa succeeded" }).count == before { s.settle(1) }
+            t.expectEqual(s.runs("qa").filter { $0 == "qa succeeded" }.count, before + 1, "\(s.runs())")
+            s.look(10)
+            let a = s.m.registro()["a"]
+            t.expect(a?.gift.delivered == true, "its run had it")
+            t.expect(a?.isOpen == true, "closed as \(String(describing: a?.closed?.reason))")
+            t.expect(!s.work("a").hasPrefix("done"), s.work("a"))
+            check(s, s.m.wakes().filter { $0.actor == RecoveryDesk.actor && $0.item == "a" })
+            t.expect(!s.m.runs().contains { $0.errorCode == "item_closed" }, "\(s.m.runs().map { "\($0.state) \($0.errorCode ?? "-")" })")
+            // Its role's own word ends it.
+            s.close("a")
+            s.look(10)
+            t.expect(s.work("a").hasPrefix("done"), s.work("a"))
+        }
+    }
 }
