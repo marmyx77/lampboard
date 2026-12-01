@@ -9,7 +9,7 @@ extension HubInboxFeed {
 
     func cardReport(_ item: InboxItem, _ card: RequestCard) -> [String: Any] {
         var out: [String: Any] = [
-            "drawn": isCardDrawn(item, card), "kind": card.facts.kind, "summary": card.summary ?? NSNull(), "say": card.say, "audience": card.audience,
+            "drawn": isCardDrawn(item, card), "kind": card.facts.kind, "summary": card.summary ?? NSNull(), "say": card.say, "audience": card.audience ?? NSNull(),
             "notes": card.notes.map(\.title), "refused": cards.refused[item.row.id].map { card.note($0) }.map { "\($0.title) | \($0.text)" } ?? NSNull(),
             "said": cards.said[item.row.id] ?? NSNull(), "going": cards.going[item.row.id] != nil,
             "yes": card.yesLabel + (card.yesOff || card.isStale ? " (off)" : ""), "no": card.noLabel ?? NSNull(), "changes": card.changesLabel ?? NSNull(),

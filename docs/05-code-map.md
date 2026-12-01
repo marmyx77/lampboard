@@ -5,10 +5,10 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  91,102 lines · 628 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    55,636 lines · 282 files   shell: AppKit, network, windows
-  LampBoardTests/  52,340 lines · 278 files   3510 cases, instantaneous
-  LampBoardE2E/    9,953 lines · 39 files   332 cases, the real binary
+  LampBoardCore/  91,103 lines · 628 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,638 lines · 282 files   shell: AppKit, network, windows
+  LampBoardTests/  52,358 lines · 278 files   3511 cases, instantaneous
+  LampBoardE2E/    9,981 lines · 39 files   333 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -4309,7 +4309,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3510 cases
+## `LampBoardTests/` — 3511 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4593,7 +4593,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 332 cases
+## `LampBoardE2E/` — 333 cases
 
 | Suite | Covers |
 |---|---|

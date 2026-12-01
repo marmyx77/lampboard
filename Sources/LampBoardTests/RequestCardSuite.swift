@@ -86,7 +86,25 @@ enum RequestCardSuite {
             t.expectEqual(card.asks[3].help, "At most 200 characters.")
             t.expectEqual(card.asks[3].text, "Your payment did not go through.")
             t.expectEqual(card.summary, "1 of 4 answered")
-            t.expectEqual(card.audience, "Only you can answer")
+            t.expectNil(card.audience, "the machine said nothing of who may answer: nothing is guessed")
+        },
+        // theirs: ui/src/lib/interaction-audience.test.ts › describeAttentionResolverAudience › stays silent rather than guessing a policy client-side
+        TestCase("A-U05 the card says who may answer as the machine said it, for each kind: only you, anyone, anyone but who asked, a role; never a default of its own") { t in
+            func said(_ policy: ResolverPolicy, creator: String? = nil, addressee: String? = nil) -> String? {
+                var asked = facts(four)
+                asked.mayAnswer = AudienceWords.said(.init(requested: policy, effective: policy), creator: creator, addressee: addressee)
+                return card(asked)?.audience
+            }
+            t.expectEqual(said(.humanOnly), "Only you can answer")
+            t.expectEqual(said(.anyone), "Anyone can answer")
+            t.expectEqual(said(.notCreator, creator: "ada"), "Anyone but ada can answer")
+            t.expectEqual(said(.anyone, addressee: "shop/release"), "Only shop/release or you can answer")
+            t.expectEqual(said(.humanOnly, addressee: "shop/release"), "Addressed to shop/release · only you")
+            // The row and the page say the same.
+            var asked = facts(four)
+            asked.mayAnswer = AudienceWords.said(.init(requested: .notCreator, effective: .notCreator), creator: "ada")
+            guard let one = card(asked) else { return t.fail("no card") }
+            t.expect(one.row.facts?.request?.mayAnswer?.short == one.audience, "\(one.audience ?? "-")")
         },
         TestCase("sent with some missing: each says what it lacks, nothing leaves; filled, it leaves in the engine's shape") { t in
             let tried = after(facts(four), [.send])

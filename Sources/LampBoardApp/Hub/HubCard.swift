@@ -84,10 +84,11 @@ struct HubCard: View {
 
     private func actsDrawn(_ card: RequestCard) -> some View {
         MockFlow(spacing: 6) {
-            if !card.isDecision {
+            // Who may answer, as the machine said it (A-U05); nothing drawn where it said nothing.
+            if !card.isDecision, let audience = card.body == .unreadable ? "Can answer: Nobody yet" : card.audience {
                 HStack(spacing: 5) {
                     HubCardPerson()
-                    Text(card.body == .unreadable ? "Can answer: Nobody yet" : card.audience).ink(12)
+                    Text(audience).ink(12)
                 }
                 .foregroundStyle(HubPalette.muted).accessibilityElement(children: .combine).accessibilityIdentifier("hub.card.audience").measured("audience")
             }

@@ -61,6 +61,34 @@ enum InboxCardE2ESuite {
 
         return TestSuite("The Inbox's cards", [
 
+            // theirs: ui/src/lib/interaction-audience.test.ts › describeAttentionResolverAudience › stays silent rather than guessing a policy client-side
+            TestCase("A-U05 the card's «who may answer» is the machine's, for each kind, the same as its row; nothing when the machine says nothing") { a in
+                guard fresh(a) else { return }
+                let kinds: [(name: String, said: AudienceWords.Said?, shown: String?)] = [
+                    ("none", nil, nil),
+                    ("only-you", AudienceWords.said(.init(requested: .humanOnly, effective: .humanOnly)), "Only you can answer"),
+                    ("anyone", AudienceWords.said(.init(requested: .anyone, effective: .anyone)), "Anyone can answer"),
+                    ("not-creator", AudienceWords.said(.init(requested: .notCreator, effective: .notCreator), creator: "ada"), "Anyone but ada can answer"),
+                    ("a-role", AudienceWords.said(.init(requested: .anyone, effective: .anyone), addressee: "shop/release"), "Only shop/release or you can answer"),
+                ]
+                for kind in kinds {
+                    machine.requests["rename"]?.mayAnswer = kind.said
+                    machine.say()
+                    choose("rename")
+                    a.expect(wait(4) { (card("audience") as? String) == kind.shown }, "\(kind.name): \(String(describing: card("audience")))")
+                    if let shown = kind.shown {
+                        a.expect(machine.list("rows").contains { $0.hasPrefix("Rename a field?") && $0.contains(shown) }, "\(kind.name), its row: \(machine.list("rows"))")
+                        let line = machine.text("mayAnswer")
+                        a.expect(!line.isEmpty && (kind.name == "only-you") == line.hasPrefix("Only you"), "\(kind.name): the page's line says the same: \(line)")
+                    }
+                    if let folder = ProcessInfo.processInfo.environment["LAMPBOARD_E2E_SHOTS"] {
+                        _ = machine.wish(["inbox": ["picture": "u05-\(kind.name).png"]])
+                        try? FileManager.default.copyItem(at: app.home.appendingPathComponent(".lampboard/u05-\(kind.name).png"),
+                                                          to: URL(fileURLWithPath: folder).appendingPathComponent("u05-\(kind.name).png"))
+                    }
+                }
+            },
+
             TestCase("a form: what is missing is said where it is, the proposals fill it, it leaves once and the card goes") { a in
                 guard fresh(a) else { return }
                 choose("form")
