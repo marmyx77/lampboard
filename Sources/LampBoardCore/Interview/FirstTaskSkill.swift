@@ -60,7 +60,7 @@ public enum FirstTaskSkill {
 
        - If the accepted child work requires a file deliverable, put the approved scope, requirements and requested filenames in a self-contained child description, and let the child's own execution do it, even when the child is assigned to yourself. Do not create that file from this run.
        - Copy required input payloads verbatim, including encoded bytes, nonces, constraints, and requested filenames. Do not leave references such as "provided above". Keep credentials out of it.
-       - Parent-child linkage is not a dependency. The child never waits for this task: create it ready to run (`lampd item new`, then `lampd work assign --item <child> --to <role>`), then make this task wait for the child (`lampd work depends --item <task> --on <child>`), keeping the others it waits for. End the turn so the child can execute. Do not poll for its result.
+       - Parent-child linkage is not a dependency. The child never waits for this task: create it ready to run (`lampd item new --kind decided`, `lampd work part --item <child> --of <task>`, then `lampd work assign --item <child> --to <role>`: your own role unless you are the director, who gives work to the others), then make this task wait for the child (`lampd work depends --item <task> --on <child>`), keeping the others it waits for. End the turn so the child can execute. Do not poll for its result.
        - When it ends, verify the saved result and reply with the actual links. Reuse it; make no second child.
        - For document-only child work, you may execute it directly: save the finished output as a document on the child task and say that child is done. If a task was already created for it, reuse any task already created for it.
     """

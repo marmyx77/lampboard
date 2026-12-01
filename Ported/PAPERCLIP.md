@@ -337,7 +337,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/WorkCommand+Disposition.swift` | server/src/routes/issues.ts (`assertAgentInReviewDisposition`, the valid review paths) | lampd's paths — a review the person must give, a question or request this run asked, the person's own work, a check set on it, the work itself a question to the person that they did not hand over (their pending interaction) | A-M07 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 562. adapted 150, later 176, not-taken 18, ours 3, ported 178, rewritten 37; delivered or engine only 368. Of their cases: adapted 1580, later 2194, not-ported 3439, same 1662, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 562. adapted 150, later 176, not-taken 18, ours 3, ported 178, rewritten 37; delivered or engine only 368. Of their cases: adapted 1582, later 2192, not-ported 3439, same 1662, unknown 52.
 
 <!-- end of what is generated -->
 

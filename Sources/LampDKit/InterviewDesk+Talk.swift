@@ -10,6 +10,12 @@ extension InterviewDesk {
     /// executor's; nothing here starts a run.
     public typealias Launch = (TaskSpec, TaskRecord.TeamRef) -> String
 
+    /// The executor's start, for the first task's own run: it carries its first task as its piece of
+    /// work, whose session every later run about it takes up (E-S1, T-O14); nil executor, it waits.
+    public static func launch(_ executor: @escaping () -> TaskExecutor?, now: @escaping () -> Date = Date.init) -> Launch {
+        { spec, team in executor()?.start(spec, origin: .person, team: team, item: spec.id, now: now()).line ?? InterviewCommand.waits(spec, team) }
+    }
+
     /// The first task made: its conversation in the Registro, its interview, and its run asked of `launch`.
     public func start(project: String, role: String?, way: InterviewWire.Way, words: String?, asker: RoutineAsker, launch: Launch) throws -> (wire: InterviewWire, line: String) {
         guard asker.isPerson else { throw Problem("only the person starts a project's first task") }
@@ -30,8 +36,18 @@ extension InterviewDesk {
         let item = RegistroItem(id: task, kind: .question, title: "First task of \(project)", detail: brief, owner: ItemOwner(project: project, role: chief), account: team.account ?? "default",
                                 author: "you", source: ItemSource(text: way == .task ? said : "Ask me a few questions", via: "lampd interview start"), createdAt: now())
         try RegistroStore(paths: paths).append(RegistroEvent(at: now(), .created(item)))
+        try assigned(task, project: project, role: chief)
         let spec = TeamSpec.make(team, agent: agent, id: task, folder: folder, instructions: brief, session: nil, wake: nil)
         return (try wire(task), launch(spec, .init(project: project, role: chief)))
+    }
+
+    /// The first task is its role's piece of work from the start, given by the person and with no
+    /// wake of its own: its run is started here. So the person's word on it wakes its role as on any
+    /// work (E-W2), what it waits for ending wakes it (E-W16), and its runs keep one session (E-S1).
+    // theirs: server/src/routes/issues.ts at dadbc495 (the onboarding first task is assigned, and queues no assignment wake)
+    private func assigned(_ task: String, project: String, role: String) throws {
+        let state = RegistroStore(paths: paths).state()
+        _ = try TaskLedger(paths: paths).transact(now: now()) { tx in try CheckoutDesk.assign(tx, task, to: role, by: .person, state: state) }
     }
 
     /// The role's questions, in one go; asked again, the last ones are those.
@@ -95,10 +111,11 @@ extension InterviewDesk {
     private func said(_ task: String, _ text: String, what: String?) throws {
         let message = ItemMessage(id: "m-" + UUID().uuidString.lowercased().prefix(12), by: "you", text: text, at: now(), what: what)
         try RegistroStore(paths: paths).append(RegistroEvent(at: now(), .said(item: task, message: message, back: nil)))
-        // Their word on the first task wakes its role, as a comment on a piece of work does (E-W2 issue_commented).
+        // Their word on the first task wakes its role, as a comment on a piece of work does (E-W2 issue_commented):
+        // under the key the look's own derivation writes, so that one word is one wake.
         guard let i = try interview(task), i.closedAt == nil else { return }
         let wake = WakeDesk.make(.init(project: i.project, role: i.role), .commented, source: .onDemand, item: task,
-                                 payload: .object(["message": .string(message.id), "text": .string(text)]), by: .person, "you", key: "comment:\(message.id)", at: now())
+                                 payload: .object(["message": .string(message.id), "text": .string(text)]), by: .person, "you", key: "commented:\(task):\(message.id)", at: now())
         _ = try TaskLedger(paths: paths).transact(now: now()) { try WakeDesk.request($0, wake) }
     }
 

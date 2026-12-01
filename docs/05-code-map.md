@@ -1,6 +1,6 @@
 # Code map
 
-~321,100 lines of Swift across fourteen targets. For each file: what it contains, why
+~321,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         50,808 lines · 397 files   lampd: the Linux machine's service
+  LampDKit/         50,931 lines · 398 files   lampd: the Linux machine's service
   LampD/              1,057 lines · 6 files   lampd's command line
-  LampDTests/         51,352 lines · 201 files   lampd's suite, on Linux
+  LampDTests/         51,570 lines · 202 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4719,6 +4719,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `CheckoutDesk+Queue.swift` | a queued run about a piece of work: its place in the line (E-Q4), whether it is still wanted (E-Q8, E-Q9), what a stop in line leaves (E-X4), what a reassignment ends (D338) |
 | `WakeDesk+Messages.swift` · `WorkCommand+Messages.swift` | what the person said and no run has read: edit, discard, order, now (D337) |
 | `WorkCommand.swift` · `+Role` | `lampd work`: session, timer, show, take, release, review, block, assign, depends, part; who may say each |
+| `InterviewDesk.swift` · `+Talk` · `+Run` · `InterviewCommand.swift` · `InterviewLink.swift` | a project's first task (O03–O07, T-O14): its plan, proposals and the person's word; started as its role's piece of work with no wake of its own; which run serves it (its own, or one woken about it) and what that run may do of the accepted scope though it is no director |
 | `WakeDesk+Words.swift` · `+Round` | what a role reads when it is woken for its own work; the causes of a look — what waited, parents, stalls, comments, clocks — kept while its team's roles do not start (D335, D404), and the roles that are not directors |
 | `WakeDesk.swift` · `+Pass` · `+Read` · `+Shown` | the wakes of this machine: a cause written once, what holds it, the run that has it, what the run reads of it; the pass over a role's wakes; how they are shown, and `team-wakes.json` taken over |
 | `DeliveryDesk.swift` | the trip of each of the person's words (D246): the row, its lease and its fence, the proof that an agent has it, the wake that carries it. **Touching it** can say one answer twice to an agent at work, or lose it |
