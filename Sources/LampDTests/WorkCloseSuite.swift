@@ -33,7 +33,7 @@ enum WorkCloseSuite {
             role=$(printf '%s\\n' "$prompt" | sed -n 's/^You are \\([a-z]*\\) of .*/\\1/p' | head -1)
             say() { said=$("$@" 2>&1); code=$?; echo "$role $id: $* => $(echo "$said" | tr '\\n' ' ')[$code]" >> "\(c.home)/heard"; }
             case "$id" in
-              w-*) say \(l) item resolve --item "$id" --by "$role" --result "Done." ;;
+              w-*|p-*) say \(l) item resolve --item "$id" --by "$role" --result "Done." ;;
               q-*|r-*) say \(l) item resolve --item "$id" --by "$role" --result "Done."; say \(l) work review --item "$id" ;;
               b-*|c-*) say \(l) item resolve --item a-held --by "$role" --result "Mine now."; say \(l) item resolve --item "$id" --by "$role" --result "Done." ;;
               x-*) say \(l) work assign --item q-dir --to cto ;;
@@ -136,6 +136,24 @@ enum WorkCloseSuite {
                     t.expectNil(state[id]?.answer, "nobody answered for the person")
                 }
                 t.expect(E.told(c).contains("lampd item resolve --item w-decided --by cto --result"), "it is taught the verb that works")
+            }
+        },
+
+        // The collaudo box's case on p-alpha: work the person wrote with no role, given to the director.
+        TestCase("the real lampd: the person writes work with no role, or a decision, and gives it to the director; the director's run says it is done") { t in
+            with(t) { c in
+                for (id, kind) in [("p-norole", "question"), ("p-decided", "decided")] {
+                    let made = c.lampd(["item", "new", "--kind", kind, "--project", project, "--title", "Work \(id)", "--id", id])
+                    t.expectEqual(made.code, 0, made.out + made.err)
+                    t.expectNil(RegistroStore(paths: c.paths).state()[id]?.item.owner.role, "no role")
+                    t.expectEqual(c.lampd(["work", "assign", "--item", id, "--to", "ceo"]).code, 0, id)
+                }
+                t.expect(until(c, ["p-norole": "done", "p-decided": "done"]), "\(WorkCircuitSuite.work(c, "p-norole")) \(WorkCircuitSuite.work(c, "p-decided")) \(heard(c))")
+                for id in ["p-norole", "p-decided"] {
+                    let said = heard(c).first { $0.hasPrefix("ceo \(id): ") } ?? "nothing heard"
+                    t.expect(said.hasSuffix("[0]"), said)
+                    t.expectEqual(RegistroStore(paths: c.paths).state()[id]?.settledBy, "ceo", id)
+                }
             }
         },
 
