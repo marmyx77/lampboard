@@ -39,6 +39,9 @@ struct HubStartPage: View {
     /// What the machine's lampd said of its agent, before anybody is hired (T-O15).
     @State private var tested: String?
     @State private var testing = false
+    /// The first agent (T-O15): its role, and its name, which the role fills unless the person wrote one.
+    @State private var agentRole = "chief"
+    @State private var agentName = FirstTaskBrief.defaultName
     @ObservedObject var interview: HubInterview
     let talk: (String, String) -> Void
 
@@ -83,6 +86,15 @@ struct HubStartPage: View {
                 CraftField(label: "Machine") {
                     RecSelect(options: [(value: "", title: "This Mac")] + hosts.map { (value: $0, title: $0) }, value: $machine, wide: true, id: "hub.np.machine")
                         .onChange(of: machine) { _, host in placeFor(host) }
+                }
+                if door == .talk || door == .task {
+                    CraftField(label: "First agent") {
+                        HStack(spacing: 8) {
+                            RecSelect(options: Self.roles, value: $agentRole, least: 150, id: "hub.np.agentRole")
+                                .onChange(of: agentRole) { _, role in agentName = Self.named(agentName, role: role) }
+                            RecInput(placeholder: FirstTaskBrief.defaultName, text: $agentName, wide: true, id: "hub.np.agentName")
+                        }
+                    }
                 }
                 CraftField(label: "Account") {
                     HStack(spacing: 8) {
@@ -180,7 +192,12 @@ struct HubStartPage: View {
         if w["use"] != nil, let here = folders.listing?.path { p.parent = here; proposed = nil; browsing = false }
         if w["create"] != nil { create() }
         if w["test"] != nil { Task { await testAccount() } }
+        if let role = w["agentRole"] { agentRole = role; agentName = Self.named(agentName, role: role) }
+        if let name = w["agentName"] { agentName = name }
     }
+
+    static let roles: [(value: String, title: String)] = FirstTaskBrief.roles.map { (value: $0.key, title: $0.name) }
+    static func named(_ current: String, role: String) -> String { FirstTaskBrief.agentName(current, role: role) }
 
     /// `lampd agents test --no-hello` there: the agent is there and can start, and nothing is spent.
     private func testAccount() async {
@@ -255,7 +272,7 @@ struct HubStartPage: View {
             if door == .task, words.isEmpty { return }
             // A project with one lead role, its chief, then its first conversation.
             var made = project
-            if made.team == nil { made.team = TeamDraft.chief(name: made.name) }
+            if made.team == nil { made.team = TeamDraft.chief(name: made.name, agent: agentName) }
             let host = machine
             Task {
                 guard await teams.create(made) else { return }

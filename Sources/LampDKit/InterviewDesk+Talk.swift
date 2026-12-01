@@ -14,7 +14,7 @@ extension InterviewDesk {
     public func start(project: String, role: String?, way: InterviewWire.Way, words: String?, asker: RoutineAsker, launch: Launch) throws -> (wire: InterviewWire, line: String) {
         guard asker.isPerson else { throw Problem("only the person starts a project's first task") }
         guard let team = TeamsConfig.load(paths.teamsFile).projects[project], let folder = team.folder else { throw Problem("\(project) has no team in teams.json") }
-        guard let chief = role ?? team.director ?? team.roles?.first, chief == team.director || team.roles?.contains(chief) == true else { throw Problem("\(role ?? "nobody") is no role of \(project)") }
+        guard let chief = role ?? team.primaryRole, chief == team.director || team.roles?.contains(chief) == true else { throw Problem("\(role ?? "nobody") is no role of \(project)") }
         let said = words?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if way == .task { guard !said.isEmpty, said.utf8.count <= 20_000 else { throw Problem("write the task") } }
         let task = "first-\(project)-\(UUID().uuidString.lowercased().prefix(8))"

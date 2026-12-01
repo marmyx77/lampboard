@@ -38,6 +38,24 @@ enum NewProjectFolderSuite {
             let quoted = loginShell(NewSession.inHome(test, "sh -c " + NewSession.shellQuoted(#"printf %s "$HOME""#)), home: person)
             t.expectEqual(quoted, test, "a script that is sh -c already, the same")
         },
+        TestCase("the Hub's test seam: a home of /tmp that is a link out of /tmp is refused, as its machine resolves it; one that stays in /tmp goes") { t in
+            let id = UUID().uuidString
+            guard let base = ["/var/tmp", "/dev/shm"].first(where: { FileManager.default.isWritableFile(atPath: $0) }) else { return t.fail("no folder outside /tmp to plant the link to") }
+            let outside = base + "/lb-fake-home-\(id)", link = "/tmp/lb-link-\(id)", inside = "/tmp/lb-real-\(id)", linkIn = "/tmp/lb-link-in-\(id)"
+            defer { for p in [outside, link, inside, linkIn] { try? FileManager.default.removeItem(atPath: p) } }
+            make(outside); make(inside)
+            try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: outside)
+            try? FileManager.default.createSymbolicLink(atPath: linkIn, withDestinationPath: inside)
+            t.expectNotNil(NewSession.testHome(link), "by its words alone it looks a test's home")
+            let real = loginShell(NewSession.realpathScript(link), home: "/nonexistent")
+            t.expect(real.hasPrefix(outside), real)
+            t.expectNil(NewSession.resolvedTestHome(link, real: real), "a link out of /tmp")
+            t.expectEqual(NewSession.resolvedTestHome(inside, real: loginShell(NewSession.realpathScript(inside), home: "/nonexistent")), inside)
+            t.expectEqual(NewSession.resolvedTestHome(linkIn, real: loginShell(NewSession.realpathScript(linkIn), home: "/nonexistent")), inside, "a link that stays in /tmp: where it leads")
+            t.expectNil(NewSession.resolvedTestHome("/tmp/lb-missing-\(id)", real: loginShell(NewSession.realpathScript("/tmp/lb-missing-\(id)"), home: "/nonexistent")), "not there")
+            t.expectEqual(NewSession.resolvedTestHome("/tmp/x", real: "/private/tmp/x\n"), "/tmp/x", "this Mac's /tmp")
+            t.expectNil(NewSession.resolvedTestHome("/home/you", real: "/tmp/x"), "what is asked must be a test's home too")
+        },
         TestCase("the Hub's test seam: its home is standardized, under /tmp/, never /tmp itself, never a way out of it") { t in
             t.expectEqual(NewSession.testHome("/tmp/lbprobe-goal-node"), "/tmp/lbprobe-goal-node")
             t.expectEqual(NewSession.testHome("/tmp//a/b/"), "/tmp/a/b")

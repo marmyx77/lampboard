@@ -380,6 +380,18 @@ extension NewSession {
         return "/" + parts.joined(separator: "/")
     }
 
+    /// What says where a home really is on its machine: `realpath -e`, under `sh`.
+    public static func realpathScript(_ path: String) -> String { posix("exec realpath -e -- " + shellQuoted(path)) }
+
+    /// The test's home as its machine resolves it: the path asked must be a test home, and
+    /// so must where it leads; a link from /tmp to anywhere else is refused. This Mac's
+    /// /tmp is /private/tmp, and is taken for /tmp.
+    public static func resolvedTestHome(_ path: String, real: String?) -> String? {
+        guard testHome(path) != nil, var real = real?.trimmingCharacters(in: .whitespacesAndNewlines), !real.isEmpty else { return nil }
+        if real.hasPrefix("/private/tmp/") { real = String(real.dropFirst("/private".count)) }
+        return testHome(real)
+    }
+
     /// A script run on a machine in that home, whole: the login shell there expands
     /// nothing of it, and `sh` reads it with HOME and LAMPBOARD_HOME already the test's.
     public static func inHome(_ home: String, _ script: String) -> String {

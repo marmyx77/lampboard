@@ -2975,6 +2975,9 @@ the skill it follows (O03–O07, D305).
 ### `StandingChat.swift`
 The one conversation with a project's chief: what it is told, and that it is talk, not work.
 
+### `ChiefTemplates.swift`
+The chief's HEARTBEAT, SOUL and TOOLS beside its persona (T-O10), the checklist on lampd's verbs.
+
 ## `Teams/`
 
 The teams of a project (§4.7 and §9 of the plan "la cosa sola"): the folder that
@@ -4601,6 +4604,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `SessionMoveCommand.swift` | `move [--session <id>] -- <folder>`, `--back`: a session moved to another project by the person (D184), found among the command's ancestors when no id is given; a relative folder taken from where it runs, one that is not a folder here refused; the service asked to look at once |
 | `AgentRules.swift` · `AgentRulesCommand.swift` | `places` and `answers`: where an agent's files may come from besides its project's folder, and the cap of a project's requests, in one file of the person's, under a lock; read by anybody, changed by the person alone (D400, D401) |
 | `ProjectsStore.swift` | `projects list`, `attach`, `detach`: the folders kept in the list, in the Hub's own file shape (`ProjectList`), under a lock; a path that is not a folder here refused |
+| `ChatDesk.swift` | `lampd team chat` and `team primary`: the standing chat with the project's primary agent as one item, its welcome asked once and let go when the person wrote first, a suggestion made a task by the person once; who the primary is (T-O08, T-O09, T-O12) |
 | `FoldersCommand.swift` | `lampd folders [--in]`: one folder's folders and where projects go here, read only, the person's (the New project sheet on a machine) |
 | `LampDCompare.swift` | `compare`: the service's lamps against the phone's own look at the same files, on the machine itself |
 | `LampDInstall.swift` | the version, where the binary is linked from, a device's id from its name |

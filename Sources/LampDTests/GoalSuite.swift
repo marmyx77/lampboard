@@ -122,7 +122,7 @@ enum GoalSuite {
             t.expectEqual(TaskGoal.told(own: TaskGoal(text: "Own", project: "a", updatedAt: now), project: "P"), "Own (this task's own goal; the project's: P)")
             t.expectEqual(TaskGoal.told(own: nil, project: "P"), "P")
         },
-        TestCase("T-G02 the run is told its task's own goal at its claim, through the live executor's circuit") { t in
+        TestCase("T-G02 T-G06 the run is told its task's own goal at its claim, through the live executor's circuit, in its prompt") { t in
             WorkF.with(t) { p in
                 let m = WorkF.Machine(p)
                 m.executor.circuit()
@@ -133,6 +133,12 @@ enum GoalSuite {
                 try Store.open(p).write { try $0.query("UPDATE executions SET item = 'i1' WHERE id = 'c'") }
                 let footing = m.executor.footing(execution: "c", run: 1, state: RegistroState(), now: now)
                 t.expectEqual(footing.goal, "The order page (this task's own goal)")
+                // T-G06: the run started by hand, with no wake, is told it at its claim, first and once.
+                let claimed = m.executor.claim(id: "c", run: 1, now: now + 1)?.1.spec.instructions ?? ""
+                t.expect(claimed.hasPrefix("The goal, the person's: The order page (this task's own goal)\n\n"), claimed)
+                t.expectEqual(claimed.components(separatedBy: "The goal, the person's:").count, 2, "once")
+                t.expectEqual(TaskExecutor.goalPrompted("The goal, the person's: X\n\nGo.", goal: "X"), "The goal, the person's: X\n\nGo.")
+                t.expectEqual(TaskExecutor.goalPrompted("Go.", goal: "two\nlines"), "The goal, the person's: two lines\n\nGo.", "one line, said as data")
                 try Store.open(p).write { try $0.query("UPDATE executions SET item = NULL WHERE id = 'c'") }
                 t.expectNil(m.executor.footing(execution: "c", run: 1, state: RegistroState(), now: now).goal, "no item, no team: no goal")
             }

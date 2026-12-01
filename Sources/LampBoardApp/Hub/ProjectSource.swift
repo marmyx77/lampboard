@@ -115,7 +115,14 @@ struct ProjectSource: Sendable, Equatable {
     /// decoding it would move the index's offset (M7).
     static func sshData(_ host: String, _ script: String, input: Data? = nil) async -> Data? {
         guard RemoteHostList.isUsable(host), !host.hasPrefix("-") else { return nil }
-        let script = HubTestNode.sent(script, to: host)
+        // The tests' machine: the whole script, in its home as that machine resolves it, or nothing.
+        guard let script = await HubTestNode.prepared(script, to: host) else { return nil }
+        return await rawSSH(host, script, input: input)
+    }
+
+    /// The script as it is, to the machine: `sshData`'s road, and the tests' resolution of its home.
+    static func rawSSH(_ host: String, _ script: String, input: Data? = nil) async -> Data? {
+        guard RemoteHostList.isUsable(host), !host.hasPrefix("-") else { return nil }
         // Short on purpose: a socket path is at most 104 bytes, and macOS's own
         // temporary folder plus the hash is longer (measured, 10 October 2026).
         let control = "/tmp/lb-\(getuid())-%C"
@@ -179,10 +186,39 @@ enum HubTestNode {
     /// Whether a host is the tests' own: only `ProjectSource.sshData` may reach it, in its home.
     static func isTestHost(_ host: String) -> Bool { host == self.host }
 
-    /// What goes to that machine: the whole script, under `sh` in its lampd's home; the
-    /// login shell there expands none of it, so `$HOME` is never the person's.
-    static func sent(_ script: String, to host: String) -> String {
-        guard isTestHost(host), let home else { return script }
-        return NewSession.inHome(home, script)
+    /// The tests' Mac link there: its lampd's `mac-link` in its home, with no tunnel
+    /// and no forward; `systemd-run` and `systemctl` named as the home's own `bin/refused`,
+    /// so that nothing it is asked starts a unit on that machine.
+    static let linkScript = #"PATH=/nonexistent "$HOME/.local/bin/lampd" mac-link; exec tail -f /dev/null"#
+    /// Before every script there: `systemd-run` and `systemctl` are the home's `bin/refused`,
+    /// which writes what it was asked and starts nothing.
+    static let fence = "export LAMPD_SYSTEMD_RUN=\"$HOME/bin/refused\" LAMPD_SYSTEMCTL=\"$HOME/bin/refused\"\n"
+
+    private static let resolved = ResolvedHomes()
+
+    /// Its home as that machine resolves it, asked once: nil when the home is no test's,
+    /// or a link out of /tmp, or the machine said nothing.
+    static func resolvedHome(for host: String) async -> String? {
+        guard isTestHost(host), let home else { return nil }
+        if let had = resolved.get(host) { return had }
+        let real = await ProjectSource.rawSSH(host, NewSession.realpathScript(home)).map { String(decoding: $0, as: UTF8.self) }
+        guard let checked = NewSession.resolvedTestHome(home, real: real) else { return nil }
+        resolved.set(host, checked)
+        return checked
+    }
+
+    /// What goes to a machine: to the tests' one, the whole script under `sh` in its home,
+    /// so its login shell expands nothing in the person's; nil when that home will not do.
+    static func prepared(_ script: String, to host: String) async -> String? {
+        guard isTestHost(host) else { return script }
+        guard let home = await resolvedHome(for: host) else { return nil }
+        return NewSession.inHome(home, fence + script)
+    }
+
+    private final class ResolvedHomes: @unchecked Sendable {
+        private let lock = NSLock()
+        private var homes: [String: String] = [:]
+        func get(_ host: String) -> String? { lock.lock(); defer { lock.unlock() }; return homes[host] }
+        func set(_ host: String, _ home: String) { lock.lock(); homes[host] = home; lock.unlock() }
     }
 }

@@ -182,6 +182,17 @@ public enum FirstTaskBrief {
     public static let defaultName = "Chief of staff"
     public static let roleNames = ["ceo": "CEO", "cto": "CTO", "cmo": "CMO", "cfo": "CFO", "engineer": "Engineer", "designer": "Designer", "pm": "PM", "qa": "QA", "devops": "DevOps", "researcher": "Researcher", "general": "General"]
 
+    /// The roles a new project's first agent may have, the chief of staff first (T-O15).
+    public static let roles: [(key: String, name: String)] = [("chief", defaultName)]
+        + ["ceo", "cto", "cmo", "cfo", "engineer", "designer", "pm", "qa", "devops", "researcher", "general"].map { ($0, roleNames[$0] ?? $0) }
+
+    /// The name a role gives, the chief's included, unless the person wrote their own.
+    public static func agentName(_ current: String, role: String) -> String {
+        guard role == "chief" else { return name(current, role: role) }
+        let flat = current.trimmingCharacters(in: .whitespacesAndNewlines)
+        return flat.isEmpty || roleNames.values.contains(flat) ? defaultName : current
+    }
+
     public static func name(_ current: String, role: String) -> String {
         let flat = current.trimmingCharacters(in: .whitespacesAndNewlines)
         return flat.isEmpty || flat == defaultName || roleNames.values.contains(flat) ? roleNames[role] ?? current : current

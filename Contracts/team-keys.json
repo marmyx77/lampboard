@@ -549,6 +549,39 @@
       "seen": [
         "settings search"
       ]
+    },
+    "Team.primary": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/ChatDesk.swift",
+          "team.primaryRole"
+        ],
+        [
+          "Sources/LampDKit/InterviewDesk+Talk.swift",
+          "team.primaryRole"
+        ]
+      ],
+      "app": false,
+      "case": "T-O12 primary-agent :125 :155 by the verbs: a paused primary stays, an ended one is cleared and nothing crowns another; chosen again, it is; the person's alone",
+      "seen": [
+        "chat … with <role>: item chat-<project>",
+        "<project>: <role>, your choice"
+      ]
+    },
+    "Team.primaryInitialized": {
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/ChatDesk.swift",
+          "team.primaryRole"
+        ]
+      ],
+      "app": false,
+      "case": "T-O12 primary-agent :52 :61 the first role made is crowned once, the director first; later ones never take it; the person's choice wins",
+      "seen": [
+        "<project>: <role> (no primary chosen: its director or first role)"
+      ]
     }
   },
   "shown": {

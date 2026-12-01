@@ -67,7 +67,10 @@ extension WakeDesk {
         }
         var claimed: [Engine.Wake] = []
         for wake in try Self.wakes(tx, of: run.id, [.queued]) {
-            if Self.reason(wake).isDerived, record.item == nil, let key = wake.idempotencyKey, !keys.contains(key) {
+            if ChatDesk.supersedes(wake, state) {
+                // T-O09: a welcome not begun is let go when the person wrote first.
+                try Self.cancel(tx, wake, "the person wrote first")
+            } else if Self.reason(wake).isDerived, record.item == nil, let key = wake.idempotencyKey, !keys.contains(key) {
                 try Self.cancel(tx, wake, "its cause is gone")
             } else if footing.hears.contains(wake.item ?? ""), let entry = wake.item.flatMap({ state[$0] }), Self.reason(wake) == .personAnswered,
                       try !DeliveryDesk.handOver(tx, wake, run: run, entry: entry) {
