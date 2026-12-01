@@ -190,7 +190,7 @@ absent, its machine did not say; an app that does not know it draws the row as e
 | `stalled` | `true`: in review, and nothing looks after it but the person; `false`: something does (`path`); absent, the machine did not say |
 | `path` | what looks after it: `request`, `run`, `wake`, `monitor`, `recovery` |
 | `pathItem` | the request it waits on, when `path` is `request` |
-| `products` | what it made, oldest first: `id`, `title`, `type` (`preview_url`, `runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`), `status` (`draft`, `active`, `ready_for_review`, `approved`, `changes_requested`, `merged`, `closed`, `failed`, `archived`), `reviewState` read from it (`none`, `needs_review`, `approved`, `changes_requested`), `url` (a web address, else absent), the card's `kind` and `label` (`ProductArt`), `file`, `updatedAt` |
+| `products` | what it made, oldest first: `id`, `title`, `type` (`preview_url`, `runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`), `status` (`draft`, `active`, `ready_for_review`, `approved`, `changes_requested`, `merged`, `closed`, `failed`, `archived`), `reviewState` read from it (`none`, `needs_review`, `approved`, `changes_requested`), `url` (a web address, else absent), the card's `kind` and `label` (`ProductArt`), `file`, `updatedAt`, `by` (the role whose run made it, when a run did) |
 
 While its work is `in_review` and not looked after elsewhere (`stalled` is not `false`), or, with
 no work, something it made is `ready_for_review`, an open row not put off is in To do, group
