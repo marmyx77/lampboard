@@ -704,5 +704,52 @@ enum RecoverLaneSuite {
         },
     ])
 
+    // MARK: «Drop it» on a role's card of failed runs
+
+    /// The real binary, in this home, as the person at a terminal.
+    static func binary(_ p: LampDPaths, _ words: [String]) -> (out: String, code: Int32) {
+        // The test home's folders, where the binary looks for them in a home.
+        let fm = FileManager.default
+        try? fm.createDirectory(atPath: p.home + "/.local/state", withIntermediateDirectories: true)
+        try? fm.createSymbolicLink(atPath: p.home + "/.local/state/lampd", withDestinationPath: p.stateDirectory)
+        try? fm.createSymbolicLink(atPath: p.home + "/.config", withDestinationPath: p.home)
+        if !fm.fileExists(atPath: p.home + "/lampd") { try? fm.createSymbolicLink(atPath: p.home + "/lampd", withDestinationPath: p.configDirectory) }
+        let here = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("LampD").path
+        let process = Process(), out = Pipe()
+        process.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["LAMPD_BIN"] ?? here)
+        process.arguments = words
+        process.environment = ["HOME": p.home, "LAMPBOARD_HOME": p.home, "PATH": "/usr/bin:/bin"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = out
+        process.standardError = out
+        guard (try? process.run()) != nil else { return ("not started", -1) }
+        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return (text, process.terminationStatus)
+    }
+
+    static let drop = TestSuite("lampd: recover by itself — «Drop it» on a role's card of failed runs", [
+
+        TestCase("A-A16: a role's second failed run folds into the card it had: its step and lampd's seal go together, and «Drop it» from the real binary drops the latest task") { t in
+            WorkF.with(t) { p in
+                let m = RetrySuite.woken(p, false)
+                _ = m.run(t0 + 70, failure: WorkF.busy)
+                WorkF.item(p, "b2", at: t0 + 600)
+                m.look(t0 + 601); m.look(t0 + 661)
+                _ = m.run(t0 + 670, failure: WorkF.busy)
+                let tasks = Set(m.runs().map(\.execution))
+                t.expectEqual(tasks.count, 2, "two tasks of ceo's: \(m.runs().map(\.id))")
+                let cards = m.registro().all.filter { $0.isOpen && $0.item.identityKey == "executor:failed:shop/ceo" }
+                guard cards.count == 1, let card = cards.first else { return t.fail("one card of ceo's failures: \(cards.map(\.item.id))") }
+                t.expect(CardProof(paths: p).holds(card.item), "the card's step is lampd's, as it is now: \(card.item.step ?? "-")")
+                let latest = m.runs().last!.execution
+                t.expectEqual(card.item.step, AttentionDesk.retryStep(latest))
+                let dropped = binary(p, ["item", "drop", "--item", card.item.id])
+                t.expectEqual(dropped.code, 0, dropped.out)
+                t.expectEqual(((try? Store.open(p).read { try $0.record(latest) }) ?? nil)?.status, .dropped)
+            }
+        },
+    ])
+
     static func sql(_ p: LampDPaths, _ text: String) { _ = try? Store.open(p).write { try $0.query(text) } }
 }
