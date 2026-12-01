@@ -365,5 +365,36 @@ enum FolderCircuitSuite {
                 t.expectEqual(products().count, 2, "the same file left again is the same product")
             }
         },
+        // theirs: server/src/routes/issues.ts#resolveWorkProductCreatedByRunId (a product is the run's that says so, its own run) at dadbc495
+        TestCase("A-W15, A-W11: two runs open in one folder, one writes a file: only that run is credited with it, never the other that was open meanwhile") { t in
+            with(t) { c in
+                F.repository(c.folder)
+                t.expectEqual(c.lampd(["folder", "set", "--project", "shop", "--together", "allow"]).code, 0)
+                agent(c, "true")
+                for id in ["qa", "dev"] {
+                    t.expectEqual(c.lampd(["item", "new", "--project", "shop", "--kind", "question", "--title", id, "--id", "\(id)-work"]).code, 0)
+                    t.expectEqual(start(c, id).code, 0); t.expect(c.ended(id))
+                    try Store.open(c.paths).write { _ = try $0.query("UPDATE executions SET item = '\(id)-work' WHERE id = '\(id)'") }
+                }
+                // The first in says nothing and waits; the second writes a file, says so, and ends meanwhile.
+                agent(c, """
+                if [ -f "\(c.home)/first-in" ]; then echo page > page.md
+                  echo "{\\"type\\":\\"assistant\\",\\"message\\":{\\"id\\":\\"m1\\",\\"content\\":[{\\"type\\":\\"tool_use\\",\\"id\\":\\"t1\\",\\"name\\":\\"Write\\",\\"input\\":{\\"file_path\\":\\"$PWD/page.md\\"}}],\\"usage\\":{\\"input_tokens\\":1,\\"output_tokens\\":1}}}"
+                else touch "\(c.home)/first-in"; while [ ! -f "\(c.home)/go" ]; do sleep 0.02; done; fi
+                """)
+                t.expectEqual(c.lampd(["task", "resume", "--id", "qa"]).code, 0)
+                guard c.until(20, { FileManager.default.fileExists(atPath: c.home + "/first-in") }) else { return t.fail("qa did not start: \(log(c))") }
+                let dev = c.lampd(["task", "resume", "--id", "dev"])
+                t.expectEqual(dev.code, 0, dev.out + dev.err)
+                t.expect(c.ended("dev", 2), "dev did not end: \(log(c))")
+                go(c)
+                t.expect(c.ended("qa", 2), "qa did not end: \(log(c))")
+                func made(_ item: String) -> [String] {
+                    ((try? Store.open(c.paths).read { try $0.all(Engine.Product.self, where: "item = ?", [.text(item)], order: "createdAt, id") }) ?? []).map { "\($0.title) \($0.run ?? "-")" }
+                }
+                t.expectEqual(made("qa-work"), [], "qa's silent run is credited with dev's file")
+                t.expectEqual(made("dev-work"), ["page.md dev#2"])
+            }
+        },
     ])
 }

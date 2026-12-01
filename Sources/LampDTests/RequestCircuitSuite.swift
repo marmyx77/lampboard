@@ -249,6 +249,29 @@ enum RequestCircuitSuite {
             t.expectEqual([row(lampd, "b1")?.state, row(lampd, "b2")?.state], [.pending, .pending], "only a question and a confirmation are replaced")
         },
 
+        // theirs: server/src/services/issue-thread-interactions.ts#createForIssue (siblingCondition: the same issueId, agent and kind) at dadbc495
+        TestCase("A-I29: a newer request of a role takes the place only of its older one on the same piece of work; one on another piece stays") { t in
+            guard let lampd = AgentAnswerSuite.home(t) else { return }
+            let now = Date()
+            for (piece, execution) in [("w", "e1"), ("v", "e2")] {
+                DecisionCircuitSuite.piece(lampd, piece, state: .inProgress)
+                try? store(lampd)?.write { tx in
+                    let spec = TaskSpec(id: execution, adapter: .claude, folder: "/w/shop", instructions: "x")
+                    try tx.insert(Engine.Execution(id: execution, item: piece, project: "shop", role: "engineer", origin: "auto", status: "ready", spec: spec, createdAt: now, updatedAt: now))
+                    try tx.insert(Engine.Run(execution: execution, n: 1, project: "shop", role: "engineer", state: .running, unit: "u", account: "a", at: now))
+                }
+            }
+            t.expectEqual(ReportLoopSuite.ask(lampd, "qw", confirm, run: "e1#1").code, 0)
+            t.expectEqual(ReportLoopSuite.ask(lampd, "qv", confirm.replacingOccurrences(of: "Publish", with: "Print"), run: "e2#1").code, 0)
+            t.expectEqual([row(lampd, "qw")?.state, row(lampd, "qv")?.state], [.pending, .pending], "a request on another piece of work took the older's place")
+            let again = ReportLoopSuite.ask(lampd, "qw2", confirm.replacingOccurrences(of: "Publish", with: "Ship"), run: "e1#1")
+            t.expectEqual(again.code, 0, again.err)
+            t.expectEqual(row(lampd, "qw")?.state, .expired)
+            t.expectEqual(result(lampd, "qw")["outcome"] as? String, "superseded_by_newer_request")
+            t.expectEqual(result(lampd, "qw")["supersededBy"] as? String, "qw2")
+            t.expectEqual([row(lampd, "qv")?.state, row(lampd, "qw2")?.state], [.pending, .pending])
+        },
+
         TestCase("another agent's question is never taken away, whatever the caller says of itself: its conversation, its role, its name") { t in
             guard let lampd = RealLampD(t) else { return }
             t.expectEqual(file(lampd, "a1", question("q", "Which?")).code, 0)
