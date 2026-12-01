@@ -113,6 +113,17 @@ enum RecoverLaneSuite {
             }
         },
 
+        TestCase("E-M3: the engine's own look folds it (TaskExecutor.dispatchDue), with no other caller") { t in
+            WorkF.with(t) { p in
+                let run = try silent(p)
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 30, .settled(item: "w1", by: "dev"))])
+                var ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+                ex.cleanup = cleanup(Box([]))
+                _ = ex.dispatchDue(now: t0 + 400, enabled: ["shop"])
+                t.expectEqual(try Store.open(p).read { try $0.get(Engine.Run.self, run)?.state }, .succeeded)
+            }
+        },
+
         // theirs: server/src/modules/active-run-watchdog/domain/policy.test.ts › domain › shouldFoldTerminalSource › does not fold a terminal source without same-run terminal evidence
         TestCase("E-M3: closed by somebody else, closed before it began, still open, or the person said wait: it is not folded") { t in
             for (name, by, at, snooze) in [("the person", "you", 30.0, false), ("before it began", "dev", -30, false), ("open", "", 30, false), ("waited on", "dev", 30, true)] {
@@ -365,6 +376,10 @@ enum RecoverLaneSuite {
                 let answer = desk.answer(CrewAsk(.again, project: "shop", role: "ceo", task: task))
                 t.expect(answer.ok, answer.words ?? "")
                 t.expectEqual(m.launcher.units.count, units + 1, "started now")
+                // The run that counted down is the one that goes: no other made in its place.
+                t.expectEqual(m.runs().last?.id, waiting.id)
+                // The person's retry, with its receipt (E-T15), not a resume.
+                t.expectEqual(try Store.open(p).read { try $0.query("SELECT run FROM retryReceipts").compactMap { $0["run"]?.text } }, [waiting.id])
                 t.expectEqual(m.runs().last?.state, .launched)
                 _ = desk.answer(CrewAsk(.again, project: "shop", role: "ceo", task: task))
                 t.expectEqual(m.launcher.units.count, units + 1, "a second click is the same run")
