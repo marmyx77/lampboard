@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         46,701 lines · 368 files   lampd: the Linux machine's service
+  LampDKit/         46,671 lines · 367 files   lampd: the Linux machine's service
   LampD/              1,022 lines · 6 files   lampd's command line
-  LampDTests/         47,251 lines · 180 files   lampd's suite, on Linux
+  LampDTests/         47,246 lines · 180 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4663,7 +4663,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Roles/RoleTrial.swift` · `Roles/RoleDrafts.swift` · `Roles/RolePurge.swift` · `RoleCommand+Draft.swift` · `RoleVerb.swift` | a role tested before it is saved, set up, taken off the books (D274); the words of `lampd role` |
 | `RoleGate.swift` · `Caller.swift` | whether a role may be started: STOP and the project's stop from their own files before the store, then its holds; the budgets' hold, in their own transaction (`RoleGate.budget`); who runs a command, the person or an agent (D232) |
 | `RecoveryDesk.swift` · `RecoveryDesk+Facts.swift` · `RecoveryDesk+Sweep.swift` · `RecoveryDesk+Ends.swift` · `RecoveryDesk+Questions.swift` · `RecoveryDesk+Handoff.swift` · `RecoveryDesk+Graph.swift` | work that has no one to take it on: what is known of each item, the sweep and its claim, what a run's end asks for, the handoff after a run that ended well and left its work open and its repair ladder, work blocked behind a leaf nobody moves, the run nobody can prove and the continuation nobody needs. Nothing it asks for starts while retries are off |
-| `TaskExecutor+Fold.swift` · `TaskExecutor+Monitors.swift` · `WakeDesk+Recovery.swift` · `WorkCommand+Disposition.swift` · `RetriesCommand.swift` | a quiet run whose own role closed its work, folded (E-M3); the monitors swept at every look (E-M4); what a run that goes on reads (A-M04, A-M17, A-M18); no review without a path (A-M07); the person's word on retries (D410) |
+| `TaskExecutor+Fold.swift` · `TaskExecutor+Monitors.swift` · `WakeDesk+Recovery.swift` · `RetriesCommand.swift` | a quiet run whose own role closed its work, folded (E-M3); the monitors swept at every look (E-M4); what a run that goes on reads (A-M04, A-M17, A-M18); the person's word on retries (D410) |
 | `TeamWaker+Director.swift` · `TeamWaker+Instructions.swift` · `TeamWaker+Absences.swift` | a director's wake, its words, the assigned-work invariant |
 | `RegistroRound.swift` | the Registro's round every two minutes when `registro` is on (or once, `lampd round`): the net over the new turns, a role proposal left a week made «Not now», each fallen deadline held or run by the minimal executor, with `executor` on the teams' wakes and the invariant (`TeamWaker`), and for an Org chart team whose director's conversation, or its last executor run, has been silent half an hour with blocked items waiting, one «Director not responding» problem that a passing probe closes when it speaks again; what entered Needs you or Broken since the last read, told once (`news`), and every item an alert may stand for now (`pushLines`: Needs you, and Broken while broken, never a problem back) |
 | `TaskRunner.swift` | `lampd task run --spec <file.json>` (§13 step 7): a task run by a `command` adapter — the executable alone, in the task's folder, the spec's JSON on standard input, the same deadline — or by Claude Code headless — `-p`, stream-json, edits accepted, the tools a short list (Read, Write, Edit, Glob, Grep), never permissions skipped — the instructions on standard input, in the task's folder (never `/` or the home), `CLAUDE_CONFIG_DIR` from the spec; the process injected (`TaskProcess`), so a test never launches `claude`; the run's own deadline (`timeoutSeconds`); the result in the contract, exit 0 pass, 1 fail, 3 can't tell |

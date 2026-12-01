@@ -98,9 +98,6 @@ public enum WorkCommand {
 
     static func letGo(_ paths: LampDPaths, _ item: String, _ event: WorkState.Event, _ caller: WorkCaller, now: Date) throws -> Output {
         let (id, scope) = try runOnly(caller)
-        let state = RegistroStore(paths: paths).state()
-        // In review only where somebody has the next step (A-M07).
-        if event == .review, let no = try Store.open(paths).read({ tx in try noReviewPath(tx, item, run: id, state: state) }) { return Output(text: no, code: 3) }
         let why = try TaskLedger(paths: paths).transact(now: now) { tx -> Checkout.Refusal? in
             let before = try tx.get(Engine.Work.self, item)?.state
             let why = try CheckoutDesk.letGo(tx, item, run: id, event: event, by: "work")
