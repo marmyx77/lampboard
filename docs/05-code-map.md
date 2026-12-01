@@ -1,6 +1,6 @@
 # Code map
 
-~304,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~305,100 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         45,927 lines · 359 files   lampd: the Linux machine's service
+  LampDKit/         46,055 lines · 360 files   lampd: the Linux machine's service
   LampD/              1,022 lines · 6 files   lampd's command line
-  LampDTests/         46,561 lines · 178 files   lampd's suite, on Linux
+  LampDTests/         46,635 lines · 179 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4674,6 +4674,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `LiveTaskProcess.swift` · `RunSupervision.swift` · `RunSpawn.swift` · `RunProcessTable.swift` · `RunSignals.swift` · `RunLock.swift` · `RunLimits.swift` · `RunEnvironment.swift` | the real process (D216): `posix_spawn` at the head of a group, its streams read as they come and not held, the reason first and then SIGTERM, the grace, SIGKILL to the group and to what carries the run's mark; the cleanup after the last record, the inactivity monitor from `/proc`; what of the environment a run gets; a stop kept from the start of `exec`; the lock by which a run whose process died is known dead |
 | `RunGuard.swift` · `RunScratch.swift` · `PoisonedSession.swift` | who stops a run whose `exec` was killed; a run's temporary folder; the conversation the provider refuses, put by (D216, D217) |
 | `RunGrants.swift` · `GrantCommand.swift` · `GrantedProcess.swift` · `RunBundle.swift` · `ToldProcess.swift` | the roles' grants in the store and their verb; a run's process with its grant, its skills, and who it is (D395) |
+| `RunBudgetProbe.swift` | a run's token budget held against what its stream does not say: its sub-agents' calls, written beside the conversation, looked at while it runs (the rehearsal's R3) |
 | `MonitorDesk.swift` | the monitors' rows and their sweep, which nothing calls yet (D397) |
 | `MonitorCommand.swift` | `lampd item monitor`: a monitor kept by a role's run on its own items, or by the person (D397) |
 | `RunFolder.swift` | a run's folder opened once, no link at any step, for the spawn to start in by its descriptor (D395) |

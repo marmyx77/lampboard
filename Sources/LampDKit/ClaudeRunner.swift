@@ -50,6 +50,13 @@ struct ClaudeRunner {
             return reader.running.total > budget
         }
 
+        /// The stream's tokens so far and its session, for the budget's probe.
+        var said: (tokens: Int, session: String?) {
+            lock.lock()
+            defer { lock.unlock() }
+            return (reader.running.total, reader.session)
+        }
+
         var stream: ClaudeStreamReader {
             lock.lock()
             defer { lock.unlock() }
@@ -104,6 +111,11 @@ struct ClaudeRunner {
         let output: TaskProcessOutput
         var invocation = TaskRunner.invocation(spec, claude: claude, limits: limits, environment: inherited)
         if spec.steer == true { invocation.mailbox = mailbox }
+        // Its sub-agents' calls are not on its stream: held against its budget beside it (R3).
+        if let budget = spec.tokenBudget {
+            invocation.budgetProbe = RunBudgetProbe(budget: budget, projects: RunBudgetProbe.projects(configDir: spec.configDir, environment: inherited),
+                                                    stream: { [reading] in reading.said })
+        }
         do {
             output = try process.run(invocation, deadline: deadline) { line in
                 reading.take(line, budget: spec.tokenBudget)

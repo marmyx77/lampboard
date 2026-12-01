@@ -16,7 +16,10 @@ extension TaskExecutor {
             process = MaskedProcess(inner: process, bwrap: bwrap, hiding: RunMask.hidden(paths, environment: environment))
         }
         if let folder = bundle.folder { process = BundledProcess(inner: process, folder: folder) }
-        if let grant = grant(record) { process = GrantedProcess(inner: process, grant: grant, home: home, privateFolder: paths.stateDirectory + "/run-private") }
+        if let grant = grant(record) {
+            process = GrantedProcess(inner: process, grant: grant, home: home, privateFolder: paths.stateDirectory + "/run-private",
+                                     lampd: .of(paths, selfPath: selfPath, home: home, environment: environment))
+        }
         let woke = wakesClaimed(by: id)
         var variables = RunVariables(run: id, task: record.id, project: Self.project(record), role: record.team?.role, origin: record.origin.rawValue,
                                      reason: woke.reason, items: ([record.item].compactMap { $0 } + woke.items).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }).values
