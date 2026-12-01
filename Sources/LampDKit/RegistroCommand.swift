@@ -36,9 +36,10 @@ public enum RegistroCommand {
     /// - Parameter filer: the conversation an item without `--session` is filed
     ///   from, for a project and a role (`ItemReach.filer`).
     /// - Parameter inSession: written from inside a conversation: an agent's word.
+    /// - Parameter hold: the piece of work the run that writes has, proved (`WorkCloser`).
     public static func voce(_ args: [String], now: Date, teams: TeamsConfig = .init(), inSession: Bool = false,
                             state: RegistroState = .init(), format: ItemFormat.Mode = .warn, language: String? = nil,
-                            filer: (String, String?) -> String? = { _, _ in nil }) -> Outcome {
+                            hold: WorkCloser.Hold? = nil, filer: (String, String?) -> String? = { _, _ in nil }) -> Outcome {
         var list = args
         let verb = list.first.map { $0.hasPrefix("--") ? "new" : $0 } ?? "new"
         if list.first == verb { list.removeFirst() }
@@ -79,8 +80,9 @@ public enum RegistroCommand {
                 change = .resolved(item: item, by: need("by") ?? "agent", result: result)
             default: change = .withdrawn(item: item, by: need("by") ?? "agent")
             }
-            // The limit on an agent's word is here, not in the guard (D198).
-            if verb == "resolve", let why = state[item]?.settleRefusal { return .failed("\(item): \(why)") }
+            // The limit on an agent's word is here, not in the guard (D198); the run that has a piece of work says it is done.
+            let held = hold?.item == item ? hold : nil
+            if verb == "resolve", let why = state[item]?.settleRefusal(holder: held != nil, handedOver: held?.handedOver ?? false) { return .failed("\(item): \(why)") }
             return .wrote([RegistroEvent(at: now, change)], echo: item)
 
         case "say":

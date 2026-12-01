@@ -161,6 +161,7 @@ let suites: [TestSuite] = [
     RecoverySuite.circuit,
     RecoverySuite.actionsKept,
     WorkCircuitSuite.suite,
+    WorkCloseSuite.suite,
     StoreSuite.suite,
     StoreImportSuite.suite,
     StoreCrashSuite.suite,
