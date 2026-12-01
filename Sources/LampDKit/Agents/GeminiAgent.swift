@@ -40,7 +40,7 @@ struct GeminiAgent: AgentAdapter {
         var limits = call.limits
         limits.inactivityGrace = RunInactivity.grace
         return TaskInvocation(tool: gemini, arguments: GeminiInvocation.arguments(call.spec, prompt: prompt(call.spec), resume: resume),
-                              directory: call.spec.folder, environment: over, input: Data(), limits: limits)
+                              directory: call.spec.folder, environment: over, input: Data(), limits: limits, adapter: .gemini)
     }
 
     func attempt(_ call: AgentCall, gemini: String) -> TaskResult {

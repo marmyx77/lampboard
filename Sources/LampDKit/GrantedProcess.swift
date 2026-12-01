@@ -56,15 +56,18 @@ struct GrantedProcess: TaskProcess {
         return out
     }
 
-    static func locate() -> String? {
-        ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"].first { FileManager.default.isExecutableFile(atPath: $0) }
+    static func locate() -> String? { locate(in: ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"]) }
+
+    /// The first that can be read and run: one that cannot is none.
+    static func locate(in candidates: [String]) -> String? {
+        candidates.first { FileManager.default.isExecutableFile(atPath: $0) && FileManager.default.isReadableFile(atPath: $0) }
     }
 
     func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
         var granted = invocation, notes: [String] = []
-        // Gemini's stream is stream-json too: its words for a grant are its own (T-L10).
-        let isGemini = GeminiInvocation.isRun(tool: invocation.tool, arguments: invocation.arguments)
-        let isClaude = !isGemini && invocation.arguments.contains("stream-json")
+        // Whose words a grant is said in: what made the run says (Gemini's stream is stream-json too).
+        let isGemini = invocation.adapter == .gemini
+        let isClaude = invocation.adapter == .claude
         var mcpFile: String?
         defer { if let mcpFile { try? FileManager.default.removeItem(atPath: mcpFile) } }
         if isClaude {

@@ -71,7 +71,7 @@ struct CodexAgent: AgentAdapter {
         var limits = call.limits
         limits.inactivityGrace = RunInactivity.grace
         return (TaskInvocation(tool: codex, arguments: words.arguments, directory: call.spec.folder, environment: over,
-                               input: Data(prompt(call.spec).utf8), limits: limits), words.notes)
+                               input: Data(prompt(call.spec).utf8), limits: limits, adapter: .codex), words.notes)
     }
 
     // theirs: packages/adapters/codex-local/src/server/execute.ts#execute (runAttempt) at dadbc495
