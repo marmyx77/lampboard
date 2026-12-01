@@ -71,6 +71,9 @@ enum FolderCrashSuite {
         try Store.open(p).check()
     }
 
+    /// The middle of three timings: a spike of load in one of them is not the length of the work.
+    static func median(_ lengths: [TimeInterval]) -> TimeInterval { lengths.sorted()[lengths.count / 2] }
+
     static let suite = TestSuite("lampd folders: killed at any moment", [
 
         TestCase("killed -9 before and after each write of a worktree's making: the next makes it ready, once, and what was begun is never taken for whole") { t in
@@ -114,11 +117,17 @@ enum FolderCrashSuite {
                 F.write(repo + "/mine.txt", "the person's")
                 for n in 0..<40 { F.write(repo + "/many/f\(n).txt", String(repeating: "x", count: 20_000)) }
                 F.git(repo, ["add", "many", ".gitignore"]); F.git(repo, ["commit", "-q", "-m", "many"])
-                // How long one takes, to kill all along it.
-                let first = F.record("probe", repo), run = try F.run(p, first), from = Date()
-                _ = try FolderChild.run(["place", p.home, run.id, "-"])
-                let length = Date().timeIntervalSince(from)
-                try F.end(p, run)
+                // How long one takes, to kill all along it: the median of three. One probe slowed by the
+                // machine's load (a lane building beside it) stretched the span, most children ended before
+                // their kill, and the case said «30 were killed» of a code that had not changed.
+                var lengths: [TimeInterval] = []
+                for k in 0..<3 {
+                    let first = F.record("probe\(k)", repo), run = try F.run(p, first), from = Date()
+                    _ = try FolderChild.run(["place", p.home, run.id, "-"])
+                    lengths.append(Date().timeIntervalSince(from))
+                    try F.end(p, run)
+                }
+                let length = Self.median(lengths)
                 var killed = 0
                 for n in 0..<100 {
                     let record = F.record("k\(n)", repo), run = try F.run(p, record)
@@ -140,10 +149,21 @@ enum FolderCrashSuite {
         TestCase("a hundred removals killed -9 at any moment: gone and said so, or there and whole; never half") { t in
             FolderRemovalSuite.with(t) { p, repo, row in
                 F.write(repo + "/mine.txt", "the person's")
-                // How long one takes: the first, whole.
-                let from = Date()
-                t.expectEqual(try FolderChild.run(["remove", p.home, row.id, "-"]).status, 0)
-                let length = Date().timeIntervalSince(from)
+                // How long one takes: the median of three whole removals, the first and two more, so that
+                // one slowed by the machine's load does not stretch the span (as above).
+                var lengths: [TimeInterval] = []
+                for k in 0..<3 {
+                    let id: String
+                    if k == 0 { id = row.id } else {
+                        _ = try F.whole(p, F.record("probe\(k)", repo))
+                        guard let made = F.worktrees(p).last else { return t.fail("no probe \(k)") }
+                        id = made.id
+                    }
+                    let from = Date()
+                    t.expectEqual(try FolderChild.run(["remove", p.home, id, "-"]).status, 0)
+                    lengths.append(Date().timeIntervalSince(from))
+                }
+                let length = Self.median(lengths)
                 var killed = 0
                 for n in 0..<100 {
                     let got = try F.whole(p, F.record("r\(n)", repo))

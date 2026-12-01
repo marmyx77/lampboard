@@ -126,8 +126,11 @@ public enum AssignedWork {
             f.status = .blocked
             f.blockedAt = f.blockedAt ?? entry.openedAt
             block(entry, role: role, open: open, facts: facts, &f)
-        // A problem of the director's own, while lampd wakes it with its digest: its move (G6).
-        case .problem where facts.directed && facts.director != nil && f.role == facts.director: f.reviewPending = true
+        // A problem of the director's own that is broken, while lampd wakes it with its digest: its move (G6).
+        // Only what the digest carries (`RegistroDigest`, broken or can't tell): one that never showed wakes
+        // nobody, and stays recovery's to take up (D333).
+        case .problem where facts.directed && facts.director != nil && f.role == facts.director
+            && [.broken, .cantTell].contains(entry.probe.phase(now: facts.now, every: item.probeEvery, closed: false)): f.reviewPending = true
         default: break
         }
         return f
