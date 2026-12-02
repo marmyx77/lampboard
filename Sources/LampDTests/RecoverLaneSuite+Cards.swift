@@ -226,6 +226,48 @@ extension RecoverLaneSuite {
                 t.expect(json.contains("The order page drops orders after noon") && json.contains(bug?.item.id ?? "?"), "in its JSON: \(json.prefix(800))")
             }
         },
+        // Red 8, the live box on 2087e03e: the watchdog was woken, and no verb of its run could open again
+        // work a role closed by mistake; only item say went, and the work stayed done.
+        // theirs: server/src/routes/issues.ts (a task-watchdog run's scoped grant: transition inside the watched subtree) at dadbc495
+        TestCase("E-M6: from inside a real watchdog run, `lampd item reopen` opens again work of the tree it watches, with its words, and wakes its role; work outside the tree is refused") { t in
+            EngineCircuitSuite.with(t) { c in
+                let project = EngineCircuitSuite.project
+                let old = Date().addingTimeInterval(-120)
+                let made = [("a", "The shop's release"), ("b", "Its order page"), ("z", "Another piece")].map { id, title -> RegistroEvent in
+                    var item = RegistroItem(id: id, kind: .decided, title: title, detail: nil, owner: ItemOwner(project: project, role: "ceo"), account: "", author: "you",
+                                            source: ItemSource(text: title, via: "cli"), createdAt: old)
+                    item.edition = 1
+                    return RegistroEvent(at: old, .created(item))
+                }
+                try RegistroStore(paths: c.paths).append(made + [RegistroEvent(at: old.addingTimeInterval(1), .resolved(item: "b", by: "qa", result: nil)),
+                                                                 RegistroEvent(at: old.addingTimeInterval(1), .resolved(item: "z", by: "qa", result: nil))])
+                _ = try Store.open(c.paths, now: { old }).write { tx in
+                    try tx.insert(Engine.Work(item: "a", project: project, role: "cto", state: .inProgress, at: old))
+                    try tx.insert(Engine.Work(item: "b", project: project, role: "qa", state: .done, at: old))
+                    try tx.insert(Engine.Work(item: "z", project: project, role: "qa", state: .done, at: old))
+                    try tx.link("b", "child_of", "a", by: "check")
+                    try tx.set(RoleSwitch.name(project: project), to: RoleSwitch.on, by: "check")
+                    try tx.set(RetrySwitch.name, to: "on", by: "check")
+                }
+                let set = WatchdogCommand.run(paths: c.paths, item: "a", role: "ceo", instructions: nil, clear: false, now: old)
+                t.expectEqual(set.code, 0, set.text)
+                EngineCircuitSuite.agent(c, ["\"\(c.binary)\" item reopen --item b --why 'Closed before the page was fixed.' >> \"\(c.home)/reopen.out\" 2>&1",
+                                             "\"\(c.binary)\" item reopen --item z >> \"\(c.home)/reopen.out\" 2>&1", CostCircuit.ended(1)])
+                let reviewed = { (try? Store.open(c.paths).read { try $0.all(Engine.Wake.self, where: "reason = ? AND state = 'delivered'", [.text(WakeReason.watchdogReview.rawValue)]) }.count) ?? 0 }
+                guard c.until(90, { EngineCircuitSuite.round(c); return reviewed() > 0 && !EngineCircuitSuite.runs(c).contains { !$0.state.isEnded } }) else {
+                    return t.fail("no watchdog run: \(EngineCircuitSuite.wakes(c))")
+                }
+                let said = (try? String(contentsOfFile: c.home + "/reopen.out", encoding: .utf8)) ?? ""
+                let state = RegistroStore(paths: c.paths).state()
+                t.expect(state["b"]?.isOpen == true, "b open again: \(said)")
+                t.expect(state["b"]?.thread.contains { $0.message.text == "Closed before the page was fixed." } == true, "with the watchdog's words")
+                t.expect(state["z"]?.isOpen == false && said.contains("z is not part of a"), "outside the tree: refused: \(said)")
+                let row = try? Store.open(c.paths).read { try $0.get(Engine.Work.self, "b") }
+                t.expect(row?.state.isOver == false, "its work is to be done again: \(String(describing: row))")
+                let woken = (try? Store.open(c.paths).read { try $0.all(Engine.Wake.self, where: "role = 'qa' AND item = 'b'") }) ?? []
+                t.expect(!woken.isEmpty, "its role woken: \(EngineCircuitSuite.wakes(c))")
+            }
+        },
     ])
 
     // MARK: work given to a role: its corrective asks reach it

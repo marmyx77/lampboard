@@ -148,6 +148,12 @@ if let why = InterviewDesk.refusal(arguments, task: RoutineAsker.currentTask() ?
 // `task exec` is the unit's own command, not the run's.
 if arguments.prefix(2) == ["task", "exec"], let why = RunScope.execRefusal(task: option("id")) { fail(why, code: 1) }
 let bound = arguments.prefix(2) == ["task", "exec"] ? nil : RunScope.current(arguments, environment: environment, paths: paths)
+// A watchdog's run reopens work of the tree it watches (E-M6): before the rules that keep `item reopen` the person's.
+if arguments.prefix(2) == ["item", "reopen"], let scope = bound?.scope, let run = scope.run, let watching = WatchdogScope.watched(run: run, paths: paths) {
+    let r = WatchdogCommand.reopen(paths: paths, item: option("item"), why: option("why"), run: run, role: scope.role.map { TaskRecord.TeamRef(project: scope.project, role: $0) },
+                                   watching: watching, now: Date())
+    print(r.text); exit(r.code)
+}
 if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }, answerable: { RequestDesk(paths: paths).mayAnswer($0, by: bound.scope) })
     ?? bound.refusal ?? WatchdogScope.refusal(arguments, run: bound.scope?.run, paths: paths) { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }

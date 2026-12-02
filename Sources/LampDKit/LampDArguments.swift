@@ -95,7 +95,7 @@ public enum LampDArguments {
              usage: "item say --item id --text t [--back]   (an agent's reply; --back: it is the person's turn again)"),
         Verb(path: ["item", "tick"], values: ["item", "step", "device"], flags: ["off"], usage: "item tick --item id --step n [--off]"),
         Verb(path: ["item", "wake"], values: ["item", "device"], usage: "item wake --item id"),
-        Verb(path: ["item", "reopen"], values: ["item", "device"], usage: "item reopen --item id"),
+        Verb(path: ["item", "reopen"], values: ["item", "device", "why"], usage: "item reopen --item id   (a watchdog's run: [--why words], work of the tree it watches)"),
         Verb(path: ["item", "archive"], values: ["item", "device"], usage: "item archive --item id --device d   (the person puts it away until it changes)"),
         Verb(path: ["item", "restore"], values: ["item", "device"], usage: "item restore --item id   (what was put away, back)"),
         // An agent's tidying of the person's cards, and the person's word on it (D420).
