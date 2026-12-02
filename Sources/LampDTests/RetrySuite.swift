@@ -387,6 +387,31 @@ enum RetrySuite {
         },
     ])
 
+    // The live box on b17a0c1e: claude's stand-in said its session, began `git push origin main` (kept in the run's
+    // log and its evidence), and was killed by its pid; the run failed «killed», and its retry on the transient lane
+    // took the session up again (--resume) and read nothing of the push: the note was only for a fresh one.
+    static let cutResumed = TestSuite("lampd: a run cut mid-push whose retry takes its session up again (E-R22)", [
+        TestCase("E-R22: killed by its pid during a git push its log kept: its retry, resuming the same session on the transient lane, is told of the push, to check it before doing it again") { t in
+            WorkWakesSuite.with(t) { s in
+                _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
+                guard let row = s.m.runs().last(where: { $0.role == "qa" && $0.state == .launched }) else { return t.fail("qa not launched: \(s.runs())") }
+                let said = [FakeClaude.opening(), #"{"type":"assistant","session_id":"\#(FakeClaude.session)","message":{"id":"m1","content":[{"type":"tool_use","id":"p1","name":"Bash","input":{"command":"git push origin main"}}]}}"#]
+                let killed = ExecutorSuite.answer(row.execution, session: FakeClaude.session, outcome: "fail",
+                                                  failure: #"{"category":"transient","code":"killed","detail":"the run was killed (exit 137)","resetsAt":null}"#)
+                s.m.executor.exec(id: row.execution, run: row.n, process: Told(lines: said, last: killed, status: 137), claude: nil, home: s.p.home, now: { s.now + 5 })
+                s.m.control.states[row.unit] = .inactive
+                var next: Engine.Run?
+                for _ in 0..<40 where next == nil { s.look(10); next = s.m.runs().first { $0.role == "qa" && $0.state == .launched } }
+                guard let next else { return t.fail("not tried again: \(s.runs())") }
+                let process = TaskRunnerSuite.FakeProcess(lines: [ExecutorSuite.answer(next.execution, text: "Done.", session: FakeClaude.session)])
+                s.m.executor.exec(id: next.execution, run: next.n, process: process, claude: nil, home: s.p.home, now: { s.now + 5 })
+                guard let spec = process.invocations.last.flatMap({ try? TaskContract.decoder.decode(TaskSpec.self, from: $0.input) }) else { return t.fail("no spec") }
+                t.expectEqual([next.lane?.rawValue, spec.session], [Engine.RetryLane.transient.rawValue, FakeClaude.session], "the live shape: a transient retry that resumes")
+                t.expect(spec.instructions.contains("Bash «git push origin main»") && spec.instructions.contains("first check whether it took effect"), String(spec.instructions.suffix(1500)))
+            }
+        },
+    ])
+
     /// A process that writes its lines where the run's log is kept, then its answer.
     final class Told: TappedTaskProcess, @unchecked Sendable {
         let lines: [String], last: String, status: Int32

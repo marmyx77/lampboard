@@ -55,9 +55,10 @@ extension WakeDesk {
         let isDirector = Self.isDirector(paths, scope)
         // A run about one piece of work reads that: the digest waits for its own.
         var footing = footing
-        // Its retry, begun fresh after a run that was cut (killed, lost, the machine's shutdown): told what
-        // that run did whose outcome nobody knows, as the recovery's own continuation is (E-R22).
-        if footing.session == nil, let before = try run.predecessor.flatMap({ try tx.get(Engine.Run.self, $0) }),
+        // Its retry after a run that was cut (killed, lost, the machine's shutdown): told what that run did whose
+        // outcome nobody knows, as the recovery's own continuation is (E-R22). Taken up again on the same session
+        // too: an agent killed mid-call may keep no trace of it in its conversation (the live box on b17a0c1e).
+        if let before = try run.predecessor.flatMap({ try tx.get(Engine.Run.self, $0) }),
            Self.wasCut(before) {
             footing.cut = try RecoveryDesk(paths: paths).cutNote(tx, run: before.id, state: state)
         }
