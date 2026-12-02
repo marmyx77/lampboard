@@ -11,15 +11,14 @@ struct HubLogin: View {
     let project: String
     let machine: String
     let canAct: Bool
-    @State private var session: String?
-    @State private var page: URL?
+    @State private var place = LoginPlace()
     @State private var code = ""
     @State private var words: String?
     @State private var busy = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let page, session != nil {
+            if place.asksCode, let page = place.page.flatMap(URL.init(string:)) {
                 HStack(spacing: 6) {
                     Button("Open the sign-in page") { NSWorkspace.shared.open(page) }.crew(.primary, .small)
                     Button("Cancel") { send("cancel") }.crew(.plain, .small).disabled(busy)
@@ -33,7 +32,7 @@ struct HubLogin: View {
                 Button("Log in on \(machine)") { send("start") }.crew(.plain, .small).disabled(!canAct || busy || host == nil)
                     .accessibilityIdentifier("hub.login.start")
             }
-            if busy { Text(session == nil ? "Starting Claude Code's sign-in on \(machine)…" : "Waiting for Claude Code on \(machine)…").css(12).foregroundStyle(HubPalette.muted) }
+            if busy { Text(place.session == nil ? "Starting Claude Code's sign-in on \(machine)…" : "Waiting for Claude Code on \(machine)…").css(12).foregroundStyle(HubPalette.muted) }
             else if let words { Text(words).css(12).foregroundStyle(HubPalette.muted) }
         }
     }
@@ -41,19 +40,15 @@ struct HubLogin: View {
     private func send(_ text: String) {
         guard let host, !busy else { return }
         busy = true
-        let ask = CrewAsk(.login, project: project, run: text == "start" ? nil : session, text: text.trimmingCharacters(in: .whitespacesAndNewlines))
+        let ask = CrewAsk(.login, project: project, run: text == "start" ? nil : place.session, text: text.trimmingCharacters(in: .whitespacesAndNewlines))
         Task {
             let answer = await crew.ask(ask, host: host, patience: 150)
             busy = false
             guard let login = answer?.login else { words = answer?.words ?? "\(machine) did not answer. Nothing was changed."; return }
             words = login.words
-            switch login.state {
-            case .open:
-                session = login.session
-                page = login.url.flatMap(URL.init(string:))
-            case .signedIn, .failed, .cancelled:
-                session = nil; page = nil; code = ""
-            }
+            // A refused paste answers open with no page: the person stays at the code's field (E-N3).
+            place = place.after(login)
+            if login.state != .open { code = "" }
         }
     }
 }

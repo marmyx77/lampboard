@@ -104,3 +104,20 @@ public enum ClaudeLogin {
         }
     }
 }
+
+/// Where the person is in a machine's sign-in on the Mac (E-N3): its session and the page to open.
+public struct LoginPlace: Equatable, Sendable {
+    public var session: String?
+    public var page: String?
+    public init(session: String? = nil, page: String? = nil) { self.session = session; self.page = page }
+
+    /// The code's field shows while a session has its page.
+    public var asksCode: Bool { session != nil && page != nil }
+
+    /// After the machine's answer: still open, the page it says, else the one before (a refused
+    /// paste says none, and the person stays at the code's field); ended, nothing.
+    public func after(_ answer: LoginAnswer) -> LoginPlace {
+        guard answer.state == .open else { return LoginPlace() }
+        return LoginPlace(session: answer.session ?? session, page: answer.url ?? page)
+    }
+}

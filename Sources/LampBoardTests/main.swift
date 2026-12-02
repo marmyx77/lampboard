@@ -120,6 +120,7 @@ let suites: [TestSuite] = [
     WaitingCardSuite.suite,
     InboxViewsSuite.suite,
     CrewBulkSuite.suite,
+    LoginPageSuite.suite,
     ItemPageSuite.suite,
     TodaySuite.suite,
     TaskContractSuite.suite,
