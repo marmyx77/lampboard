@@ -228,6 +228,7 @@ enum CodexLadderSuite {
                 // escalated, never continued with a fresh ladder.
                 let verdicts = (try? Store.open(p).read { tx in try tx.query("SELECT run, verdict FROM recoveryRuns ORDER BY at").compactMap { r in r["verdict"]?.text.map { (r["run"]?.text ?? "") + " " + $0 } } }) ?? []
                 t.expect(!verdicts.contains { $0.contains(" continued") }, "no run's end continued after the ladder: \(verdicts)")
+                t.expect(verdicts.contains { $0.hasPrefix(runs.last?.id ?? "-") && $0.hasSuffix("blocked: its retries are spent") }, "the spent ladder is told as stuck, as theirs escalates it: \(verdicts)")
             }
         },
     ])
