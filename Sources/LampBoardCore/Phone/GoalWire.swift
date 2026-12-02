@@ -226,3 +226,21 @@ public enum GoalSave {
         return Outcome(goal: answer.goal ?? before, problem: refused, editing: true)
     }
 }
+
+extension GoalSave {
+    /// The card the Mac draws (m8): the phone's words for the goal lampd keeps.
+    public static func card(_ goal: ProjectGoal) -> Pocket.GoalCard { Pocket.card(Pocket.goal(goal)) }
+
+    public struct Refused: Error, Equatable, Sendable {
+        public let why: String
+        public init(why: String) { self.why = why }
+    }
+
+    /// «New number» (m8): only the number, at the revision read; the one that stands when nothing is written.
+    public static func number(_ text: String, _ goal: ProjectGoal) -> Result<GoalAsk.Edit, Refused> {
+        switch Pocket.reading(text, Pocket.goal(goal)) {
+        case .ok(let value): return .success(GoalAsk.Edit(current: Pocket.number(value), expect: goal.revision))
+        case .refused(let why): return .failure(Refused(why: why))
+        }
+    }
+}

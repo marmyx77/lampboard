@@ -129,6 +129,8 @@ enum WorkCloseSuite {
                 }
                 let ids = kinds.map { "w-" + $0.rawValue.replacingOccurrences(of: "_", with: "") }
                 t.expect(until(c, Dictionary(uniqueKeysWithValues: ids.map { ($0, "done") })), "\(ids.map { WorkCircuitSuite.work(c, $0) }) \(heard(c)) \(WorkCircuitSuite.wakes(c))")
+                // The agent writes what it heard after its word returned: the work can be done a moment before that line.
+                t.expect(c.until(30) { ids.allSatisfy { id in heard(c).contains { $0.hasPrefix("cto \(id): ") } } }, "\(heard(c))")
                 let state = RegistroStore(paths: c.paths).state()
                 for id in ids {
                     t.expect(heard(c).contains { $0.hasPrefix("cto \(id): ") && $0.hasSuffix("[0]") }, "\(id): \(heard(c))")
@@ -168,6 +170,7 @@ enum WorkCloseSuite {
                     t.expectEqual(c.lampd(["work", "assign", "--item", id, "--to", "ceo"]).code, 0, id)
                 }
                 t.expect(until(c, ["p-norole": "done", "p-decided": "done"]), "\(WorkCircuitSuite.work(c, "p-norole")) \(WorkCircuitSuite.work(c, "p-decided")) \(heard(c))")
+                t.expect(c.until(30) { ["p-norole", "p-decided"].allSatisfy { id in heard(c).contains { $0.hasPrefix("ceo \(id): ") } } }, "\(heard(c))")
                 for id in ["p-norole", "p-decided"] {
                     let said = heard(c).first { $0.hasPrefix("ceo \(id): ") } ?? "nothing heard"
                     t.expect(said.hasSuffix("[0]"), said)

@@ -114,6 +114,16 @@ public struct RegistroInbox: Sendable {
     public static let directorWindow: TimeInterval = 30 * 60
     /// The key of a liveness finding's card (WorkGraph.key).
     public static let livenessPrefix = "harness_liveness:"
+    /// A product bug a watchdog filed, with what shows it (A-M14): found, not suspected, and the person's.
+    public static let watchdogBugPrefix = "watchdog:bug:"
+    /// A role in error (lampd's attention card): the person's to clear, at once (red 7, G6 aside).
+    public static let roleErrorPrefix = "attention:role-error:"
+
+    /// Found, not suspected: nothing probes it, it is never «being checked».
+    static func isFound(_ item: RegistroItem) -> Bool {
+        guard let key = item.identityKey else { return false }
+        return [livenessPrefix, watchdogBugPrefix, roleErrorPrefix].contains { key.hasPrefix($0) }
+    }
     /// A beat older than this, and the top line says it can't check.
     public static let heartbeatLimit: TimeInterval = 10 * 60
 
@@ -325,7 +335,9 @@ public struct RegistroInbox: Sendable {
         case .problem:
             // A liveness finding is found, not suspected: the walk is its own check, so it is never
             // «being checked» (Paperclip lists it in the board's inbox as found), and nobody is woken by it.
-            let found = item.identityKey?.hasPrefix(Self.livenessPrefix) == true
+            // A watchdog's product bug the same: found with its evidence, nothing probes it (red 5).
+            // theirs: server/src/routes/issues.ts#resolveTaskWatchdogProductBugFollowUp at dadbc495
+            let found = Self.isFound(item)
             let phase = found ? .broken : entry.probe.phase(now: now, every: item.probeEvery, closed: false)
             guard phase != .checking else { return nil }
             // The director's to work first: the person's only when it stays broken past the director's window (G6).
@@ -381,6 +393,8 @@ public struct RegistroInbox: Sendable {
         // E-R14): Paperclip lists a liveness finding in the board's inbox with its owner, and
         // never waits on that owner first.
         if entry.item.identityKey?.hasPrefix(Self.livenessPrefix) == true { return false }
+        // A role's error is the person's to clear (`role clear`), and theirs shows it on the board at once (red 7).
+        if entry.item.identityKey?.hasPrefix(Self.roleErrorPrefix) == true { return false }
         let project = entry.item.owner.project
         let named = [entry.item.owner.role, entry.item.suggested].compactMap { $0 }.map { $0.contains("/") ? $0 : "\(project)/\($0)" }
         return named.contains { $0.hasPrefix(project + "/") && context.directors.contains($0) }

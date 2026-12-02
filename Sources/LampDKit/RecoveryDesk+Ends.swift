@@ -66,7 +66,10 @@ extension RecoveryDesk {
             // again, and nothing of this look is kept. A verdict that starts nothing (a card, nothing
             // to do) is not held: an exhausted liveness continuation is said at once (E-R15), as
             // Paperclip says it when the run ends.
-            if on, case .wake = judged, try Self.allowance(tx, TaskExecutor.project(one.record), item) != nil { throw HeldBack() }
+            // An ask of the repair ladder keeps the ladder's own pace, held on its wake (E-R18): theirs spaces
+            // only the sweep's continuations (continuationAllowance); the hour's cap still holds it at launch.
+            if on, case .wake(let wake, _, let after) = judged, after == nil || !RetryDesk.ladderAsk(wake),
+               try Self.allowance(tx, TaskExecutor.project(one.record), item) != nil { throw HeldBack() }
             var verdict = "", wakeId: String?, asked = false
             switch judged {
             // Kept still: looked at again when it stands.

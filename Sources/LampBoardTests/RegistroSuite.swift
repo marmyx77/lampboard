@@ -185,6 +185,24 @@ enum RegistroSuite {
             t.expectEqual(reopened.all.count, 1)
         },
 
+        // Red 7, the coordinator's decision: the box on 193e76cd had the card in the Registro after 10 s and
+        // not in the Inbox after 15 minutes. Clearing a role's error is the person's act (role clear).
+        // theirs: server/src/services/heartbeat (agent_error_alert, on the board at once) at dadbc495
+        TestCase("Red 7: a role's error card is the person's at once, the director's window or not, as a liveness finding is; any other problem keeps the window") { t in
+            func box(_ events: [RegistroEvent], now: Double) -> RegistroInbox {
+                var context = RegistroInbox.Context(now: at(now), heartbeat: at(now))
+                context.directors = ["exit/director"]
+                return RegistroInbox(state: RegistroState(events: events), context: context)
+            }
+            let director = item("role-error-exit-director-1", .problem, role: "director", identity: "attention:role-error:exit/director")
+            let worker = item("role-error-exit-analyst-1", .problem, role: "analyst", identity: "attention:role-error:exit/analyst")
+            let other = item("feed", .problem, role: "director", identity: "feed", every: 300)
+            let events = [ev(0, .created(director)), ev(0, .created(worker)), ev(0, .created(other)), ev(1, .probe(identityKey: "feed", ok: false, confirmed: true))]
+            let soon = box(events, now: 2)
+            t.expectEqual(Set(soon.section(.broken).map(\.id)), ["role-error-exit-director-1", "role-error-exit-analyst-1"], "\(soon.rows.map { "\($0.id) \($0.section)" })")
+            t.expect(!soon.rows.contains { $0.id == "feed" }, "the director's other problem keeps its window")
+        },
+
         TestCase("G6: in the Org chart, a problem meant for the director goes to its digest and reaches the person only when it stays broken past the director's window; with no director woken, at once") { t in
             func box(_ events: [RegistroEvent], now: Double, directors: Set<String> = ["exit/director"]) -> RegistroInbox {
                 var context = RegistroInbox.Context(now: at(now), heartbeat: at(now))

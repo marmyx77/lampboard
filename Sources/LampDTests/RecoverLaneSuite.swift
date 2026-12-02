@@ -124,6 +124,19 @@ enum RecoverLaneSuite {
             }
         },
 
+        // Red 9, the live box on 193e76cd, twice: the run began at 00:59:55.419Z and resolved w1 in that
+        // second; the Registro keeps 00:59:55Z, «before it began», and the run stayed running.
+        TestCase("E-M3, red 9: resolved in the second the run began, kept by the Registro to the second: closed by this run, and folded") { t in
+            WorkF.with(t) { p in
+                let run = try silent(p)
+                try Store.open(p).write { try $0.query("UPDATE runs SET startedAt = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + 0.419)), .text(run)]) }
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 0.6, .settled(item: "w1", by: "dev"))])
+                var ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+                ex.cleanup = cleanup(Box([]))
+                t.expectEqual(ex.foldSilent(try Store.open(p), now: t0 + 400).folded, 1, "\(String(describing: RegistroStore(paths: p).state()["w1"]?.closed?.at))")
+            }
+        },
+
         // theirs: server/src/modules/active-run-watchdog/domain/policy.test.ts › domain › shouldFoldTerminalSource › does not fold a terminal source without same-run terminal evidence
         TestCase("E-M3: closed by somebody else, closed before it began, still open, or the person said wait: it is not folded") { t in
             for (name, by, at, snooze) in [("the person", "you", 30.0, false), ("before it began", "dev", -30, false), ("open", "", 30, false), ("waited on", "dev", 30, true)] {
@@ -173,6 +186,19 @@ enum RecoverLaneSuite {
                 t.expectEqual(m.wakes().filter { $0.reason == WakeReason.monitorDue.rawValue }.count, 1, "once")
                 let read = m.run(t0 + 9001) ?? ""
                 t.expect(read.contains("the nightly build"), "its run reads it: \(read.prefix(300))")
+            }
+        },
+
+        // Red 15, the coordinator's decision: theirs wakes the issue's assignee. em-4 on the live box woke ceo,
+        // the item's role, about work qa had.
+        // theirs: server/src/services/heartbeat/scheduling.ts#tickDueIssueMonitors at dadbc495
+        TestCase("E-M4, red 15: at its time, whoever has the work is woken, not the item's role; nobody has it, the item's role") { t in
+            WorkF.with(t) { p in
+                let m = watched(p, on: true)
+                try Store.open(p).write { tx in try tx.insert(Engine.Work(item: "w1", project: "shop", role: "qa", state: .inProgress, at: t0)) }
+                m.look(t0 + 3601)
+                let due = m.wakes().filter { $0.reason == WakeReason.monitorDue.rawValue }
+                t.expectEqual(due.map(\.role), ["qa"], "\(m.said())")
             }
         },
 
@@ -297,25 +323,6 @@ enum RecoverLaneSuite {
             }
         },
 
-        // The live sweep's red (b2 on 2087e03e): its run left no word, the run asked for one failed, and it went to «Press Retry» at once.
-        TestCase("E-R18: a corrective run asked for a word that fails is asked again a minute later, the same role; not handed to the person at once") { t in
-            WorkWakesSuite.with(t) { s in
-                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
-                _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
-                _ = s.m.run(s.now + 5, text: "Looked.")
-                s.look(400); s.look(400)
-                func asked() -> [Engine.Wake] { s.m.wakes().filter { $0.reason == WakeReason.missingComment.rawValue && $0.item == "a" } }
-                t.expectEqual(asked().count, 1, "\(s.wakes())")
-                _ = s.runAll(failure: #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#)
-                for _ in 0..<20 where asked().count < 2 { s.look(60) }
-                let again = asked().dropFirst().first
-                t.expectEqual(again?.role, "qa", "asked again: \(s.wakes()) \(s.runs())")
-                if let until = again?.holdUntil, let at = again?.requestedAt { t.expect((60...66).contains(until.timeIntervalSince(at)), "\(until.timeIntervalSince(at))") }
-                else { t.fail("not held on the ladder: \(String(describing: again))") }
-                let cards = try Store.open(s.p).read { try RecoveryDesk.actions($0, "item = 'a' AND state IN ('active', 'escalated')") }
-                t.expectEqual(cards.map(\.cause.rawValue), [], "nothing for the person yet")
-            }
-        },
     ])
 
     // MARK: D410

@@ -38,7 +38,10 @@ extension TaskExecutor {
     private func look(_ monitor: ItemMonitor, _ due: ItemMonitor.Due, state: RegistroState, enabled: Set<String>, automatic: Bool, now: Date) -> MonitorDesk.Looked {
         // Never on work that is over (A-M23).
         guard let entry = state[monitor.item], entry.isOpen else { return .never("its item is over") }
-        guard let role = monitor.role else { return .never("its item is nobody's") }
+        // Whoever has the work now is woken, as theirs wakes the assignee; the item's role only when nobody has it (red 15).
+        // theirs: server/src/services/heartbeat/scheduling.ts#tickDueIssueMonitors (the issue's assignee) at dadbc495
+        let holder = ((try? Store.open(paths).read { try $0.get(Engine.Work.self, monitor.item)?.role }) ?? nil)
+        guard let role = holder ?? monitor.role else { return .never("its item is nobody's") }
         guard enabled.contains(monitor.project) else { return .later("its team does not run here", nil) }
         let scope = WakeDesk.Scope(project: monitor.project, role: role)
         let looked: MonitorDesk.Looked? = try? ledger.transact(now: now) { tx -> MonitorDesk.Looked in

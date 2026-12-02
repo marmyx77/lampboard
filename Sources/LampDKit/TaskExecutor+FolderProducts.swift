@@ -30,6 +30,40 @@ extension TaskExecutor {
         }) ?? true
     }
 
+    // MARK: a run's word (A-M08, red 13)
+
+    /// A run's comment on an item, kept as its progress: the end's «did it say a word» reads it.
+    // theirs: server/src/services/recovery/successful-run-handoff.ts (a run-authored comment is the run's word) at dadbc495
+    public static func saidBy(paths: LampDPaths, run: String, item: String, now: Date) {
+        guard Store.exists(paths) else { return }
+        _ = try? Store.open(paths, now: { now }).write { tx in
+            guard try tx.get(Engine.Run.self, run) != nil else { return }
+            _ = try tx.note(run: run, kind: StoreTransaction.progressKind, sourceEvent: "said:\(item)", by: "exec", payload: .object(["said": .string(item)]))
+        }
+    }
+
+    // MARK: what the folder held as the run began (red 12)
+
+    static func startFile(_ paths: LampDPaths, _ run: String) -> String {
+        paths.stateDirectory + "/folder-starts/" + run.replacingOccurrences(of: "/", with: "_") + ".json"
+    }
+
+    /// The folder's uncommitted paths as a run begins, each with its mark.
+    static func keepStart(_ paths: LampDPaths, _ run: String, _ marks: [String: String]) {
+        try? LampDPaths.makeDirectory(paths.stateDirectory + "/folder-starts")
+        if let data = try? JSONEncoder().encode(marks) { try? AtomicFile.write(data, to: startFile(paths, run)) }
+    }
+
+    /// What a run changed in its folder: the paths changed now that were not there as it began, or are not
+    /// what they were. A file another run left, untracked, before this one began is never this run's.
+    /// With nothing kept of its start (a run begun before it was kept), what the folder says.
+    static func changedSinceStart(_ paths: LampDPaths, _ run: String, folder: String, said: [String]) -> [String] {
+        guard let data = FileManager.default.contents(atPath: startFile(paths, run)),
+              let start = try? JSONDecoder().decode([String: String].self, from: data) else { return said }
+        guard let now = try? WorktreeGit(folder).changes() else { return [] }
+        return now.paths.filter { start[$0] == nil || start[$0] != now.marks[$0] }.prefix(FolderReport.shown).map { $0 }
+    }
+
     /// The item a run carries out: its execution's, else the one its wake was about.
     private func item(of run: Engine.Run) -> String? {
         try? Store.open(paths).read { tx -> String? in

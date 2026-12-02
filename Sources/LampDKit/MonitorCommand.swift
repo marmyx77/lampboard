@@ -36,7 +36,9 @@ public enum MonitorCommand {
                                       service: option("service"), maxAttempts: option("max").flatMap(Int.init), setBy: person ? "you" : role.map { "\($0.project)/\($0.role)" } ?? "?")
             if let problem = try desk.set(monitor, now: now) { return (problem, 2) }
             let held = ((try? Store.open(paths).read { RetrySwitch.isOn(word: try $0.setting(RetrySwitch.name)) }) ?? false) ? "" : "; its wake is kept, held, unless its team's work starts by itself"
-            return ("\(item): \(entry.item.owner.role ?? "its role") is woken about it at \(ISO8601DateFormatter().string(from: at))\(held)", 0)
+            // Whoever has the work then is woken (red 15); now, whoever has it now.
+            let holder = ((try? Store.open(paths).read { try $0.get(Engine.Work.self, item)?.role }) ?? nil) ?? entry.item.owner.role
+            return ("\(item): \(holder ?? "its role") is woken about it at \(ISO8601DateFormatter().string(from: at))\(held)", 0)
         } catch {
             return ("not kept: \(error)", 1)
         }

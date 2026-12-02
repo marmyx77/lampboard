@@ -46,12 +46,14 @@ enum ReviewFacts {
             }
             // What the person starred on «Made» (A-W11).
             let stars = try MadeStars.all(tx)
+            let cards = try MadeStars.cards(tx)
             var out: [String: ItemReview] = [:]
             for item in Set(work.keys).union(made.keys) {
                 guard var review = try ReviewPath.review(tx, work[item], products: made[item] ?? [], now: now) else { continue }
                 let runs = Dictionary((made[item] ?? []).map { ($0.id, $0.run) }, uniquingKeysWith: { a, _ in a })
                 for i in review.products.indices { review.products[i].by = runs[review.products[i].id].flatMap { $0 }.flatMap { roles[$0] } }
                 review.starredAt = stars[item]
+                for i in review.products.indices { review.products[i].starredAt = cards[review.products[i].id] }
                 out[item] = review
             }
             return out

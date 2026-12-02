@@ -95,7 +95,7 @@ public enum LampDArguments {
              usage: "item say --item id --text t [--back]   (an agent's reply; --back: it is the person's turn again)"),
         Verb(path: ["item", "tick"], values: ["item", "step", "device"], flags: ["off"], usage: "item tick --item id --step n [--off]"),
         Verb(path: ["item", "wake"], values: ["item", "device"], usage: "item wake --item id"),
-        Verb(path: ["item", "reopen"], values: ["item", "device"], usage: "item reopen --item id"),
+        Verb(path: ["item", "reopen"], values: ["item", "device", "why"], usage: "item reopen --item id   (a watchdog's run: [--why words], work of the tree it watches)"),
         Verb(path: ["item", "archive"], values: ["item", "device"], usage: "item archive --item id --device d   (the person puts it away until it changes)"),
         Verb(path: ["item", "restore"], values: ["item", "device"], usage: "item restore --item id   (what was put away, back)"),
         // An agent's tidying of the person's cards, and the person's word on it (D420).
@@ -179,7 +179,7 @@ public enum LampDArguments {
         Verb(path: ["item", "require"], values: ["item", "deliverable"], repeated: ["deliverable"], flags: ["none"],
              usage: "item require --item id [--deliverable key=Label … | --none]   (the person's review a task needs, and where it stands)"),
         Verb(path: ["item", "product", "preview"], values: ["product"], usage: "item product preview --product id   (the first rows of a delivered CSV)"),
-        Verb(path: ["item", "product", "star"], values: ["item"], flags: ["off"], usage: "item product star --item id [--off]   (the person's star on «Made»; --off takes it away)"),
+        Verb(path: ["item", "product", "star"], values: ["item", "product"], flags: ["off"], usage: "item product star --item id [--product id] [--off]   (the person's star on «Made», on one card with --product; --off takes it away)"),
         Verb(path: ["pattern"], usage: "pattern   (lampd's own: a form's patterns on standard input, in a process that can be stopped)"),
         Verb(path: ["item", "stats"], values: ["project", "role", "since"], flags: ["json", "rules"],
              usage: "item stats [--project p] [--role r] [--since <day>|<moment>|-<n>m|h|d] [--rules] [--json]   (counts, never a word of an item)"),

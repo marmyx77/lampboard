@@ -75,12 +75,34 @@ extension ProductGallery {
         let all = ProductGallery(rows, project: query.project, kind: query.kind, search: query.search, agent: query.agent).groups
         // theirs: server/src/__tests__/company-artifacts-service.test.ts › returns only the caller's starred documents, including plan and human-authored documents, with cursor order
         let sorted: [(group: Group, at: Date)] = query.starred
-            ? all.compactMap { group in starred[group.id].map { (group, $0) } }.sorted { $0.at != $1.at ? $0.at > $1.at : $0.group.id > $1.group.id }
+            ? all.compactMap { group in starred[group.id].map { (Self.starredCards(group), $0) } }.sorted { $0.at != $1.at ? $0.at > $1.at : $0.group.id > $1.group.id }
             : all.map { ($0, $0.latest) }
         let after = sorted.filter { query.cursor?.isBefore($0.at, $0.group.id) ?? true }
         let page = Array(after.prefix(query.limit))
         let next = after.count > page.count ? page.last.map { GalleryCursor(id: $0.group.id, at: $0.at).text } : nil
         return (page.map(\.group), next)
+    }
+
+    /// In the starred view, a group starred card by card shows those cards; one starred whole, all (m3).
+    static func starredCards(_ group: Group) -> Group {
+        let own = group.products.filter { $0.starredAt != nil }
+        guard group.starredAt == nil, !own.isEmpty else { return group }
+        var out = group
+        out.products = own
+        return out
+    }
+}
+
+/// «Made»'s cards in rows (m3): as many a row as fit at 200 points or more, 8 apart, never none.
+public enum MadeGrid {
+    public static let least: Double = 200
+    public static let gap: Double = 8
+
+    public static func columns(width: Double) -> Int { max(1, Int(((width + gap) / (least + gap)).rounded(.down))) }
+
+    /// The cards' places, row by row.
+    public static func rows(_ count: Int, columns: Int) -> [[Int]] {
+        stride(from: 0, to: count, by: max(1, columns)).map { Array($0..<min(count, $0 + max(1, columns))) }
     }
 }
 

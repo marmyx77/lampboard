@@ -20,6 +20,10 @@ public enum RoleCommand {
             // Only a retry is a yes to the test, which spends.
             if asked.state.isPending { try keeper.pass(only: asked.id, trying: command == .retry) }
             let now = try keeper.standings(project).first { $0.role == role } ?? asked
+            // A retry that made a hired role ready settles the one yes that asked for it, at once (T-H05).
+            if command == .retry, now.state == .ready, Store.exists(keeper.paths) {
+                try RoleHireDesk(paths: keeper.paths, keeper: keeper, now: keeper.now).settle(try Store.open(keeper.paths))
+            }
             return .init(text: line(now, RoleGate(paths: keeper.paths)), code: now.state.isPending && command != .retry ? 3 : now.error == nil ? 0 : 1)
         } catch let refusal as RoleKeeper.Refusal {
             return .init(text: refusal.description, code: 2)

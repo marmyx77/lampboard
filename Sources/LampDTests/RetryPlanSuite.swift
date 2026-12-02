@@ -225,11 +225,12 @@ extension RetrySuite {
                 }
                 for n in 1...5 { try run(n, item: "i1", state: .failed) }
                 try run(6, item: "i1", state: .queued)
-                m.executor.dispatchDue(now: t0 + 400, enabled: ["shop"])
+                // E-R6: past the fifth's 15 minutes of spacing, so that only the hour's cap is asked.
+                m.executor.dispatchDue(now: t0 + 1300, enabled: ["shop"])
                 t.expectEqual(m.launcher.units.count, 1, "the sixth goes")
-                try Store.open(p).write { try $0.query("UPDATE runs SET state = 'failed', startedAt = ?, endedAt = ? WHERE id = 'r6#1'", [.text(EngineRowCodec.stamp(t0 + 400)), .text(EngineRowCodec.stamp(t0 + 401))]) }
+                try Store.open(p).write { try $0.query("UPDATE runs SET state = 'failed', startedAt = ?, endedAt = ? WHERE id = 'r6#1'", [.text(EngineRowCodec.stamp(t0 + 1300)), .text(EngineRowCodec.stamp(t0 + 1301))]) }
                 try run(7, item: "i1", state: .queued)
-                m.executor.dispatchDue(now: t0 + 1200, enabled: ["shop"])
+                m.executor.dispatchDue(now: t0 + 2300, enabled: ["shop"])
                 t.expectEqual(m.launcher.units.count, 1, "the seventh in an hour waits, though no execution names i1")
                 t.expectEqual(m.runs().first { $0.execution == "r7" }?.state, .queued)
             }

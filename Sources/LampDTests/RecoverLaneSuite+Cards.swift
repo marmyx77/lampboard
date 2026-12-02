@@ -219,6 +219,53 @@ extension RecoverLaneSuite {
                 t.expect(said.contains("filed apart from a"), said)
                 let bug = RegistroStore(paths: c.paths).state().all.first { $0.item.title == "The order page drops orders after noon" }
                 t.expect(bug?.item.source.via == "watchdog" && bug?.item.detail?.contains("- https://example.com/log/1\n- https://example.com/log/2") == true, "\(String(describing: bug?.item))")
+                // In the person's Inbox, as theirs lists a product bug follow-up (red 5, 193e76cd: item show found it, inbox did not).
+                // theirs: server/src/routes/issues.ts#resolveTaskWatchdogProductBugFollowUp at dadbc495
+                let rows = c.lampd(["inbox"]).out, json = c.lampd(["inbox", "--json"]).out
+                t.expect(rows.contains("The order page drops orders after noon"), "in its rows: \(rows)")
+                t.expect(json.contains("The order page drops orders after noon") && json.contains(bug?.item.id ?? "?"), "in its JSON: \(json.prefix(800))")
+            }
+        },
+        // Red 8, the live box on 2087e03e: the watchdog was woken, and no verb of its run could open again
+        // work a role closed by mistake; only item say went, and the work stayed done.
+        // theirs: server/src/routes/issues.ts (a task-watchdog run's scoped grant: transition inside the watched subtree) at dadbc495
+        TestCase("E-M6: from inside a real watchdog run, `lampd item reopen` opens again work of the tree it watches, with its words, and wakes its role; work outside the tree is refused") { t in
+            EngineCircuitSuite.with(t) { c in
+                let project = EngineCircuitSuite.project
+                let old = Date().addingTimeInterval(-120)
+                let made = [("a", "The shop's release"), ("b", "Its order page"), ("z", "Another piece")].map { id, title -> RegistroEvent in
+                    var item = RegistroItem(id: id, kind: .decided, title: title, detail: nil, owner: ItemOwner(project: project, role: "ceo"), account: "", author: "you",
+                                            source: ItemSource(text: title, via: "cli"), createdAt: old)
+                    item.edition = 1
+                    return RegistroEvent(at: old, .created(item))
+                }
+                try RegistroStore(paths: c.paths).append(made + [RegistroEvent(at: old.addingTimeInterval(1), .resolved(item: "b", by: "qa", result: nil)),
+                                                                 RegistroEvent(at: old.addingTimeInterval(1), .resolved(item: "z", by: "qa", result: nil))])
+                _ = try Store.open(c.paths, now: { old }).write { tx in
+                    try tx.insert(Engine.Work(item: "a", project: project, role: "cto", state: .inProgress, at: old))
+                    try tx.insert(Engine.Work(item: "b", project: project, role: "qa", state: .done, at: old))
+                    try tx.insert(Engine.Work(item: "z", project: project, role: "qa", state: .done, at: old))
+                    try tx.link("b", "child_of", "a", by: "check")
+                    try tx.set(RoleSwitch.name(project: project), to: RoleSwitch.on, by: "check")
+                    try tx.set(RetrySwitch.name, to: "on", by: "check")
+                }
+                let set = WatchdogCommand.run(paths: c.paths, item: "a", role: "ceo", instructions: nil, clear: false, now: old)
+                t.expectEqual(set.code, 0, set.text)
+                EngineCircuitSuite.agent(c, ["\"\(c.binary)\" item reopen --item b --why 'Closed before the page was fixed.' >> \"\(c.home)/reopen.out\" 2>&1",
+                                             "\"\(c.binary)\" item reopen --item z >> \"\(c.home)/reopen.out\" 2>&1", CostCircuit.ended(1)])
+                let reviewed = { (try? Store.open(c.paths).read { try $0.all(Engine.Wake.self, where: "reason = ? AND state = 'delivered'", [.text(WakeReason.watchdogReview.rawValue)]) }.count) ?? 0 }
+                guard c.until(90, { EngineCircuitSuite.round(c); return reviewed() > 0 && !EngineCircuitSuite.runs(c).contains { !$0.state.isEnded } }) else {
+                    return t.fail("no watchdog run: \(EngineCircuitSuite.wakes(c))")
+                }
+                let said = (try? String(contentsOfFile: c.home + "/reopen.out", encoding: .utf8)) ?? ""
+                let state = RegistroStore(paths: c.paths).state()
+                t.expect(state["b"]?.isOpen == true, "b open again: \(said)")
+                t.expect(state["b"]?.thread.contains { $0.message.text == "Closed before the page was fixed." } == true, "with the watchdog's words")
+                t.expect(state["z"]?.isOpen == false && said.contains("z is not part of a"), "outside the tree: refused: \(said)")
+                let row = try? Store.open(c.paths).read { try $0.get(Engine.Work.self, "b") }
+                t.expect(row?.state.isOver == false, "its work is to be done again: \(String(describing: row))")
+                let woken = (try? Store.open(c.paths).read { try $0.all(Engine.Wake.self, where: "role = 'qa' AND item = 'b'") }) ?? []
+                t.expect(!woken.isEmpty, "its role woken: \(EngineCircuitSuite.wakes(c))")
             }
         },
     ])
@@ -285,6 +332,20 @@ extension RecoverLaneSuite {
                          "\(asked) \(pl.map { "\($0.wroteBackAt.map { "\($0)" } ?? "-")" } ?? "")")
             }
         },
+        // Red 13, the live box on 193e76cd: writer said four words from its run with item say and left the work
+        // in progress; «word asked», then «word exhausted». Its comment is its word, as theirs' run-authored comment.
+        TestCase("A-M08, red 13: given to qa, whose run only comments on its work (item say) and leaves it in progress: its word is said, the handoff is asked; the comment is qa's") { t in
+            EngineCircuitSuite.with(t) { c in
+                try given(c, ["\"\(c.binary)\" item say --item pl --text 'Half of it is done; the rest tomorrow.' >> \"\(c.home)/say.out\" 2>&1", CostCircuit.ended(1)])
+                let qa = { EngineCircuitSuite.runs(c).filter { $0.role == "qa" } }
+                guard c.until(120, { if qa().last?.state.isEnded ?? true { later(c) }; return qa().count >= 2 && qa()[1].state.isEnded }) else {
+                    return t.fail("never asked again: \(qaWakes(c)) \((try? String(contentsOfFile: c.home + "/say.out", encoding: .utf8)) ?? "")")
+                }
+                t.expectEqual(qaWakes(c).prefix(2).map { $0 }, ["issue_assigned delivered", "finish_successful_run_handoff delivered"])
+                let said = RegistroStore(paths: c.paths).state()["pl"]?.thread.first { $0.message.text.hasPrefix("Half of it") }?.message
+                t.expectEqual(said?.name, "qa", "the comment is its role's: \(String(describing: said))")
+            }
+        },
     ])
 
     // MARK: E-R4…R7: what the sweep took up, said
@@ -303,5 +364,69 @@ extension RecoverLaneSuite {
             }
         },
     ])
-}
 
+    // MARK: E-R18's ladder for the word asked for, its pace, and D410
+
+    /// qa's run on a ended well and left no word: asked for it; that ask's run fails. The moment it failed.
+    static func wordAskFailed(_ s: WorkWakesSuite.Team) -> Date {
+        _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
+        _ = s.m.run(s.now + 5, text: "Looked.")
+        s.look(400); s.look(400)
+        _ = s.runAll(failure: #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#)
+        return s.now + 5
+    }
+
+    static func wordAsks(_ s: WorkWakesSuite.Team) -> [Engine.Wake] { s.m.wakes().filter { $0.reason == WakeReason.missingComment.rawValue && $0.item == "a" } }
+
+    static let ladder = TestSuite("lampd: recover by itself — a corrective run that fails, on the repair ladder (E-R18, D410)", [
+
+        // The live sweep's red (b2 on 2087e03e): its run left no word, the run asked for one failed, and it went to «Press Retry» at once.
+        TestCase("E-R18: a corrective run asked for a word that fails is asked again a minute later, the same role; not handed to the person at once") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                _ = wordAskFailed(s)
+                t.expectEqual(wordAsks(s).count, 1, "\(s.wakes())")
+                for _ in 0..<20 where wordAsks(s).count < 2 { s.look(60) }
+                let again = wordAsks(s).dropFirst().first
+                t.expectEqual(again?.role, "qa", "asked again: \(s.wakes()) \(s.runs())")
+                if let until = again?.holdUntil, let at = again?.requestedAt { t.expect((60...66).contains(until.timeIntervalSince(at)), "\(until.timeIntervalSince(at))") }
+                else { t.fail("not held on the ladder: \(String(describing: again))") }
+                let cards = try Store.open(s.p).read { try RecoveryDesk.actions($0, "item = 'a' AND state IN ('active', 'escalated')") }
+                t.expectEqual(cards.map(\.cause.rawValue), [], "nothing for the person yet")
+            }
+        },
+
+        // theirs: server/src/services/recovery/service.ts#reconcileDispositionRepair at dadbc495 (its own ladder; continuationAllowance spaces only the assigned-work sweep's)
+        TestCase("E-R18, E-R6: an ask of the ladder starts on the ladder's step, a minute after; the 2, 4, 8, 15 minutes of a repair's spacing are not added to it") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                let failed = wordAskFailed(s)
+                func asked() -> Bool { s.m.runs().contains { $0.role == "qa" && $0.state == .launched } }
+                for _ in 0..<40 where !asked() { s.look(10) }
+                t.expect(asked(), "launched: \(s.runs()) \(s.wakes())")
+                // The ladder's minute, then the role's own two minutes since its last start (WakeBrake.minInterval,
+                // ours and older than the ladder): 115 s here. A repair's spacing on top gave 295 s.
+                t.expect(s.now.timeIntervalSince(failed) < 125, "on the ladder's step, not a repair's spacing: \(s.now.timeIntervalSince(failed)) s \(s.wakes())")
+            }
+        },
+
+        TestCase("D410: retries off, a corrective run that fails is not asked again by itself; the person's word on it still goes at once") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
+                _ = s.m.run(s.now + 5, text: "Looked.")
+                s.look(400); s.look(400)
+                t.expectEqual(wordAsks(s).count, 1, "\(s.wakes())")
+                s.put(RetrySwitch.name, "off")
+                _ = s.runAll(failure: #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#)
+                for _ in 0..<20 { s.look(60) }
+                t.expectEqual(wordAsks(s).count, 1, "not asked again: \(s.wakes())")
+                t.expect(!s.m.runs().contains { $0.role == "qa" && $0.state == .launched }, "nothing started by itself: \(s.runs())")
+                let at = s.now
+                try RegistroStore(paths: s.p).append([RegistroEvent(at: at, .said(item: "a", message: ItemMessage(id: "m-you-9", by: "you", text: "Say where it stands.", at: at), back: nil))])
+                for _ in 0..<6 where !s.m.runs().contains(where: { $0.role == "qa" && $0.state == .launched }) { s.look(10) }
+                t.expect(s.m.runs().contains { $0.role == "qa" && $0.state == .launched }, "the person's word goes: \(s.runs()) \(s.wakes())")
+            }
+        },
+    ])
+}

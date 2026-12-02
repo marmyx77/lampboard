@@ -21,10 +21,14 @@ public enum TaskRunner {
                                   environment inherited: [String: String] = [:]) -> TaskInvocation {
         var arguments = ["-p", "--output-format", "stream-json", "--verbose",
                          "--permission-mode", "acceptEdits", "--allowedTools", tools.joined(separator: ",")]
-        if let session = SessionId.resumable(spec.session, adapter: .claude) { arguments += ["--resume", session] }
+        let resumed = SessionId.resumable(spec.session, adapter: .claude)
+        if let resumed { arguments += ["--resume", resumed] }
         if let model = ClaudeModelGate.model(spec.model, environment: inherited) { arguments += ["--model", model] }
         if let effort = spec.effort { arguments += ["--effort", effort] }
-        if let prompt = spec.appendSystemPrompt { arguments += ["--append-system-prompt", prompt] }
+        // A fresh session only (E-E1, A-M03): a resumed one holds them already, and they would
+        // cost their length again on every wake. Which text it holds is on the run (its fingerprint).
+        // theirs: packages/adapters/claude-local/src/server/execute.ts#buildClaudeArgs at dadbc495
+        if resumed == nil, let prompt = spec.appendSystemPrompt { arguments += ["--append-system-prompt", prompt] }
         if let turns = spec.maxTurns { arguments += ["--max-turns", String(turns)] }
         var environment: [String: String?] = [:]
         if let configDir = spec.configDir { environment["CLAUDE_CONFIG_DIR"] = configDir }

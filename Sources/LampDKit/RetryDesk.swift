@@ -37,6 +37,16 @@ enum RetryDesk {
         }
     }
 
+    /// A repair and nothing else (D410, red 6): a retry lane, or every wake it carries one of lampd's
+    /// repairs (recovery, a card of lampd's, a retry asked); one that also carries a role's own card, or
+    /// anything else, is not held as a repair.
+    static func isOnlyRepair(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
+        if let lane = run.lane { return repairs.contains(lane) }
+        let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed, .delivered, .returned])
+        guard !wakes.isEmpty else { return try isRepair(tx, run) }
+        return wakes.allSatisfy { WakeDesk.reason($0).isRecovery || WakeDesk.reason($0) == .retryFailedRun || $0.actor == cardActor }
+    }
+
     /// An automatic start of a role on a piece of work whose last run of that role on it failed:
     /// one more try of it, whatever woke it (a dependency ended again, a part, a stall, a clock),
     /// counted under the hour of the piece of work as theirs counts every automatic attempt (E-W19).
@@ -49,6 +59,29 @@ enum RetryDesk {
     }
 
     static let cardKind = "work.card"
+
+    /// An ask of the repair ladder and nothing else (E-R18): its pace is the ladder's own, 0, 1, 2, 4, 8
+    /// minutes, held on its wake; the spacing of a repair is not added to it. Still counted under the hour's cap.
+    // theirs: server/src/services/recovery/assigned-work-invariant.ts#continuationAllowance at dadbc495
+    static func isLadder(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
+        guard run.lane == nil else { return false }
+        let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed])
+        return !wakes.isEmpty && wakes.allSatisfy(ladderAsk)
+    }
+
+    static func ladderAsk(_ wake: Engine.Wake) -> Bool {
+        [.successHandoff, .missingComment].contains(WakeDesk.reason(wake)) && RecoveryDesk.attempt([wake], "repairAttempt") > 0
+    }
+
+    /// The person's word in the run itself (D329, red 3): their answer, a decision of theirs, their
+    /// assignment, comment or message, whoever wrote its wake. A run that carries it is no start by itself.
+    static func carriesPersonsWord(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
+        try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed]).contains(where: isPersonsWord)
+    }
+
+    static func isPersonsWord(_ wake: Engine.Wake) -> Bool {
+        wake.actorKind == RewakeThrottle.Actor.person.rawValue || [.personAnswered, .decisionResolved].contains(WakeDesk.reason(wake)) || WakeDesk.reason(wake).isPerson
+    }
 
     /// The person's own word waits behind this run, for its role: the run is no longer only lampd's.
     static func personWaits(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {

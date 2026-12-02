@@ -172,11 +172,43 @@ public enum WatchdogCommand {
         let id = "bug-\(from)-\(Int(now.timeIntervalSince1970))"
         var card = RegistroItem(id: id, kind: .problem, title: title, detail: body.joined(separator: "\n"), owner: ItemOwner(project: watch.project, role: nil),
                                 account: "", author: role.role, source: ItemSource(text: evidence.joined(separator: " "), via: "watchdog"), createdAt: now,
-                                identityKey: "watchdog:bug:\(watch.item):\(title.lowercased())")
+                                identityKey: RegistroInbox.watchdogBugPrefix + "\(watch.item):\(title.lowercased())")
         card.edition = 1
         card.related = [from]
         do { try RegistroStore(paths: paths).append([RegistroEvent(at: now, .created(card))]) } catch { return .init(text: "not kept: \(error)", code: 1) }
         return .init(text: "\(id): filed apart from \(watch.item), for the person", code: 0)
+    }
+
+    // MARK: E-M6
+
+    /// `lampd item reopen --item <id> [--why <words>]` from a watchdog's run: work of the tree it watches
+    /// that a role closed by mistake, open again and its role woken for it, with the watchdog's words.
+    /// Only the run whose wake is the watch of that tree; another watchdog's work, or work outside it, is
+    /// refused (WatchdogScope). The person's `item reopen` is untouched.
+    // theirs: server/src/routes/issues.ts (a task-watchdog run's scoped grant: comment, transition, reassign inside the watched subtree) at dadbc495
+    public static func reopen(paths: LampDPaths, item: String?, why: String?, run: String, role: TaskRecord.TeamRef?, watching: String, now: Date) -> TeamCommand.Output {
+        guard let item else { return .init(text: "item reopen --item <id> [--why <words>]", code: 2) }
+        guard let role, let store = try? Store.open(paths), let watch = (try? store.read({ tx in try watcher(tx, of: watching) })) ?? nil,
+              watch.project == role.project, watch.role == role.role, watch.item == watching else {
+            return .init(text: "only the watchdog's run of the work reopens it this way", code: 1)
+        }
+        if let refusal = WatchdogScope.refusal(["item", "reopen", "--item", item], run: run, paths: paths) { return .init(text: refusal, code: 1) }
+        let registro = RegistroStore(paths: paths)
+        guard let entry = registro.state()[item] else { return .init(text: "\(item) is no item here", code: 2) }
+        guard !entry.isOpen else { return .init(text: "\(item) is open: nothing to reopen", code: 0) }
+        let words = why?.trimmed.nilIfEmpty ?? "Reopened by \(role.role), the watchdog of \(watching): it was closed before it was done."
+        let message = ItemMessage(id: "wd-\(item)-\(Int(now.timeIntervalSince1970))", by: role.role, text: words, at: now)
+        do {
+            try registro.append([RegistroEvent(at: now, .reopened(item: item, by: role.role)), RegistroEvent(at: now, .said(item: item, message: message, back: nil))])
+            let state = registro.state()
+            _ = try TaskLedger(paths: paths).transact(now: now) { tx in
+                try CheckoutDesk.follow(tx, state)
+                if let row = try tx.get(Engine.Work.self, item) {
+                    try CheckoutDesk.wake(tx, row, by: .agent("watchdog \(role.project)/\(role.role)"), key: "watchdog-reopen:\(item):\(Int(now.timeIntervalSince1970))", automatic: true)
+                }
+            }
+        } catch { return .init(text: "not kept: \(error)", code: 1) }
+        return .init(text: "\(item): open again, its role woken, by the watchdog of \(watching)", code: 0)
     }
 
     /// Every `--evidence <link>` of a command line, in order: the option is repeated, one link each.

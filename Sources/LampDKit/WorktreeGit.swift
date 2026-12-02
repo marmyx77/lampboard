@@ -127,6 +127,9 @@ struct WorktreeGit {
     struct Changes: Equatable {
         var paths: [String] = []
         var print: String?
+        /// Each path as it is now: its status and what its file is (size, time, mode); one the same at a
+        /// run's start and end was not changed by it (red 12).
+        var marks: [String: String] = [:]
     }
 
     /// What is changed and not committed, with the files nobody told git of.
@@ -136,21 +139,25 @@ struct WorktreeGit {
         let top = (try self.top) ?? folder
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         func feed(_ text: String) { for b in text.utf8 { hash = (hash ^ UInt64(b)) &* 0x100_0000_01b3 } }
-        var paths: [String] = []
+        var paths: [String] = [], marks: [String: String] = [:]
         for entry in said.out.split(separator: "\0") where entry.utf8.count > 3 {
             let path = String(entry.dropFirst(3))
             paths.append(path)
             feed(String(entry))
+            var mark = String(entry.prefix(2))
             var info = stat()
             if lstat(top + "/" + path, &info) == 0 {
                 #if canImport(Darwin)
-                feed("\(info.st_size) \(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec) \(info.st_mode)")
+                let file = "\(info.st_size) \(info.st_mtimespec.tv_sec).\(info.st_mtimespec.tv_nsec) \(info.st_mode)"
                 #else
-                feed("\(info.st_size) \(info.st_mtim.tv_sec).\(info.st_mtim.tv_nsec) \(info.st_mode)")
+                let file = "\(info.st_size) \(info.st_mtim.tv_sec).\(info.st_mtim.tv_nsec) \(info.st_mode)"
                 #endif
+                feed(file)
+                mark += " " + file
             }
+            marks[path] = mark
         }
-        return Changes(paths: paths, print: paths.isEmpty ? nil : String(hash, radix: 16))
+        return Changes(paths: paths, print: paths.isEmpty ? nil : String(hash, radix: 16), marks: marks)
     }
 
     /// A remote something could be pushed to.

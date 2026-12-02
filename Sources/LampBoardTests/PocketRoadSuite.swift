@@ -154,6 +154,30 @@ enum PocketRoadSuite {
             t.expectEqual(GoalAsk(.set, project: "shop", edit: .init(parent: "../x")).problem, "a parent goal is another project's, by its folder's name")
             t.expectEqual(GoalAsk(.set, project: "shop", edit: .init(parent: "shop")).problem, "a goal cannot be under itself")
         },
+        TestCase("T-G05 m8: the Mac's goal card says the phone's words: sentence, number, of what, chip, bar, by when and who") { t in
+            let goal = ProjectGoal(text: "Sell enough to pay for one more person", measure: "orders a week", target: 200, current: 143, by: "2027-03-31",
+                                   owner: "director", updatedAt: Date(timeIntervalSince1970: 0), revision: 4)
+            let card = GoalSave.card(goal)
+            t.expectEqual(card.text, "Sell enough to pay for one more person")
+            t.expectEqual(card.current, "143")
+            t.expectEqual(card.of, "of 200 orders a week")
+            t.expectEqual(card.state, "Going")
+            t.expectEqual(card.tone, .info)
+            t.expectEqual(card.bar, 0.715)
+            t.expectEqual(card.foot, "by 31 March · director looks after it")
+            var reached = goal
+            reached.status = .achieved
+            t.expectEqual(GoalSave.card(reached).state, "Reached")
+            t.expectEqual(GoalSave.card(reached).tone, .good)
+            t.expectNil(GoalSave.card(ProjectGoal(text: "Open the second shop", updatedAt: Date(timeIntervalSince1970: 0))).bar, "no number: no bar")
+        },
+        TestCase("T-G05 m8: New number writes only the number, at the revision read; anything but a number is refused before it goes") { t in
+            let goal = ProjectGoal(text: "50 orders", measure: "orders", target: 50, current: 20, updatedAt: Date(timeIntervalSince1970: 0), revision: 3)
+            t.expectEqual(GoalSave.number("24", goal), .success(GoalAsk.Edit(current: "24", expect: 3)))
+            t.expectEqual(GoalSave.number(" 24.5 ", goal), .success(GoalAsk.Edit(current: "24.5", expect: 3)))
+            t.expectEqual(GoalSave.number("many", goal), .failure(.init(why: "A number.")))
+            t.expectEqual(GoalSave.number("", goal), .success(GoalAsk.Edit(current: "20", expect: 3)), "nothing written: the one that stands")
+        },
         TestCase("the asks travel as v1 writes them, and a word lampd does not know is refused") { t in
             let ask = TeamAsk.goal(GoalAsk(id: "g", .set, project: "shop", edit: .init(current: "5")))
             t.expectEqual(TeamWire.data(ask).flatMap { TeamWire.read(TeamAsk.self, $0) }, ask)
