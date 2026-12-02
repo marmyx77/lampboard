@@ -172,7 +172,7 @@ public enum WatchdogCommand {
         let id = "bug-\(from)-\(Int(now.timeIntervalSince1970))"
         var card = RegistroItem(id: id, kind: .problem, title: title, detail: body.joined(separator: "\n"), owner: ItemOwner(project: watch.project, role: nil),
                                 account: "", author: role.role, source: ItemSource(text: evidence.joined(separator: " "), via: "watchdog"), createdAt: now,
-                                identityKey: "watchdog:bug:\(watch.item):\(title.lowercased())")
+                                identityKey: RegistroInbox.watchdogBugPrefix + "\(watch.item):\(title.lowercased())")
         card.edition = 1
         card.related = [from]
         do { try RegistroStore(paths: paths).append([RegistroEvent(at: now, .created(card))]) } catch { return .init(text: "not kept: \(error)", code: 1) }

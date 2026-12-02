@@ -219,6 +219,11 @@ extension RecoverLaneSuite {
                 t.expect(said.contains("filed apart from a"), said)
                 let bug = RegistroStore(paths: c.paths).state().all.first { $0.item.title == "The order page drops orders after noon" }
                 t.expect(bug?.item.source.via == "watchdog" && bug?.item.detail?.contains("- https://example.com/log/1\n- https://example.com/log/2") == true, "\(String(describing: bug?.item))")
+                // In the person's Inbox, as theirs lists a product bug follow-up (red 5, 193e76cd: item show found it, inbox did not).
+                // theirs: server/src/routes/issues.ts#resolveTaskWatchdogProductBugFollowUp at dadbc495
+                let rows = c.lampd(["inbox"]).out, json = c.lampd(["inbox", "--json"]).out
+                t.expect(rows.contains("The order page drops orders after noon"), "in its rows: \(rows)")
+                t.expect(json.contains("The order page drops orders after noon") && json.contains(bug?.item.id ?? "?"), "in its JSON: \(json.prefix(800))")
             }
         },
     ])
