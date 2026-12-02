@@ -30,6 +30,8 @@ public struct ItemReach: Sendable {
     let ran: [String: String]
     /// The directors the executor wakes by itself, by `project/role`.
     let woken: Set<String>
+    /// The roles with a run of theirs going now, by `project/role`.
+    let going: Set<String>
     /// The items a deferred task waits on: its resume carries their answers.
     let awaited: Set<String>
     /// The tasks each item holds: deferred, waiting on it.
@@ -54,7 +56,7 @@ public struct ItemReach: Sendable {
             for member in members { refused["\(project)/\(member.slug)"] = RoleEligibility.of(member.slug, among: members).assignmentRefusal() }
         }
         self.refused = refused
-        var ran: [String: String] = [:]
+        var ran: [String: String] = [:], going: Set<String> = []
         let snapshot = TaskLedger(paths: paths).snapshot()
         var awaited: Set<String> = []
         var holds: [String: Int] = [:]
@@ -68,10 +70,12 @@ public struct ItemReach: Sendable {
                 awaited.formUnion(record.waitingOn)
                 for item in Set(record.waitingOn) { holds[item, default: 0] += 1 }
             }
+            if let team = record.team, snapshot.lastRun(record.id)?.phase.isLive == true { going.insert("\(team.project)/\(team.role)") }
             guard let team = record.team, let session = snapshot.runs[record.id]?.reversed().compactMap(\.session).first else { continue }
             ran["\(team.project)/\(team.role)"] = session
         }
         self.ran = ran
+        self.going = going
         self.holds = holds
         self.waitedBy = waitedBy
         tasksClosed = Set(waited.filter { !$0.value.isEmpty && $0.value.allSatisfy { [.done, .dropped].contains($0) } }.keys)
@@ -240,9 +244,16 @@ public struct ItemReach: Sendable {
         let running = session.flatMap(live)
         let folder = running?.cwd ?? session.flatMap { Self.folder(of: $0, claude: claude) }
         if running != nil { return ItemRoute(.live, name: running?.name ?? name, session: session, folder: folder) }
-        if awaited.contains(item) || key.map(woken.contains) == true { return ItemRoute(.wake, name: name, session: session, folder: folder) }
+        // A run of the role going: said running, its words kept for when it next starts.
+        let busy = key.map(going.contains) == true
+        func marked(_ route: ItemRoute) -> ItemRoute {
+            var route = route
+            route.running = busy ? true : nil
+            return route
+        }
+        if awaited.contains(item) || key.map(woken.contains) == true { return marked(ItemRoute(.wake, name: name, session: session, folder: folder)) }
         guard let session else { return ItemRoute(.none, name: name, why: "no conversation of \(name) is known here") }
-        return ItemRoute(.rest, name: name, session: session, folder: folder)
+        return marked(ItemRoute(.rest, name: name, session: session, folder: folder))
     }
 
     /// The conversation an item is filed from, when its writer did not say: the
