@@ -418,7 +418,7 @@ enum RoleWorkGivenSuite {
             try Store.open(b.paths).write { try $0.query("UPDATE roleSwitches SET value = 'x y'") }
             t.expect(give(b, "i", "ceo", by: qa)?.contains("cannot be read") == true)
         },
-        // theirs: server/src/__tests__/grok-local-skill-sync.test.ts › grok local skill sync › tracks unavailable desired Grok skills as missing without persistent install state
+        // As their runtime skill snapshot (server-utils.ts buildRuntimeMountedSkillSnapshot): a missing desired skill, with a warning.
         bench("E-E10 on the role's page: a skill given whose files went is missing, with why, and warned of; the others are mounted") { t, b in
             _ = SkillVerbSuite.new(b.paths, "Audit", "audit", "Audit it.")
             t.expectEqual(SkillVerbSuite.run(b.paths, ["skill", "assign", "--role", "\(b.project)/qa", "--mode", "add", "audit"]).code, 0)

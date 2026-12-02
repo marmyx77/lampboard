@@ -333,8 +333,7 @@ enum RunGrantedSuite {
             t.expectEqual(less?.run?.skills, ["notes"])
             t.expectEqual(role(p, ex, id: "k3", prompt: "You are qa.", role: "builder")?.run?.skills ?? [], [], "another role's are not its own")
         },
-        TestCase("E-E10: a skill given whose files went is said where the run is read — a warning in its log, an event of its own — and on its role's page; the run goes on (execute.ts:551-566, grok-local-skill-sync.test.ts:28)") { t in
-            // theirs: server/src/__tests__/grok-local-skill-sync.test.ts › grok local skill sync › tracks unavailable desired Grok skills as missing without persistent install state
+        TestCase("E-E10: a skill given whose files went is said where the run is read — a warning in its log, an event of its own — and on its role's page; the run goes on (execute.ts:551-566; their runtime skill snapshot lists a missing desired skill with a warning)") { t in
             let p = H.home()
             var ex = H.executor(p)
             ex.circuit()
@@ -447,7 +446,8 @@ enum RunGrantedSuite {
             t.expectNil(RunBundle.prepare(instructions: "x", skills: [], in: root + "/bundles").folder)
         },
 
-        TestCase("E-E7: a conversation that is gone starts again with the whole of what it is told; the resume it tried first was not told it again (E-E1)") { t in
+        TestCase("E-E7: a conversation that is gone starts again with the whole of what it is told") { t in
+            // E-E1: the resume it tried first is not told it again.
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › passes --append-system-prompt-file on a fresh session when instructionsFile is set
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › rebuilds the combined instructions file when an unknown resumed session falls back to fresh
             let p = H.home()
