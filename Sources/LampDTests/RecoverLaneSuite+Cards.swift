@@ -346,6 +346,52 @@ extension RecoverLaneSuite {
                 t.expectEqual(said?.name, "qa", "the comment is its role's: \(String(describing: said))")
             }
         },
+
+        // The live box on dc072100: qa's run called `lampd item resolve` (exit 0); the Registro kept it
+        // resolved by «agent», not by qa, so the fold never took the run as its closer and it went on
+        // for eight minutes, its cause empty. A run's word on an item is its role's, whatever the verb.
+        TestCase("E-M3, red 13's family: qa's run resolves its work with `lampd item resolve` and stays quiet: resolved by qa, its closer, folded at once") { t in
+            EngineCircuitSuite.with(t) { c in
+                try given(c, ["\"\(c.binary)\" item resolve --item pl --result 'It is done.' >> \"\(c.home)/resolve.out\" 2>&1", "sleep 20", CostCircuit.ended(1)])
+                let qa = { EngineCircuitSuite.runs(c).filter { $0.role == "qa" } }
+                let resolved = c.until(90) {
+                    if qa().isEmpty { EngineCircuitSuite.round(c) }
+                    return RegistroStore(paths: c.paths).state()["pl"]?.isOpen == false && qa().first?.state == .running
+                }
+                guard resolved, let run = qa().first, let entry = RegistroStore(paths: c.paths).state()["pl"] else {
+                    return t.fail("never resolved while it ran: \(qaWakes(c)) \((try? String(contentsOfFile: c.home + "/resolve.out", encoding: .utf8)) ?? "")")
+                }
+                t.expectEqual(entry.settledBy, "qa", "signed by its role")
+                t.expect(TaskExecutor.closedBy(run, entry), "the run is its closer")
+                var ex = ExecutorSuite.executor(c.paths, ExecutorSuite.FakeLauncher(paths: c.paths))
+                ex.cleanup = RecoverLaneSuite.cleanup(RecoverLaneSuite.Box([]))
+                t.expectEqual(ex.foldSilent(try Store.open(c.paths), now: Date().addingTimeInterval(400)).folded, 1)
+                let row = try Store.open(c.paths).read { try $0.get(Engine.Run.self, run.id) }
+                t.expectEqual(row?.state, .succeeded); t.expectEqual(row?.cause, "source_resolved")
+            }
+        },
+
+        // The collaudo on dc072100, retries off: the person answered dev's question («Blue.») and dev's
+        // person_answered wake was held min_interval, its run started 91 s later, under the spacing of
+        // starts by itself. D329: the person's answer never waits on that spacing, nor on the cap.
+        TestCase("D329: a role that has just run, the person answers its question: the role starts at once, never held by the spacing of starts by itself") { t in
+            EngineCircuitSuite.with(t) { c in
+                try given(c, [CostCircuit.ended(1)])
+                let qa = { EngineCircuitSuite.runs(c).filter { $0.role == "qa" } }
+                guard c.until(90, { if qa().isEmpty { EngineCircuitSuite.round(c) }; return qa().first?.state.isEnded == true }) else { return t.fail("qa never ran: \(qaWakes(c))") }
+                let card = RegistroItem(id: "q1", kind: .question, title: "Which colour?", owner: ItemOwner(project: EngineCircuitSuite.project, role: "qa"), account: "", author: "qa",
+                                        source: ItemSource(text: "qa's", via: "lampd item"), createdAt: Date())
+                try RegistroStore(paths: c.paths).append([RegistroEvent(at: Date(), .created(card))])
+                let answered = c.lampd(["item", "answer", "--item", "q1", "--text", "Blue.", "--device", "mac"])
+                t.expectEqual(answered.code, 0, answered.out + answered.err)
+                let asked = Date()
+                let went = c.until(30) { EngineCircuitSuite.round(c); return qa().count >= 2 }
+                let q1 = RegistroStore(paths: c.paths).state()["q1"]
+                t.expect(went, "the person's answer started qa at once: \(qaWakes(c)) all: \(EngineCircuitSuite.wakes(c)) q1 open \(String(describing: q1?.isOpen)) closed \(String(describing: q1?.closed)) runs \(EngineCircuitSuite.runs(c).map { "\($0.role ?? "-") \($0.state.rawValue)" })")
+                if let second = qa().dropFirst().first { t.expect((second.createdAt).timeIntervalSince(asked) < 30, "\(second.createdAt.timeIntervalSince(asked)) s") }
+                t.expect(!qaWakes(c).contains { $0.contains("person_answered") && $0.contains("min_interval") }, "\(qaWakes(c))")
+            }
+        },
     ])
 
     // MARK: E-R4…R7: what the sweep took up, said

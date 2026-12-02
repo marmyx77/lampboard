@@ -93,6 +93,9 @@ public enum WakeReason: String, Codable, Sendable, CaseIterable {
     /// The person asked for it: never held behind what lampd does by itself.
     public var isPerson: Bool { self == .taskRetry || self == .personMessage || self == .taskResumed }
 
+    /// The person's answer, carried by lampd: never spaced, gathered or capped as a start by itself (D329).
+    public var isPersonsAnswer: Bool { self == .personAnswered || self == .decisionResolved }
+
     /// The run starts a conversation of its own.
     /// - Parameter scoped: it is about one item; a timer of nothing in particular is not.
     // theirs: server/src/services/heartbeat/run-state.ts#shouldResetTaskSessionForWake at dadbc495

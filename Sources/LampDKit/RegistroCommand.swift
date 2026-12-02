@@ -38,6 +38,9 @@ public enum RegistroCommand {
     /// - Parameter inSession: written from inside a conversation: an agent's word.
     /// - Parameter hold: the piece of work the run that writes has, proved (`WorkCloser`).
     /// - Parameter byPerson: the person writes, at their own terminal: they settle what they like.
+    /// The verbs whose `--by` says who said it: from a run, its role (red 13, E-M3).
+    public static let signed: Set<String> = ["say", "resolve", "withdraw", "close"]
+
     public static func voce(_ args: [String], now: Date, teams: TeamsConfig = .init(), inSession: Bool = false,
                             state: RegistroState = .init(), format: ItemFormat.Mode = .warn, language: String? = nil,
                             hold: WorkCloser.Hold? = nil, byPerson: Bool = false, filer: (String, String?) -> String? = { _, _ in nil }) -> Outcome {

@@ -116,7 +116,8 @@ public enum WakeBrake {
             self.held = held
         }
 
-        var isPerson: Bool { actor == .person && (reason.isPerson || comment) }
+        /// The person's: what they asked or wrote, or their answer, whoever wrote its wake (D329).
+        var isPerson: Bool { (actor == .person && (reason.isPerson || comment)) || reason.isPersonsAnswer }
         var isThrottled: Bool { RewakeThrottle.applies(reason: reason, comment: comment, by: actor) }
     }
 

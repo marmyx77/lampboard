@@ -320,8 +320,9 @@ case "item", "voce":
     var words = Array(arguments.dropFirst())
     // A run's item is its role's, said or not.
     if words.first == "new" || words.first?.hasPrefix("--") == true, option("role") == nil, let role = asker.scope?.role { words += ["--role", role] }
-    // A run's word on an item is its role's, whoever owns the item (A-M08, red 13).
-    if words.first == "say", option("by") == nil, let role = asker.scope?.role { words += ["--by", role] }
+    // A run's word on an item is its role's, whoever owns the item, whatever the verb that says it:
+    // a comment, a resolve, a withdraw, a close (A-M08, red 13; E-M3, the fold reads who closed it).
+    if let verb = words.first, RegistroCommand.signed.contains(verb), option("by") == nil, let role = asker.scope?.role { words += ["--by", role] }
     var asked: ItemRequest?
     // The run that has a piece of work says it is done; another's is refused (Paperclip's assignee, by its run).
     var hold: WorkCloser.Hold?
