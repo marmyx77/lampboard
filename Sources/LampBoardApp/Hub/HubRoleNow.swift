@@ -54,6 +54,13 @@ struct HubRoleNow: View {
                 }.padding(.top, 8)
             }
         }
+        // In error after a run that failed (T-L20): the person's word puts it back to idle.
+        if role.state == .ready, let error = role.error, CrewWords.clears(role) {
+            CrewNote(look: .warn, icon: .know, title: "In error: " + error, text: "Clear error puts it back to idle and starts nothing; its runs and their logs stay.") {
+                clearError
+            }
+            .accessibilityIdentifier("hub.role.inError")
+        }
         if [.terminating, .cleaningUp].contains(role.state) {
             CrewNote(icon: .wait, title: "Leaving: waiting for its last run to end", text: (role.pendingReason.map { "Waiting: \($0). " } ?? "") + "The folder is kept until the process is gone.") {
                 Button("Stop that run again") { act(.init(.retry, project: project, role: slug)) }.crew(.plain, .small).disabled(!context.canAct)

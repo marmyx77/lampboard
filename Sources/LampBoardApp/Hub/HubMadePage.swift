@@ -1,20 +1,25 @@
 import LampBoardCore
 import SwiftUI
 
-/// What «Made» shows: one project or all, one agent or all, everything or only what is starred,
-/// and how many pages of it (A-W11).
+/// What «Made» shows: one project or all, one kind or all, one agent or all, the words searched,
+/// everything or only what is starred, and how many pages of it (A-W11).
 struct HubMadeLook: Equatable {
     var project: String?
+    var kind: String?
     var agent: String?
+    var search = ""
     var starred = false
     var pages = 1
+
+    /// Whether anything narrows the list: its empty page says «Nothing matches.» then (m3).
+    var narrowed: Bool { project != nil || kind != nil || agent != nil || !search.trimmingCharacters(in: .whitespaces).isEmpty }
 
     /// The pages shown, each from the cursor the one before gave, and whether there is more.
     func shown(_ rows: [RegistroInboxJSON.RowPayload]) -> (groups: [ProductGallery.Group], next: Bool, why: String?) {
         let stars = ProductGallery.stars(rows)
         var groups: [ProductGallery.Group] = [], cursor: String?
         for _ in 0..<max(1, pages) {
-            switch GalleryQuery.read(project: project, agent: agent, starred: starred, cursor: cursor) {
+            switch GalleryQuery.read(project: project, kind: kind, agent: agent, search: search, starred: starred, cursor: cursor) {
             case .failure(let invalid): return (groups, false, invalid.why)
             case .success(let query):
                 let page = ProductGallery.page(rows, query, starred: stars)
@@ -44,30 +49,20 @@ struct HubMadePage: View {
                 Text("Made").css(13, .semibold)
                 Text(ProductWords.count(shown.groups.reduce(0) { $0 + $1.products.count })).css(13).foregroundStyle(HubPalette.muted)
                 Spacer(minLength: 8)
-                Toggle("Starred", isOn: Binding(get: { look.starred }, set: { on in inbox.made.starred = on; inbox.made.pages = 1 }))
-                    .toggleStyle(.checkbox).tooltip("Starred: only what you starred, last starred first").accessibilityIdentifier("hub.made.starred")
-                Picker("Agent", selection: Binding(get: { look.agent }, set: { inbox.made.agent = $0; inbox.made.pages = 1 })) {
-                    Text("All agents").tag(String?.none)
-                    ForEach(all.agents, id: \.self) { Text($0).tag(String?.some($0)) }
-                }
-                .pickerStyle(.menu).fixedSize().accessibilityIdentifier("hub.made.agent")
-                Picker("Project", selection: Binding(get: { look.project }, set: { inbox.made.project = $0; inbox.made.pages = 1 })) {
-                    Text("All projects").tag(String?.none)
-                    ForEach(all.projects, id: \.self) { Text($0).tag(String?.some($0)) }
-                }
-                .pickerStyle(.menu).fixedSize().accessibilityIdentifier("hub.made.project")
             }
             .padding(.horizontal, 24).frame(height: 53)
             CrewRule()
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Made").tracking(-0.2).css(20, .bold)
-                    Text("What the items in your Inbox made, by item.").css(12.5).foregroundStyle(HubPalette.muted).padding(.top, 4)
+                    Text("Everything made").tracking(-0.2).css(20, .bold)
+                    Text("By agents, for tasks. Drafts and scraps are left out, and a file that is also a delivery appears once.")
+                        .css(12.5).foregroundStyle(HubPalette.muted).padding(.top, 4)
+                    HubMadeFilters(inbox: inbox, all: all).padding(.top, 12)
                     if let why = shown.why ?? (inbox.saidBad ? inbox.said : nil) {
                         Text(why).css(13).foregroundStyle(InboxInk.redInk).padding(.top, 18).accessibilityIdentifier("hub.made.said")
                     }
                     if shown.groups.isEmpty, shown.why == nil {
-                        Text(look.starred ? "Nothing starred yet: star an item's work with ☆." : ProductGallery.empty).css(13)
+                        Text(look.narrowed ? "Nothing matches." : look.starred ? "Nothing starred yet: star an item's work with ☆." : ProductGallery.empty).css(13)
                             .foregroundStyle(HubPalette.muted).padding(.top, 18).accessibilityIdentifier("hub.made.empty")
                     }
                     ForEach(shown.groups) { group in groupView(group, starred: stars[group.id] != nil) }
@@ -98,7 +93,7 @@ struct HubMadePage: View {
                 Text("· \(group.project) · \(ProductWords.count(group.products.count))").css(12).foregroundStyle(HubPalette.muted)
             }
             ForEach(group.products) { product in
-                HubProductCard(product: InboxItem.line(product)) { inbox.hands.open($0) }
+                HubMadeCard(inbox: inbox, previews: inbox.previews, product: product, row: group.id)
             }
         }
         .padding(.top, 18)
@@ -106,4 +101,52 @@ struct HubMadePage: View {
 
     /// Kept by the item's machine: the page shows it starred when that machine says so.
     private func star(_ group: ProductGallery.Group, on: Bool) { inbox.act(group.id, .star, on: on) }
+}
+
+/// The mock's row of filters (m3 «made»): Search, All projects, All kinds, All agents, Starred.
+/// Each change starts again from the first page.
+struct HubMadeFilters: View {
+    @ObservedObject var inbox: HubInboxFeed
+    let all: ProductGallery
+
+    var body: some View {
+        let look = inbox.made
+        HStack(spacing: 8) {
+            RecInput(placeholder: "Search", text: Binding(get: { look.search }, set: { inbox.made.search = $0; inbox.made.pages = 1 }), width: 150, id: "hub.made.search")
+            RecSelect(options: [(value: "", title: "All projects")] + all.projects.map { (value: $0, title: $0) },
+                      value: choice(\.project), id: "hub.made.project")
+            RecSelect(options: [(value: "", title: "All kinds")] + all.kinds.map { (value: $0, title: ProductGallery.kindTitle($0)) },
+                      value: choice(\.kind), id: "hub.made.kind")
+            RecSelect(options: [(value: "", title: "All agents")] + all.agents.map { (value: $0, title: $0) },
+                      value: choice(\.agent), id: "hub.made.agent")
+            Button { inbox.made.starred.toggle(); inbox.made.pages = 1 } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: look.starred ? "star.fill" : "star").font(.system(size: 11))
+                    Text("Starred")
+                }
+            }
+            .buttonStyle(RecButtonStyle(kind: look.starred ? .on : .plain, size: .small))
+            .tooltip("Starred: only what you starred, last starred first")
+            .accessibilityValue(look.starred ? "on" : "off").accessibilityIdentifier("hub.made.starred")
+        }
+    }
+
+    /// One filter of the look as a menu's choice: empty is «All».
+    private func choice(_ key: WritableKeyPath<HubMadeLook, String?>) -> Binding<String> {
+        Binding(get: { inbox.made[keyPath: key] ?? "" }, set: { inbox.made[keyPath: key] = $0.isEmpty ? nil : $0; inbox.made.pages = 1 })
+    }
+}
+
+/// One thing made, as the item's own card draws it: a picture with its thumbnail, fetched through
+/// its machine as there (A-W13, m3); a table's rows stay on the item's page.
+struct HubMadeCard: View {
+    @ObservedObject var inbox: HubInboxFeed
+    @ObservedObject var previews: HubProductPreviews
+    let product: ItemReview.Product
+    let row: String
+
+    var body: some View {
+        let preview = ProductPreview.thumbnail(product) == nil ? nil : previews.preview(product, row: row)
+        HubProductCard(product: InboxItem.line(product), preview: preview) { inbox.hands.open($0) }
+    }
 }

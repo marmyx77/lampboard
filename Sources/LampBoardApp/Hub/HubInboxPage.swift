@@ -1,4 +1,5 @@
 import AppKit
+import ClarcChatKit
 import LampBoardCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -65,12 +66,18 @@ struct HubInboxItemView: View {
         // A form's own words, where the plain page has the form written out.
         let says = feed.card(item.row)?.say ?? item.say
         if !says.isEmpty {
-            Text(says).words(14, line: 1.5).foregroundStyle(HubPalette.inkSoft).textSelection(.enabled).padding(.top, 6)
+            // Markdown drawn as the Hub draws the agents' replies (A-A26); plain words keep their line.
+            if InboxItem.isMarkdown(says) {
+                MarkdownContentView(text: says).padding(.top, 6).accessibilityIdentifier("hub.inbox.say.markdown")
+            } else {
+                Text(says).words(14, line: 1.5).foregroundStyle(HubPalette.inkSoft).textSelection(.enabled).padding(.top, 6)
+            }
         }
         if let leave = item.leave {
             (Text("If you leave it:").fontWeight(.semibold).foregroundColor(HubPalette.inkSoft) + Text(" " + leave)).words(13)
                 .foregroundStyle(HubPalette.muted).padding(.top, 10).accessibilityIdentifier("hub.inbox.leave")
         }
+        HubInboxItemPictures(feed: feed, row: item.row)
         if let act = item.act { HubInboxAct(act: act.act, deadline: act.deadline, outcome: act.outcome) }
         if let proposal = item.proposal { role(proposal) }
         ForEach(item.notes, id: \.self) { Text($0).words(13).foregroundStyle(HubPalette.muted).padding(.top, 10) }

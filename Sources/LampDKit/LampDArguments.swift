@@ -313,9 +313,9 @@ public enum LampDArguments {
         Verb(path: ["folder", "remove"], values: ["id"], usage: "folder remove --id <worktree>   (git worktree remove; only one lampd made, with nothing in it git has not)"),
         Verb(path: ["goal", "show"], values: ["project", "item"], flags: ["json"], usage: "goal show --project p [--item id] [--json]"),
         Verb(path: ["ask"], usage: "ask   (a team page's ask from a phone: one JSON object on standard input, its answer as JSON; an agent's acts refused)"),
-        Verb(path: ["goal", "set"], values: ["project", "item", "text", "measure", "target", "current", "by", "status", "owner", "expect"], freeText: true,
+        Verb(path: ["goal", "set"], values: ["project", "item", "text", "measure", "target", "current", "by", "status", "owner", "parent", "expect"], freeText: true,
              usage: "goal set --project p [--text t] [--measure m] [--target n] [--current n] [--by yyyy-MM-dd] "
-                 + "[--status planned|active|achieved|cancelled] [--owner r] [--expect revision]   (an empty value clears one)\n"
+                 + "[--status planned|active|achieved|cancelled] [--owner r] [--parent <project whose goal it serves>] [--expect revision]   (an empty value clears one)\n"
                  + "goal set --project p --item id --text t   (a task's own goal; empty: it carries its project's again)"),
         Verb(path: ["guard"], refusal: 1, usage: "guard   (Claude Code's PreToolUse hook: the call on standard input)"),
         Verb(path: ["stop"], values: ["project"], usage: "stop [--project p]   (every agent, or one project's team; a turn already running is not interrupted)"),

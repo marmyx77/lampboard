@@ -25,9 +25,12 @@ public struct ProjectGoal: Codable, Equatable, Sendable {
     public var updatedAt: Date
     /// Grows at every change: a word on an older one is refused.
     public var revision: Int
+    /// The project whose goal this one serves, on the same machine (T-G05).
+    public var parent: String?
 
     public init(text: String, measure: String? = nil, target: Double? = nil, current: Double? = nil, by: String? = nil,
-                status: Status = .active, owner: String? = nil, updatedAt: Date, revision: Int = 1) {
+                status: Status = .active, owner: String? = nil, updatedAt: Date, revision: Int = 1, parent: String? = nil) {
+        self.parent = parent
         self.text = text
         self.measure = measure
         self.target = target
@@ -78,10 +81,13 @@ public struct ProjectGoal: Codable, Equatable, Sendable {
         public var by: String?
         public var status: Status?
         public var owner: String?
+        /// The project whose goal it serves; empty: none.
+        public var parent: String?
         /// The revision it was read at.
         public var expecting: Int?
         public init(text: String? = nil, measure: String? = nil, target: String? = nil, current: String? = nil, by: String? = nil,
-                    status: Status? = nil, owner: String? = nil, expecting: Int? = nil) {
+                    status: Status? = nil, owner: String? = nil, parent: String? = nil, expecting: Int? = nil) {
+            self.parent = parent
             self.text = text
             self.measure = measure
             self.target = target
@@ -118,6 +124,7 @@ public struct ProjectGoal: Codable, Equatable, Sendable {
         out.current = number(edit.current, out.current)
         out.by = text(edit.by, out.by)
         out.owner = text(edit.owner, out.owner)
+        out.parent = text(edit.parent, out.parent)
         out.status = edit.status ?? out.status
         wrong += out.problems(roles: roles)
         guard wrong.isEmpty else { return .refused(wrong) }
@@ -125,6 +132,20 @@ public struct ProjectGoal: Codable, Equatable, Sendable {
         out.revision += 1
         out.updatedAt = now
         return .goal(out)
+    }
+
+    // theirs: server/src/services/goals.ts#assertParentCompany at dadbc495
+    /// Why `parent` cannot be the goal `project`'s serves on this machine, or nil: it is
+    /// another project's goal here, and not one under `project` already (a brake of ours).
+    public static func parentProblem(_ parent: String, of project: String, in goals: [String: ProjectGoal]) -> String? {
+        if parent == project { return "a goal cannot be under itself" }
+        guard goals[parent] != nil else { return "\(parent) has no goal on this machine: a parent goal is another project's" }
+        var above = parent, seen: Set<String> = [parent]
+        while let next = goals[above]?.parent, seen.insert(next).inserted {
+            if next == project { return "\(parent) is under \(project) already: a goal cannot be under its own" }
+            above = next
+        }
+        return nil
     }
 
     /// «10 customers: 4 of 10 by 2027-01-31».

@@ -24,7 +24,7 @@ extension InboxItem {
         let lines = InboxList.comesLines(row)
         guard lines.count == obligation.evidence.count else {
             return Comes(rows: obligation.evidence.map { one in
-                Comes.Row(id: one.id, text: one.title, small: [one.label, one.detail].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", "))
+                Comes.Row(id: one.id, text: one.title, small: [one.label, one.detail.flatMap(InboxList.evidenceLine)].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", "))
             })
         }
         return Comes(rows: zip(obligation.evidence, lines).map { one, line in Comes.Row(id: one.id, text: line.title, small: line.detail) })

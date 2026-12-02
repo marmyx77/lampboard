@@ -487,6 +487,17 @@ enum InboxDeskSuite {
             words.facts?.obligation = joined(#"{"lead":"run","evidence":[{"id":"blk","label":"Blocked by this run","title":"Release of the docs holds 1 piece of work","detail":"Release of the docs"},{"id":"r2","label":"Also failed","title":"Nightly","detail":"exit 1"}]}"#)
             t.expectEqual(InboxList.comesLines(words).map { $0.title + " | " + $0.detail },
                           ["Release of the docs waits for it | Blocker, goes on when it passes", "Nightly | Also failed, exit 1"], "the mock's words, from lane 8's facts")
+            // A form the app draws: under it, its first line, never the terminal's instructions for a form no app draws (A-A22).
+            let detail = "· Card draft — the front\n· Card back\n\nNo app draws this yet: answer it in a terminal, with «…» filled in, or say it in words.\n"
+                + "One verdict each: approve, reject: lampd item respond --item 'rv' --response '{}'"
+            func evidence(_ label: String, _ title: String, _ detail: String) -> ItemObligation {
+                let one: [String: Any] = ["lead": "run", "evidence": [["id": "rv", "label": label, "title": title, "detail": detail]]]
+                return try! JSONDecoder().decode(ItemObligation.self, from: try! JSONSerialization.data(withJSONObject: one))
+            }
+            words.facts?.obligation = evidence("Task waiting on this approval", "Judge the loyalty card draft", detail)
+            t.expectEqual(InboxList.comesLines(words).map { $0.title + " | " + $0.detail }, ["Judge the loyalty card draft | Task waiting on this approval, Card draft — the front"])
+            words.facts?.obligation = evidence("Task in review", "Judge it", "No app draws this yet: answer it in a terminal.\nlampd item respond --item 'rv'")
+            t.expectEqual(InboxList.comesLines(words).map(\.detail), ["Task in review"], "nothing but the label when the rest is the terminal's")
             words.facts?.source = "run"; words.facts?.filed = "exit 137 · page /guides/large"
             t.expectEqual(InboxList.machineSaid(words), "exit 137 · page /guides/large")
             t.expectEqual(InboxList.machineSaid(row("plain")), nil, "only a failed run or a role error")

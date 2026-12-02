@@ -254,6 +254,40 @@ enum CrewWordsSuite {
             t.expectEqual(CrewChart.nodes(live).map(\.text).first, "resting")
         },
 
+        TestCase("the role page's head names the role's own agent, as its Settings do (Mac round, 02/12)") { t in
+            var files = TeamCatalog.template("core-exec-team")!.files
+            files[".lampboard.yaml"] = files[".lampboard.yaml"]!.replacingOccurrences(of: "  qa:\n", with: "  qa:\n    agent: \(NousNames.word)\n")
+            let check = TeamFormat.check(files: files)
+            t.expectEqual(check.team?.role("qa")?.settings.agent, .nous, "\(check.problems)")
+            let live = TeamLive.make(folder: "/srv/shop", check: check, state: RegistroState(), ledgers: [:], now: t0)
+            let qa = live.roles.first { $0.slug == "qa" }
+            t.expectEqual(qa?.agentLabel, NousNames.label)
+            // Carried to the Mac and read back there: the same label.
+            let back = (try? JSONEncoder().encode(live)).flatMap { try? JSONDecoder().decode(TeamLive.self, from: $0) }
+            t.expectEqual(back?.roles.first { $0.slug == "qa" }?.agentLabel, NousNames.label)
+            // The team's files changed since the chart was sent: the head says what the files say, as Settings does.
+            t.expectEqual(CrewWords.agentLabel("claude", file: .nous), NousNames.label)
+            t.expectEqual(CrewWords.agentLabel(NousNames.word, file: nil), NousNames.label)
+            t.expectEqual(CrewWords.agentLabel("claude", file: nil), "Claude Code")
+        },
+        TestCase("T-L20 the chart reads a role in error as its page does, whatever its conversation shows") { t in
+            let live = TeamLive(project: "cafe", folder: "/p/cafe", name: "Cafe", mode: .flat, director: nil, account: "work",
+                                roles: [TeamLive.Role(slug: "qa", name: "qa", reportsTo: nil, agent: "claude", how: "wakes by task", state: .resting)], at: t0)
+            let erring = CrewRole(slug: "qa", error: "its last run failed (unclassified)")
+            let page = CrewWords.state(erring)
+            let node = CrewChart.nodes(live, crew: CrewTeam(project: "cafe", at: t0, roles: [erring]), awake: ["qa": .init(lamp: .idle, text: "resting")], clock: clock).first
+            t.expectEqual(node?.text, page.text)
+            t.expectEqual(node?.text, "error · its last run failed (unclassified)")
+            t.expectEqual(node?.isBad, true)
+            // Its page offers «Clear error» for it, as Paperclip's clear-error; one with no error, or one that left, does not.
+            t.expect(CrewWords.clears(erring))
+            t.expect(!CrewWords.clears(CrewRole(slug: "qa")))
+            t.expect(!CrewWords.clears(CrewRole(slug: "qa", state: .terminated, error: "x")))
+            var going = erring
+            going.run = CrewRun(run: "t#1", task: "t", title: "t", state: .running)
+            t.expect(!CrewWords.clears(going), "a run of it going takes it out by itself")
+        },
+
         TestCase("the log's lines, its foot and its tries") { t in
             let entry = RunLogEntry(seq: 3, part: 0, at: t0, kind: .tool, text: "npm test", tool: "Bash")
             let line = CrewLog.line(entry, clock: clock)

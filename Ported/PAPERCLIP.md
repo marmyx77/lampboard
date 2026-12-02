@@ -209,7 +209,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampBoardCore/Teams/EscalationLine.swift` | server/src/services/recovery/issue-graph-liveness.ts (`addAgentChainCandidates`, `ownerCandidatesForRecoveryIssue`) | the owners are tried one after the other, each for a window, and the person is at the top; a director that answers to nobody is the team's root | T-C15 |
 | `Sources/LampBoardCore/Teams/Frontmatter.swift` | packages/teams-catalog/src/frontmatter.ts, `parseFrontmatterMarkdown` | the YAML is `YamlReader`'s; a byte order mark is not a missing header | T-F13 |
 | `Sources/LampBoardCore/Teams/GiveSuggestion.swift` | ui/src/lib/assignees.ts | an item's owner, its conversation and its log in place of an issue's activity; one person | T-C18 |
-| `Sources/LampBoardCore/Teams/ProjectGoal.swift` | server/src/services/goals.ts and packages/shared/src/runner-goal.ts (the record, the objective's bounds) | one measurable goal per project, no hierarchy; a measure with its target and where it stands | T-G01 |
+| `Sources/LampBoardCore/Teams/ProjectGoal.swift` | server/src/services/goals.ts and packages/shared/src/runner-goal.ts (the record, the objective's bounds) | one measurable goal per project, no hierarchy; a measure with its target and where it stands | T-G01, T-G05 |
 | `Sources/LampBoardCore/Teams/RoleAssignment.swift` | server/src/routes/issues.ts (`assertNoAgentDelegationCycle`, `normalizeIssueAssigneeAgentReference`) and services/authorization.ts (the scope of `tasks:assign_scope`) | a team's roles and the Registro's items; in an org chart a role gives work below it or to its manager unless the person said otherwise | T-C02, T-C07, T-C08, T-C10 |
 | `Sources/LampBoardCore/Teams/RoleBundle.swift` | server/src/services/agent-instructions.ts and agent-instruction-files.ts (the bundle's paths, what is junk, what is binary) and ui/src/pages/agent-detail/instruction-file-date.ts | one root, the role's folder in its team; no roots elsewhere and no prompt fields of old | T-I01 |
 | `Sources/LampBoardCore/Teams/RoleChain.swift` | server/src/services/agents.ts (`orgForCompany`, `getChainOfCommand`), services/agent-invokability.ts (`listInvalidOrgChainDescendantIds`) and packages/shared/src/agent-eligibility.ts (`getAgentOrgChainHealth`) | over a team's roles | T-C13 |
@@ -348,7 +348,7 @@ is a line of `Ported/paperclip/register.jsonl`; the table below is made from it.
 | `Sources/LampDKit/Workspace/WorkspaceSweep.swift` | server/src/services/workspace-runtime-lease-settlement.ts (`settleExecutionWorkspaceRuntimeLease`: a lease released only once its run is proven gone, who held it kept) and workspace-runtime.ts (`reconcilePersistedRuntimeServicesOnStartup`) | a service of a run that is gone is never adopted, it is stopped; each such end is a fault, red. E-K7 | E-K7 |
 | `Sources/LampDKit/WorktreeMaker.swift` | see the file |  | E-K1, E-K7 |
 
-Behaviours followed, in `Ported/paperclip/register.jsonl`: 562. adapted 155, later 169, not-taken 18, ours 3, ported 180, rewritten 37; delivered or engine only 375. Of their cases: adapted 1612, later 2169, not-ported 3433, same 1672, unknown 52.
+Behaviours followed, in `Ported/paperclip/register.jsonl`: 562. adapted 156, later 168, not-taken 18, ours 3, ported 180, rewritten 37; delivered or engine only 376. Of their cases: adapted 1615, later 2169, not-ported 3433, same 1672, unknown 52.
 
 <!-- end of what is generated -->
 

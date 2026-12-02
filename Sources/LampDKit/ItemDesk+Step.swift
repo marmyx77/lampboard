@@ -41,6 +41,13 @@ extension ItemDesk {
                 return no(.invalid, "\(action.item) is not the card of that action")
             }
             do { _ = try AskFirstDesk(paths: paths).approve(row.id, by: "you"); return nil } catch { return no(.invalid, "\(error)") }
+        case .roleClear(let project, let role):
+            guard project == owner.project, role == owner.role else {
+                return no(.invalid, "\(project)/\(role) is not this card's role: \(owner.role ?? "none") of \(owner.project)")
+            }
+            // The person's word, as `lampd role clear`; the card goes with the error (A-A21).
+            let said = RoleClear.run(paths: paths, project: project, role: role, caller: caller(), now: now)
+            return said.code == 0 ? nil : no(.invalid, said.text.split(separator: "\n").first.map(String.init) ?? "the error was not cleared")
         case .roleTest(let project, let role):
             guard project == owner.project, role == owner.role else {
                 return no(.invalid, "\(project)/\(role) is not this card's role: \(owner.role ?? "none") of \(owner.project)")

@@ -116,6 +116,19 @@ public enum CrewWords {
         return State(.idle, resting)
     }
 
+    /// Whether a role's page offers «Clear error»: an error that holds it (T-L20, Paperclip's
+    /// clear-error), with no run of it going; a role that left or is only proposed has none.
+    public static func clears(_ role: CrewRole) -> Bool {
+        guard role.error != nil, role.run?.state.isLive != true else { return false }
+        return [.ready, .paused, .preparing, .verifying].contains(role.state)
+    }
+
+    /// The agent a role's page names in its head: the team's files as they are now (what its Settings
+    /// read), else the chart the machine last sent (Mac round, 02/12).
+    public static func agentLabel(_ live: String, file: RoleSettings.Agent?) -> String {
+        AgentChoice(file ?? RoleSettings.Agent(rawValue: live) ?? .claude).label
+    }
+
     /// How quiet a run is, when it is worth saying.
     public static func quiet(_ run: CrewRun) -> (minutes: Int, red: Bool)? {
         guard let quiet = run.quiet, let seconds = quiet.seconds, quiet.level == .suspicious || quiet.level == .critical else { return nil }

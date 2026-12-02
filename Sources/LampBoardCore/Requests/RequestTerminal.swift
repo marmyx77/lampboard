@@ -29,8 +29,17 @@ public enum RequestTerminal {
     public static func words(_ request: ItemRequest, item: String) -> String? {
         let lines = commands(request, item: item)
         guard !lines.isEmpty else { return nil }
-        return (["No app draws this yet: answer it in a terminal, with «…» filled in, or say it in words."]
+        return ([opening + " answer it in a terminal, with «…» filled in, or say it in words."]
             + lines.map { "\($0.label.split(whereSeparator: \.isWhitespace).joined(separator: " ")): lampd item respond --item \(NewSession.shellQuoted(item)) --response \(NewSession.shellQuoted($0.response))" }).joined(separator: "\n")
+    }
+
+    /// The sentence that opens `words`: what follows it is the terminal's, never an app's.
+    static let opening = "No app draws this yet:"
+
+    /// Words of an item with the terminal's instructions taken away: an app that draws its form says none of them.
+    public static func without(_ detail: String) -> String {
+        guard let start = detail.range(of: opening) else { return detail }
+        return String(detail[..<start.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func quoted(_ text: String) -> String {

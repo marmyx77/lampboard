@@ -32,6 +32,7 @@ public struct GoalStore {
         try LampDPaths.makeDirectory(paths.configDirectory)
         return try FileLock.with(file + ".lock") {
             guard var all = load() else { throw LampDError.io("\(file) cannot be read: nothing was written") }
+            if let parent = edit.parent, !parent.isEmpty, let why = ProjectGoal.parentProblem(parent, of: project, in: all) { return .refused([why]) }
             let change = ProjectGoal.applying(edit, to: all[project], roles: roles, now: now)
             if case .goal(let goal) = change {
                 all[project] = goal
@@ -90,7 +91,7 @@ public enum GoalCommand {
             let expect = option("expect").map { Int($0) }
             if let expect, expect == nil { return .init(text: "--expect is a revision's number", code: 2) }
             let edit = ProjectGoal.Edit(text: option("text"), measure: option("measure"), target: option("target"), current: option("current"),
-                                        by: option("by"), status: status ?? nil, owner: option("owner"), expecting: expect ?? nil)
+                                        by: option("by"), status: status ?? nil, owner: option("owner"), parent: option("parent"), expecting: expect ?? nil)
             return set(paths: paths, project: project, edit: edit, caller: caller, now: now)
         default: return .init(text: "goal show|set --project p", code: 2)
         }
@@ -100,7 +101,8 @@ public enum GoalCommand {
         guard let all = GoalStore(paths: paths).load() else { return .init(text: "goals.json cannot be read", code: 1) }
         guard let goal = all[project] else { return .init(text: "\(project) has no goal", code: 3) }
         if json, let data = try? GoalStore.coder().0.encode(goal) { return .init(text: String(decoding: data, as: UTF8.self), code: 0) }
-        return .init(text: "\(goal.status.rawValue): \(goal.line)" + (goal.owner.map { " — \($0)" } ?? "") + " (revision \(goal.revision))", code: 0)
+        return .init(text: "\(goal.status.rawValue): \(goal.line)" + (goal.owner.map { " — \($0)" } ?? "") + (goal.parent.map { ", under \($0)'s goal" } ?? "")
+                     + " (revision \(goal.revision))", code: 0)
     }
 
     /// A task's goal: shown with whose it is; set by the person alone (T-G02, T-G03).

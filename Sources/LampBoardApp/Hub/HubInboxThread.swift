@@ -79,6 +79,31 @@ struct HubInboxThread: View {
     }
 }
 
+/// The pictures kept with the item on its machine, at most three, drawn under its words as
+/// the mock's (m2 «img»): fetched from that machine as a message's are (A-A26).
+struct HubInboxItemPictures: View {
+    @ObservedObject var feed: HubInboxFeed
+    let row: RegistroInboxJSON.RowPayload
+
+    var body: some View {
+        if let pictures = row.facts?.pictures, !pictures.isEmpty {
+            MockFlow(spacing: 6) {
+                ForEach(pictures, id: \.id) { file in
+                    InboxThumb(image: feed.files.shown[file.id]).onAppear { ask(file) }
+                        .accessibilityLabel("Attached picture \(file.name)").accessibilityIdentifier("hub.inbox.item.picture")
+                }
+            }
+            .padding(.top, 10)
+            .accessibilityElement(children: .contain).accessibilityIdentifier("hub.inbox.item.pictures")
+        }
+    }
+
+    private func ask(_ file: ItemFile) {
+        guard let (host, id) = HubInboxFeed.split(row.id) else { return }
+        feed.files.need(file, item: id, host: host)
+    }
+}
+
 /// The words of a bubble that is at most 88% of the line, its inset on each side
 /// with them, as the mock's.
 struct InboxBubble: SwiftUI.Layout {

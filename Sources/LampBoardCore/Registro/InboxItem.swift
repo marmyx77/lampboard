@@ -100,7 +100,15 @@ public struct InboxItem: Sendable {
         case .decide: return ("Decide", "decide")
         case .do: return ("Do", "do")
         // Shipped and waiting for its check: nothing is wrong with it.
-        case .know: return (row.group == .check ? "Check" : "Problem", "know")
+        case .know:
+            if row.group == .check { return ("Check", "know") }
+            // By its real kind: a delivery put off is still a delivery (Mac round, 02/12).
+            switch row.kind.flatMap(ItemKind.init(rawValue:)) {
+            case .delivered?: return ("Delivered", "know")
+            case .readyToTry?: return ("Ready to try", "know")
+            case .decided?: return ("Decided", "know")
+            default: return ("Problem", "know")
+            }
         }
     }
 
@@ -131,6 +139,13 @@ public struct InboxItem: Sendable {
 
     public var title: String { row.title }
     public var say: String { row.detail ?? "" }
+
+    /// Whether the agent's words carry markdown: drawn as markdown then, as the Hub draws
+    /// the agents' replies; plain words keep their plain line (A-A26).
+    public static func isMarkdown(_ words: String) -> Bool {
+        let plain = words.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        return AttentionExcerpt.strip(words) != plain
+    }
 
     /// «If you leave it»: the agent's own words, and what the deadline would do.
     public var leave: String? {

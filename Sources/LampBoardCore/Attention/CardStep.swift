@@ -7,6 +7,8 @@ public enum CardStep: Equatable, Sendable {
     case retry(task: String)
     case resume(task: String)
     case roleTest(project: String, role: String)
+    /// A role in error back to idle, as `lampd role clear` (T-L20, Paperclip's clear-error).
+    case roleClear(project: String, role: String)
     /// An ask-first action's card (A-I30): the person's yes to that very call, run once.
     case approve(action: String)
 
@@ -19,7 +21,7 @@ public enum CardStep: Equatable, Sendable {
     public var task: String? {
         switch self {
         case .retry(let task), .resume(let task): return task
-        case .roleTest, .approve: return nil
+        case .roleTest, .roleClear, .approve: return nil
         }
     }
 
@@ -54,6 +56,9 @@ public enum CardStep: Equatable, Sendable {
         case ("role", "test") where words.count == 7:
             guard let project = value("project"), let role = value("role") else { return nil }
             return .roleTest(project: project, role: role)
+        case ("role", "clear") where words.count == 7:
+            guard let project = value("project"), let role = value("role") else { return nil }
+            return .roleClear(project: project, role: role)
         default: return nil
         }
     }
@@ -80,6 +85,7 @@ public enum CardStep: Equatable, Sendable {
         case .retry: return "Try once more"
         case .resume: return "Go on from there"
         case .roleTest: return "Try now"
+        case .roleClear: return "Clear error"
         case .approve: return "Approve and run"
         }
     }
@@ -90,6 +96,7 @@ public enum CardStep: Equatable, Sendable {
         case .retry: return "Starts one new run"
         case .resume: return "Reads what it had done first"
         case .roleTest: return nil
+        case .roleClear: return "Back to idle; nothing is started"
         case .approve: return "Runs exactly these words, once"
         }
     }
