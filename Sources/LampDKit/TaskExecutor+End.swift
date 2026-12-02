@@ -27,8 +27,14 @@ extension TaskExecutor {
             after.status = .unknown
             after.reason = "the machine was shutting down"
         default:
-            registro += standing(&after, result: result, created: effects.created, state: effects.state, now: now)
-            registro += failureEvents(result, record: after, failed: after.status == .failed, state: effects.state, now: now)
+            if SkillTrials.trial(paths, task: record.id) != nil {
+                // A try of a skill ends with its run (T-S14): what it met is the try's own, never a card, a hold or a wake.
+                after.status = result.outcome == .pass ? .done : .failed
+                after.reason = result.failure?.detail
+            } else {
+                registro += standing(&after, result: result, created: effects.created, state: effects.state, now: now)
+                registro += failureEvents(result, record: after, failed: after.status == .failed, state: effects.state, now: now)
+            }
         }
         // Why it ended, what it moved, and how long it was given (E-E19, E-E26).
         // What it put on its items is what it did, though it said nothing (A-W15).

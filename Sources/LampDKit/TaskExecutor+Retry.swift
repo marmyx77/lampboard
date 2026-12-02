@@ -9,6 +9,8 @@ extension TaskExecutor {
     func planned(after event: RunState.Event, _ result: TaskResult?, run: Engine.Run, record: TaskRecord?, chain: [RetryPlan.Link], now: Date) -> RetryPlan.Verdict {
         // Its folder is not one to run in: the same start is refused the same way (lane D).
         if event == .launchRefused, folderRefused(run) { return .never("its folder is refused") }
+        // A try of a skill ends with its run, well or not: the person tries again (T-S14, the collaudo's red of 02/12).
+        if let record, SkillTrials.trial(paths, task: record.id) != nil { return .never("a skill's try ends with its run") }
         let never = run.startedAt == nil || run.workStarted == false
         // A run that ended only because its machine did spends no try of its own; one whose
         // process died on this same boot did fail (E-R12).
