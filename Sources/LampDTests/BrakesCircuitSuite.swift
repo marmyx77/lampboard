@@ -194,19 +194,25 @@ enum BrakesCircuitSuite {
             }
         },
 
-        TestCase("could_not_start, retries off: not tried again by itself; what woke it waits for the person") { t in
+        // E-R7, D410: the unchanged refusal's back-off is retries'; off, nothing of it starts by itself, the person's word does.
+        TestCase("could_not_start, retries off: not tried again by itself; what woke it waits for the person, whose word goes") { t in
             with(t, starts: false) { b in
                 given(b, "c22")
                 let runs = b.watch(30, "qa", "c22")
                 t.expectEqual(runs.map { $0.errorCode ?? "-" }, ["could_not_start"], "\(line(runs))\n\(b.wakes("qa", "c22"))")
                 t.expect(b.wakes("qa", "c22").allSatisfy { $0.hasSuffix("held(retry_off)") }, "\(b.wakes("qa", "c22"))")
+                let at = Date()
+                try RegistroStore(paths: b.p).append([RegistroEvent(at: at, .said(item: "c22", message: ItemMessage(id: "m-go-on", by: "you", text: "Please go on.", at: at), back: nil))])
+                t.expect(b.c.until(30) { b.runs("qa", "c22").filter { $0.state != .scheduled }.count >= 2 }, "the person's word went: \(line(b.runs("qa", "c22")))\n\(b.wakes("qa", "c22"))")
             }
         },
 
         // A spawn error is theirs a bootstrap failure, providerWorkStarted false, and its lane the preparation's.
         // theirs: server/src/adapters/process/execute.ts#executeProcess at dadbc495
         // theirs: server/src/services/heartbeat/retries.ts#usesServerRestartLane at dadbc495
-        TestCase("could_not_start, retries on: as theirs, the preparation lane: tried again at once, then thirty seconds after; never at every look") { t in
+        // E-R7 (the live sweep's red, b2 on 2087e03e): refused again in the same words, the state did not change: two minutes, not thirty seconds.
+        // theirs: server/src/services/recovery/assigned-work-sweep.ts#refusalsInState at dadbc495
+        TestCase("could_not_start, retries on: the preparation lane: tried again at once, then, refused the same way, two minutes after; never at every look") { t in
             with(t, starts: false) { b in
                 b.person(["retries", "on"])
                 given(b, "c22")
@@ -217,7 +223,7 @@ enum BrakesCircuitSuite {
                 let next = runs.first { $0.state == .scheduled }
                 t.expectEqual(next?.lane, .preparation, "\(line(runs))")
                 let wait = next.flatMap { run in run.notBefore.map { $0.timeIntervalSince(run.createdAt) } } ?? 0
-                t.expect(wait >= 24 && wait <= 36, "thirty seconds, within a fifth: \(wait)")
+                t.expect(wait >= 119 && wait <= 121, "two minutes, an unchanged refusal's: \(wait)")
             }
         },
 

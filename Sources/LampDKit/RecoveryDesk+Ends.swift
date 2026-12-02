@@ -66,7 +66,10 @@ extension RecoveryDesk {
             // again, and nothing of this look is kept. A verdict that starts nothing (a card, nothing
             // to do) is not held: an exhausted liveness continuation is said at once (E-R15), as
             // Paperclip says it when the run ends.
-            if on, case .wake = judged, try Self.allowance(tx, TaskExecutor.project(one.record), item) != nil { throw HeldBack() }
+            // An ask of the repair ladder keeps the ladder's own pace, held on its wake (E-R18): theirs spaces
+            // only the sweep's continuations (continuationAllowance); the hour's cap still holds it at launch.
+            if on, case .wake(let wake, _, let after) = judged, after == nil || !RetryDesk.ladderAsk(wake),
+               try Self.allowance(tx, TaskExecutor.project(one.record), item) != nil { throw HeldBack() }
             var verdict = "", wakeId: String?, asked = false
             switch judged {
             // Kept still: looked at again when it stands.
@@ -233,10 +236,20 @@ extension RecoveryDesk {
     static let startedAt = Date()
 
     /// What the run that takes up a cut one is told (E-R22); nil when that one ended by itself.
-    /// Reads the run's log, so never inside a transaction.
+    /// Reads the run's log, a file: this one in no transaction of its caller's.
     func cutNote(run id: String, state: RegistroState) -> String? {
-        guard let store = try? Store.open(paths), let name = RunName(id), let run = (try? store.read { try $0.get(Engine.Run.self, id) }) ?? nil,
-              run.startedAt != nil, run.workStarted != false, run.state != .succeeded else { return nil }
+        guard let store = try? Store.open(paths), let run = (try? store.read { try $0.get(Engine.Run.self, id) }) ?? nil else { return nil }
+        return cutNote(run, read: (try? store.read { try Self.read(by: run, $0) }) ?? [], state: state)
+    }
+
+    /// The same, in a transaction already open: the log is a file, read beside it.
+    func cutNote(_ tx: StoreTransaction, run id: String, state: RegistroState) throws -> String? {
+        guard let run = try tx.get(Engine.Run.self, id) else { return nil }
+        return cutNote(run, read: try Self.read(by: run, tx), state: state)
+    }
+
+    private func cutNote(_ run: Engine.Run, read wakes: [Engine.Wake], state: RegistroState) -> String? {
+        guard let name = RunName(run.id), run.startedAt != nil, run.workStarted != false, run.state != .succeeded else { return nil }
         var lines: [String] = []
         let decoder = JSONDecoder()
         _ = RunLogReader(paths: paths).raw(name, attempt: nil, from: 0) { bytes in
@@ -247,8 +260,8 @@ extension RecoveryDesk {
         }
         let from = run.startedAt ?? run.createdAt, until = run.endedAt ?? .distantFuture
         let mine = state.all.filter { $0.item.owner.project == run.project && $0.item.author == run.role && $0.openedAt >= from && $0.openedAt <= until }
-        let read = ((try? store.read { try Self.read(by: run, $0) }) ?? []).filter { $0.actorKind == RewakeThrottle.Actor.person.rawValue }.compactMap(WakeDesk.words)
-        return FreshContinuation.note(run: id, unverified: FreshContinuation.unverified(lines), left: .init(read: read.map { "«\($0.prefix(120))»" }, items: mine.map(\.item.id)))
+        let read = wakes.filter { $0.actorKind == RewakeThrottle.Actor.person.rawValue }.compactMap(WakeDesk.words)
+        return FreshContinuation.note(run: run.id, unverified: FreshContinuation.unverified(lines), left: .init(read: read.map { "«\($0.prefix(120))»" }, items: mine.map(\.item.id)))
     }
 
     private struct LogLine: Decodable { var stream: String; var chunk: String; var open: Bool? }

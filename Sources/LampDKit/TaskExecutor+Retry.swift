@@ -6,7 +6,8 @@ import LampBoardCore
 extension TaskExecutor {
 
     /// Called by `end`, before it writes: what the plan says of a run that did not end well.
-    func planned(after event: RunState.Event, _ result: TaskResult?, run: Engine.Run, record: TaskRecord?, chain: [RetryPlan.Link], now: Date) -> RetryPlan.Verdict {
+    /// - Parameter refusal: what it ended with, in its own words.
+    func planned(after event: RunState.Event, _ result: TaskResult?, run: Engine.Run, record: TaskRecord?, chain: [RetryPlan.Link], refusal: String? = nil, now: Date) -> RetryPlan.Verdict {
         // Its folder is not one to run in: the same start is refused the same way (lane D).
         if event == .launchRefused, folderRefused(run) { return .never("its folder is refused") }
         // A try of a skill ends with its run, well or not: the person tries again (T-S14, the collaudo's red of 02/12).
@@ -15,7 +16,8 @@ extension TaskExecutor {
         // A run that ended only because its machine did spends no try of its own; one whose
         // process died on this same boot did fail (E-R12).
         let restart = ProcessLoss.endedByRestart(state: event == .interrupt ? .interrupted : .failed, code: "process_lost", diagnostic: [:], runBoot: run.bootId, boot: bootId)
-        return RetryPlan.after(Self.ending(event, result, workNeverStarted: never, restart: restart, now: now), chain: chain, now: now, sample: dice(), notBefore: result?.failure?.resetsAt)
+        return RetryPlan.after(Self.ending(event, result, workNeverStarted: never, restart: restart, now: now), chain: chain, now: now, sample: dice(), notBefore: result?.failure?.resetsAt,
+                              refusal: refusal)
     }
 
     /// Called in the end's own write, once it has won: what was decided, and the successor
@@ -147,7 +149,7 @@ extension TaskExecutor {
         // The person's word waiting behind it: the role goes now, and the word after it (D329).
         // Below the hour's cap, 2, 4, 8, then 15 minutes after the piece of work's last start by itself (E-R6, red 11).
         if repair || card, run.lane == nil, try !RetryDesk.personWaits(tx, run),
-           case .refused(let until, let capped) = Self.allowance(repair: repair, try RetryDesk.starts(tx, like: run, now: tx.at), now: tx.at) {
+           case .refused(let until, let capped) = Self.allowance(repair: try repair && !RetryDesk.isLadder(tx, run), try RetryDesk.starts(tx, like: run, now: tx.at), now: tx.at) {
             let at = ISO8601DateFormatter().string(from: until)
             return capped ? "started by itself \(RetryAllowance.cap) times in an hour: again from \(at)" : "started by itself a moment ago: again from \(at), later each time"
         }

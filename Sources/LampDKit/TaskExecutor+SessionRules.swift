@@ -142,8 +142,14 @@ extension StoreTransaction {
         try query("SELECT id FROM runs WHERE session = ? ORDER BY createdAt DESC, n DESC LIMIT 1", [.text(session)]).first?["id"]?.text.flatMap { try evidence($0)?.model }
     }
 
+    /// The ids a conversation went by, back from this one: an agent that hands back a new id
+    /// each time it is taken up is still the same conversation (E-S7). One that keeps its id
+    /// (Claude Code without --fork-session) has one, and is counted as theirs counts it.
+    static let sessionChain = "WITH RECURSIVE chain(s) AS (SELECT ? UNION SELECT r.sessionBefore FROM runs r JOIN chain c ON r.session = c.s WHERE r.sessionBefore IS NOT NULL) "
+
     func use(of session: String) throws -> SessionRules.Use? {
-        guard let row = try query("SELECT count(*) AS n, min(createdAt) AS first, max(createdAt) AS last FROM runs WHERE session = ?", [.text(session)]).first, let n = row["n"]?.int, n > 0,
+        guard let row = try query(Self.sessionChain + "SELECT count(*) AS n, min(createdAt) AS first, max(createdAt) AS last FROM runs WHERE session IN (SELECT s FROM chain)", [.text(session)]).first,
+              let n = row["n"]?.int, n > 0,
               let first = row["first"]?.text.flatMap(EngineRowCodec.date), let last = row["last"]?.text.flatMap(EngineRowCodec.date) else { return nil }
         let run = try all(Engine.Run.self, where: "session = ?", [.text(session)], order: "createdAt DESC, n DESC LIMIT 1").first
         // Our counters keep the cache apart, whoever wrote them.

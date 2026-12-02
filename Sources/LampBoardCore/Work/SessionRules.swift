@@ -5,7 +5,9 @@
 // server/src/services/session-workspace-cwd.ts. MIT, Copyright (c) 2025 Paperclip AI.
 // Changed: a wake's reason and its piece of work instead of a context of any shape; Claude
 // Code rotates by `SessionRotation` (plan, §9), so its policy here has no thresholds, as
-// theirs; the words of a rotation name lampd's own commands. See Ported/PAPERCLIP.md.
+// theirs; the words of a rotation name lampd's own commands; a session's runs are counted
+// along the ids it went by, for an agent that hands back a new id when it is taken up
+// (lampd's `use(of:)`). See Ported/PAPERCLIP.md.
 import Foundation
 
 /// Which session a run goes on with, and when it begins a fresh one.

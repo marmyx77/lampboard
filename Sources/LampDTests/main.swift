@@ -151,6 +151,7 @@ let suites: [TestSuite] = [
     RecoverLaneSuite.promise,
     RecoverLaneSuite.givenWork,
     RecoverLaneSuite.sweepSaid,
+    RecoverLaneSuite.ladder,
     AttentionDeskSuite.suite,
     InboxCountsSuite.suite,
     LimitSuite.suite,

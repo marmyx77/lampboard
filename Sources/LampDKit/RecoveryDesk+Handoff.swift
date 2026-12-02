@@ -79,18 +79,23 @@ extension RecoveryDesk {
     }
 
     /// A corrective run that did not end well is asked again on the repair ladder: 0, 1, 2, 4
-    /// and 8 minutes, a tenth more at most; then the person (E-R18).
+    /// and 8 minutes, a tenth more at most; then the person (E-R18). The ask for its word is
+    /// a corrective run too: one that failed is asked again the same way, never handed to the
+    /// person at its first failure (the live sweep's red, b2 on 2087e03e).
     func repair(_ tx: StoreTransaction, _ one: Ended) throws -> (wake: Engine.Wake, at: Date)? {
-        guard one.run.state != .succeeded, let ask = one.wakes.first(where: { WakeDesk.reason($0) == .successHandoff }), let item = ask.item,
+        let corrective: Set<WakeReason> = [.successHandoff, .missingComment]
+        guard one.run.state != .succeeded, let ask = one.wakes.first(where: { corrective.contains(WakeDesk.reason($0)) }), let item = ask.item,
               let source = Self.text(ask, "previousRun") else { return nil }
+        let reason = WakeDesk.reason(ask)
         let spent = Self.attempt([ask], "repairAttempt")
         let fingerprint = "\(item):\(source)"
         guard let timing = DispositionRepair.timing(spent + 1, fingerprint: fingerprint) else { return nil }
         var payload: [String: Engine.JSON] = [:]
         if case .object(let fields)? = ask.payload { payload = fields }
         payload["repairAttempt"] = .number(Double(spent + 1))
-        let wake = WakeDesk.make(.init(project: ask.project, role: ask.role), .successHandoff, source: .automation, item: item, payload: .object(payload),
-                                 by: .lampd, Self.actor, key: SuccessHandoff.key(item: item, run: source, attempt: spent + 1), at: tx.at)
+        let key = reason == .successHandoff ? SuccessHandoff.key(item: item, run: source, attempt: spent + 1) : "\(reason.rawValue):\(item):\(source):\(spent + 1)"
+        let wake = WakeDesk.make(.init(project: ask.project, role: ask.role), reason, source: .automation, item: item, payload: .object(payload),
+                                 by: .lampd, Self.actor, key: key, at: tx.at)
         return (wake, tx.at.addingTimeInterval(timing.delay))
     }
 }

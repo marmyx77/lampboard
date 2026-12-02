@@ -364,5 +364,69 @@ extension RecoverLaneSuite {
             }
         },
     ])
-}
 
+    // MARK: E-R18's ladder for the word asked for, its pace, and D410
+
+    /// qa's run on a ended well and left no word: asked for it; that ask's run fails. The moment it failed.
+    static func wordAskFailed(_ s: WorkWakesSuite.Team) -> Date {
+        _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
+        _ = s.m.run(s.now + 5, text: "Looked.")
+        s.look(400); s.look(400)
+        _ = s.runAll(failure: #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#)
+        return s.now + 5
+    }
+
+    static func wordAsks(_ s: WorkWakesSuite.Team) -> [Engine.Wake] { s.m.wakes().filter { $0.reason == WakeReason.missingComment.rawValue && $0.item == "a" } }
+
+    static let ladder = TestSuite("lampd: recover by itself — a corrective run that fails, on the repair ladder (E-R18, D410)", [
+
+        // The live sweep's red (b2 on 2087e03e): its run left no word, the run asked for one failed, and it went to «Press Retry» at once.
+        TestCase("E-R18: a corrective run asked for a word that fails is asked again a minute later, the same role; not handed to the person at once") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                _ = wordAskFailed(s)
+                t.expectEqual(wordAsks(s).count, 1, "\(s.wakes())")
+                for _ in 0..<20 where wordAsks(s).count < 2 { s.look(60) }
+                let again = wordAsks(s).dropFirst().first
+                t.expectEqual(again?.role, "qa", "asked again: \(s.wakes()) \(s.runs())")
+                if let until = again?.holdUntil, let at = again?.requestedAt { t.expect((60...66).contains(until.timeIntervalSince(at)), "\(until.timeIntervalSince(at))") }
+                else { t.fail("not held on the ladder: \(String(describing: again))") }
+                let cards = try Store.open(s.p).read { try RecoveryDesk.actions($0, "item = 'a' AND state IN ('active', 'escalated')") }
+                t.expectEqual(cards.map(\.cause.rawValue), [], "nothing for the person yet")
+            }
+        },
+
+        // theirs: server/src/services/recovery/service.ts#reconcileDispositionRepair at dadbc495 (its own ladder; continuationAllowance spaces only the assigned-work sweep's)
+        TestCase("E-R18, E-R6: an ask of the ladder starts on the ladder's step, a minute after; the 2, 4, 8, 15 minutes of a repair's spacing are not added to it") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                let failed = wordAskFailed(s)
+                func asked() -> Bool { s.m.runs().contains { $0.role == "qa" && $0.state == .launched } }
+                for _ in 0..<40 where !asked() { s.look(10) }
+                t.expect(asked(), "launched: \(s.runs()) \(s.wakes())")
+                // The ladder's minute, then the role's own two minutes since its last start (WakeBrake.minInterval,
+                // ours and older than the ladder): 115 s here. A repair's spacing on top gave 295 s.
+                t.expect(s.now.timeIntervalSince(failed) < 125, "on the ladder's step, not a repair's spacing: \(s.now.timeIntervalSince(failed)) s \(s.wakes())")
+            }
+        },
+
+        TestCase("D410: retries off, a corrective run that fails is not asked again by itself; the person's word on it still goes at once") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
+                _ = s.m.run(s.now + 5, text: "Looked.")
+                s.look(400); s.look(400)
+                t.expectEqual(wordAsks(s).count, 1, "\(s.wakes())")
+                s.put(RetrySwitch.name, "off")
+                _ = s.runAll(failure: #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#)
+                for _ in 0..<20 { s.look(60) }
+                t.expectEqual(wordAsks(s).count, 1, "not asked again: \(s.wakes())")
+                t.expect(!s.m.runs().contains { $0.role == "qa" && $0.state == .launched }, "nothing started by itself: \(s.runs())")
+                let at = s.now
+                try RegistroStore(paths: s.p).append([RegistroEvent(at: at, .said(item: "a", message: ItemMessage(id: "m-you-9", by: "you", text: "Say where it stands.", at: at), back: nil))])
+                for _ in 0..<6 where !s.m.runs().contains(where: { $0.role == "qa" && $0.state == .launched }) { s.look(10) }
+                t.expect(s.m.runs().contains { $0.role == "qa" && $0.state == .launched }, "the person's word goes: \(s.runs()) \(s.wakes())")
+            }
+        },
+    ])
+}

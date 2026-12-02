@@ -6,7 +6,8 @@
 // `executionRetryAccounting`, its lanes and its restart window. MIT, Copyright (c) 2025
 // Paperclip AI. Changed: the counters are read from the chain's own rows instead of a
 // saved object; the lanes are LampBoard's; a retry's time is a verdict, nothing is
-// scheduled here. See Ported/PAPERCLIP.md.
+// scheduled here; a start refused again in the same words waits as assigned-work-sweep.ts's
+// unchanged refusal (E-R7). See Ported/PAPERCLIP.md.
 import Foundation
 
 /// Whether a run that did not end well is tried again, when, and in which lane
@@ -35,10 +36,13 @@ public enum RetryPlan {
         public var lane: Engine.RetryLane?
         public var attempt: Int
         public var at: Date
-        public init(lane: Engine.RetryLane?, attempt: Int, at: Date) {
+        /// What it ended with, in its own words: a start refused the same way is a state that did not change.
+        public var refusal: String?
+        public init(lane: Engine.RetryLane?, attempt: Int, at: Date, refusal: String? = nil) {
             self.lane = lane
             self.attempt = attempt
             self.at = at
+            self.refusal = refusal
         }
     }
 
@@ -131,13 +135,22 @@ public enum RetryPlan {
         attempt <= 1 ? 0 : delay(attempt - 1, sample: sample)
     }
 
+    /// The runs just before the one that ended whose start was refused in the same words: the
+    /// times the state was found unchanged (E-R7).
+    /// - Parameter chain: ends with the run that ended, whose words are `refusal`.
+    public static func unchanged(_ chain: [Link], refusal: String?) -> Int {
+        guard let refusal = refusal?.trimmingCharacters(in: .whitespacesAndNewlines), !refusal.isEmpty else { return 0 }
+        return chain.dropLast().reversed().prefix { $0.refusal?.trimmingCharacters(in: .whitespacesAndNewlines) == refusal }.count
+    }
+
     /// - Parameters:
     ///   - chain: the run that ended and those it follows, oldest first.
     ///   - notBefore: a moment the provider named; a retry is never sooner.
     ///   - maxTurns: the continuations a role may have.
+    ///   - refusal: the words a start that never began was refused with.
     // theirs: server/src/services/heartbeat/retries.ts#scheduleBoundedRetryForRun at dadbc495
     public static func after(_ ending: Ending, chain: [Link], now: Date, sample: Double, notBefore: Date? = nil,
-                             maxTurns: Int = maxTurnsDefault) -> Verdict {
+                             maxTurns: Int = maxTurnsDefault, refusal: String? = nil) -> Verdict {
         let spent = Accounting.read(chain, now: now)
         func at(_ delay: TimeInterval) -> Date { max(now.addingTimeInterval(delay), notBefore ?? .distantPast) }
         func next(_ lane: Engine.RetryLane, _ done: Int, _ most: Int, _ delay: (Int) -> TimeInterval) -> Verdict {
@@ -153,6 +166,10 @@ public enum RetryPlan {
             guard spent.failures < transientDelays.count else {
                 return .exhausted(lane: .preparation, attempts: spent.preparations, max: preparationMax)
             }
+            // Refused again in the same words: nothing about it changed, so it is not tried at a
+            // preparation's pace but at an unchanged refusal's, two minutes and twice that each time (E-R7).
+            let same = unchanged(chain, refusal: refusal)
+            if same > 0 { return next(.preparation, spent.preparations, preparationMax) { _ in RecoveryPace.delay(same) } }
             return next(.preparation, spent.preparations, preparationMax) { slowing($0, sample: sample) }
         case .processLost:
             return next(.restart, spent.restarts, restartMax) { slowing($0, sample: sample) }

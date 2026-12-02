@@ -60,6 +60,19 @@ enum RetryDesk {
 
     static let cardKind = "work.card"
 
+    /// An ask of the repair ladder and nothing else (E-R18): its pace is the ladder's own, 0, 1, 2, 4, 8
+    /// minutes, held on its wake; the spacing of a repair is not added to it. Still counted under the hour's cap.
+    // theirs: server/src/services/recovery/assigned-work-invariant.ts#continuationAllowance at dadbc495
+    static func isLadder(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
+        guard run.lane == nil else { return false }
+        let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed])
+        return !wakes.isEmpty && wakes.allSatisfy(ladderAsk)
+    }
+
+    static func ladderAsk(_ wake: Engine.Wake) -> Bool {
+        [.successHandoff, .missingComment].contains(WakeDesk.reason(wake)) && RecoveryDesk.attempt([wake], "repairAttempt") > 0
+    }
+
     /// The person's word in the run itself (D329, red 3): their answer, a decision of theirs, their
     /// assignment, comment or message, whoever wrote its wake. A run that carries it is no start by itself.
     static func carriesPersonsWord(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {

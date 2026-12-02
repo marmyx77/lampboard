@@ -340,5 +340,50 @@ enum RetrySuite {
                 guard case .refused = m.executor.resume(id: "t1", now: t0 + 7) else { return t.fail("a second tap started another") }
             }
         },
+
+        // The live sweep's red (b2 on 2087e03e): killed during a git push, its retry began fresh and named neither the push nor any action.
+        // theirs: server/src/services/fresh-continuation-fallback.ts#freshContinuationNote at dadbc495
+        TestCase("E-R22: a run cut during a git push that its log kept: its retry, begun fresh, is told of that push, to look before it does it again; what had a result is not in it") { t in
+            WorkF.with(t) { p in
+                let m = woken(p)
+                guard let command = m.launcher.units.last?.command, command.count > 6, let n = Int(command[6]) else { return t.fail("no run") }
+                func use(_ id: String, _ command: String) -> String {
+                    #"{"type":"assistant","session_id":"s1","message":{"id":"m\#(id)","content":[{"type":"tool_use","id":"\#(id)","name":"Bash","input":{"command":"\#(command)"}}]}}"#
+                }
+                let said = [use("a", "ls"), #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"x"}]}}"#, use("b", "git push origin main")]
+                let lost = ExecutorSuite.answer(command[4], session: "", outcome: "fail", failure: #"{"category":"other","detail":"terminated","resetsAt":null}"#)
+                m.executor.exec(id: command[4], run: n, process: Told(lines: said, last: lost), claude: nil, home: p.home, interrupted: { true }, now: { t0 + 70 })
+                m.control.states[m.launcher.units.last!.name] = .inactive
+                for s in stride(from: 75.0, to: 400, by: 5) where m.runs().last?.state != .launched { m.look(t0 + s) }
+                let read = m.run(t0 + 400) ?? ""
+                t.expect(read.contains("Bash «git push origin main»") && read.contains("first check whether it took effect"), String(read.suffix(1500)))
+                t.expect(!read.contains("«ls»"), "what had a result: \(read.suffix(1500))")
+            }
+            // A role's run about its piece of work, as the live one was.
+            WorkWakesSuite.with(t) { s in
+                _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
+                guard let row = s.m.runs().last(where: { $0.role == "qa" && $0.state == .launched }) else { return t.fail("qa not launched: \(s.runs())") }
+                let lost = ExecutorSuite.answer(row.execution, session: "", outcome: "fail", failure: #"{"category":"other","detail":"terminated","resetsAt":null}"#)
+                let said = [#"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"p1","name":"Bash","input":{"command":"git push origin main"}}]}}"#]
+                s.m.executor.exec(id: row.execution, run: row.n, process: Told(lines: said, last: lost), claude: nil, home: s.p.home, interrupted: { true }, now: { s.now + 5 })
+                s.m.control.states[row.unit] = .inactive
+                var read = ""
+                for _ in 0..<40 where read.isEmpty { s.look(10); read = s.runAll().joined() }
+                t.expect(read.contains("You are qa of shop") && read.contains("Bash «git push origin main»"), "\(s.runs()) \(s.wakes())\n\(read.suffix(1500))")
+            }
+        },
     ])
+
+    /// A process that writes its lines where the run's log is kept, then its answer.
+    final class Told: TappedTaskProcess, @unchecked Sendable {
+        let lines: [String], last: String
+        var tap: RunOutputTap?
+        init(lines: [String], last: String) { self.lines = lines; self.last = last }
+        func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
+            for one in lines { tap?.took(.out, ArraySlice(Array((one + "\n").utf8))) }
+            tap?.ended(.out)
+            _ = line(last)
+            return TaskProcessOutput(status: 0, stdout: last + "\n", stderr: "")
+        }
+    }
 }
