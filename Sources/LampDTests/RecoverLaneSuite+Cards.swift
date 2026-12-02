@@ -449,6 +449,20 @@ extension RecoverLaneSuite {
             }
         },
 
+        // The live box on 32d5c643: the run asked for its word failed, was asked again, failed 2 minutes on, and then
+        // nothing for 14 minutes; both failures read «handoff repaired». Theirs: five attempts, then the person.
+        // theirs: server/src/services/recovery/disposition-repair.ts#DISPOSITION_REPAIR_MAX_ATTEMPTS at dadbc495
+        TestCase("E-R18: every corrective run fails: asked again on each step of the ladder, five tries in all, then given to the person; never stuck after the second") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                _ = wordAskFailed(s)
+                for _ in 0..<60 { s.look(60); _ = s.runAll(failure: #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#) }
+                let cards = try Store.open(s.p).read { try RecoveryDesk.actions($0, "item = 'a' AND state IN ('active', 'escalated')") }
+                t.expectEqual(wordAsks(s).count, DispositionRepair.attempts, "the word asked, then the ladder's tries: \(s.wakes()) \(s.runs())")
+                t.expectEqual(cards.count, 1, "then the person: \(cards.map(\.cause.rawValue)) \(s.runs())")
+            }
+        },
+
         TestCase("D410: retries off, a corrective run that fails is not asked again by itself; the person's word on it still goes at once") { t in
             WorkWakesSuite.with(t) { s in
                 RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))

@@ -75,7 +75,8 @@ enum RetryDesk {
     }
 
     static func ladderAsk(_ wake: Engine.Wake) -> Bool {
-        [.successHandoff, .missingComment].contains(WakeDesk.reason(wake)) && RecoveryDesk.attempt([wake], "repairAttempt") > 0
+        // Its first ask among them: held for a retry, it rides with the later ones.
+        [.successHandoff, .missingComment].contains(WakeDesk.reason(wake)) && RecoveryDesk.text(wake, "previousRun") != nil
     }
 
     /// The person's word in the run itself (D329, red 3): their answer, a decision of theirs, their
