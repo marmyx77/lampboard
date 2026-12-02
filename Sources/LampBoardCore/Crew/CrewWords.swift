@@ -123,6 +123,12 @@ public enum CrewWords {
         return [.ready, .paused, .preparing, .verifying].contains(role.state)
     }
 
+    /// The agent a role's page names in its head: the team's files as they are now (what its Settings
+    /// read), else the chart the machine last sent (Mac round, 02/12).
+    public static func agentLabel(_ live: String, file: RoleSettings.Agent?) -> String {
+        AgentChoice(file ?? RoleSettings.Agent(rawValue: live) ?? .claude).label
+    }
+
     /// How quiet a run is, when it is worth saying.
     public static func quiet(_ run: CrewRun) -> (minutes: Int, red: Bool)? {
         guard let quiet = run.quiet, let seconds = quiet.seconds, quiet.level == .suspicious || quiet.level == .critical else { return nil }
