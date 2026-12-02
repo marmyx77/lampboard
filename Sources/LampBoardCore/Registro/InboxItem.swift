@@ -100,7 +100,15 @@ public struct InboxItem: Sendable {
         case .decide: return ("Decide", "decide")
         case .do: return ("Do", "do")
         // Shipped and waiting for its check: nothing is wrong with it.
-        case .know: return (row.group == .check ? "Check" : "Problem", "know")
+        case .know:
+            if row.group == .check { return ("Check", "know") }
+            // By its real kind: a delivery put off is still a delivery (Mac round, 02/12).
+            switch row.kind.flatMap(ItemKind.init(rawValue:)) {
+            case .delivered?: return ("Delivered", "know")
+            case .readyToTry?: return ("Ready to try", "know")
+            case .decided?: return ("Decided", "know")
+            default: return ("Problem", "know")
+            }
         }
     }
 

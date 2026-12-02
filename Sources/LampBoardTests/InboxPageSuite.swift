@@ -453,6 +453,12 @@ enum InboxPageSuite {
             let page = item([R.ev(0, .created(shipped))], 5, "s")
             t.expectEqual(page?.kind.text, "Check")
             t.expectEqual(item(problem(), 35, "p")?.kind.text, "Problem")
+            // Its chip by its real kind: a delivery that is not waiting for a check is no problem (Mac round, 02/12).
+            // Put off by the person, it waits in Later: still a delivery, and still not a problem.
+            func later(_ kind: ItemKind) -> InboxItem? { item([R.ev(0, .created(R.item("d", kind))), R.ev(1, .snoozed(item: "d", until: R.at(600)))], 5, "d") }
+            t.expectEqual(later(.delivered)?.view, .waiting)
+            t.expectEqual(later(.delivered)?.kind.text, "Delivered")
+            t.expectEqual(later(.readyToTry)?.kind.text, "Ready to try")
             for (url, yes) in [("https://example.com/shop/site/pull/442", true), ("https://example.com/shop/-/merge_requests/7/diffs", true),
                                ("https://example.com/account/tokens", false), ("https://example.com/pull/request", false)] {
                 t.expectEqual(ItemLink.isPullRequest(URL(string: url)!), yes, url)
