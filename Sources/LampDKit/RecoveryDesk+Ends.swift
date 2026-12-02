@@ -126,12 +126,12 @@ extension RecoveryDesk {
                 guard one.record.team != nil, live.notInvokable == nil, !budget else { return .nothing("no word, and it may not be asked") }
                 return .wake(WakeDesk.make(scope, .missingComment, source: .automation, item: one.wakes.compactMap(\.item).first, payload: .object(["text": .string(MissingWord.instruction), "previousRun": .string(run.id)]),
                                            by: .lampd, Self.actor, key: id, at: tx.at), "word asked")
-            case .exhausted: return .card(.wordMissing, why: nil, attempts: 1, verdict: "word exhausted")
+            case .exhausted: try closeLadder(tx, one); return .card(.wordMissing, why: nil, attempts: 1, verdict: "word exhausted")
             case .none:
                 // Ended well, said its word, and left its work in progress with nothing after it (E-R16, A-M08).
                 switch try handoff(tx, one, state: state, budget: budget, stopped: stopped) {
                 case .ask(let wake, let why): return .wake(wake, why)
-                case .exhausted: return .card(.dispositionMissing, why: "it was asked where its work stands and did not say", attempts: 1, verdict: "handoff exhausted")
+                case .exhausted: try closeLadder(tx, one); return .card(.dispositionMissing, why: "it was asked where its work stands and did not say", attempts: 1, verdict: "handoff exhausted")
                 case .none: return .nothing("ended well")
                 }
             }
@@ -140,6 +140,7 @@ extension RecoveryDesk {
         switch one.successor ? nil : try repair(tx, one) {
         case .again(let wake, let at)?: return .wake(wake, WakeDesk.reason(wake) == .missingComment ? "word asked again" : "handoff asked again", after: at)
         case .exhausted(let reason, let attempts)?:
+            try closeLadder(tx, one)
             return reason == .missingComment ? .card(.wordMissing, why: "it was asked for its word \(attempts) times and no run of it ended well", attempts: attempts, verdict: "word exhausted")
                 : .card(.dispositionMissing, why: "it was asked where its work stands \(attempts) times and no run of it ended well", attempts: attempts, verdict: "handoff exhausted")
         case nil: break
@@ -283,6 +284,17 @@ extension RecoveryDesk {
         let mine = state.all.filter { $0.item.owner.project == run.project && $0.item.author == run.role && $0.openedAt >= from && $0.openedAt <= until }
         let read = wakes.filter { $0.actorKind == RewakeThrottle.Actor.person.rawValue }.compactMap(WakeDesk.words)
         return FreshContinuation.note(run: run.id, unverified: FreshContinuation.unverified(lines), left: .init(read: read.map { "«\($0.prefix(120))»" }, items: mine.map(\.item.id)))
+    }
+
+    /// The ladder spent and the person told: what it still held of that item for its role is over, so that no
+    /// other cause carries it (the live box on b17a0c1e). `task resume`, or the person's word on it, starts it again.
+    // theirs: server/src/services/heartbeat/run-lifecycle.ts (retry_exhausted: a wakeup request is over with its run) at dadbc495
+    private func closeLadder(_ tx: StoreTransaction, _ one: Ended) throws {
+        guard let team = one.record.team, let item = try one.wakes.compactMap(\.item).first ?? tx.get(Engine.Execution.self, one.run.execution)?.item else { return }
+        for wake in try WakeDesk.wakes(tx, .init(project: team.project, role: team.role), WakeDesk.waiting + [.queued])
+        where wake.item == item && [.successHandoff, .missingComment].contains(WakeDesk.reason(wake)) {
+            try WakeDesk.cancel(tx, wake, "its repair is spent: the person has it")
+        }
     }
 
     private struct LogLine: Decodable { var stream: String; var chunk: String; var open: Bool? }

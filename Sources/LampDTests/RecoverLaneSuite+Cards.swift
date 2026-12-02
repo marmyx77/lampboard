@@ -547,6 +547,23 @@ extension RecoverLaneSuite {
             }
         },
 
+        // The live box on b17a0c1e: the five tries spent and the card out, the person gave dev another piece of work;
+        // e18's held asks rode its wake and ran twice more. Theirs: a wakeup request is over with its run; spent, nothing of it stands.
+        TestCase("E-R18: the ladder spent and the person told, its asks are over: the person's word on another item does not carry them") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                _ = wordAskFailed(s)
+                for _ in 0..<60 { s.look(60); _ = s.runAll(failure: #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#) }
+                let cards = try Store.open(s.p).read { try RecoveryDesk.actions($0, "item = 'a' AND state IN ('active', 'escalated')") }
+                t.expectEqual(cards.count, 1, "the person told: \(s.runs())")
+                let open = wordAsks(s).filter { !$0.state.isOver }
+                t.expectEqual(open.map(\.state.rawValue), [], "nothing of the ladder stands")
+                _ = s.person(["assign", "--item", "b", "--to", "qa"]); s.look(1)
+                let carried = try Store.open(s.p).read { tx in try s.m.runs().filter { $0.role == "qa" && $0.state == .launched }.flatMap { try WakeDesk.wakes(tx, of: $0.id, [.queued, .claimed]) }.map { "\($0.reason):\($0.item ?? "-")" } }
+                t.expect(!carried.contains { $0.hasSuffix(":a") }, "only b's: \(carried)")
+            }
+        },
+
         TestCase("D410: retries off, a corrective run that fails is not asked again by itself; the person's word on it still goes at once") { t in
             WorkWakesSuite.with(t) { s in
                 RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
