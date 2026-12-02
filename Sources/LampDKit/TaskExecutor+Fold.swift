@@ -55,7 +55,8 @@ extension TaskExecutor {
     static func closedBy(_ run: Engine.Run, _ entry: RegistroState.Entry) -> Bool {
         guard !entry.isOpen, let closed = entry.closed, [.done, .resolved, .verified].contains(closed.reason),
               let role = run.role, let from = run.startedAt, RegistroState.atOrAfter(closed.at, from) else { return false }
-        return entry.settledBy == role || entry.closedBy == role
+        // Closed by `item close` from its run, the Registro keeps «agent:» before the role.
+        return entry.settledBy == role || entry.closedBy == role || entry.closedBy == ItemActor.agentPrefix + role
     }
 
     static func item(of run: Engine.Run, _ paths: LampDPaths) -> String? {

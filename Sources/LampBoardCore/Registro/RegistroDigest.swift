@@ -90,7 +90,7 @@ public enum RegistroDigest {
             out.append(Entry(reason: reason, item: entry.item.id, key: key, line: line, at: at, own: own && !persons,
                              lampds: isLampds(entry.item) && !persons, automatic: isLampds(entry.item) && !persons, persons: persons, author: entry.item.author))
         }
-        func after(_ date: Date) -> Bool { since.map { date > $0 } ?? true }
+        func after(_ date: Date) -> Bool { since.map { Self.after(date, $0) } ?? true }
         let mine = state.all.filter { $0.item.owner.project == project }
 
         for entry in mine where entry.isOpen && entry.item.kind == .blocked && entry.directorNote == nil {
@@ -136,11 +136,18 @@ public enum RegistroDigest {
         return out
     }
 
+    /// The Registro keeps its moments to the second, a look's to the millisecond: what was written in the
+    /// second of the last look is after it (red 9's rule). An answer given in the second a role's look
+    /// read nothing was never said to it. Said twice, its wake's key is the same: one wake.
+    public static func after(_ registro: Date, _ since: Date) -> Bool {
+        registro >= Date(timeIntervalSince1970: since.timeIntervalSince1970.rounded(.down))
+    }
+
     /// The person's answers a digest since then says.
     public static func answered(_ state: RegistroState, project: String, since: Date?) -> [RegistroState.Entry] {
         state.all.filter { entry in
             guard entry.item.owner.project == project, let closed = entry.closed, closed.reason == .answered else { return false }
-            return since.map { closed.at > $0 } ?? true
+            return since.map { after(closed.at, $0) } ?? true
         }
     }
 

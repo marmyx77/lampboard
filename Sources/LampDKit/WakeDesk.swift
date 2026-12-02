@@ -61,8 +61,9 @@ public struct WakeDesk {
 
     /// What the Registro says now, each thing of class one wake.
     static func derive(_ tx: StoreTransaction, _ scope: Scope, _ entries: [RegistroDigest.Entry], since: Date?) throws {
-        // What stands is always there; what happened is taken from the last run that read it on.
-        for entry in entries where !entry.own && ([.itemBlocked, .problemBroken, .itemPassedOn, .itemGiven].contains(entry.reason) || since.map({ entry.at > $0 }) ?? true) {
+        // What stands is always there; what happened is taken from the last run that read it on, in the
+        // Registro's second (red 9's rule): an answer in the second that run started is still news.
+        for entry in entries where !entry.own && ([.itemBlocked, .problemBroken, .itemPassedOn, .itemGiven].contains(entry.reason) || since.map({ RegistroDigest.after(entry.at, $0) }) ?? true) {
             // A role's own card never wakes that role: no restart by the back door (D329).
             if !entry.persons, entry.author == scope.role { continue }
             // An answer to a request with a form wakes by its continuation, written when it was
