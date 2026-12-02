@@ -354,11 +354,12 @@ enum ExecutorSuite {
             guard let item = task(p, "shop-ceo-1")?.waitingOn.first else { return t.fail("not deferred") }
             try? RegistroStore(paths: p).append([RegistroEvent(at: t0 + 60, .answered(item: item, option: "proposal", text: nil, seq: nil, device: "phone"))])
             let round = RegistroRound(paths: p, waker: TeamWaker(paths: p, executor: ex))
+            // The person's answer starts its wake at once (D329): the run reads it, and the round after resumes nothing.
             _ = try? round.run(now: t0 + 200)
+            guard let next = TaskLedger(paths: p).snapshot().all.last, next.id != "shop-ceo-1" else { return t.fail("no new wake") }
+            let given = ran(p, ex, next.id, 1, at: t0 + 210)
             _ = try? round.run(now: t0 + 320)
             t.expectEqual(fake.units.count, 2, "one new wake, no resume beside it")
-            guard let next = TaskLedger(paths: p).snapshot().all.last, next.id != "shop-ceo-1" else { return t.fail("no new wake") }
-            let given = ran(p, ex, next.id, 1, at: t0 + 330)
             t.expect(given?.instructions.contains("The person answered: Sign the lease?") == true, given?.instructions ?? "")
             t.expectEqual(given?.session, "ses_1", "on the director's session")
             t.expectEqual(task(p, "shop-ceo-1")?.status, .done)
