@@ -248,8 +248,8 @@ enum WakeRound {
             state = 'blocked' AND EXISTS (SELECT 1 FROM workLinks l WHERE l.other = work.item AND l.kind = 'blocked_by')
             AND NOT EXISTS (SELECT 1 FROM workLinks l LEFT JOIN work w ON w.item = l.other WHERE l.item = work.item AND l.kind = 'blocked_by' AND coalesce(w.state, '') <> 'done')
             """, order: "updatedAt, item LIMIT \(StallWake.stalls)")
-        for row in stuck where enabled.contains(row.project) {
-            let since = try tx.factDate(row.item, "blockedAt")
+        let stalled = try stuck.map { ($0, try tx.factDate($0.item, "blockedAt")) } + tx.failedForGood()
+        for (row, since) in stalled where enabled.contains(row.project) {
             let waiters = try tx.all(Engine.Work.self, where: "role IS NOT NULL AND state IN ('todo', 'in_progress', 'in_review', 'blocked') AND item IN (SELECT item FROM workLinks WHERE other = ? AND kind = 'blocked_by')",
                                      [.text(row.item)], order: "item LIMIT \(StallWake.waiters)")
             for waiter in waiters where waiter.project == row.project && waiter.role != row.role {
@@ -309,6 +309,26 @@ extension StoreTransaction {
             .first?["at"]?.text else { return [] }
         return try all(Engine.Wake.self, where: "state = 'held' AND holdReason = ? AND updatedAt <= ?",
                        [.text(WakeAdmission.Hold.retryOff.rawValue), .text(said)], order: "requestedAt")
+    }
+
+    /// Waited for, and its run failed with nothing to try it again: what it carried held for a retry
+    /// that will not come (retries off, or its lane spent), nothing else asked of it, nothing going.
+    /// Stuck until the person moves it, since that run's end (E-W18; theirs: a recovery action that
+    /// needs the board, as «a run whose retries are exhausted»).
+    // theirs: server/src/services/recovery/blocker-stall-wakeups.ts#readStalls at dadbc495
+    func failedForGood() throws -> [(Engine.Work, Date?)] {
+        let going = RunState.allCases.filter { !$0.isEnded }.map { "'\($0.rawValue)'" }.joined(separator: ", ")
+        let rows = try all(Engine.Work.self, where: """
+            role IS NOT NULL AND state NOT IN ('done', 'cancelled', 'backlog', 'blocked') AND EXISTS (SELECT 1 FROM workLinks l WHERE l.other = work.item AND l.kind = 'blocked_by')
+            AND EXISTS (SELECT 1 FROM wakes k WHERE k.item = work.item AND k.state = 'held' AND k.holdReason = ?)
+            AND NOT EXISTS (SELECT 1 FROM wakes k WHERE k.item = work.item AND k.state IN ('requested', 'queued', 'claimed', 'returned'))
+            AND NOT EXISTS (SELECT 1 FROM runs r JOIN executions e ON e.id = r.execution WHERE e.item = work.item AND r.state IN (\(going)))
+            """, [.text(WakeAdmission.Hold.retryOff.rawValue)], order: "updatedAt, item LIMIT \(StallWake.stalls)")
+        return try rows.map { row in
+            let ended = try query("SELECT max(r.endedAt) AS at FROM runs r JOIN executions e ON e.id = r.execution WHERE e.item = ?", [.text(row.item)])
+                .first?["at"]?.text.flatMap(EngineRowCodec.date)
+            return (row, ended)
+        }
     }
 
     /// The last moment anything it waits for changed: one ended, or what it waits for was edited.
