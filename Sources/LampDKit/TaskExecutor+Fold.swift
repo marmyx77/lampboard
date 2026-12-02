@@ -62,3 +62,12 @@ extension TaskExecutor {
         ((try? Store.open(paths).read { try $0.get(Engine.Execution.self, run.execution)?.item }) ?? nil) ?? nil
     }
 }
+
+extension RegistroState {
+    /// A moment of the Registro, kept to the second, at or after a moment kept to the millisecond
+    /// (a run's start): in the same second counts as after it (red 9: a resolve in a run's first
+    /// second was taken for one before it began).
+    static func atOrAfter(_ registro: Date, _ precise: Date) -> Bool {
+        registro >= Date(timeIntervalSince1970: precise.timeIntervalSince1970.rounded(.down))
+    }
+}
