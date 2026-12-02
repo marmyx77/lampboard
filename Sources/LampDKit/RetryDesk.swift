@@ -121,7 +121,9 @@ enum RetryDesk {
             rows = try tx.all(Engine.Run.self, where: "execution = ? AND createdAt > ? AND id <> ?", [.text(run.execution), since, .text(run.id)])
         }
         // One taken back before it started started nothing.
-        return try rows.filter { !($0.state == .cancelled && $0.startedAt == nil) }.filter { try isRepair(tx, $0) || isCardStart(tx, $0) }.map(\.createdAt)
+        // Each at its start: a run is made when its wake comes and may wait for its spacing; theirs' attempt is made as it
+        // starts, and the next is spaced from it (continuationAllowance: the latest, plus 2·2ⁿ⁻¹ minutes) (E-R6, b17a0c1e).
+        return try rows.filter { !($0.state == .cancelled && $0.startedAt == nil) }.filter { try isRepair(tx, $0) || isCardStart(tx, $0) }.map { $0.launchedAt ?? $0.createdAt }
     }
 
     // MARK: the machine's brake
