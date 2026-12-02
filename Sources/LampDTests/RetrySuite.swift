@@ -371,19 +371,32 @@ enum RetrySuite {
                 for _ in 0..<40 where read.isEmpty { s.look(10); read = s.runAll().joined() }
                 t.expect(read.contains("You are qa of shop") && read.contains("Bash «git push origin main»"), "\(s.runs()) \(s.wakes())\n\(read.suffix(1500))")
             }
+            // The live box on 32d5c643: the agent's own process killed -9 mid-push; the run failed «killed»
+            // (exit 137) and its retry, on the transient lane, began fresh and was told nothing of the push.
+            WorkWakesSuite.with(t) { s in
+                _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
+                guard let row = s.m.runs().last(where: { $0.role == "qa" && $0.state == .launched }) else { return t.fail("qa not launched: \(s.runs())") }
+                let said = [#"{"type":"assistant","message":{"id":"m1","content":[{"type":"tool_use","id":"p1","name":"Bash","input":{"command":"git push origin main"}}]}}"#]
+                s.m.executor.exec(id: row.execution, run: row.n, process: Told(lines: said, last: ExecutorSuite.answer(row.execution, session: "", outcome: "fail", failure: #"{"category":"transient","code":"killed","detail":"the run was killed (exit 137)","resetsAt":null}"#), status: 137), claude: nil, home: s.p.home, now: { s.now + 5 })
+                s.m.control.states[row.unit] = .inactive
+                var read = ""
+                for _ in 0..<40 where read.isEmpty { s.look(10); read = s.runAll().joined() }
+                let first = s.m.runs().first { $0.id == row.id }
+                t.expect(read.contains("Bash «git push origin main»"), "killed: \(first?.state.rawValue ?? "-") \(first?.errorCode ?? "-") \(s.m.runs().filter { $0.role == "qa" }.map { "\($0.id) \($0.state.rawValue) \($0.lane?.rawValue ?? "-")" })\n\(read.suffix(1500))")
+            }
         },
     ])
 
     /// A process that writes its lines where the run's log is kept, then its answer.
     final class Told: TappedTaskProcess, @unchecked Sendable {
-        let lines: [String], last: String
+        let lines: [String], last: String, status: Int32
         var tap: RunOutputTap?
-        init(lines: [String], last: String) { self.lines = lines; self.last = last }
+        init(lines: [String], last: String, status: Int32 = 0) { self.lines = lines; self.last = last; self.status = status }
         func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
             for one in lines { tap?.took(.out, ArraySlice(Array((one + "\n").utf8))) }
             tap?.ended(.out)
-            _ = line(last)
-            return TaskProcessOutput(status: 0, stdout: last + "\n", stderr: "")
+            if !last.isEmpty { _ = line(last) }
+            return TaskProcessOutput(status: status, stdout: last.isEmpty ? "" : last + "\n", stderr: "")
         }
     }
 }

@@ -56,7 +56,7 @@ extension WakeDesk {
         // Its retry, begun fresh after a run that was cut (killed, lost, the machine's shutdown): told what
         // that run did whose outcome nobody knows, as the recovery's own continuation is (E-R22).
         if footing.session == nil, let before = try run.predecessor.flatMap({ try tx.get(Engine.Run.self, $0) }),
-           before.errorCode == "process_lost" || before.state == .interrupted {
+           Self.wasCut(before) {
             footing.cut = try RecoveryDesk(paths: paths).cutNote(tx, run: before.id, state: state)
         }
         if !isDirector {
@@ -149,6 +149,12 @@ extension WakeDesk {
     }
 
     static func road(_ run: Engine.Run) -> String { "run:\(run.id)" }
+
+    /// Cut from outside while it worked: lost, interrupted, its agent's process killed (a signal, exit 137)
+    /// or dead under its protocol. What it began then has an outcome nobody knows (E-R22).
+    static func wasCut(_ run: Engine.Run) -> Bool {
+        run.state == .interrupted || [RunErrorClass.killed.rawValue, RunErrorClass.harnessCrash.rawValue, "process_lost"].contains(run.errorCode ?? "")
+    }
 
     /// The run has wakes of its own and every one of them went before it read them.
     static func hasNothing(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
