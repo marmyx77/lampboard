@@ -1,13 +1,13 @@
 # Code map
 
-~325,600 lines of Swift across fourteen targets. For each file: what it contains, why
+~326,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  91,617 lines · 633 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    55,718 lines · 283 files   shell: AppKit, network, windows
-  LampBoardTests/  52,358 lines · 278 files   3511 cases, instantaneous
+  LampBoardCore/  91,777 lines · 633 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    55,866 lines · 283 files   shell: AppKit, network, windows
+  LampBoardTests/  52,549 lines · 278 files   3518 cases, instantaneous
   LampBoardE2E/    9,981 lines · 39 files   333 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         53,115 lines · 415 files   lampd: the Linux machine's service
+  LampDKit/         53,161 lines · 415 files   lampd: the Linux machine's service
   LampD/              1,063 lines · 6 files   lampd's command line
-  LampDTests/         53,290 lines · 209 files   lampd's suite, on Linux
+  LampDTests/         53,389 lines · 209 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4342,7 +4342,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3511 cases
+## `LampBoardTests/` — 3518 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
