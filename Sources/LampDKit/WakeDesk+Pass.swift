@@ -171,8 +171,9 @@ extension WakeDesk {
         let manual = persons + routines
         // The person's words go first; else what has waited longest, a routine's run or other work:
         // a clock that rings again never starves work given before it (E-W25; theirs: oldest first).
-        // An answer is about no piece of work and rides with whichever run there is: it leads nothing.
-        let work = ordered.first { wake in !manual.contains { $0.id == wake.id } && !isAnswer(wake) }
+        // An answer about no piece of work rides with whichever run there is: it leads only when nothing else can.
+        let rest = ordered.filter { wake in !manual.contains { $0.id == wake.id } }
+        let work = try rest.first { try taskKey(tx, $0) != nil } ?? rest.first { !isAnswer($0) } ?? (routines.isEmpty ? rest.first : nil)
         let lead = persons.first ?? [routines.first, work].compactMap { $0 }.min { $0.requestedAt < $1.requestedAt }
         let mine = ordered.filter { wake in !manual.contains { $0.id == wake.id } || wake.id == lead?.id }
         // And of one piece of work: the first of them says which (E-S1).
