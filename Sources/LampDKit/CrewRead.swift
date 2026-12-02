@@ -156,6 +156,9 @@ public struct CrewRead {
         // Its engine, as lampd keeps it; whether its agent is Claude Code the page reads from the team it has (E-E33).
         page.engine = RoleEngines.selection(paths: paths, project: project, role: slug)
         page.model = RoleModels.selection(paths: paths, project: project, role: slug)
+        page.effort = RoleEffortKept.selection(paths: paths, project: project, role: slug)
+        // The adapter its runs start on, as teams.json names it; none named, its file's agent, which the Mac has (D262, T-L29).
+        page.adapter = found.team.adapter?.rawValue
         guard Store.exists(paths), let store = try? Store.open(paths) else { return page }
         try? store.read { tx in
             try line(&page, WakeDesk.Scope(project: project, role: slug), tx)

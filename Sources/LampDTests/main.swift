@@ -254,6 +254,7 @@ let suites: [TestSuite] = [
     VerifierFourAnswersSuite.suite,
     AcpRunSuite.suite,
     AcpChoiceSuite.suite,
+    RoleEffortSuite.suite,
     AcpCircuitSuite.suite,
     WorkspaceSuite.chain,
     WorkspacePartsSuite.pieces,
