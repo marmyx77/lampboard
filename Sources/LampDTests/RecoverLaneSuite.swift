@@ -124,6 +124,19 @@ enum RecoverLaneSuite {
             }
         },
 
+        // Red 9, the live box on 193e76cd, twice: the run began at 00:59:55.419Z and resolved w1 in that
+        // second; the Registro keeps 00:59:55Z, «before it began», and the run stayed running.
+        TestCase("E-M3, red 9: resolved in the second the run began, kept by the Registro to the second: closed by this run, and folded") { t in
+            WorkF.with(t) { p in
+                let run = try silent(p)
+                try Store.open(p).write { try $0.query("UPDATE runs SET startedAt = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + 0.419)), .text(run)]) }
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0 + 0.6, .settled(item: "w1", by: "dev"))])
+                var ex = ExecutorSuite.executor(p, ExecutorSuite.FakeLauncher(paths: p))
+                ex.cleanup = cleanup(Box([]))
+                t.expectEqual(ex.foldSilent(try Store.open(p), now: t0 + 400).folded, 1, "\(String(describing: RegistroStore(paths: p).state()["w1"]?.closed?.at))")
+            }
+        },
+
         // theirs: server/src/modules/active-run-watchdog/domain/policy.test.ts › domain › shouldFoldTerminalSource › does not fold a terminal source without same-run terminal evidence
         TestCase("E-M3: closed by somebody else, closed before it began, still open, or the person said wait: it is not folded") { t in
             for (name, by, at, snooze) in [("the person", "you", 30.0, false), ("before it began", "dev", -30, false), ("open", "", 30, false), ("waited on", "dev", 30, true)] {

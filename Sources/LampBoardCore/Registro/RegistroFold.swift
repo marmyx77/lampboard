@@ -231,6 +231,13 @@ public struct RegistroState: Sendable {
     /// How long an answer stands for the same question asked again.
     public static let answerWindow: TimeInterval = 14 * 24 * 3600
 
+    /// A moment of the Registro, kept to the second, at or after a moment kept to the millisecond
+    /// (a run's start): in the same second counts as after it (red 9: a resolve in a run's first
+    /// second was taken for one before it began).
+    public static func atOrAfter(_ registro: Date, _ precise: Date) -> Bool {
+        registro >= Date(timeIntervalSince1970: precise.timeIntervalSince1970.rounded(.down))
+    }
+
     /// Whether a question asked again gets the old answer instead of the
     /// person: only an asking agent that can read it back (`lampd item`, not
     /// the net or a block, which read nothing), and within two weeks (second
