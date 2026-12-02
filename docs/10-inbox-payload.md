@@ -190,7 +190,7 @@ absent, its machine did not say; an app that does not know it draws the row as e
 | `stalled` | `true`: in review, and nothing looks after it but the person; `false`: something does (`path`); absent, the machine did not say |
 | `path` | what looks after it: `request`, `run`, `wake`, `monitor`, `recovery` |
 | `pathItem` | the request it waits on, when `path` is `request` |
-| `products` | what it made, oldest first: `id`, `title`, `type` (`preview_url`, `runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`), `status` (`draft`, `active`, `ready_for_review`, `approved`, `changes_requested`, `merged`, `closed`, `failed`, `archived`), `reviewState` read from it (`none`, `needs_review`, `approved`, `changes_requested`), `url` (a web address, else absent), the card's `kind` and `label` (`ProductArt`), `file`, `updatedAt`, `by` (the role whose run made it, when a run did) |
+| `products` | what it made, oldest first: `id`, `title`, `type` (`preview_url`, `runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`), `status` (`draft`, `active`, `ready_for_review`, `approved`, `changes_requested`, `merged`, `closed`, `failed`, `archived`), `reviewState` read from it (`none`, `needs_review`, `approved`, `changes_requested`), `url` (a web address, else absent), the card's `kind` and `label` (`ProductArt`), `file`, `updatedAt`, `by` (the role whose run made it, when a run did), `starredAt` (when the person starred that card alone, m3; absent, not) |
 | `starredAt` | when the person starred what it made on «Made», an addition (A-W11); absent, not starred |
 
 While its work is `in_review` and not looked after elsewhere (`stalled` is not `false`), or, with
@@ -212,8 +212,11 @@ thirty items a page with «More» after them, by project, by agent (`by`), or on
 
 The verb `star` (`on` false: unstarred) stars an item's group on «Made»: the person's alone,
 refused to an agent `invalid`; a row of the store's `madeStars` (step 68), said back in
-`starredAt`; a second star keeps the first time. From a terminal and the phone, `lampd item
-product star --item <id> [--off]`.
+`starredAt`; a second star keeps the first time. With `option`, a product's id of that item, it
+stars that card alone (m3): a row of `productStars` (step 69), said back in the product's own
+`starredAt`; a product of another item is refused `not_found`. The starred view shows a group
+starred whole with every card, one starred card by card with those cards. From a terminal and the
+phone, `lampd item product star --item <id> [--product <id>] [--off]`.
 
 A card of a product an agent delivered asks its machine for the bytes of its preview, by the
 product's id and never by a path or an address: `MacToNode.fetch` with `product` (and `item`,

@@ -8,9 +8,10 @@ extension HubInboxFeed {
     // MARK: - Done at once
 
     @discardableResult
-    func act(_ id: String, _ verb: RegistroAction.Verb, text: String? = nil, until: Date? = nil, to: String? = nil, step: Int? = nil, on: Bool? = nil) -> Bool {
+    func act(_ id: String, _ verb: RegistroAction.Verb, option: String? = nil, text: String? = nil, until: Date? = nil, to: String? = nil, step: Int? = nil,
+             on: Bool? = nil) -> Bool {
         guard let (host, item) = Self.split(id) else { return false }
-        let action = RegistroAction(item: item, verb: verb, text: text, until: until, to: to, step: step, on: on)
+        let action = RegistroAction(item: item, verb: verb, option: option, text: text, until: until, to: to, step: step, on: on)
         // Refused here for the same reason it would be refused there, and said.
         if let problem = action.problem {
             tell("Not sent: \(problem).", bad: true)

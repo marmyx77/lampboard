@@ -59,6 +59,23 @@ enum MadeStarsSuite {
             t.expectEqual(lampd.run(["item"] + words).code, 0, words.joined(separator: " "))
             t.expectEqual(stars(lampd), [])
         },
+        TestCase("m3: one card starred alone, by `--product` and by the Mac's road: the row's product carries when, its item does not; another item's card is refused") { t in
+            guard let lampd = A.home(t), ReportLoopSuite.inReview(lampd) != nil else { return t.fail("no product") }
+            guard let card = V.row(lampd, "w")?.facts?.review?.products.first?.id else { return t.fail("no card on w") }
+            let out = lampd.run(["item", "product", "star", "--item", "w", "--product", card])
+            t.expectEqual(out.code, 0, out.err)
+            t.expectEqual(stars(lampd), [], "the item is not starred whole")
+            t.expectNotNil(V.row(lampd, "w")?.facts?.review?.products.first { $0.id == card }?.starredAt, "the card carries its star")
+            t.expectNil(V.row(lampd, "w")?.facts?.review?.starredAt)
+            let words = NodeAction.itemArguments(RegistroAction(item: "w", verb: .star, option: card, on: false)).split(separator: " ")
+                .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }
+            t.expect(words.contains("--product"), words.joined(separator: " "))
+            t.expectEqual(lampd.run(["item"] + words).code, 0, words.joined(separator: " "))
+            t.expectNil(V.row(lampd, "w")?.facts?.review?.products.first { $0.id == card }?.starredAt, "unstarred")
+            t.expectNil((try? V.desk(lampd).take(RegistroAction(item: "w", verb: .star, option: card), device: "mac", now: Date())) ?? nil)
+            t.expectNotNil(V.row(lampd, "w")?.facts?.review?.products.first { $0.id == card }?.starredAt, "the Mac's road")
+            t.expectEqual(lampd.run(["item", "product", "star", "--item", "w", "--product", "nothing"]).code, 1, "no such card on w")
+        },
         // theirs: server/src/__tests__/company-artifacts-service.test.ts › companyArtifactsService › returns an empty starred view for agent callers
         TestCase("company :444: an agent stars nothing: refused by the desk, and by every road around who calls; nothing written") { t in
             guard let lampd = A.home(t), ReportLoopSuite.inReview(lampd) != nil else { return t.fail("no product") }
