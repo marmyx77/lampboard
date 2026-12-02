@@ -48,12 +48,14 @@ extension RecoveryDesk {
         f.run = run.id
         f.succeeded = run.state == .succeeded
         f.reasons = reasons
-        f.wordOwed = reasons.contains(.missingComment)
+        // Asked for its word and said it: theirs' «satisfied», not retry_exhausted; its disposition is still asked (A-M08).
+        f.wordOwed = try reasons.contains(.missingComment) && !tx.moved(run)
         f.item = item
         f.routine = try tx.get(Engine.Execution.self, run.execution)?.origin.hasPrefix("routine") == true
         f.rolePresent = work.role != nil
         f.sameRole = work.role == scope.role
-        f.persons = state[item]?.item.owner.role == nil
+        // The person's when given to them; the person's item given to a role is the role's (theirs: assigneeUserId) (A-M08).
+        f.persons = state[item]?.givenTo == "you"
         f.status = work.state
         f.notInvokable = try tx.notInvokable(scope) ?? tx.pause(of: scope) ?? (stopped ? "STOP is on" : nil)
         f.liveness = run.liveness
