@@ -49,6 +49,8 @@ struct HubGoalCard: View {
     /// The project's roles and the other goals of its machine, as lampd lists them.
     @State private var roles: [String] = []
     @State private var others: [(name: String, line: String)] = []
+    /// The machine's projects with their goals, as lampd lists them: the tree, what is under this one.
+    @State private var machine: [GoalAnswer.Project] = []
     @State private var saving = false
     @State private var numbering = false
     @State private var number = ""
@@ -148,7 +150,9 @@ struct HubGoalCard: View {
     /// m8's sheet «What works on it»: the project's open work and its recurring work, which carry
     /// the project's goal unless a task names its own (T-G02, T-G03).
     private var workList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // The goals right under this one first (T-G05), then the project's own work.
+        let work = GoalTree.under(ref.name, in: machine).map { (title: $0.title, why: $0.why) } + self.work
+        return VStack(alignment: .leading, spacing: 0) {
             Text("What works on it").css(13, .semibold).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
             if work.isEmpty {
                 Text(Pocket.noWork).css(12.5, lines: nil).foregroundStyle(HubPalette.muted).padding(.horizontal, 14).padding(.bottom, 12)
@@ -161,6 +165,7 @@ struct HubGoalCard: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 7)
             }
+            if !machine.isEmpty { HubGoalTree(project: ref.name, host: host, machine: machine) }
         }
         .frame(width: 300, alignment: .leading).padding(.bottom, 6)
         .background(HubPalette.panel).foregroundStyle(HubPalette.ink)
@@ -266,8 +271,8 @@ struct HubGoalCard: View {
         parent = goal?.parent ?? ""
         text = goal?.text ?? line ?? ""
         measure = goal?.measure ?? ""
-        current = goal?.current.map { String($0) } ?? ""
-        target = goal?.target.map { String($0) } ?? ""
+        current = GoalSave.field(goal?.current)
+        target = GoalSave.field(goal?.target)
         by = goal?.by ?? ""
         problem = nil
         editing = true
@@ -278,8 +283,13 @@ struct HubGoalCard: View {
         read = true
         goal = answer?.goal
         problem = answer == nil ? "The goal could not be read from \(host): \(said ?? "no answer")" : nil
-        // Who may own it and what it may serve: the project's roles, the machine's other goals.
+        await readMachine()
+    }
+
+    /// Who may own it and what it may serve: the project's roles, the machine's other goals and their tree.
+    private func readMachine() async {
         guard hasTeam, let projects = await HubGoal.ask(GoalAsk(.list), host: host).answer?.projects else { return }
+        machine = projects
         roles = projects.first { $0.name == ref.name }?.roles ?? []
         others = projects.compactMap { project -> (name: String, line: String)? in
             guard project.name != ref.name, let goal = project.goal else { return nil }
@@ -298,6 +308,8 @@ struct HubGoalCard: View {
         goal = outcome.goal
         editing = outcome.editing
         problem = outcome.problem
+        // A parent changed moves this goal in the tree.
+        if answer?.ok == true { await readMachine() }
     }
 }
 
