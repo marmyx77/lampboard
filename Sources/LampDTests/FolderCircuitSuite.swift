@@ -44,7 +44,7 @@ enum FolderCircuitSuite {
     static let suite = TestSuite("lampd folders: with real processes", [
 
         // theirs: server/src/services/heartbeat/retries.test.ts › heartbeat retry module callbacks › settles the agent after a %s deferral cannot keep its issue lock
-        TestCase("E-T13: two tasks in one folder: the second waits, queued and uncharged, and starts within two seconds of the first's end; nobody told it to") { t in
+        TestCase("E-T13: two tasks in one folder: the second waits, queued and uncharged, and starts within five seconds of the first's end; nobody told it to") { t in
             with(t) { c in
                 agent(c, waits: true)
                 t.expectEqual(c.lampd(["folder", "set", "--project", "shop", "--together", "serialize"]).code, 0)
@@ -65,7 +65,8 @@ enum FolderCircuitSuite {
                 t.expectEqual(lines.map { String($0.prefix(4)) }, ["star", "end ", "star", "end "], "one, then the other")
                 t.expect(!lines.contains("overlap"), "\(lines)")
                 let gap = moment(lines.count > 2 ? lines[2] : nil) - moment(lines.count > 1 ? lines[1] : nil)
-                t.expect(gap > 0 && gap <= 2, "\(gap) s after")
+                // About 0.4 s on its own; a whole run's load has made it 2.2 s and 4.3 s: the bound is five.
+                t.expect(gap > 0 && gap <= 5, "\(gap) s after")
                 t.expectEqual(c.runs("two"), 1, "one run, its own")
                 t.expectEqual(c.costs()?.total.events, 2, "each charged once, the wait nothing")
                 t.expectEqual(waiting(c), 0)
