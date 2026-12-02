@@ -18,7 +18,7 @@ final class HubRoleLook: ObservableObject {
     @Published var test: EnvironmentTest?
     @Published var testing = false
     /// Its agent as the team's files say it now, read with the page (what Settings shows).
-    @Published var agent: RoleSettings.Agent?
+    @Published var filedAgent: RoleSettings.Agent?
     @Published var words = ""
 
     /// Another role's page starts with nothing of the last one's.
@@ -26,7 +26,7 @@ final class HubRoleLook: ObservableObject {
         tab = .now
         asksPause = false; asksRetire = false; giving = false; asksChanges = false
         summary = nil; whyOpen = false; revision = nil; stoppedTwice = false; test = nil; testing = false; words = ""
-        agent = nil
+        filedAgent = nil
     }
 }
 
@@ -96,7 +96,7 @@ struct HubRolePage: View {
             let moving = role?.run?.state.isLive == true || role?.state.isWorkPending == true
             // The head names the agent its files name now, as Settings does, not the chart's last word;
             // read when it opens and when nothing moves.
-            if look.agent == nil || !moving, let found = await teams.package(ref), let mine = found.team.role(slug) { look.agent = mine.settings.agent }
+            if look.filedAgent == nil || !moving, let found = await teams.package(ref), let mine = found.team.role(slug) { look.filedAgent = mine.settings.agent }
             try? await Task.sleep(for: .seconds(moving ? 3 : 20))
         }
     }
@@ -111,13 +111,13 @@ struct HubRolePage: View {
 
     @ViewBuilder private func content(_ c: HubRoleContext) -> some View {
         let state = CrewWords.state(c.crew, needs: c.role.state == .needsYou ? c.role.doing ?? "you" : nil, waiting: c.role.state == .waiting ? c.role.doing : nil,
-                                    agent: CrewWords.agentLabel(c.role.agent, file: look.agent), machine: c.machine)
+                                    agent: CrewWords.agentLabel(c.role.agent, file: look.filedAgent), machine: c.machine)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 CrewLamp(lamp: state.lamp)
                 Text(c.role.name).tracking(-0.2).css(20, .bold)
             }
-            Text("\(state.text) · \(CrewWords.agentLabel(c.role.agent, file: look.agent)), \(c.machine)").crewWords(12.5).foregroundStyle(HubPalette.muted).padding(.top, 3)
+            Text("\(state.text) · \(CrewWords.agentLabel(c.role.agent, file: look.filedAgent)), \(c.machine)").crewWords(12.5).foregroundStyle(HubPalette.muted).padding(.top, 3)
             actions(c).padding(.top, 10)
             tabs.padding(.top, 12)
         }
