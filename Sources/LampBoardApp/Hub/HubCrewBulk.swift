@@ -26,7 +26,7 @@ struct HubCrewBulkSheet: View {
                     let one = groups[min(group, groups.count - 1)]
                     let plan = CrewBulk.plan(one.members, chosen: members.count, model: model)
                     if groups.count > 1 {
-                        CrewPick(label: "Agent", value: $group, choices: groups.enumerated().map { ($0.offset, AgentChoice($0.element.agent).label) })
+                        CrewPick(label: "Agent", value: $group, choices: groups.enumerated().map { index, one in (index, AgentChoice(one.agent).label) })
                             .frame(width: 220)
                     }
                     Text(plan.title).css(15, .semibold).accessibilityIdentifier("hub.crew.bulk.title")

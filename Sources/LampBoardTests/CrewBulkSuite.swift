@@ -49,5 +49,18 @@ enum CrewBulkSuite {
             t.expectEqual(CrewChart.filtered(nodes, .all, agent: "Claude Code").map(\.slug), ["dev", "qa"])
             t.expectEqual(CrewChart.filtered(nodes, .all, agent: nil).count, 3)
         },
+        // theirs: packages/adapters/claude-local/src/index.ts#claudeLocalReasoningEffortsForModel at dadbc495
+        TestCase("T-L29 a role's Settings: Engine and Effort only for a role whose runs start on Claude Code; its model's efforts") { t in
+            var page = CrewRolePage(project: "cafe", at: Date(timeIntervalSince1970: 0), role: CrewRole(slug: "qa"))
+            t.expect(page.runsClaudeCode(agent: .claude), "a lampd before: as its file says")
+            page.adapter = "command"
+            t.expect(!page.runsClaudeCode(agent: .claude), "the team runs it through the command adapter")
+            page.adapter = "claude"
+            t.expect(page.runsClaudeCode(agent: .claude))
+            t.expect(!page.runsClaudeCode(agent: .codex))
+            t.expectEqual(RoleEfforts.choices(agent: "claude", model: "claude-opus-5"), ["low", "medium", "high", "xhigh", "max"])
+            t.expectEqual(RoleEfforts.choices(agent: "claude", model: "claude-haiku-5"), [])
+            t.expectEqual(RoleEfforts.choices(agent: "codex", model: "gpt-6-luna"), [], "its runs are given none")
+        },
     ])
 }
