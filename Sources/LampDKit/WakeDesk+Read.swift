@@ -48,15 +48,17 @@ extension WakeDesk {
         guard let team = record.team else { return }
         let scope = Scope.of(record)
         let before = try Self.wakes(tx, of: run.id, [.queued])
-        // A run started by hand, with no wake of its own, keeps the words it was given.
-        guard !before.isEmpty else { return }
+        // A run started by hand, with no wake of its own, keeps the words it was given; begun fresh after
+        // another session (the person's task resume past its runs), it is written them, told what it follows
+        // (E-S7; the live box on 32d5c643 read only the contract).
+        guard !before.isEmpty || (footing.session == nil && footing.note != nil) else { return }
         let isDirector = Self.isDirector(paths, scope)
         // A run about one piece of work reads that: the digest waits for its own.
         var footing = footing
         // Its retry, begun fresh after a run that was cut (killed, lost, the machine's shutdown): told what
         // that run did whose outcome nobody knows, as the recovery's own continuation is (E-R22).
         if footing.session == nil, let before = try run.predecessor.flatMap({ try tx.get(Engine.Run.self, $0) }),
-           before.errorCode == "process_lost" || before.state == .interrupted {
+           Self.wasCut(before) {
             footing.cut = try RecoveryDesk(paths: paths).cutNote(tx, run: before.id, state: state)
         }
         if !isDirector {
@@ -149,6 +151,12 @@ extension WakeDesk {
     }
 
     static func road(_ run: Engine.Run) -> String { "run:\(run.id)" }
+
+    /// Cut from outside while it worked: lost, interrupted, its agent's process killed (a signal, exit 137)
+    /// or dead under its protocol. What it began then has an outcome nobody knows (E-R22).
+    static func wasCut(_ run: Engine.Run) -> Bool {
+        run.state == .interrupted || [RunErrorClass.killed.rawValue, RunErrorClass.harnessCrash.rawValue, "process_lost"].contains(run.errorCode ?? "")
+    }
 
     /// The run has wakes of its own and every one of them went before it read them.
     static func hasNothing(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {

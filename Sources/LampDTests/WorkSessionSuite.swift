@@ -206,6 +206,33 @@ enum WorkSessionSuite {
             }
         },
 
+        // The live box on 32d5c643: writer's task run once, then `task resume` three times under --max-runs 2:
+        // fresh, resume, resume, fresh; the fresh fourth read only the contract, nothing of what it follows.
+        TestCase("E-S7: started again by the person (task resume) past the person's runs: the fresh one is told what woke it and what it follows") { t in
+            with(t) { s in
+                t.expectEqual(s.person(["session", "--project", "shop", "--role", "ceo", "--max-runs", "2"]).code, 0)
+                guard let first = s.run("a", .assigned, session: "f1") else { return t.fail("its first run") }
+                func resumed(_ session: String) -> (session: String?, read: String)? {
+                    s.now += 4000
+                    let before = s.m.launcher.units.count
+                    _ = s.m.executor.resume(id: first.row.execution, now: s.now)
+                    guard s.m.launcher.units.count > before, let command = s.m.launcher.units.last?.command, let n = Int(command[6]) else { return nil }
+                    let id = command[4]
+                    let process = TaskRunnerSuite.FakeProcess(lines: [ExecutorSuite.answer(id, text: "Done.", tokens: 30, cacheRead: 0, session: session, outcome: "pass", failure: "null")])
+                    let at = s.now + 5
+                    s.m.executor.exec(id: id, run: n, process: process, claude: nil, home: s.p.home, now: { at })
+                    s.m.control.states[s.m.launcher.units.last!.name] = .inactive
+                    return process.invocations.last.flatMap { try? TaskContract.decoder.decode(TaskSpec.self, from: $0.input) }.map { ($0.session, $0.instructions) }
+                }
+                t.expectEqual(resumed("f2")?.session, "f1")
+                t.expectEqual(resumed("f3")?.session, "f2")
+                let past = resumed("f4")
+                t.expect(past != nil && past?.session == nil, "fresh: \(String(describing: past?.session))")
+                let read = past?.read ?? ""
+                t.expect(read.contains("- Previous session: f3") && read.contains("You are woken"), read)
+            }
+        },
+
         TestCase("E-S11: the folder moved: a session of the old path is not taken up, and the fresh one is told what it follows") { t in
             with(t) { s in
                 _ = s.run("a", .assigned, session: "s1", text: "Half of it is written.")

@@ -469,6 +469,28 @@ enum BrakesCircuitSuite {
                 t.expectEqual(count(), seen + 1, "on: asked again, its wait long past")
             }
         },
+
+        // The live box on dc072100 (E-R6): dev on a clock of a minute, every run of it on r6c failed; its starts
+        // by itself came 09:14:58, 09:17:00, 09:19:01, 09:21:02, 09:23:02: a role's two minutes, never 2, 4, 8, 15.
+        // theirs: server/src/services/recovery/assigned-work-invariant.ts#continuationAllowance at dadbc495
+        TestCase("E-R6: a role on a clock of a minute, whose every run on its piece of work fails: the starts its clock carries onto it are spaced 2, 4, 8 minutes, never a flat two") { t in
+            WorkWakesSuite.with(t) { s in
+                _ = s.person(["timer", "--project", "shop", "--role", "qa", "--every", "1"])
+                _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                var launched: [Engine.Run] = []
+                for _ in 0..<80 where launched.count < 5 {
+                    s.look(15)
+                    launched += s.m.runs().filter { $0.role == "qa" && $0.state == .launched }
+                    _ = s.runAll(failure: #"{"category":"other","detail":"the box said no","resetsAt":null}"#)
+                }
+                // Theirs spaces each from the last one's making (createdAt): 2, 4, 8 minutes after the 1st, 2nd and 3rd
+                // repairs were made; the first start was the person's assignment, the second the role's two minutes.
+                let after = (2..<launched.count).map { k in Int(((launched[k].launchedAt ?? .distantPast).timeIntervalSince(launched[k - 1].createdAt) / 60).rounded()) }
+                let gaps = zip(launched.dropFirst(), launched).map { Int((($0.launchedAt ?? .distantPast).timeIntervalSince($1.launchedAt ?? .distantPast) / 60).rounded()) }
+                t.expect(after.count == 3 && after[0] >= 2 && after[1] >= 4 && after[2] >= 8,
+                         "spaced: \(after) minutes after the last made, \(gaps) between starts \(s.runs("qa")) \(s.wakes("qa"))")
+            }
+        },
     ])
 }
 

@@ -52,10 +52,15 @@ enum RetryDesk {
     /// counted under the hour of the piece of work as theirs counts every automatic attempt (E-W19).
     // theirs: server/src/services/recovery/task-automatic-attempts.ts#taskAutomaticAttempts at dadbc495
     static func isRepeat(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
-        guard run.lane == nil, let project = run.project, let role = run.role, let item = try tx.get(Engine.Execution.self, run.execution)?.item else { return false }
+        try lastFailed(tx, run) != nil
+    }
+
+    /// The role's last ended run on the same piece of work, when it failed.
+    static func lastFailed(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Engine.Run? {
+        guard run.lane == nil, let project = run.project, let role = run.role, let item = try tx.get(Engine.Execution.self, run.execution)?.item else { return nil }
         let last = try tx.all(Engine.Run.self, where: "project = ? AND role = ? AND id <> ? AND endedAt IS NOT NULL AND execution IN (SELECT id FROM executions WHERE item = ?)",
                               [.text(project), .text(role), .text(run.id), .text(item)], order: "endedAt DESC, n DESC LIMIT 1").first
-        return last.map { $0.state == .failed || $0.state == .timedOut } ?? false
+        return last.flatMap { $0.state == .failed || $0.state == .timedOut ? $0 : nil }
     }
 
     static let cardKind = "work.card"
@@ -70,13 +75,18 @@ enum RetryDesk {
     }
 
     static func ladderAsk(_ wake: Engine.Wake) -> Bool {
-        [.successHandoff, .missingComment].contains(WakeDesk.reason(wake)) && RecoveryDesk.attempt([wake], "repairAttempt") > 0
+        // Its first ask among them: held for a retry, it rides with the later ones.
+        [.successHandoff, .missingComment].contains(WakeDesk.reason(wake)) && RecoveryDesk.text(wake, "previousRun") != nil
     }
 
     /// The person's word in the run itself (D329, red 3): their answer, a decision of theirs, their
     /// assignment, comment or message, whoever wrote its wake. A run that carries it is no start by itself.
+    /// A word of theirs that a run of the piece of work already carried and failed with is no word of now: held
+    /// for a retry, it rides with whatever wakes the role next (its clock), and that start is still lampd's own,
+    /// spaced as a repair (E-R6; theirs: a failed run's wakeup request is over, and a heartbeat carries none).
     static func carriesPersonsWord(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
-        try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed]).contains(where: isPersonsWord)
+        let tried = try lastFailed(tx, run).map { $0.startedAt ?? $0.createdAt }
+        return try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed]).contains { wake in isPersonsWord(wake) && tried.map { wake.requestedAt >= $0 } ?? true }
     }
 
     static func isPersonsWord(_ wake: Engine.Wake) -> Bool {

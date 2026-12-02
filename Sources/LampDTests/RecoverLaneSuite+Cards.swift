@@ -356,7 +356,7 @@ extension RecoverLaneSuite {
                 let qa = { EngineCircuitSuite.runs(c).filter { $0.role == "qa" } }
                 guard c.until(120, { if qa().last?.state.isEnded ?? true { later(c) }; return qa().count >= 2 && qa()[1].state.isEnded }) else {
                     let seen = (try? Store.open(c.paths).read { tx in
-                        (try tx.query("SELECT verdict FROM recoveryRuns").compactMap { $0["verdict"]?.text }, try tx.query("SELECT run, kind FROM runEvents WHERE kind = 'work.progress'").count)
+                        (try tx.query("SELECT run, verdict FROM recoveryRuns").compactMap { "\($0["run"]?.text ?? "") \($0["verdict"]?.text ?? "")" }, try tx.query("SELECT run, kind FROM runEvents WHERE kind = 'work.progress'").count)
                     }).map { "\($0.0) progress \($0.1)" } ?? "-"
                     let note = RegistroStore(paths: c.paths).state()["pl"].map { "\($0.wroteBackAt.map { "\($0)" } ?? "no word back")" } ?? "no pl"
                     return t.fail("never asked again: \(qaWakes(c)) \(seen) \(note) \((try? String(contentsOfFile: c.home + "/say.out", encoding: .utf8)) ?? "")")
@@ -491,6 +491,59 @@ extension RecoverLaneSuite {
                 // The ladder's minute, then the role's own two minutes since its last start (WakeBrake.minInterval,
                 // ours and older than the ladder): 115 s here. A repair's spacing on top gave 295 s.
                 t.expect(s.now.timeIntervalSince(failed) < 125, "on the ladder's step, not a repair's spacing: \(s.now.timeIntervalSince(failed)) s \(s.wakes())")
+            }
+        },
+
+        // The live box on dc072100 (A-M08): the person wrote m08d and gave it to dev; dev's run said four words
+        // (item say) and left it in progress: «ended well», nothing asked, read as the person's own item. Theirs:
+        // assigned to an agent, no assigneeUserId: the item is the role's, and its disposition is asked for.
+        // theirs: server/src/services/recovery/successful-run-handoff.ts#decideSuccessfulRunHandoff (issue.assigneeUserId) at dadbc495
+        TestCase("A-M08: the person's item given to qa, whose run says words and leaves it in progress: its disposition is asked, the same role") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                TeamSuite.write(s.p, ["new", "--kind", "decided", "--project", "shop", "--title", "A run with a word and no next step", "--id", "m"], at: s.now)
+                _ = s.person(["assign", "--item", "m", "--to", "qa"]); s.look(1)
+                guard let run = s.m.runs().last(where: { $0.role == "qa" && $0.state == .launched }) else { return t.fail("qa's run: \(s.runs()) \(s.wakes())") }
+                let at = s.now
+                _ = s.runAll(during: { TaskExecutor.saidBy(paths: s.p, run: run.id, item: "m", now: at) })
+                s.look(400); s.look(400)
+                let handoff = s.m.wakes().filter { $0.reason == WakeReason.successHandoff.rawValue && $0.item == "m" }
+                t.expectEqual(handoff.map(\.role), ["qa"], "its disposition asked: \(s.wakes()) \(s.runs()) \((try? Store.open(s.p).read { tx in (try tx.query("SELECT run, verdict FROM recoveryRuns").compactMap { "\($0["run"]?.text ?? "") \($0["verdict"]?.text ?? "")" }, try tx.query("SELECT item, state FROM work").map { "\($0["item"]?.text ?? "") \($0["state"]?.text ?? "")" }) }).map { "\($0)" } ?? "")")
+            }
+        },
+
+        // The live box on dc072100: dev, asked for its word, said four words (item say) and left the work in
+        // progress; «ended well», nothing asked. Theirs: the asked run that commented is «satisfied», not
+        // retry_exhausted, so its disposition is still asked for.
+        // theirs: server/src/services/heartbeat/run-lifecycle.ts (issueCommentStatus satisfied) at dadbc495
+        // theirs: server/src/services/recovery/successful-run-handoff.ts#decideSuccessfulRunHandoff at dadbc495
+        TestCase("A-M08: its word asked, the run asked says it (item say) and leaves the work in progress: its disposition is asked, the same role") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
+                _ = s.m.run(s.now + 5, text: "Looked.")
+                s.look(400); s.look(400)
+                t.expectEqual(wordAsks(s).count, 1, "\(s.wakes())")
+                guard let asked = s.m.runs().last(where: { $0.role == "qa" && $0.state == .launched }) else { return t.fail("the word's run: \(s.runs()) \(s.wakes())") }
+                let at = s.now
+                _ = s.runAll(during: { TaskExecutor.saidBy(paths: s.p, run: asked.id, item: "a", now: at) })
+                for _ in 0..<4 { s.look(60) }
+                let handoff = s.m.wakes().filter { $0.reason == WakeReason.successHandoff.rawValue && $0.item == "a" }
+                t.expectEqual(handoff.map(\.role), ["qa"], "its disposition asked: \(s.wakes()) \(s.runs()) \((try? Store.open(s.p).read { tx in (try tx.query("SELECT run, verdict FROM recoveryRuns").compactMap { "\($0["run"]?.text ?? "") \($0["verdict"]?.text ?? "")" }, try tx.query("SELECT item, state FROM work").map { "\($0["item"]?.text ?? "") \($0["state"]?.text ?? "")" }) }).map { "\($0)" } ?? "")")
+            }
+        },
+
+        // The live box on 32d5c643: the run asked for its word failed, was asked again, failed 2 minutes on, and then
+        // nothing for 14 minutes; both failures read «handoff repaired». Theirs: five attempts, then the person.
+        // theirs: server/src/services/recovery/disposition-repair.ts#DISPOSITION_REPAIR_MAX_ATTEMPTS at dadbc495
+        TestCase("E-R18: every corrective run fails: asked again on each step of the ladder, five tries in all, then given to the person; never stuck after the second") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                _ = wordAskFailed(s)
+                for _ in 0..<60 { s.look(60); _ = s.runAll(failure: #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#) }
+                let cards = try Store.open(s.p).read { try RecoveryDesk.actions($0, "item = 'a' AND state IN ('active', 'escalated')") }
+                t.expectEqual(wordAsks(s).count, DispositionRepair.attempts, "the word asked, then the ladder's tries: \(s.wakes()) \(s.runs())")
+                t.expectEqual(cards.count, 1, "then the person: \(cards.map(\.cause.rawValue)) \(s.runs())")
             }
         },
 

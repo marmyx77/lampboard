@@ -137,7 +137,13 @@ extension RecoveryDesk {
             }
         }
         // A corrective ask whose run did not end well: asked again on the repair ladder (E-R18).
-        if !one.successor, let again = try repair(tx, one) { return .wake(again.wake, "handoff repaired", after: again.at) }
+        switch one.successor ? nil : try repair(tx, one) {
+        case .again(let wake, let at)?: return .wake(wake, WakeDesk.reason(wake) == .missingComment ? "word asked again" : "handoff asked again", after: at)
+        case .exhausted(let reason, let attempts)?:
+            return reason == .missingComment ? .card(.wordMissing, why: "it was asked for its word \(attempts) times and no run of it ended well", attempts: attempts, verdict: "word exhausted")
+                : .card(.dispositionMissing, why: "it was asked where its work stands \(attempts) times and no run of it ended well", attempts: attempts, verdict: "handoff exhausted")
+        case nil: break
+        }
         // E-W12: it did not end well and nothing was promoted behind it.
         if !gone { return .nothing("its process is not proven gone") }
         if one.successor { return .nothing("tried again by its lane") }

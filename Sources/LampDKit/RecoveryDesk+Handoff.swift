@@ -48,12 +48,14 @@ extension RecoveryDesk {
         f.run = run.id
         f.succeeded = run.state == .succeeded
         f.reasons = reasons
-        f.wordOwed = reasons.contains(.missingComment)
+        // Asked for its word and said it: theirs' «satisfied», not retry_exhausted; its disposition is still asked (A-M08).
+        f.wordOwed = try reasons.contains(.missingComment) && !tx.moved(run)
         f.item = item
         f.routine = try tx.get(Engine.Execution.self, run.execution)?.origin.hasPrefix("routine") == true
         f.rolePresent = work.role != nil
         f.sameRole = work.role == scope.role
-        f.persons = state[item]?.item.owner.role == nil
+        // The person's when given to them; the person's item given to a role is the role's (theirs: assigneeUserId) (A-M08).
+        f.persons = state[item]?.givenTo == "you"
         f.status = work.state
         f.notInvokable = try tx.notInvokable(scope) ?? tx.pause(of: scope) ?? (stopped ? "STOP is on" : nil)
         f.liveness = run.liveness
@@ -78,24 +80,31 @@ extension RecoveryDesk {
         return SecretRedaction.text(result.text, known: []).trimmed.nilIfEmpty
     }
 
+    enum Repair { case again(Engine.Wake, at: Date), exhausted(WakeReason, attempts: Int) }
+
     /// A corrective run that did not end well is asked again on the repair ladder: 0, 1, 2, 4
-    /// and 8 minutes, a tenth more at most; then the person (E-R18). The ask for its word is
-    /// a corrective run too: one that failed is asked again the same way, never handed to the
-    /// person at its first failure (the live sweep's red, b2 on 2087e03e).
-    func repair(_ tx: StoreTransaction, _ one: Ended) throws -> (wake: Engine.Wake, at: Date)? {
+    /// and 8 minutes, a tenth more at most, five tries in all, the first ask the first of them;
+    /// then the person (E-R18). The ask for its word is a corrective run too: one that failed is
+    /// asked again the same way, never handed to the person at its first failure (the live sweep's
+    /// red, b2 on 2087e03e). Its run carries the earlier asks too (held for a retry, they ride
+    /// with the new one): the latest try counts, or the ladder would ask its second step again
+    /// and stop there (the live box on 32d5c643).
+    // theirs: server/src/services/recovery/disposition-repair.ts#DISPOSITION_REPAIR_MAX_ATTEMPTS at dadbc495
+    func repair(_ tx: StoreTransaction, _ one: Ended) throws -> Repair? {
         let corrective: Set<WakeReason> = [.successHandoff, .missingComment]
-        guard one.run.state != .succeeded, let ask = one.wakes.first(where: { corrective.contains(WakeDesk.reason($0)) }), let item = ask.item,
-              let source = Self.text(ask, "previousRun") else { return nil }
+        let asks = one.wakes.filter { corrective.contains(WakeDesk.reason($0)) && $0.item != nil && Self.text($0, "previousRun") != nil }
+        guard one.run.state != .succeeded, let ask = asks.max(by: { Self.attempt([$0], "repairAttempt") < Self.attempt([$1], "repairAttempt") }),
+              let item = ask.item, let source = Self.text(ask, "previousRun") else { return nil }
         let reason = WakeDesk.reason(ask)
-        let spent = Self.attempt([ask], "repairAttempt")
+        let spent = max(1, Self.attempt([ask], "repairAttempt"))
         let fingerprint = "\(item):\(source)"
-        guard let timing = DispositionRepair.timing(spent + 1, fingerprint: fingerprint) else { return nil }
+        guard let timing = DispositionRepair.timing(spent + 1, fingerprint: fingerprint) else { return .exhausted(reason, attempts: spent) }
         var payload: [String: Engine.JSON] = [:]
         if case .object(let fields)? = ask.payload { payload = fields }
         payload["repairAttempt"] = .number(Double(spent + 1))
         let key = reason == .successHandoff ? SuccessHandoff.key(item: item, run: source, attempt: spent + 1) : "\(reason.rawValue):\(item):\(source):\(spent + 1)"
         let wake = WakeDesk.make(.init(project: ask.project, role: ask.role), reason, source: .automation, item: item, payload: .object(payload),
                                  by: .lampd, Self.actor, key: key, at: tx.at)
-        return (wake, tx.at.addingTimeInterval(timing.delay))
+        return .again(wake, at: tx.at.addingTimeInterval(timing.delay))
     }
 }
