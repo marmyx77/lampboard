@@ -127,10 +127,16 @@ extension TaskExecutor {
     /// Called in the launch's own transaction, after every other gate: why a run waits for its turn.
     func startHeld(_ tx: StoreTransaction, _ run: Engine.Run, _ record: TaskRecord) throws -> String? {
         if let why = Concurrency.full(try RetryDesk.counts(tx, run, record)) { return why }
+        // A rate limit that said when it resets holds every run on the account until then, the
+        // person's too: started now it would only meet it again. Then it goes (red 3, 2087e03e).
+        if let until = try LimitDesk.rateLimit(tx, account: run.account, now: tx.at) { return LimitDesk.rateWords(until) }
         guard try RetryDesk.isAutomatic(tx, run) else { return nil }
         if let limit = try LimitDesk.limit(tx, account: run.account, model: record.spec.model, now: tx.at) { return AccountLimit.words(limit) }
         let repair = try RetryDesk.isRepair(tx, run) || RetryDesk.isRepeat(tx, run)
         let card = try RetryDesk.isCardStart(tx, run)
+        // D410, red 6: whatever road asked for it (a retry lane, recovery, a card lampd wrote, a limit's
+        // reset), a repair of failed work starts only while retries are on, or for the person's word.
+        if repair, try !RetryDesk.personWaits(tx, run), !RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: brakes) { throw Held.retriesOff }
         // What nothing scheduled is counted here: recovery's, an agent's, a role's cards' (E-T9, D329).
         // The person's word waiting behind it: the role goes now, and the word after it (D329).
         if repair || card, run.lane == nil, try !RetryDesk.personWaits(tx, run),
