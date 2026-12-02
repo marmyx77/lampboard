@@ -20,6 +20,8 @@ extension WakeDesk {
         var entries: [RegistroDigest.Entry] = []
         /// The answers among them that are its own to hear.
         var hears: Set<String> = []
+        /// Begun fresh after a run that was cut: what that run did whose outcome nobody knows (E-R22).
+        var cut: String?
     }
 
     /// The prompt of a run and its wakes claimed, in the claim's own transaction.
@@ -51,6 +53,12 @@ extension WakeDesk {
         let isDirector = Self.isDirector(paths, scope)
         // A run about one piece of work reads that: the digest waits for its own.
         var footing = footing
+        // Its retry, begun fresh after a run that was cut (killed, lost, the machine's shutdown): told what
+        // that run did whose outcome nobody knows, as the recovery's own continuation is (E-R22).
+        if footing.session == nil, let before = try run.predecessor.flatMap({ try tx.get(Engine.Run.self, $0) }),
+           before.errorCode == "process_lost" || before.state == .interrupted {
+            footing.cut = try RecoveryDesk(paths: paths).cutNote(tx, run: before.id, state: state)
+        }
         if !isDirector {
             footing.entries = self.entries(state, scope, since: try Self.lastRead(tx, scope), now: tx.at)
             footing.hears = Set(footing.entries.filter { $0.reason == .personAnswered }.map(\.item))
@@ -100,6 +108,7 @@ extension WakeDesk {
         }
         // A director going on after an end: the instruction of its cause too (A-M17).
         if isDirector, record.item == nil, let recovery = try Self.recoveryWords(tx, run: run, wakes: claimed, role: team.role) { record.spec.instructions += "\n\n" + recovery }
+        if isDirector, record.item == nil, let cut = footing.cut { record.spec.instructions += "\n\n" + cut }
         if let plain = Self.plain(paths) { record.spec.instructions += "\n\n" + plain }
         // A role's deferred tasks, ended: this run carries what they waited for.
         for other in try tx.all(Engine.Execution.self, where: "project = ? AND role = ? AND status = 'deferred' AND id <> ?",

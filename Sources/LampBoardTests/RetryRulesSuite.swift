@@ -96,6 +96,24 @@ enum RetryRulesSuite {
             t.expectEqual(preparations, 12); t.expectEqual(RetryPlan.Accounting.read(chain, now: now).failures, 1)
         },
 
+        // The live sweep's red (b2 on 2087e03e): a role that cannot start was tried seven times in under four minutes.
+        // theirs: server/src/services/recovery/assigned-work-sweep.ts#refusalsInState at dadbc495 (an unchanged state: 2 min × 2ⁿ, 6 h at most)
+        TestCase("E-R7: a start refused again in the same words is not tried at a preparation's pace: at once, then 2, 4, 8 minutes… never past six hours; other words begin again") { t in
+            let no = "the run could not start: agent.py is not an executable here"
+            var chain = [RetryPlan.Link(lane: nil, attempt: 0, at: now)]
+            var waits: [TimeInterval] = []
+            while case .retry(let lane, let attempt, _, let when) = RetryPlan.after(.neverStarted, chain: chain, now: now, sample: 0.5, refusal: no), waits.count < 50 {
+                waits.append(when.timeIntervalSince(now))
+                chain[chain.count - 1].refusal = no
+                chain.append(.init(lane: lane, attempt: attempt, at: now))
+            }
+            t.expectEqual(waits.map { Int($0 / 60) }, [0, 2, 4, 8, 16, 32, 64, 128, 256, 360, 360, 360], "\(waits)")
+            t.expectEqual(RetryPlan.unchanged([.init(lane: nil, attempt: 0, at: now, refusal: no), .init(lane: .preparation, attempt: 1, at: now)], refusal: "the folder is gone"), 0, "another state")
+            t.expectEqual(RetryPlan.after(.neverStarted, chain: [.init(lane: nil, attempt: 0, at: now, refusal: no), .init(lane: .preparation, attempt: 1, at: now)], now: now, sample: 0.5, refusal: "the folder is gone"),
+                          .retry(lane: .preparation, attempt: 2, max: RetryPlan.preparationMax, at: at(30)), "a changed state: a preparation's pace")
+            t.expectEqual(RecoveryPace.delay(1), 120)
+        },
+
         TestCase("E-T9, E-R6: six in a rolling hour, whatever asks; at the cap, when the oldest leaves; an hour on the dot is out") { t in
             let six = minutes(50, 40, 30, 20, 10, 5)
             t.expectEqual(RetryAllowance.underCap(Array(six.dropFirst()), now: now), .allowed)

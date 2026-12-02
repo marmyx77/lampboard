@@ -192,6 +192,20 @@ enum WorkSessionSuite {
             }
         },
 
+        // The live sweep's red (b2 on 2087e03e): --max-runs 2 and four runs in a row taken up, an agent that answered a new id each time.
+        TestCase("E-S7: an agent that hands back a new id each time it is taken up is one conversation: past the person's runs it is rotated, as one that keeps its id") { t in
+            with(t) { s in
+                t.expectEqual(s.person(["session", "--project", "shop", "--role", "ceo", "--max-runs", "2"]).code, 0)
+                _ = s.run("a", .assigned, session: "f1")
+                t.expectEqual(s.run("a", session: "f2")?.session, "f1", "taken up")
+                t.expectEqual(s.run("a", session: "f3")?.session, "f2", "its second run, under the id it said last")
+                let past = s.run("a", session: "f4")
+                t.expectEqual([past?.session, past?.why], [nil, "its session had more than 2 runs"])
+                t.expect(past?.read.contains("- Previous session: f3") == true, past?.read ?? "")
+                t.expectEqual(s.run("a", session: "f5")?.session, "f4", "the fresh one is counted from itself")
+            }
+        },
+
         TestCase("E-S11: the folder moved: a session of the old path is not taken up, and the fresh one is told what it follows") { t in
             with(t) { s in
                 _ = s.run("a", .assigned, session: "s1", text: "Half of it is written.")

@@ -176,7 +176,9 @@ enum BrakesCircuitSuite {
         // A spawn error is theirs a bootstrap failure, providerWorkStarted false, and its lane the preparation's.
         // theirs: server/src/adapters/process/execute.ts#executeProcess at dadbc495
         // theirs: server/src/services/heartbeat/retries.ts#usesServerRestartLane at dadbc495
-        TestCase("could_not_start, retries on: as theirs, the preparation lane: tried again at once, then thirty seconds after; never at every look") { t in
+        // E-R7 (the live sweep's red, b2 on 2087e03e): refused again in the same words, the state did not change: two minutes, not thirty seconds.
+        // theirs: server/src/services/recovery/assigned-work-sweep.ts#refusalsInState at dadbc495
+        TestCase("could_not_start, retries on: the preparation lane: tried again at once, then, refused the same way, two minutes after; never at every look") { t in
             with(t, starts: false) { b in
                 b.person(["retries", "on"])
                 given(b, "c22")
@@ -187,7 +189,7 @@ enum BrakesCircuitSuite {
                 let next = runs.first { $0.state == .scheduled }
                 t.expectEqual(next?.lane, .preparation, "\(line(runs))")
                 let wait = next.flatMap { run in run.notBefore.map { $0.timeIntervalSince(run.createdAt) } } ?? 0
-                t.expect(wait >= 24 && wait <= 36, "thirty seconds, within a fifth: \(wait)")
+                t.expect(wait >= 119 && wait <= 121, "two minutes, an unchanged refusal's: \(wait)")
             }
         },
 

@@ -31,8 +31,13 @@ public enum RecoveryPace {
             at = at ?? one.at
         }
         guard let at, count > 0 else { return (0, nil) }
-        return (count, at.addingTimeInterval(min(most, base * pow(2, Double(count - 1)))))
+        return (count, at.addingTimeInterval(delay(count)))
     }
+
+    /// The wait after the n-th refusal of a state that did not change: two minutes, twice that
+    /// each time, six hours at most.
+    // theirs: server/src/services/recovery/assigned-work-sweep.ts#UNCHANGED_REFUSAL_MAX_WAIT_MS at dadbc495
+    public static func delay(_ count: Int) -> TimeInterval { min(most, base * pow(2, Double(max(1, count) - 1))) }
 
     /// What the state is: the reason, and every fact but the ones that move by themselves.
     // theirs: server/src/services/recovery/assigned-work-sweep.ts#stateKey at dadbc495

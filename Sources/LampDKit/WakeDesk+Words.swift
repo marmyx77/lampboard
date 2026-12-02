@@ -54,6 +54,7 @@ extension WakeDesk {
         }
         // Going on after an end: the instruction of its cause, and the work first (A-M17).
         if let recovery = try recoveryWords(tx, run: run, wakes: wakes, role: scope.role) { parts.append(recovery) }
+        if let cut = footing.cut { parts.append(cut) }
         if let id = item?.item.id, let summary = try tx.summary(id) { parts.append("Where it stands, after its last run:\n\n" + Untrusted.quoted(summary)) }
         let why = wakes.compactMap { wake -> String? in
             guard case .object(let fields)? = wake.payload, case .string(let text)? = fields["why"] else { return nil }

@@ -296,6 +296,26 @@ enum RecoverLaneSuite {
                 } else { t.fail("not held on the ladder: \(String(describing: second.first))") }
             }
         },
+
+        // The live sweep's red (b2 on 2087e03e): its run left no word, the run asked for one failed, and it went to «Press Retry» at once.
+        TestCase("E-R18: a corrective run asked for a word that fails is asked again a minute later, the same role; not handed to the person at once") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
+                _ = s.m.run(s.now + 5, text: "Looked.")
+                s.look(400); s.look(400)
+                func asked() -> [Engine.Wake] { s.m.wakes().filter { $0.reason == WakeReason.missingComment.rawValue && $0.item == "a" } }
+                t.expectEqual(asked().count, 1, "\(s.wakes())")
+                _ = s.runAll(failure: #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#)
+                for _ in 0..<20 where asked().count < 2 { s.look(60) }
+                let again = asked().dropFirst().first
+                t.expectEqual(again?.role, "qa", "asked again: \(s.wakes()) \(s.runs())")
+                if let until = again?.holdUntil, let at = again?.requestedAt { t.expect((60...66).contains(until.timeIntervalSince(at)), "\(until.timeIntervalSince(at))") }
+                else { t.fail("not held on the ladder: \(String(describing: again))") }
+                let cards = try Store.open(s.p).read { try RecoveryDesk.actions($0, "item = 'a' AND state IN ('active', 'escalated')") }
+                t.expectEqual(cards.map(\.cause.rawValue), [], "nothing for the person yet")
+            }
+        },
     ])
 
     // MARK: D410

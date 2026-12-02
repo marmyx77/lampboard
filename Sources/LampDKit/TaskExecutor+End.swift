@@ -210,7 +210,9 @@ extension TaskExecutor {
                 out.costs = RunCosts.forEnd(run: run, execution: before.execution, receipt: receipt, endedAt: now, now: now)
             }
             out.answers = try store.read { try DeliveryDesk.carried($0, wakes: before.claimed, well: well) }
-            let verdict = well ? nil : planned(after: event, result, run: run, record: record, chain: before.chain, now: now)
+            // The words its agent's start was refused with (E-R7). A launcher that refused it (systemd)
+            // is the machine's passing fault, and keeps the preparation's pace (E-T12).
+            let verdict = well ? nil : planned(after: event, result, run: run, record: record, chain: before.chain, refusal: result?.failure?.detail, now: now)
             if case .retry(let lane, let attempt, _, let at)? = verdict, RetrySwitch.isOn(word: before.retries, built: brakes) {
                 let next = Engine.Run(execution: run.execution, n: before.last + 1, project: run.project, role: run.role, state: .scheduled, lane: lane,
                                       attempt: attempt, notBefore: at, predecessor: run.id, unit: run.unit, account: run.account, at: now)
@@ -250,7 +252,7 @@ extension TaskExecutor {
             execution = try tx.get(Engine.Execution.self, run.execution)
             session = try execution.flatMap { try tx.get(Engine.Session.self, TaskExecutor.scope($0)) }
             claimed = try tx.all(Engine.Wake.self, where: "run = ? AND state = 'claimed'", [.text(run.id)], order: "requestedAt, id").map(\.id)
-            chain = try tx.chain(run).map { RetryPlan.Link(lane: $0.lane, attempt: $0.attempt, at: $0.createdAt) }
+            chain = try tx.chain(run).map { RetryPlan.Link(lane: $0.lane, attempt: $0.attempt, at: $0.createdAt, refusal: $0.failure?.detail) }
             last = try tx.query("SELECT max(n) AS n FROM runs WHERE execution = ?", [.text(run.execution)]).first?["n"]?.int ?? run.n
             retries = try tx.setting(RetrySwitch.name)
         }
