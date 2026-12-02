@@ -44,8 +44,15 @@ extension WakeDesk {
         let runs = try tx.openRuns(of: role.scope)
         try join(tx, role, runs)
         // One run of a role at a time: what is left waits for the one there is.
-        if let open = try tx.openRuns(of: role.scope).first {
-            return Pass(line: open.state.isLive ? "hold running" : "run already queued (\(open.id))", run: open.state == .queued ? open.id : nil)
+        let open = try tx.openRuns(of: role.scope)
+        if let first = open.first {
+            let waits = Pass(line: first.state.isLive ? "hold running" : "run already queued (\(first.id))", run: first.state == .queued ? first.id : nil)
+            // Unless all there is starts by itself and waits for its spacing: it holds no slot against
+            // other work, which is a run of its own (E-W25; theirs: the brake defers only that issue's wake).
+            guard role.scope.task == nil, try open.allSatisfy({ try $0.state == .queued && TaskExecutor.spaced(tx, $0, alone: true) != nil }) else { return waits }
+            let about = Set(try open.compactMap { try tx.get(Engine.Execution.self, $0.execution)?.item })
+            let other = try start(tx, role, besides: about)
+            return other.made ? other : waits
         }
         return try start(tx, role)
     }
@@ -143,8 +150,8 @@ extension WakeDesk {
     }
 
     /// With no run there: whether one is due, and the wakes it takes.
-    private static func start(_ tx: StoreTransaction, _ role: Role) throws -> Pass {
-        let all = try wakes(tx, role.scope, waiting)
+    private static func start(_ tx: StoreTransaction, _ role: Role, besides: Set<String> = []) throws -> Pass {
+        let all = try wakes(tx, role.scope, waiting).filter { wake in try besides.isEmpty || taskKey(tx, wake).map { !besides.contains($0) } == true }
         let lifted = all.contains { isPersons($0) && hold($0) != .stoppedByPerson }
         let open = all.filter { (lifted || hold($0) != .stoppedByPerson) && ![.dependency, .itemHeld].contains(hold($0)) }
         guard !open.isEmpty else { return Pass(line: "skip no_work") }

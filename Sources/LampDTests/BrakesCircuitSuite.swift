@@ -170,6 +170,40 @@ enum BrakesCircuitSuite {
 
     static let suite = TestSuite("lampd: the brakes, with real processes and an agent that always fails", [
 
+        // The collaudo box on b17a0c1e: dev's automatic retry of e18 queued and braked for 50 minutes; the
+        // person gave dev m08d, whose wake was held «behind» it, and dev did not run at all.
+        // theirs: another issue is a run of its own; the brake defers only that issue's automatic wake (dadbc495).
+        TestCase("E-W25: a role's automatic retry of one piece of work, braked by the spacing, holds no slot: what the person gives it next starts at once") { t in
+            with(t) { b in
+                let now = Date()
+                // a21 is dev's work, given a while back and read by the run that failed.
+                _ = WorkCommand.run(["assign", "--item", "a21", "--to", "dev"], paths: b.p, caller: .person, now: now - 60)
+                try Store.open(b.p).write { tx in
+                    _ = try tx.query("UPDATE wakes SET state = 'delivered' WHERE item = 'a21'")
+                    try tx.set(RetrySwitch.name, to: "on", by: "person")
+                    for (id, state, at) in [("w0", RunState.failed, now - 90), ("w1", RunState.failed, now - 30), ("w2", RunState.queued, now)] {
+                        var record = TaskRecord(id: id, spec: RunSuite.spec(b.p, id), origin: .auto, team: .init(project: "shop", role: "dev"), status: state == .queued ? .ready : .failed, at: at)
+                        record.item = "a21"
+                        record.spec.folder = b.c.folder
+                        try tx.put(record)
+                        var row = Engine.Run(execution: id, n: 1, project: "shop", role: "dev", state: state, unit: "lampboard-task-\(id)", account: "a", at: at)
+                        row.queuedAt = at
+                        if state != .queued { row.launchedAt = at; row.startedAt = at; row.endedAt = at + 5 }
+                        try tx.insert(row)
+                        if state != .queued { try tx.note(run: row.id, kind: RetryDesk.automaticKind, sourceEvent: RetryDesk.automaticKind, by: "check") }
+                        let wake = WakeDesk.make(.init(project: "shop", role: "dev"), .blockersResolved, source: .automation, item: "a21", by: .lampd, "work", key: "dependency:a21:\(id)", at: at)
+                        try tx.insert(wake)
+                        try WakeDesk.attach(tx, wake, to: row.id)
+                    }
+                }
+                b.serve()
+                b.person(["work", "assign", "--item", "b21", "--to", "dev"])
+                t.expect(b.c.until(20) { b.runs("dev", "b21").contains { $0.startedAt != nil || $0.state.isEnded } },
+                         "the person's work goes: \(line(b.runs("dev"))) \(b.runs("dev").map { $0.detail ?? "" }) \(b.wakes("dev", "b21"))\n\(b.said)")
+                t.expectEqual(b.runs("dev", "a21").last?.state, .queued, "the braked retry still waits its time: \(line(b.runs("dev", "a21")))")
+            }
+        },
+
         // The collaudo box on 472cc8cf: 13 runs of qa in two minutes, one every 8 s, each «released»,
         // each admitted work.automatic: what the person gave, and what it waited for ended, went again
         // at once after every run that failed before its agent did anything.

@@ -148,11 +148,7 @@ extension TaskExecutor {
         // What nothing scheduled is counted here: recovery's, an agent's, a role's cards' (E-T9, D329).
         // The person's word waiting behind it: the role goes now, and the word after it (D329).
         // Below the hour's cap, 2, 4, 8, then 15 minutes after the piece of work's last start by itself (E-R6, red 11).
-        if repair || card, run.lane == nil, try !RetryDesk.personWaits(tx, run),
-           case .refused(let until, let capped) = Self.allowance(repair: try repair && !RetryDesk.isLadder(tx, run), try RetryDesk.starts(tx, like: run, now: tx.at), now: tx.at) {
-            let at = ISO8601DateFormatter().string(from: until)
-            return capped ? "started by itself \(RetryAllowance.cap) times in an hour: again from \(at)" : "started by itself a moment ago: again from \(at), later each time"
-        }
+        if let why = try Self.spaced(tx, run) { return why }
         if repair {
             let since: SQLValue = .text(EngineRowCodec.stamp(tx.at.addingTimeInterval(-60)))
             let minute = try tx.all(Engine.Run.self, where: "launchedAt > ? AND id <> ?", [since, .text(run.id)]).filter { try RetryDesk.isRepair(tx, $0) }.compactMap(\.launchedAt)
@@ -165,6 +161,20 @@ extension TaskExecutor {
         if card { try tx.note(run: run.id, kind: RetryDesk.cardKind, sourceEvent: RetryDesk.cardKind, by: "dispatcher") }
         try tx.note(run: run.id, kind: RetryDesk.automaticKind, sourceEvent: RetryDesk.automaticKind, by: "dispatcher")
         return nil
+    }
+
+    /// A run that starts by itself, a repair or a card's, refused now by the spacing or the hour's cap: why.
+    /// Their word inside it lets it go (D329); so does their word waiting behind it, unless `alone`: asked
+    /// whether it holds the role's slot, it is braked whatever waits, since what waits gets a run of its own.
+    static func spaced(_ tx: StoreTransaction, _ run: Engine.Run, alone: Bool = false) throws -> String? {
+        guard try RetryDesk.isAutomatic(tx, run), try !RetryDesk.carriesPersonsWord(tx, run) else { return nil }
+        let repair = try RetryDesk.isRepair(tx, run) || RetryDesk.isRepeat(tx, run)
+        let card = try RetryDesk.isCardStart(tx, run)
+        guard repair || card, run.lane == nil, try alone || !RetryDesk.personWaits(tx, run),
+              case .refused(let until, let capped) = allowance(repair: try repair && !RetryDesk.isLadder(tx, run), try RetryDesk.starts(tx, like: run, now: tx.at), now: tx.at)
+        else { return nil }
+        let at = ISO8601DateFormatter().string(from: until)
+        return capped ? "started by itself \(RetryAllowance.cap) times in an hour: again from \(at)" : "started by itself a moment ago: again from \(at), later each time"
     }
 
     /// A repair of failed work is spaced, 2, 4, 8, 15 minutes (theirs' continuation); a card's start only counted under the cap.
