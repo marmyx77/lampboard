@@ -235,6 +235,8 @@ enum WakeRound {
                 return (item, state, r["at"]?.text.flatMap(EngineRowCodec.date))
             }
             guard !parts.isEmpty else { continue }
+            // Retries off, its role's last run on it failed: woken by itself it is a retry (red 6, D410).
+            if !automatic, try tx.lastFailed(row.item, role: row.role ?? "") { continue }
             _ = try ask(tx, make(row, .childrenCompleted, key: DependencyWake.key(parent: row.item, parts: parts),
                                  text: "All its parts have ended: \(parts.map(\.item).sorted().joined(separator: ", ")).", at: tx.at), automatic: automatic)
         }
@@ -253,6 +255,8 @@ enum WakeRound {
             let waiters = try tx.all(Engine.Work.self, where: "role IS NOT NULL AND state IN ('todo', 'in_progress', 'in_review', 'blocked') AND item IN (SELECT item FROM workLinks WHERE other = ? AND kind = 'blocked_by')",
                                      [.text(row.item)], order: "item LIMIT \(StallWake.waiters)")
             for waiter in waiters where waiter.project == row.project && waiter.role != row.role {
+                // Retries off, the waiter's last run on it failed: woken by itself it is a retry (red 6, D410).
+                if !automatic, try tx.lastFailed(waiter.item, role: waiter.role ?? "") { continue }
                 let base = StallWake.key(row.item, since: since, waiter: waiter.item)
                 let tried = try tx.all(Engine.Wake.self, where: "idempotencyKey = ? OR idempotencyKey LIKE ?", [.text(base), .text(base + "#%")], order: "requestedAt")
                 // Delivered, or on its way; refused, it is asked again after a while, and no more than three times.
@@ -326,6 +330,11 @@ extension StoreTransaction {
     /// A run about it has begun since.
     func workedSince(_ item: String, _ date: Date) throws -> Bool {
         try !query("SELECT 1 FROM runs r JOIN executions e ON e.id = r.execution WHERE e.item = ? AND r.startedAt > ? LIMIT 1", [.text(item), .text(EngineRowCodec.stamp(date))]).isEmpty
+    }
+
+    /// The role's last run on this piece of work failed: one more by itself is a retry (E-W19, D410, red 6).
+    func lastFailed(_ item: String, role: String) throws -> Bool {
+        try lastRuns(of: item, role: role).first.map { $0.state == .failed || $0.state == .timedOut } ?? false
     }
 
     /// The last runs of a role about a piece of work, for the breaker.
