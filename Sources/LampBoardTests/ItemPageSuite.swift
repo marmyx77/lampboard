@@ -271,6 +271,14 @@ enum ItemPageSuite {
             t.expectEqual(closed("lampd"), "cleared at 08:01")
         },
 
+        TestCase("Not now by the person is «declined by you»; only lampd's week without an answer says so") { t in
+            let item = R.item("x", .question)
+            func closed(_ by: String) -> String? { page([R.ev(0, .created(item)), R.ev(1, .closed(item: "x", reason: .notNow, by: by))], now: 2)?.page.closed }
+            t.expectEqual(closed("you, from Mac"), "declined by you at 08:01", "an ask-first action declined on the Mac")
+            t.expectEqual(closed("mac"), "declined by you at 08:01")
+            t.expectEqual(closed("lampd"), "not now: a week without an answer")
+        },
+
         TestCase("I did it on a broken item waits for its own probe, and never closes it on a word") { t in
             var events = broken { $0.step = "studio auth login" } + [act("feed", .did, 21)]
             guard let waiting = page(events, now: 21) else { return t.fail("gone") }

@@ -581,7 +581,8 @@ public struct ItemWords: Sendable {
         case .undone?: return "undone\(by)\(at)" + arrived(row) + settled(row)
         case .archived?: return "cleared\(by)\(at)"
         case .acceptedUnverified?: return "accepted unverified\(by)\(at): no check has seen it live"
-        case .notNow?: return "not now: a week without an answer"
+        // The person's no (an ask-first action declined, a decision put off); a rule's is the week that passed.
+        case .notNow?: return by.isEmpty ? "not now: a week without an answer" : "declined\(by)\(at)"
         case .superseded?: return "withdrawn by the agent\(at)"
         case .resolved?: return "settled\(at), says \(row.facts?.settled?.name ?? "its agent")"
         case .expiredExecuted?: return "no answer\(at): the frozen act ran"
