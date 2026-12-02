@@ -28,11 +28,14 @@ public struct ItemReview: Codable, Sendable, Hashable {
         public var updatedAt: Date
         /// The role whose run made it, when a run did (A-W11's agent filter).
         public var by: String?
+        /// When the person starred this card on «Made» (A-W11, m3); absent, not starred.
+        public var starredAt: Date?
 
         public init(id: String, title: String, type: String, status: String, reviewState: String, url: String? = nil, kind: String, label: String,
-                    file: String? = nil, updatedAt: Date, by: String? = nil) {
+                    file: String? = nil, updatedAt: Date, by: String? = nil, starredAt: Date? = nil) {
             self.id = id; self.title = title; self.type = type; self.status = status; self.reviewState = reviewState
             self.url = url; self.kind = kind; self.label = label; self.file = file; self.updatedAt = updatedAt; self.by = by
+            self.starredAt = starredAt
         }
 
         // theirs: server/src/services/work-products.ts#toIssueWorkProduct at dadbc495
@@ -133,6 +136,8 @@ public struct ProductGallery: Sendable, Equatable {
         public var project: String
         public var products: [ItemReview.Product]
         public var latest: Date
+        /// When the person starred the item whole, as `lampd item product star --item` does.
+        public var starredAt: Date? = nil
     }
 
     public let groups: [Group]
@@ -140,6 +145,8 @@ public struct ProductGallery: Sendable, Equatable {
     public let projects: [String]
     /// Every role whose runs made something, for the agent filter, in order.
     public let agents: [String]
+    /// The kinds of what was made, for the kind filter, in the order of `ProductArt.Kind`.
+    public let kinds: [String]
 
     /// Noise is not shown: a draft is not made yet, and what was archived was put away (company-artifacts.ts).
     static let hidden: Set<String> = [ProductState.draft.rawValue, ProductState.archived.rawValue]
@@ -147,30 +154,34 @@ public struct ProductGallery: Sendable, Equatable {
     // theirs: server/src/services/company-artifacts.ts#buildArtifactGroups at dadbc495
     /// - Parameters:
     ///   - project: only this project's; nil, all.
-    ///   - search: words its title or its item's title holds, whatever their case.
+    ///   - search: words its title, its file's name or its item's title holds, whatever their case.
     ///   - agent: only what this role's runs made (theirs: `agentId`, the artifact's `createdByAgent`).
     public init(_ rows: [RegistroInboxJSON.RowPayload], project: String? = nil, kind: String? = nil, search: String = "", agent: String? = nil) {
         var seen: Set<String> = []
-        var all: [Group] = [], projects: Set<String> = [], agents: Set<String> = []
+        var all: [Group] = [], projects: Set<String> = [], agents: Set<String> = [], kinds: Set<String> = []
         let words = search.trimmed.lowercased()
         for row in rows where seen.insert(row.id).inserted {
             let made = (row.facts?.review?.products ?? []).filter { !Self.hidden.contains($0.status) }
             guard !made.isEmpty else { continue }
             projects.insert(row.project)
             agents.formUnion(made.compactMap(\.by))
+            kinds.formUnion(made.map(\.kind))
             if let project, row.project != project { continue }
             let kept = Self.once(made).filter { product in
                 (kind == nil || product.kind == kind) && (agent == nil || product.by == agent)
-                    && (words.isEmpty || product.title.lowercased().contains(words) || row.title.lowercased().contains(words))
+                    && (words.isEmpty || [product.title, product.file ?? "", row.title].contains { $0.lowercased().contains(words) })
             }
             guard !kept.isEmpty else { continue }
             // theirs: server/src/services/company-artifacts.ts#sortArtifacts at dadbc495
             let sorted = kept.sorted { $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id > $1.id }
-            all.append(Group(id: row.id, title: row.title, project: row.project, products: sorted, latest: sorted[0].updatedAt))
+            all.append(Group(id: row.id, title: row.title, project: row.project, products: sorted, latest: sorted[0].updatedAt,
+                             starredAt: row.facts?.review?.starredAt))
         }
         groups = all.sorted { $0.latest != $1.latest ? $0.latest > $1.latest : $0.id > $1.id }
         self.projects = projects.sorted()
         self.agents = agents.sorted()
+        let order = ProductArt.Kind.allCases.map(\.rawValue)
+        self.kinds = kinds.sorted { (order.firstIndex(of: $0) ?? order.count, $0) < (order.firstIndex(of: $1) ?? order.count, $1) }
     }
 
     // theirs: server/src/services/company-artifacts.ts (work product attachments deduplicated) at dadbc495
@@ -188,10 +199,27 @@ public struct ProductGallery: Sendable, Equatable {
 
     public var count: Int { groups.reduce(0) { $0 + $1.products.count } }
 
-    /// What the person starred, by row, with when: what `page(_:_:starred:)` orders the starred view by.
+    /// A kind as the filter names it, as the mock's «All kinds» does (m3).
+    public static func kindTitle(_ kind: String) -> String {
+        let titles = ["document": "Document", "pdf": "PDF", "slides": "Slides", "sheet": "Table", "archive": "Package", "code": "Code",
+                      "file": "File", "link": "Link", "image": "Picture", "video": "Video"]
+        return titles[kind] ?? kind.prefix(1).uppercased() + kind.dropFirst()
+    }
+
+    /// What a card says it is (m3): a link by what it leads to, anything else by its kind.
+    public static func cardKind(_ product: ItemReview.Product) -> String {
+        let types = ["preview_url": "Preview", "pull_request": "Pull request", "runtime_service": "Service", "branch": "Branch", "commit": "Commit"]
+        return types[product.type] ?? kindTitle(product.kind)
+    }
+
+    /// What the person starred, by row, with when: the item whole or any of its cards, the latest;
+    /// what `page(_:_:starred:)` orders the starred view by.
     public static func stars(_ rows: [RegistroInboxJSON.RowPayload]) -> [String: Date] {
         var out: [String: Date] = [:]
-        for row in rows { if let at = row.facts?.review?.starredAt { out[row.id] = at } }
+        for row in rows {
+            let review = row.facts?.review
+            if let at = ([review?.starredAt] + (review?.products ?? []).map(\.starredAt)).compactMap({ $0 }).max() { out[row.id] = at }
+        }
         return out
     }
 

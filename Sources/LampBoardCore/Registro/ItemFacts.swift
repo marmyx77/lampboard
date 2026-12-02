@@ -195,8 +195,13 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var audience: String?
     /// A card's words, its markdown taken away, at most 160 (A-A26).
     public var excerpt: String?
-    /// The pictures that travel with it, by name, at most three (A-A26).
+    /// The pictures that travel with it, by name, at most three (A-A26): `pictures`' names,
+    /// for an app that reads no more than these.
     public var images: [String]?
+    /// The pictures kept with it on its machine, oldest first, at most three (A-A26).
+    public var pictures: [ItemFile]?
+    /// How many there are, said only when more than `pictures` shows.
+    public var pictureCount: Int?
     /// The task that waits on it, by id (A-U11).
     public var task: String?
     /// Its work's state and role, and what it made (A-A18, A-W02, A-W13): docs/10.

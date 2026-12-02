@@ -79,6 +79,22 @@ enum RoleClearSuite {
             t.expectEqual(c.runs("e1"), 1, "nothing was started")
             t.expectEqual(RoleClear.run(paths: c.paths, project: "shop", role: "ceo", caller: .person).code, 3, "now in no error")
         },
+        // theirs: server/src/routes/agents.ts (`POST /agents/:id/clear-error`) at dadbc495: the error card's own action
+        CrewSuite.with("the card of a role in error says «Clear error» as its step, and pressed from the Mac it clears it as `role clear` does; another role's step is refused") { t, c in
+            failing(c, "boom")
+            t.expect(ran(c, "e1"))
+            t.expectEqual(CardStep.of(AttentionDesk.roleErrorStep(project: "shop", role: "ceo")), .roleClear(project: "shop", role: "ceo"))
+            let mine = CardStepSuite.filed(c.paths, "role-error-ceo", role: "ceo", step: AttentionDesk.roleErrorStep(project: "shop", role: "ceo"), sealed: true)
+            _ = CardStepSuite.filed(c.paths, "role-error-other", role: "ceo", step: AttentionDesk.roleErrorStep(project: "shop", role: "cfo"), sealed: true)
+            var desk = ItemDesk(paths: c.paths)
+            desk.caller = { .person }
+            t.expectEqual(desk.step(RegistroAction(item: "role-error-other", verb: .step), now: Date())?.why, "shop/cfo is not this card's role: ceo of shop")
+            t.expectNil(desk.step(RegistroAction(item: mine.id, verb: .step), now: Date())?.why)
+            t.expectEqual(CrewSuite.standing(c, "ceo")?.work ?? .idle, .idle)
+            t.expectNil(CrewSuite.standing(c, "ceo")?.error)
+            t.expectEqual(c.runs("e1"), 1, "nothing was started")
+            t.expectEqual(desk.step(RegistroAction(item: mine.id, verb: .step), now: Date())?.why, "shop/ceo is in no error", "pressed again: lampd's own words")
+        },
     ])
 
     static let suite = TestSuite("lampd: a role's error cleared (T-L20)", [

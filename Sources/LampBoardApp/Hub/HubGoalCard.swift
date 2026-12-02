@@ -7,8 +7,8 @@ import SwiftUI
 /// agents read; the goal the Hub shows and changes is lampd's.
 enum HubGoal {
     static func ask(_ ask: GoalAsk, host: String) async -> (answer: GoalAnswer?, said: String?) {
-        guard let data = TeamWire.data(TeamAsk.goal(ask)) else { return (nil, "the ask cannot be written") }
-        let script = NewSession.posix("printf %s \(data.base64EncodedString()) | base64 -d | \"$HOME/.local/bin/lampd\" ask 2>&1")
+        // lampd's refusal is its answer: only a machine not reached is «did not answer».
+        guard let script = TeamWire.askScript(.goal(ask)) else { return (nil, "the ask cannot be written") }
         guard let out = await ProjectSource.sshData(host, script) else { return (nil, "\(host) did not answer") }
         guard case .goal(let answer)? = TeamWire.read(TeamAnswer.self, out) else {
             return (nil, String(decoding: out, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? "no answer from lampd")
@@ -32,6 +32,8 @@ struct HubGoalCard: View {
     let line: String?
     let hasTeam: Bool
     let openClaudeMD: () -> Void
+    /// What carries the goal (m8 «What works on it»): the project's open work and recurring work.
+    var work: [(title: String, why: String)] = []
     @State private var goal: ProjectGoal?
     @State private var read = false
     @State private var problem: String?
@@ -41,30 +43,161 @@ struct HubGoalCard: View {
     @State private var target = ""
     @State private var current = ""
     @State private var by = ""
+    @State private var status = ProjectGoal.Status.active.rawValue
+    @State private var owner = ""
+    @State private var parent = ""
+    /// The project's roles and the other goals of its machine, as lampd lists them.
+    @State private var roles: [String] = []
+    @State private var others: [(name: String, line: String)] = []
     @State private var saving = false
+    @State private var numbering = false
+    @State private var number = ""
+    @State private var showingWork = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                (Text("Goal").font(.system(size: 13, weight: .semibold)).foregroundColor(HubPalette.ink) + Text(" · " + shown))
-                    .css(13, lines: nil).foregroundStyle(HubPalette.inkSoft).accessibilityIdentifier("hub.project.goal")
-                if hasTeam, !editing {
-                    Button(goal == nil ? "Set it" : "Change") { begin() }.buttonStyle(MockLinkStyle(size: 13, weight: .regular)).accessibilityIdentifier("hub.project.goalEdit")
-                } else if !hasTeam, goal == nil, line == nil {
-                    Button("Open CLAUDE.md", action: openClaudeMD).buttonStyle(MockLinkStyle(size: 13, weight: .regular)).accessibilityIdentifier("hub.project.addGoal")
-                }
-            }
-            if let goal {
-                Text(facts(goal)).css(12).foregroundStyle(HubPalette.muted).accessibilityIdentifier("hub.project.goalFacts")
-                if let target = goal.target {
-                    let done = min(1, max(0, (goal.current ?? 0) / max(target, 0.000_001)))
-                    ProgressView(value: done).progressViewStyle(.linear).tint(HubPalette.accent).frame(maxWidth: 260)
-                }
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            card
             if editing { form }
-            if let problem { RecWrong(text: problem) }
+            if numbering { numberForm }
+            if let problem { RecWrong(text: problem).accessibilityIdentifier("hub.project.goalProblem") }
         }
         .task(id: ref) { await load() }
+        .onReceive(HubStartTest.shared.$wish) { wish in
+            if wish["goalEdit"] != nil, hasTeam { begin() }
+            if let value = wish["goalStatus"] { status = value }
+            if let value = wish["goalOwner"] { owner = value }
+            if let value = wish["goalParent"] { parent = value }
+            if wish["goalSave"] != nil, editing { Task { await save() } }
+            if let value = wish["goalNumber"] { beginNumber(); number = value }
+            if wish["goalNumberSave"] != nil, numbering { Task { await saveNumber() } }
+            if wish["goalWork"] != nil { showingWork = true }
+        }
+    }
+
+    /// m8's `.gc`: the sentence, the number of its target with the state's chip, the bar, by when
+    /// and who looks after it, and its three buttons; a framed box, as the phone's.
+    @ViewBuilder private var card: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let goal {
+                let words = GoalSave.card(goal)
+                Text(words.text).css(14.5, .semibold, lines: nil).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(HubPalette.ink).accessibilityIdentifier("hub.project.goal")
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let current = words.current { Text(current).css(17, .semibold).monospacedDigit().foregroundStyle(HubPalette.ink) }
+                    if let of = words.of { Text(of).css(12.5).foregroundStyle(HubPalette.muted) }
+                    Spacer(minLength: 0)
+                    chip(words)
+                }
+                .padding(.top, 8)
+                if let bar = words.bar { meter(bar).padding(.top, 7) }
+                if !words.foot.isEmpty { Text(words.foot).css(12.5).foregroundStyle(HubPalette.muted).padding(.top, 7).accessibilityIdentifier("hub.project.goalFacts") }
+                if hasTeam {
+                    HubFlow(spacing: 6) {
+                        Button("New number") { beginNumber() }.buttonStyle(GoalButtonStyle(plain: true)).accessibilityIdentifier("hub.project.goalNumber")
+                        Button("Change") { begin() }.buttonStyle(GoalButtonStyle(plain: false)).accessibilityIdentifier("hub.project.goalEdit")
+                        Button("What works on it") { showingWork.toggle() }.buttonStyle(GoalButtonStyle(plain: false))
+                            .popover(isPresented: $showingWork, arrowEdge: .bottom) { workList }
+                            .accessibilityIdentifier("hub.project.goalWork")
+                    }
+                    .padding(.top, 10)
+                }
+            } else {
+                Text(read && hasTeam ? Pocket.noGoal.title : "Goal").css(14.5, .semibold).foregroundStyle(HubPalette.ink).accessibilityIdentifier("hub.project.goal")
+                Text(shown).css(12, lines: nil).fixedSize(horizontal: false, vertical: true).foregroundStyle(HubPalette.muted).padding(.top, 4)
+                if hasTeam, read {
+                    Button(Pocket.noGoal.button) { begin() }.buttonStyle(RecButtonStyle(kind: .primary)).padding(.top, 10).accessibilityIdentifier("hub.project.goalEdit")
+                } else if !hasTeam, line == nil {
+                    Button("Open CLAUDE.md", action: openClaudeMD).buttonStyle(RecButtonStyle(kind: .ghost)).padding(.top, 10).accessibilityIdentifier("hub.project.addGoal")
+                }
+            }
+        }
+        .padding(.horizontal, 13).padding(.vertical, 12)
+        .frame(maxWidth: Self.width, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(HubPalette.panel))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(HubPalette.line, lineWidth: 1))
+        .tooltip(goal.map(facts) ?? "")
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("hub.project.goalCard")
+    }
+
+    /// As wide as the phone's card in m8's right-hand column.
+    static let width: CGFloat = 292
+
+    /// m8's `.tag`: Going, Planned, Reached, Dropped.
+    private func chip(_ words: Pocket.GoalCard) -> some View {
+        let (ink, fill): (Color, Color) = switch words.tone {
+        case .info: (CrewInk.accentInk, HubPalette.accentSoft)
+        case .good: (HubPalette.greenInk, CrewInk.greenSoft)
+        case .plain: (HubPalette.inkSoft, HubPalette.soft)
+        }
+        return Text(words.state).css(11, .semibold).foregroundStyle(ink).padding(.horizontal, 6).padding(.vertical, 1)
+            .background(RoundedRectangle(cornerRadius: 5).fill(fill)).accessibilityIdentifier("hub.project.goalState")
+    }
+
+    /// m8's `.meter`: 8 points, the accent over the soft.
+    private func meter(_ share: Double) -> some View {
+        GeometryReader { box in
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 4).fill(HubPalette.soft)
+                RoundedRectangle(cornerRadius: 4).fill(HubPalette.accent).frame(width: box.size.width * min(1, max(0, share)))
+            }
+        }
+        .frame(height: 8).accessibilityValue("\(Int((share * 100).rounded())) percent")
+    }
+
+    /// m8's sheet «What works on it»: the project's open work and its recurring work, which carry
+    /// the project's goal unless a task names its own (T-G02, T-G03).
+    private var workList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("What works on it").css(13, .semibold).padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
+            if work.isEmpty {
+                Text(Pocket.noWork).css(12.5, lines: nil).foregroundStyle(HubPalette.muted).padding(.horizontal, 14).padding(.bottom, 12)
+            }
+            ForEach(Array(work.enumerated()), id: \.offset) { index, one in
+                if index > 0 { RecRule() }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(one.title).css(13)
+                    Text(one.why).css(12).foregroundStyle(HubPalette.muted)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 7)
+            }
+        }
+        .frame(width: 300, alignment: .leading).padding(.bottom, 6)
+        .background(HubPalette.panel).foregroundStyle(HubPalette.ink)
+        .accessibilityIdentifier("hub.project.goalWorkList")
+    }
+
+    /// m8's sheet «New number»: one field, Save; the rest of the goal as it is.
+    private var numberForm: some View {
+        HStack(spacing: 6) {
+            RecInput(placeholder: "Now", text: $number, width: 90, id: "hub.project.goalNumberField")
+            Button("Save") { Task { await saveNumber() } }.buttonStyle(RecButtonStyle(kind: .primary, size: .small)).disabled(saving)
+                .accessibilityIdentifier("hub.project.goalNumberSave")
+            Button("Cancel") { numbering = false; problem = nil }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
+            Text(Pocket.readNext).css(12).foregroundStyle(HubPalette.muted)
+        }
+    }
+
+    private func beginNumber() {
+        editing = false
+        number = goal?.current.map(Pocket.number) ?? ""
+        problem = nil
+        numbering = true
+    }
+
+    private func saveNumber() async {
+        guard let before = goal else { return }
+        switch GoalSave.number(number, before) {
+        case .failure(let refused): problem = refused.why
+        case .success(let edit):
+            saving = true
+            defer { saving = false }
+            let (answer, said) = await HubGoal.ask(GoalAsk(.set, project: ref.name, edit: edit), host: host)
+            let outcome = GoalSave.outcome(answer, said: said, sent: before.revision, host: host, before: before)
+            goal = outcome.goal
+            numbering = outcome.editing
+            problem = outcome.problem
+        }
     }
 
     private var shown: String {
@@ -77,6 +210,7 @@ struct HubGoalCard: View {
     private func facts(_ g: ProjectGoal) -> String {
         var out = [g.status.rawValue]
         if let owner = g.owner { out.append("answered for by \(owner)") }
+        if let parent = g.parent { out.append("under \(parent)'s goal") }
         out.append("revision \(g.revision), \(g.updatedAt.formatted(date: .abbreviated, time: .shortened))")
         out.append("kept by lampd on \(host)")
         return out.joined(separator: " · ")
@@ -91,6 +225,18 @@ struct HubGoalCard: View {
                 RecInput(placeholder: "Target", text: $target, width: 70)
                 RecInput(placeholder: "By yyyy-MM-dd", text: $by, width: 120)
             }
+            // Paperclip's goal properties: status, owner, parent goal; each written through lampd.
+            HStack(alignment: .top, spacing: 8) {
+                RecField(label: "Status") {
+                    RecSelect(options: ProjectGoal.Status.allCases.map { (value: $0.rawValue, title: $0.rawValue.capitalized) }, value: $status, id: "hub.project.goalStatus")
+                }
+                RecField(label: "Owner") {
+                    RecSelect(options: ownerOptions, value: $owner, id: "hub.project.goalOwner")
+                }
+                RecField(label: "Parent goal") {
+                    RecSelect(options: parentOptions, value: $parent, id: "hub.project.goalParent")
+                }
+            }
             HStack(spacing: 6) {
                 Button("Save") { Task { await save() } }.buttonStyle(RecButtonStyle(kind: .primary, size: .small)).disabled(saving).accessibilityIdentifier("hub.project.goalSave")
                 Button("Cancel") { editing = false; problem = nil }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
@@ -100,7 +246,24 @@ struct HubGoalCard: View {
         .frame(maxWidth: 640, alignment: .leading)
     }
 
+    /// The roles to pick from, with the one chosen even when lampd no longer lists it.
+    private var ownerOptions: [(value: String, title: String)] {
+        let all = owner.isEmpty || roles.contains(owner) ? roles : roles + [owner]
+        return [(value: "", title: "None")] + all.map { (value: $0, title: $0) }
+    }
+
+    /// The machine's other goals, each as its project and its line.
+    private var parentOptions: [(value: String, title: String)] {
+        var all = others.map { (value: $0.name, title: $0.name + " · " + $0.line) }
+        if !parent.isEmpty, !others.contains(where: { $0.name == parent }) { all.append((value: parent, title: parent)) }
+        return [(value: "", title: "No parent")] + all
+    }
+
     private func begin() {
+        numbering = false
+        status = goal?.status.rawValue ?? ProjectGoal.Status.active.rawValue
+        owner = goal?.owner ?? ""
+        parent = goal?.parent ?? ""
         text = goal?.text ?? line ?? ""
         measure = goal?.measure ?? ""
         current = goal?.current.map { String($0) } ?? ""
@@ -115,17 +278,47 @@ struct HubGoalCard: View {
         read = true
         goal = answer?.goal
         problem = answer == nil ? "The goal could not be read from \(host): \(said ?? "no answer")" : nil
+        // Who may own it and what it may serve: the project's roles, the machine's other goals.
+        guard hasTeam, let projects = await HubGoal.ask(GoalAsk(.list), host: host).answer?.projects else { return }
+        roles = projects.first { $0.name == ref.name }?.roles ?? []
+        others = projects.compactMap { project -> (name: String, line: String)? in
+            guard project.name != ref.name, let goal = project.goal else { return nil }
+            return (name: project.name, line: goal.line.count > 48 ? String(goal.line.prefix(47)) + "…" : goal.line)
+        }
     }
 
     private func save() async {
         saving = true
         defer { saving = false }
-        let edit = GoalAsk.Edit(text: text, measure: measure, target: target, current: current, by: by, expect: goal?.revision ?? 0)
+        let sent = goal?.revision ?? 0
+        let edit = GoalAsk.Edit(text: text, measure: measure, target: target, current: current, by: by,
+                                status: status, owner: owner, parent: parent, expect: sent)
         let (answer, said) = await HubGoal.ask(GoalAsk(.set, project: ref.name, edit: edit), host: host)
-        guard let answer, answer.ok else { problem = answer?.words ?? said ?? "not saved"; return }
-        goal = answer.goal
-        editing = false
-        problem = nil
+        let outcome = GoalSave.outcome(answer, said: said, sent: sent, host: host, before: goal)
+        goal = outcome.goal
+        editing = outcome.editing
+        problem = outcome.problem
+    }
+}
+
+/// m8's `.btn.sm` in the goal card: 11.5 points, 12 aside, 34 high; plain on the soft, or ghost.
+struct GoalButtonStyle: ButtonStyle {
+    let plain: Bool
+    func makeBody(configuration: Configuration) -> some View { Drawn(configuration: configuration, plain: plain) }
+
+    private struct Drawn: View {
+        let configuration: ButtonStyleConfiguration
+        let plain: Bool
+        @State private var hovering = false
+        var body: some View {
+            configuration.label.css(11.5)
+                .foregroundStyle(plain || hovering ? HubPalette.ink : HubPalette.muted)
+                .padding(.horizontal, 12).frame(minHeight: 34)
+                .background(RoundedRectangle(cornerRadius: 7).fill(plain ? HubPalette.soft : hovering ? HubPalette.soft : .clear))
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(plain ? HubPalette.line2 : .clear, lineWidth: 1))
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .contentShape(RoundedRectangle(cornerRadius: 7)).onHover { hovering = $0 }.fixedSize()
+        }
     }
 }
 

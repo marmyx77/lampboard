@@ -256,6 +256,42 @@ enum ReportLoopSuite {
             t.expectEqual(DecisionCircuitSuite.work(lampd, "work-e1")?.state, .inReview)
             t.expectEqual(DecisionCircuitSuite.work(lampd, "work-e2")?.state, .blocked)
         },
+        // theirs: server/src/routes/issues.ts (the in_review disposition: any pending interaction on the issue is its review path) at dadbc495
+        TestCase("red 14: a confirmation asked with --cause its work is that work's review path, not another sign of it: it stays open, the work goes to review, a yes gives it back") { t in
+            guard let lampd = A.home(t) else { return }
+            let made = lampd.run(["item", "new", "--project", "shop", "--role", "engineer", "--kind", "decided", "--title", "Ship the build", "--id", "cf"])
+            t.expectEqual(made.code, 0, made.err)
+            let now = Date()
+            try? Q.store(lampd)?.write { tx in
+                try tx.insert(Engine.Work(item: "cf", project: "shop", role: "engineer", state: .todo, at: now))
+                let spec = TaskSpec(id: "e1", adapter: .claude, folder: "/w/shop", instructions: "x")
+                try tx.insert(Engine.Execution(id: "e1", item: "cf", project: "shop", role: "engineer", origin: "auto", status: "ready", spec: spec, createdAt: now, updatedAt: now))
+                // Its process is this check's own, above the lampd it calls: the run is the caller.
+                var run = Engine.Run(execution: "e1", n: 1, project: "shop", role: "engineer", state: .running, unit: "u", account: "a", at: now)
+                run.pid = Int(getpid())
+                run.processStart = RunIdentity.of(getpid()).column
+                try tx.insert(run)
+            }
+            let take = A.asRun(lampd, project: "shop", role: "engineer", run: "e1#1", ["work", "take", "--item", "cf"])
+            t.expectEqual(take.code, 0, take.out + take.err)
+            let asked = A.asRun(lampd, project: "shop", role: "engineer", run: "e1#1", ["item", "new", "--project", "shop", "--id", "rq", "--cause", "cf", "--request", "-"],
+                                input: with(Q.confirm, #""continuationPolicy":"wake_assignee""#))
+            t.expectEqual(asked.code, 0, asked.err)
+            t.expect(Q.state(lampd)["rq"]?.isOpen == true, "rq closed as \(String(describing: Q.state(lampd)["rq"]?.closed?.reason))")
+            t.expectEqual(Q.state(lampd)["cf"]?.isOpen, true)
+            // Whoever asked it, a request about the work is its path: another run of the role finds it too.
+            let state = Q.state(lampd)
+            var other: String? = "not read"
+            try? Q.store(lampd)?.read { tx in other = try WorkCommand.noReviewPath(tx, "cf", run: "e9#1", state: state) }
+            t.expect(other == nil, other ?? "")
+            let review = A.asRun(lampd, project: "shop", role: "engineer", run: "e1#1", ["work", "review", "--item", "cf"])
+            t.expectEqual(review.code, 0, review.out + review.err)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "cf")?.state, .inReview)
+            ended(lampd, "e1")
+            let said = Q.respond(lampd, "rq", #"{"decision":"accept"}"#)
+            t.expectEqual(said.code, 0, said.out + said.err)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "cf")?.state, .todo)
+        },
     ]
 
     // MARK: A-A18, A-W02, A-W04

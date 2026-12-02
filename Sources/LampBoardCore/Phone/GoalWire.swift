@@ -19,14 +19,16 @@ public struct GoalAsk: Codable, Equatable, Sendable {
 
     public struct Edit: Codable, Equatable, Sendable {
         public var text, measure, target, current, by, status, owner: String?
+        /// The project whose goal it serves (T-G05); empty: none.
+        public var parent: String?
         /// The revision it was read at: a goal changed meanwhile is not overwritten.
         public var expect: Int?
         public init(text: String? = nil, measure: String? = nil, target: String? = nil, current: String? = nil, by: String? = nil,
-                    status: String? = nil, owner: String? = nil, expect: Int? = nil) {
+                    status: String? = nil, owner: String? = nil, parent: String? = nil, expect: Int? = nil) {
             self.text = text; self.measure = measure; self.target = target; self.current = current; self.by = by
-            self.status = status; self.owner = owner; self.expect = expect
+            self.status = status; self.owner = owner; self.parent = parent; self.expect = expect
         }
-        public var isEmpty: Bool { [text, measure, target, current, by, status, owner].allSatisfy { $0 == nil } }
+        public var isEmpty: Bool { [text, measure, target, current, by, status, owner, parent].allSatisfy { $0 == nil } }
     }
 
     public init(id: String = UUID().uuidString, _ verb: Verb, project: String? = nil, edit: Edit? = nil) {
@@ -43,6 +45,10 @@ public struct GoalAsk: Codable, Equatable, Sendable {
             for value in [edit.text, edit.measure, edit.target, edit.current, edit.by, edit.owner].compactMap({ $0 }) where value.count > ProjectGoal.maxWords {
                 return "at most \(ProjectGoal.maxWords) characters"
             }
+            if let parent = edit.parent, !parent.isEmpty {
+                guard TeamAction.isName(parent) else { return "a parent goal is another project's, by its folder's name" }
+                if parent == project { return "a goal cannot be under itself" }
+            }
         } else if edit != nil {
             return "show changes nothing"
         }
@@ -53,7 +59,7 @@ public struct GoalAsk: Codable, Equatable, Sendable {
     public var change: ProjectGoal.Edit? {
         guard let edit else { return nil }
         return ProjectGoal.Edit(text: edit.text, measure: edit.measure, target: edit.target, current: edit.current, by: edit.by,
-                                status: edit.status.flatMap(ProjectGoal.Status.init(rawValue:)), owner: edit.owner, expecting: edit.expect)
+                                status: edit.status.flatMap(ProjectGoal.Status.init(rawValue:)), owner: edit.owner, parent: edit.parent, expecting: edit.expect)
     }
 }
 
@@ -184,9 +190,57 @@ public enum TeamWire {
         return try? encoder.encode(value)
     }
 
+    /// The script that hands an ask to the machine's `lampd ask`. What lampd says is its
+    /// answer whatever its exit (a refusal exits 1, T-G05): only a machine that is not
+    /// reached comes back as no answer at all.
+    public static func askScript(_ ask: TeamAsk) -> String? {
+        guard let data = data(ask), data.count <= 64 << 10 else { return nil }
+        return NewSession.posix("printf %s \(data.base64EncodedString()) | base64 -d | \"$HOME/.local/bin/lampd\" ask 2>&1; exit 0")
+    }
+
     public static func read<T: Decodable>(_ type: T.Type, _ data: Data) -> T? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try? decoder.decode(type, from: data)
+    }
+}
+
+/// What a goal's Save comes to on the Mac (T-G05): the goal to show, what to say, and
+/// whether the form stays open.
+public enum GoalSave {
+    public struct Outcome: Equatable, Sendable {
+        public var goal: ProjectGoal?
+        public var problem: String?
+        public var editing: Bool
+    }
+
+    /// - Parameter sent: the revision the Save went with.
+    public static func outcome(_ answer: GoalAnswer?, said: String?, sent: Int?, host: String, before: ProjectGoal?) -> Outcome {
+        guard let answer else { return Outcome(goal: before, problem: "\(said ?? "\(host) did not answer"): nothing was saved.", editing: true) }
+        if answer.ok { return Outcome(goal: answer.goal, problem: nil, editing: false) }
+        let refused = "lampd on \(host) refused it: " + (answer.words ?? "no reason given")
+        // Changed meanwhile: what is kept now is shown, and the next Save goes with its revision.
+        if let now = answer.goal, now.revision != (sent ?? 0) {
+            return Outcome(goal: now, problem: refused + ". The goal is read again above; Save writes yours over it.", editing: true)
+        }
+        return Outcome(goal: answer.goal ?? before, problem: refused, editing: true)
+    }
+}
+
+extension GoalSave {
+    /// The card the Mac draws (m8): the phone's words for the goal lampd keeps.
+    public static func card(_ goal: ProjectGoal) -> Pocket.GoalCard { Pocket.card(Pocket.goal(goal)) }
+
+    public struct Refused: Error, Equatable, Sendable {
+        public let why: String
+        public init(why: String) { self.why = why }
+    }
+
+    /// «New number» (m8): only the number, at the revision read; the one that stands when nothing is written.
+    public static func number(_ text: String, _ goal: ProjectGoal) -> Result<GoalAsk.Edit, Refused> {
+        switch Pocket.reading(text, Pocket.goal(goal)) {
+        case .ok(let value): return .success(GoalAsk.Edit(current: Pocket.number(value), expect: goal.revision))
+        case .refused(let why): return .failure(Refused(why: why))
+        }
     }
 }

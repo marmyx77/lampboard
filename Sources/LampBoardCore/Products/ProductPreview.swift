@@ -33,6 +33,9 @@ public enum ProductPreview {
         return product.kind == ProductArt.Kind.image.rawValue ? .picture : nil
     }
 
+    /// What a list of things made asks (A-W11, m3): a picture's thumbnail, never a table's rows.
+    public static func thumbnail(_ product: ItemReview.Product) -> Want? { want(product) == .picture ? .picture : nil }
+
     /// The bytes of one product coming down, in order, bounded however many come.
     public struct Bytes: Sendable, Equatable {
         public let want: Want

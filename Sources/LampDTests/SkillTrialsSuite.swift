@@ -11,6 +11,11 @@ enum SkillTrialsSuite {
     /// A circuit with a real team folder (the fixture's), a skill on two versions, and a claude
     /// that keeps its words and says what it was given.
     static func with(_ t: Assertions, engine: String = "cli", _ body: (CostCircuit, SkillTrials) throws -> Void) {
+        with(t, retries: false, engine: engine) { c, trials, _ in try body(c, trials) }
+    }
+
+    /// The same, with the executor itself, and lampd's retries on by the person's word when asked.
+    static func with(_ t: Assertions, retries: Bool, engine: String = "cli", _ body: (CostCircuit, SkillTrials, TaskExecutor) throws -> Void) {
         CostCircuitSuite.with(t) { c in
             let folder = c.home + "/work/core-exec-team"
             try? FileManager.default.copyItem(atPath: TeamSuite.fixtures + "/core-exec-team", toPath: folder)
@@ -27,7 +32,12 @@ enum SkillTrialsSuite {
             var executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary,
                                         windows: { _ in .none }, environment: environment)
             executor.circuit()
-            try body(c, SkillTrials(paths: c.paths, executor: { executor }))
+            if retries {
+                executor.brakes = Set(RetrySwitch.Brake.allCases)
+                try? Store.open(c.paths).write { try $0.set(RetrySwitch.name, to: RetrySwitch.on, by: "you") }
+            }
+            let made = executor
+            try body(c, SkillTrials(paths: c.paths, executor: { made }), made)
         }
     }
 
@@ -103,6 +113,26 @@ enum SkillTrialsSuite {
                 try trials.delete(trial.id)
                 t.expect(try trials.list(skill: "review-notes").isEmpty)
                 t.expect(!FileManager.default.fileExists(atPath: trial.folder))
+            }
+        },
+        // The collaudo's red (02/12): with retries on, a try that could not start was started again, seven times, each a new «cannot run» card.
+        TestCase("T-S14: a try that cannot start ends with its run: retries on, nothing starts it again, and no card or wake comes of it") { t in
+            with(t, retries: true) { c, trials, executor in
+                // No agent's program on this machine: the run cannot start.
+                try? FileManager.default.removeItem(atPath: c.home + "/bin/claude")
+                let trial = try trials.start(skill: "review-notes", version: nil, role: "shop/qa", input: "Review the notes of today.")
+                guard let done = ended(c, trials, trial) else { return t.fail("never ended") }
+                t.expectEqual(done.state, .failed, done.error ?? "")
+                for i in 1...8 {
+                    _ = executor.dispatchDue(now: Date().addingTimeInterval(Double(i) * 900), enabled: ["shop"])
+                    _ = c.until(1) { false }
+                }
+                t.expectEqual(c.runs(trial.task), 1, "an ended try is started again")
+                let state = RegistroStore(paths: c.paths).state()
+                let cards = state.all.filter { $0.item.id.contains(trial.task) || ($0.item.identityKey ?? "").contains(trial.task) }
+                t.expectEqual(cards.map(\.item.title), [], "a try writes nothing in the Registro")
+                let wakes = (try? Store.open(c.paths).read { try $0.all(Engine.Wake.self) }) ?? []
+                t.expectEqual(wakes.map(\.reason), [], "nor wakes anybody")
             }
         },
         TestCase("refused before anything starts: nothing to ask, a role that is not there, a paused one, an agent its skill does not reach, a version that is not") { t in

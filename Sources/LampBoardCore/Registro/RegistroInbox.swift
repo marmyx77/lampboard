@@ -79,6 +79,8 @@ public struct RegistroInbox: Sendable {
         public var task: @Sendable (RegistroState.Entry) -> String? = { _ in nil }
         /// Its work and what it made, as this machine's store has them (A-A18, A-W02).
         public var review: @Sendable (RegistroState.Entry) -> ItemReview? = { _ in nil }
+        /// The pictures this machine keeps with the item, oldest first (A-A26).
+        public var files: @Sendable (RegistroState.Entry) -> [ItemFile] = { _ in [] }
         /// Where a role's blocked item stands on its reporting line (T-C15); nil where nobody knows
         /// the line, and the director alone is its filter (Q8).
         public var escalation: @Sendable (RegistroState.Entry) -> EscalationLine.Place? = { _ in nil }
@@ -238,8 +240,12 @@ public struct RegistroInbox: Sendable {
         row.facts?.excerpt = AttentionExcerpt.of(entry.item.detail)
         row.facts?.task = context.task(entry)
         if let place = context.escalation(entry) { row.facts?.passedUp = EscalationLine.words(place, from: entry.item.owner.role) }
-        let pictures = (entry.item.slots ?? []).filter(Self.isPicture) + entry.thread.flatMap { ($0.message.files ?? []).map(\.name) }.filter(Self.isPicture)
-        row.facts?.images = pictures.isEmpty ? nil : Array(pictures.prefix(AttentionExcerpt.images))
+        // Its real pictures, never the names it asks of the person (A-A26).
+        let pictures = Self.pictures(entry, kept: context.files(entry))
+        let drawn = Array(pictures.prefix(AttentionExcerpt.images))
+        row.facts?.pictures = drawn.isEmpty ? nil : drawn
+        row.facts?.images = drawn.isEmpty ? nil : drawn.map(\.name)
+        row.facts?.pictureCount = pictures.count > drawn.count ? pictures.count : nil
         // Work handed over for a look waits on the one person who looks: To do, at once (A-A18).
         if entry.isOpen, entry.archive == nil, entry.snoozedUntil.map({ $0 <= context.now }) ?? true, row.facts?.review?.awaitsVerdict == true {
             row.place = ItemPlace(.decide, .todo, .decide)
@@ -249,8 +255,19 @@ public struct RegistroInbox: Sendable {
         }
     }
 
-    static func isPicture(_ name: String) -> Bool {
-        ["png", "jpg", "jpeg", "gif", "heic", "webp"].contains((name as NSString).pathExtension.lowercased())
+    // theirs: server/src/services/attention.ts#issueImageMap at dadbc495
+    /// The pictures kept with an item, oldest first, each named as the message that brought
+    /// it named it; where the machine says nothing of its files, the conversation's own.
+    static func pictures(_ entry: RegistroState.Entry, kept: [ItemFile]) -> [ItemFile] {
+        var said: [ItemFile] = [], seen: Set<String> = []
+        for file in entry.thread.flatMap({ $0.message.files ?? [] }) where seen.insert(file.id).inserted { said.append(file) }
+        let named = Dictionary(said.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let all = kept.isEmpty ? said : kept.map { file in
+            var file = file
+            if let name = named[file.id] { file.name = name }
+            return file
+        }
+        return all.filter { $0.type.hasPrefix("image/") }
     }
 
     /// One entry as the new Inbox shows it, whatever its age: a page of the history.

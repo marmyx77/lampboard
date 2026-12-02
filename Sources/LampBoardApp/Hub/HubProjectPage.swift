@@ -145,7 +145,8 @@ struct HubProjectPage: View {
                     .padding(.top, 4).padding(.bottom, 10)
                     if let host = ref.host {
                         // One goal: lampd's on a machine (T-G05); this Mac keeps none, so its CLAUDE.md line.
-                        HubGoalCard(ref: ref, host: host, line: page.goal, hasTeam: page.hasTeam) { model.revealFile?("CLAUDE.md") }.padding(.bottom, 8)
+                        HubGoalCard(ref: ref, host: host, line: page.goal, hasTeam: page.hasTeam, openClaudeMD: { model.revealFile?("CLAUDE.md") },
+                                    work: goalWork(page)).padding(.bottom, 8)
                         HubChatRow(ref: ref, host: host, suggestions: (page.open + page.fyi).filter { $0.via == StandingChat.via }).padding(.bottom, 14)
                     } else {
                         goal(page.goal).padding(.bottom, 14)
@@ -394,7 +395,14 @@ struct HubProjectPage: View {
         }
     }
 
-    // MARK: - Rules (`.charter`)
+    /// What carries the project's goal (m8 «What works on it»): its open work, then its recurring work.
+    private func goalWork(_ page: HubProjectPageData) -> [(title: String, why: String)] {
+        let open = (page.open + page.fyi).filter { $0.via != StandingChat.via }.map { (title: $0.title, why: $0.facts?.review?.role.map { "task, \($0)" } ?? "open in the Inbox") }
+        let recurring = (model.deps.recurring?.rows(ref.name) ?? []).map { (title: $0.name, why: "recurring, " + $0.sub) }
+        return open + recurring
+    }
+
+        // MARK: - Rules (`.charter`)
 
     private func rulesSection(_ page: HubProjectPageData) -> some View {
         VStack(alignment: .leading, spacing: 0) {

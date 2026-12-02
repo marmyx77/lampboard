@@ -22,6 +22,13 @@ enum CardStepPageSuite {
             t.expectEqual(CardStep.of("lampd task retry --id t1"), .retry(task: "t1"))
             t.expectEqual(CardStep.of("lampd task resume --id docs/search-1"), .resume(task: "docs/search-1"))
             t.expectEqual(CardStep.of("lampd role test --project shop --role qa"), .roleTest(project: "shop", role: "qa"))
+            // A role in error: its card's step is «Clear error», run by the person's press (T-L20, Paperclip's clear-error).
+            let clear = CardStep.of("lampd role clear --project shop --role qa")
+            t.expectEqual(clear, .roleClear(project: "shop", role: "qa"))
+            t.expectEqual(clear?.label, "Clear error")
+            t.expectEqual(clear?.runs, true)
+            t.expectEqual(clear?.drops, false)
+            t.expectNil(CardStep.of("lampd role clear --project shop"))
             for bad in ["lampd task retry --id t1; rm -rf ~", "lampd task retry --id $(id)", "lampd task retry --id", "lampd task retry --id t1 --run 3",
                         "lampd task stop --id t1", "sudo lampd task retry --id t1", "lampd role test --project shop", "lampd task retry --id -x", nil] {
                 t.expectNil(CardStep.of(bad), bad ?? "nil")

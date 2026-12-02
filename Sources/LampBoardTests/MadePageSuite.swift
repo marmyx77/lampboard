@@ -57,6 +57,38 @@ enum MadePageSuite {
             t.expectEqual(last.groups.map(\.id), ["i0"])
             t.expectNil(last.next)
         },
+        // theirs: server/src/__tests__/company-artifacts-service.test.ts › companyArtifactsService › supports project, kind, search, and cursor filters
+        TestCase("A-W11 company :498 by kind and by words: its title, its file's name or its item's, whatever their case; the kinds there are, each named; paged the same way") { t in
+            func one(_ id: String, kind: String, title: String, file: String?, minutes: Double) -> ItemReview.Product {
+                var out = C.product(id, .active, title: title, kind: kind, minutes: minutes)
+                out.file = file
+                return out
+            }
+            let rows = [
+                C.row(ItemReview(products: [one("n", kind: "document", title: "Basket notes", file: "basket-notes.md", minutes: 1),
+                                            one("s", kind: "image", title: "Small screen", file: "basket-small-screen.png", minutes: 2)]), id: "b", project: "shop", title: "New basket page"),
+                C.row(ItemReview(products: [one("l", kind: "sheet", title: "Links", file: "links.csv", minutes: 3),
+                                            one("c", kind: "code", title: "Checker", file: "check.swift", minutes: 4)]), id: "k", project: "docs", title: "Links check"),
+            ].compactMap { $0 }
+            func ids(_ kind: String? = nil, _ search: String? = nil, limit: Int? = nil) -> [String] {
+                guard let query = try? GalleryQuery.read(kind: kind, search: search, limit: limit).get() else { return ["refused"] }
+                return ProductGallery.page(rows, query).groups.flatMap { $0.products.map(\.id) }
+            }
+            t.expectEqual(ids("image"), ["s"])
+            t.expectEqual(ids("sheet"), ["l"])
+            t.expectEqual(ids("all"), ["c", "l", "s", "n"])
+            t.expectEqual(ids(nil, "LINKS.CSV"), ["l"], "a file's name")
+            t.expectEqual(ids(nil, "small"), ["s"], "a title")
+            t.expectEqual(ids(nil, "basket"), ["s", "n"], "its item's title")
+            t.expectEqual(ids("document", "basket"), ["n"], "both")
+            t.expectEqual(ids("video"), [])
+            t.expectEqual(ids("document", limit: 1), ["n"])
+            let all = ProductGallery(rows)
+            t.expectEqual(all.kinds, ["document", "sheet", "code", "image"], "in the order of the kinds, only those there")
+            t.expectEqual(all.kinds.map(ProductGallery.kindTitle), ["Document", "Table", "Code", "Picture"])
+            t.expectEqual(ProductGallery.kindTitle("pdf"), "PDF")
+            t.expectEqual(ProductGallery.kindTitle("whatever"), "Whatever")
+        },
         // theirs: server/src/__tests__/company-artifacts-service.test.ts › companyArtifactsService › filters every artifact source by the agent it is attributed to
         TestCase("company :539: by the agent whose run made it; what no run made is nobody's; the agents to choose from") { t in
             let all = rows(4) + [C.row(ItemReview(products: [made("mine", minutes: 9)]), id: "m", project: "shop")].compactMap { $0 }
@@ -73,6 +105,48 @@ enum MadePageSuite {
             let next = ProductGallery.page(all, query { $0.starred = true; $0.limit = 2; $0.cursor = first.next.flatMap(GalleryCursor.init) }, starred: starred)
             t.expectEqual(next.groups.map(\.id), ["i3"])
             t.expect(ProductGallery.page(all, query { $0.starred = true }).groups.isEmpty, "nothing starred: nothing")
+        },
+        TestCase("m3: a card is starred alone; the starred view shows it and not its item's other cards, by when; the item's own star keeps them all") { t in
+            var one = made("notes", minutes: 1), other = made("preview", minutes: 2)
+            one.starredAt = R.at(70)
+            let a = C.row(ItemReview(products: [one, other]), id: "a", project: "shop")
+            let b = C.row(ItemReview(products: [made("pr", minutes: 3), made("csv", minutes: 4)], starredAt: R.at(60)), id: "b", project: "shop")
+            let plain = C.row(ItemReview(products: [made("x", minutes: 5)]), id: "c", project: "shop")
+            let rows = [a, b, plain].compactMap { $0 }
+            let stars = ProductGallery.stars(rows)
+            t.expectEqual(stars, ["a": R.at(70), "b": R.at(60)])
+            let page = ProductGallery.page(rows, query { $0.starred = true }, starred: stars)
+            t.expectEqual(page.groups.map(\.id), ["a", "b"])
+            t.expectEqual(page.groups.first?.products.map(\.id), ["notes"], "only the starred card of a")
+            t.expectEqual(page.groups.last?.products.map(\.id), ["csv", "pr"], "b starred whole")
+            t.expectEqual(ProductGallery.page(rows, query()).groups.first { $0.id == "a" }?.products.map(\.id), ["preview", "notes"], "unfiltered: every card")
+            t.expectEqual(ProductGallery(rows).groups.first { $0.id == "a" }?.products.first { $0.id == "notes" }?.starredAt, R.at(70), "the card knows its star")
+        },
+        TestCase("m3: a card says what it is: a preview, a pull request by their type; a file by its kind") { t in
+            func card(_ type: String, _ kind: String) -> String {
+                var p = made("p", minutes: 0)
+                p.type = type
+                p.kind = kind
+                return ProductGallery.cardKind(p)
+            }
+            t.expectEqual(card("preview_url", "link"), "Preview")
+            t.expectEqual(card("pull_request", "link"), "Pull request")
+            t.expectEqual(card("runtime_service", "link"), "Service")
+            t.expectEqual(card("branch", "link"), "Branch")
+            t.expectEqual(card("commit", "link"), "Commit")
+            t.expectEqual(card("artifact", "image"), "Picture")
+            t.expectEqual(card("document", "document"), "Document")
+            t.expectEqual(card("artifact", "sheet"), "Table")
+            t.expectEqual(card("artifact", "archive"), "Package")
+        },
+        TestCase("m3: cards three a row at the page's width, one when narrow, never none") { t in
+            t.expectEqual(MadeGrid.columns(width: 690), 3)
+            t.expectEqual(MadeGrid.columns(width: 900), 4)
+            t.expectEqual(MadeGrid.columns(width: 420), 2)
+            t.expectEqual(MadeGrid.columns(width: 150), 1)
+            t.expectEqual(MadeGrid.columns(width: 0), 1)
+            t.expectEqual(MadeGrid.rows(7, columns: 3), [[0, 1, 2], [3, 4, 5], [6]])
+            t.expectEqual(MadeGrid.rows(0, columns: 3), [])
         },
         // theirs: server/src/__tests__/company-artifacts-service.test.ts › companyArtifactsService › deduplicates work product attachments beyond the work product fetch window
         TestCase("company :565: a file that is also a product is one thing made, the newest") { t in

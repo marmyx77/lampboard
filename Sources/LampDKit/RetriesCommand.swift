@@ -18,7 +18,12 @@ public enum RetriesCommand {
         do {
             switch verb {
             case "on"?, "off"?:
-                try Store.open(paths, now: { now }).write { try $0.set(RetrySwitch.name, to: verb == "on" ? RetrySwitch.on : "off", by: "you") }
+                // Said again, it is the same word, at the moment it was first said: what was held after it, a
+                // retry lane spent while retries were on, is not taken up as what waited for the word (E-T10, D410).
+                let word = verb == "on" ? RetrySwitch.on : "off"
+                try Store.open(paths, now: { now }).write { tx in
+                    if try tx.setting(RetrySwitch.name) != word { try tx.set(RetrySwitch.name, to: word, by: "you") }
+                }
             case nil, "status"?: break
             default: return ("retries [on|off]", 2)
             }

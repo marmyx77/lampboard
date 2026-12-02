@@ -109,6 +109,75 @@ enum PocketRoadSuite {
             t.expectNil(ask.problem)
             t.expectEqual(P.goal(ProjectGoal(text: "Sell", measure: "orders", target: 200, current: 143, status: .achieved, updatedAt: now, revision: 3)).state, .achieved)
         },
+        TestCase("T-G05 lampd's refusal comes back to the Mac as lampd said it, not as a machine that did not answer") { t in
+            let home = NodeActionsSuite.temporaryHome()
+            defer { try? FileManager.default.removeItem(atPath: home) }
+            try? FileManager.default.createDirectory(atPath: home + "/.local/bin", withIntermediateDirectories: true)
+            let refusal = #"{"goal":{"goal":{"revision":3,"status":"active","text":"50 orders","updatedAt":"2026-12-01T10:00:00Z"},"id":"g","ok":false,"words":"the goal was changed meanwhile (revision 3, not 2); nothing was written"}}"#
+            let fake = "#!/bin/sh\ncat > \"$HOME/asked\"\nprintf '%s' '\(refusal)'\nexit 1\n"
+            _ = FileManager.default.createFile(atPath: home + "/.local/bin/lampd", contents: Data(fake.utf8), attributes: [.posixPermissions: 0o755])
+            let ask = TeamAsk.goal(GoalAsk(id: "g", .set, project: "shop", edit: .init(text: "50 orders", expect: 2)))
+            guard let script = TeamWire.askScript(ask) else { return t.fail("no script") }
+            let ran = NodeActionsSuite.sh(script, home: home).1
+            t.expectEqual(ran?.status, 0, "what lampd said is an answer, whatever its exit")
+            guard case .goal(let answer)? = ran.flatMap({ TeamWire.read(TeamAnswer.self, Data($0.output.utf8)) }) else { return t.fail(ran?.output ?? "nothing") }
+            t.expectEqual(answer.ok, false)
+            t.expectEqual(FileManager.default.contents(atPath: home + "/asked").flatMap { TeamWire.read(TeamAsk.self, $0) }, ask, "the ask, whole, on its input")
+            // What the person reads, and the goal read again: the next Save goes with revision 3.
+            let before = ProjectGoal(text: "50 orders", updatedAt: Date(timeIntervalSince1970: 0), revision: 2)
+            let stale = GoalSave.outcome(answer, said: nil, sent: 2, host: "box", before: before)
+            t.expectEqual(stale.goal?.revision, 3)
+            t.expect(stale.editing)
+            t.expectEqual(stale.problem, "lampd on box refused it: the goal was changed meanwhile (revision 3, not 2); nothing was written. The goal is read again above; Save writes yours over it.")
+            let wrong = GoalSave.outcome(GoalAnswer(id: "g", ok: false, words: "ghost is not a role of the project; nothing was written", goal: before), said: nil, sent: 2, host: "box", before: before)
+            t.expectEqual(wrong.problem, "lampd on box refused it: ghost is not a role of the project; nothing was written")
+            t.expectEqual(wrong.goal, before)
+            let silent = GoalSave.outcome(nil, said: "box did not answer", sent: 2, host: "box", before: before)
+            t.expectEqual(silent.problem, "box did not answer: nothing was saved.")
+            t.expect(silent.editing)
+            let saved = ProjectGoal(text: "50 orders", updatedAt: Date(timeIntervalSince1970: 0), revision: 3)
+            let done = GoalSave.outcome(GoalAnswer(id: "g", ok: true, goal: saved), said: nil, sent: 2, host: "box", before: before)
+            t.expectEqual(done.goal, saved)
+            t.expect(!done.editing)
+            t.expectNil(done.problem)
+            // A machine that is not reached, or a lampd that is not there, is said as such.
+            let gone = NodeActionsSuite.sh(TeamWire.askScript(ask) ?? "", home: home + "/nowhere").1
+            t.expect(gone?.output.contains("lampd") == true, gone?.output ?? "")
+        },
+        // theirs: server/src/__tests__/goal-parent-company-validation.test.ts › goal parent company validation › uses the same denial for missing parents on create and update without changing rows
+        TestCase("T-G05 a goal's parent travels with the ask; one that is not a project's name is refused before it goes") { t in
+            let ask = GoalAsk(.set, project: "shop", edit: .init(status: "planned", owner: "ceo", parent: "company"))
+            t.expectNil(ask.problem)
+            t.expectEqual(ask.change?.parent, "company")
+            t.expectEqual(ask.change?.status, .planned)
+            t.expectEqual(GoalAsk(.set, project: "shop", edit: .init(parent: "")).change?.parent, "", "empty: no parent")
+            t.expectEqual(GoalAsk(.set, project: "shop", edit: .init(parent: "../x")).problem, "a parent goal is another project's, by its folder's name")
+            t.expectEqual(GoalAsk(.set, project: "shop", edit: .init(parent: "shop")).problem, "a goal cannot be under itself")
+        },
+        TestCase("T-G05 m8: the Mac's goal card says the phone's words: sentence, number, of what, chip, bar, by when and who") { t in
+            let goal = ProjectGoal(text: "Sell enough to pay for one more person", measure: "orders a week", target: 200, current: 143, by: "2027-03-31",
+                                   owner: "director", updatedAt: Date(timeIntervalSince1970: 0), revision: 4)
+            let card = GoalSave.card(goal)
+            t.expectEqual(card.text, "Sell enough to pay for one more person")
+            t.expectEqual(card.current, "143")
+            t.expectEqual(card.of, "of 200 orders a week")
+            t.expectEqual(card.state, "Going")
+            t.expectEqual(card.tone, .info)
+            t.expectEqual(card.bar, 0.715)
+            t.expectEqual(card.foot, "by 31 March · director looks after it")
+            var reached = goal
+            reached.status = .achieved
+            t.expectEqual(GoalSave.card(reached).state, "Reached")
+            t.expectEqual(GoalSave.card(reached).tone, .good)
+            t.expectNil(GoalSave.card(ProjectGoal(text: "Open the second shop", updatedAt: Date(timeIntervalSince1970: 0))).bar, "no number: no bar")
+        },
+        TestCase("T-G05 m8: New number writes only the number, at the revision read; anything but a number is refused before it goes") { t in
+            let goal = ProjectGoal(text: "50 orders", measure: "orders", target: 50, current: 20, updatedAt: Date(timeIntervalSince1970: 0), revision: 3)
+            t.expectEqual(GoalSave.number("24", goal), .success(GoalAsk.Edit(current: "24", expect: 3)))
+            t.expectEqual(GoalSave.number(" 24.5 ", goal), .success(GoalAsk.Edit(current: "24.5", expect: 3)))
+            t.expectEqual(GoalSave.number("many", goal), .failure(.init(why: "A number.")))
+            t.expectEqual(GoalSave.number("", goal), .success(GoalAsk.Edit(current: "20", expect: 3)), "nothing written: the one that stands")
+        },
         TestCase("the asks travel as v1 writes them, and a word lampd does not know is refused") { t in
             let ask = TeamAsk.goal(GoalAsk(id: "g", .set, project: "shop", edit: .init(current: "5")))
             t.expectEqual(TeamWire.data(ask).flatMap { TeamWire.read(TeamAsk.self, $0) }, ask)

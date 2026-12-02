@@ -310,6 +310,23 @@ enum RoleHireSuite {
             t.expectEqual(entry(b, item)?.result, "Growth is in the team, tested and ready")
             t.expectEqual(words(b, item).count, 1, "nothing more is said of the failure")
         },
+        // theirs: server/src/modules/agent-lifecycle/adapters/approvals.ts#hireApprovalService at dadbc495 (one approval, its hire carried and settled)
+        bench("T-H05, the collaudo's red (02/12): its test failed, then `role retry` makes the role ready: the one yes is settled at once, no second yes asked") { t, b in
+            b.probe.fake(stderr: "The agent's program was not found", exit: 1)
+            let item = propose(b)
+            press(b, item)
+            t.expectEqual(hire(b, item)?.state, .failed)
+            t.expectEqual(entry(b, item)?.isOpen, true)
+            b.probe.fake(stdout: [RoleProbeSuite.initLine, RoleProbeSuite.hello])
+            b.later(5)
+            let retried = RoleCommand.ask(.retry, project: b.project, role: "growth", caller: .person, keeper: b.keeper)
+            t.expectEqual(retried.code, 0, retried.text)
+            t.expectEqual(b.role("growth")?.state, .ready)
+            t.expectEqual(entry(b, item)?.isOpen, false, "the proposal still waits for a yes after the retry")
+            t.expectEqual(entry(b, item)?.result, "Growth is in the team, tested and ready")
+            t.expect(b.keeper.proposed(b.project).isEmpty, "\(b.keeper.proposed(b.project))")
+            t.expectEqual(hire(b, item)?.state, .ready)
+        },
         bench("a yes that failed, then withdrawn and asked in other words: the next yes makes those") { t, b in
             let item = propose(b, payload.replacingOccurrences(of: "cto", with: "gone"))
             press(b, item)

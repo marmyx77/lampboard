@@ -37,6 +37,9 @@ enum ProductPreviewSuite {
             var picture = M.made("i", minutes: 0, file: "chart.png")
             picture.kind = ProductArt.Kind.image.rawValue
             t.expectEqual(ProductPreview.want(picture), .picture)
+            // «Made» draws a picture's thumbnail as the item's card does (m3), and no table's rows.
+            t.expectEqual(ProductPreview.thumbnail(picture), .picture)
+            t.expectNil(ProductPreview.thumbnail(table))
             var link = C.product("l", .active, url: "https://example.com/data.csv", kind: "sheet")
             link.file = nil
             t.expectNil(ProductPreview.want(link), "a link")

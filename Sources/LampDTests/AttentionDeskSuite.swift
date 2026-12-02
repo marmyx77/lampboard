@@ -72,7 +72,7 @@ enum AttentionDeskSuite {
                 try set("its command is not there: /opt/qa/run", 10)
                 try set("its command is not there: /opt/qa/run", 20)
                 t.expectEqual(cards(m, AttentionDesk.rolePrefix).map { $0.item.detail ?? "" }, ["its command is not there: /opt/qa/run"])
-                t.expectEqual(cards(m, AttentionDesk.rolePrefix).first?.item.step, "lampd role test --project shop --role qa")
+                t.expectEqual(cards(m, AttentionDesk.rolePrefix).first?.item.step, "lampd role clear --project shop --role qa", "its step is Paperclip's clear-error (T-L20)")
                 try set("its folder is gone", 30)
                 t.expectEqual(cards(m, AttentionDesk.rolePrefix).map { $0.item.detail ?? "" }, ["its folder is gone"])
                 try set(nil, 40)

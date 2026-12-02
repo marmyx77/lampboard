@@ -190,6 +190,47 @@ enum GoalSuite {
             t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: .init(text: "One", owner: "ghost"), caller: .person, now: now).code, 2)
             t.expectEqual(GoalCommand.set(paths: paths, project: "a", edit: .init(text: "One"), caller: .person, now: now).code, 0)
         },
+        // theirs: server/src/__tests__/goal-parent-company-validation.test.ts › goal parent company validation › keeps same-company team/task hierarchy and achieved updates usable
+        // theirs: server/src/__tests__/goal-parent-company-validation.test.ts › goal parent company validation › rejects a foreign parent update atomically and preserves the existing hierarchy
+        // theirs: server/src/__tests__/goal-parent-company-validation.test.ts › goal parent company validation › uses the same denial for missing parents on create and update without changing rows
+        home("T-G05 goal-parent-company-validation: a parent is another project's goal on this machine; kept across other changes, replaced, cleared; a missing one, itself or a circle refused and nothing written") { t, paths in
+            try teams(paths, ["a": ["ceo"], "b": [], "c": [], "d": []])
+            func set(_ project: String, _ edit: G.Edit) -> TeamCommand.Output { GoalCommand.set(paths: paths, project: project, edit: edit, caller: .person, now: now) }
+            t.expectEqual(set("b", .init(text: "Team")).code, 0)
+            t.expectEqual(set("c", .init(text: "Replacement", status: .achieved)).code, 0)
+            t.expectEqual(set("a", .init(text: "Task", parent: "b")).code, 0)
+            t.expectEqual(GoalStore(paths: paths).goal("a")?.parent, "b")
+            t.expectEqual(set("a", .init(text: "Checked", status: .achieved)).code, 0)
+            t.expectEqual(GoalStore(paths: paths).goal("a")?.parent, "b", "kept across the other fields")
+            t.expectEqual(GoalStore(paths: paths).goal("a")?.status, .achieved)
+            t.expectEqual(goalVerb(paths, ["set", "--project", "a", "--parent", "c"]).code, 0)
+            t.expectEqual(GoalStore(paths: paths).goal("a")?.parent, "c")
+            t.expectEqual(set("a", .init(text: "Title only")).code, 0)
+            t.expectEqual(GoalStore(paths: paths).goal("a")?.parent, "c")
+            t.expectEqual(set("a", .init(parent: "")).code, 0)
+            t.expectNil(GoalStore(paths: paths).goal("a")?.parent)
+            let missing = "ghost has no goal on this machine: a parent goal is another project's; nothing was written"
+            t.expectEqual(set("a", .init(text: "Must not change", parent: "ghost")).text, missing)
+            t.expectEqual(set("d", .init(text: "Must not exist", parent: "ghost")).text, missing)
+            t.expectEqual(GoalStore(paths: paths).goal("a")?.text, "Title only")
+            t.expectNil(GoalStore(paths: paths).goal("d"))
+            t.expectEqual(set("a", .init(parent: "a")).text, "a goal cannot be under itself; nothing was written")
+            t.expectEqual(set("a", .init(parent: "b")).code, 0)
+            t.expectEqual(set("b", .init(parent: "a")).text, "a is under b already: a goal cannot be under its own; nothing was written")
+            t.expectNil(GoalStore(paths: paths).goal("b")?.parent)
+            // From the Mac: the ask, as the person.
+            let answer = TeamAskDesk(paths: paths, caller: .person).goal(GoalAsk(.set, project: "a", edit: .init(status: "planned", owner: "ceo", parent: "c")))
+            t.expectEqual(answer.ok, true, answer.words ?? "")
+            t.expectEqual(answer.goal?.parent, "c")
+            t.expectEqual(answer.goal?.owner, "ceo")
+            t.expectEqual(answer.goal?.status, .planned)
+            // A stale save is refused with lampd's words, and the answer carries the goal as it is now.
+            let stale = TeamAskDesk(paths: paths, caller: .person).answer(.goal(GoalAsk(id: "s", .set, project: "a", edit: .init(text: "Old", expect: 1))))
+            guard case .goal(let refused)? = TeamWire.data(stale).flatMap({ TeamWire.read(TeamAnswer.self, $0) }) else { return t.fail("\(stale)") }
+            t.expectEqual(refused.ok, false)
+            t.expect(refused.words?.hasPrefix("the goal was changed meanwhile (revision ") == true, refused.words ?? "")
+            t.expectEqual(refused.goal?.revision, GoalStore(paths: paths).goal("a")?.revision)
+        },
         home("goal set and show: kept in the node's own file, the other projects untouched") { t, paths in
             try teams(paths, ["a": [], "b": []])
             t.expectEqual(GoalCommand.show(paths: paths, project: "a", json: false).code, 3)

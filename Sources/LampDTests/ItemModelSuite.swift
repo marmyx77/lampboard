@@ -116,6 +116,29 @@ enum ItemModelSuite {
             t.expect(texts(box, 2).last?.contains("Pictures: ") == true, "an answer's pictures too")
         },
 
+        // theirs: server/src/services/attention.ts#issueImageMap at dadbc495: an issue's image attachments, oldest first, at most three
+        TestCase("A-A26 the pictures attached to an item on this machine are on its row, oldest first, at most three; the names it asks for are not") { t in
+            let h = A.home()
+            guard let id = ask(h, ["--ask-file", "front.png"]) else { return t.fail("no item") }
+            let files = ItemFiles(paths: h.paths, free: room)
+            func row() -> RegistroInboxJSON.RowPayload? {
+                RegistroInboxJSON.payload(ItemReach.inbox(paths: h.paths, state: h.store.state(), now: t0 + 9, heartbeat: t0 + 9)).rows.first { $0.id == id }
+            }
+            t.expectNil(row()?.facts?.pictures, "a name asked of the person is no picture")
+            var kept: [String] = []
+            for n in 0..<4 {
+                guard let file = try? files.store(png + Data([UInt8(n)]), item: id, name: "p\(n).png") else { return t.fail("not kept") }
+                kept.append(file.id)
+                try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000 + Double(n) * 10)],
+                                                       ofItemAtPath: h.paths.stateDirectory + "/registro-files/\(id)/\(file.id)")
+            }
+            t.expectEqual(row()?.facts?.pictures?.map(\.id), Array(kept.prefix(3)))
+            t.expectEqual(row()?.facts?.pictures?.first?.type, "image/png")
+            t.expectEqual(row()?.facts?.pictureCount, 4)
+            // What a message said of one names it there.
+            t.expectNil(D.press(h, RegistroAction(item: id, verb: .say, text: "Look", files: [kept[1]]), at: t0 + 2))
+            t.expectEqual(row()?.facts?.images?[0], kept[0])
+        },
         TestCase("The guard lets an agent resolve and speak, and nothing else it did not; the courier names both commands everywhere") { t in
             let h = A.home()
             guard let box = A.FakeBox(path: h.socket) else { return t.fail("no fake box") }

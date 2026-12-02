@@ -85,11 +85,19 @@ public struct InboxList: Sendable {
     public static func comesLines(_ row: Row) -> [(title: String, detail: String)] {
         comes(row).map { evidence in
             guard evidence.label == Self.blockedByRun else {
-                return (evidence.title, [evidence.label, evidence.detail].compactMap { $0 }.joined(separator: ", "))
+                return (evidence.title, [evidence.label, evidence.detail.flatMap(Self.evidenceLine)].compactMap { $0 }.joined(separator: ", "))
             }
             let work = evidence.title.replacingOccurrences(of: #" holds \d+ pieces? of work$"#, with: "", options: .regularExpression)
             return (work + " waits for it", "Blocker, goes on when it passes")
         }
+    }
+
+    /// An evidence's detail as the mock's small line says it (A-A22): its first line, its bullet
+    /// away, never the terminal's instructions for a form the app draws; nil when nothing is left.
+    static func evidenceLine(_ detail: String) -> String? {
+        let first = RequestTerminal.without(detail).split(whereSeparator: \.isNewline).lazy
+            .map { $0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "·•☐☑-"))) }.first { !$0.isEmpty }
+        return first
     }
 
     /// lane 8's label for a blocker card under a failed run (`AttentionObligation.label`).
@@ -234,7 +242,11 @@ public struct InboxList: Sendable {
 
     /// The badge: all of To do, whatever is being looked at.
     public var todoCount: Int { rows.filter(asks).count }
-    public var stuckCount: Int { rows.filter { view($0) == .waiting && group($0) == .stuck }.count }
+    public var stuckCount: Int { rows.filter { view($0) == .waiting && group($0) == .stuck && !Self.kept($0) }.count }
+
+    /// An answer with nobody to send it to: kept on its machine for whoever asked, as Paperclip keeps
+    /// an answer, and never «did not arrive» (Mac round, 01/12/2026).
+    public static func kept(_ row: Row) -> Bool { row.group == .stuck && row.facts?.route?.kind == ItemRoute.State.none }
     public var waitingCount: Int { rows.filter { view($0) == .waiting }.count + uncarried }
 
     public var tabs: [Tab] {
@@ -362,7 +374,8 @@ public struct InboxList: Sendable {
         }
         let check = waiting(.check), later = waiting(.later).sorted { ($0.backAt ?? .distantFuture) < ($1.backAt ?? .distantFuture) }
         let quiet = rows.filter { view($0) == .waiting && folded($0) && inProject($0) }
-        add("stuck", "Did not arrive", "", tone: .bad, waiting(.stuck))
+        add("stuck", "Did not arrive", "", tone: .bad, waiting(.stuck).filter { !Self.kept($0) })
+        add("kept", "Kept, nobody to send it to", "", waiting(.stuck).filter(Self.kept))
         let agent = waiting(.agent).filter { !folded($0) }
         add("agent", "With an agent", "\(agent.count)", agent)
         add("goeson", "Goes on by itself", "not counted", goingOn)
@@ -557,7 +570,7 @@ extension InboxList {
             let signals = row.facts?.signals?.count ?? 0
             if signals > 0 { under += " · \(signals + 1) signals, one cause" }
             else if row.count > 1 { under += " · ×\(row.count)" }
-            if let pictures = row.facts?.images?.count { under += " · \(pictures) picture\(pictures == 1 ? "" : "s")" }
+            if let pictures = row.facts?.pictureCount ?? row.facts?.pictures?.count ?? row.facts?.images?.count { under += " · \(pictures) picture\(pictures == 1 ? "" : "s")" }
             let right = right(row, words)
             var line = Line(icon: row.goesOn && looking.view == .waiting ? .wait : icon(row), said: nil, under: under, right: fresh ? "new reply" : right.text,
                             tone: fresh ? .good : right.tone, gone: false, new: row.isNew(now: now, calendar: calendar),
@@ -572,7 +585,7 @@ extension InboxList {
                 let who = name.map { $0 == row.project ? "" : " · \($0)" } ?? ""
                 return Line(icon: .wait, said: nil, under: row.project + account + who, right: "unverified", tone: .plain, gone: false)
             }
-            let stuck = group(row) == .stuck
+            let stuck = group(row) == .stuck && !Self.kept(row)
             return Line(icon: stuck ? .know : .wait, said: local[row.id]?.say.text ?? row.lastWords, under: (name ?? row.project) + account,
                         right: travel(row), tone: stuck ? .bad : .plain, gone: false)
         case .runs:
@@ -613,6 +626,7 @@ extension InboxList {
     private func travel(_ row: Row) -> String {
         if let held = local[row.id], held.travels { return held.stage == .sent ? "sent" : "sending" }
         if folded(row) { return "no word back" }
+        if Self.kept(row) { return "kept" }
         switch row.facts?.trip?.kind {
         case .sent?: return "sent"
         case .delivered?: return "delivered"

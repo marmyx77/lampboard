@@ -26,6 +26,9 @@ public struct ItemRoute: Codable, Sendable, Hashable {
     public var folder: String?
     /// For `none`: why, in a clause.
     public var why: String?
+    /// A run of it is going now, though its conversation is not one the words reach at once
+    /// (Mac round, 02/12): never said «not running» then.
+    public var running: Bool?
 
     public init(_ state: State, name: String, session: String? = nil, folder: String? = nil, why: String? = nil) {
         self.state = state.rawValue
@@ -41,6 +44,7 @@ public struct ItemRoute: Codable, Sendable, Hashable {
     public var sentence: String {
         switch kind {
         case .live: return "Goes into \(name), running now."
+        case .rest where running == true, .wake where running == true: return "\(name) is running a task now: it gets this when it next starts."
         case .rest: return "\(name) is not running: it gets this when it starts."
         case .wake: return "\(name) gets this when it is next started."
         case .none: return "Nobody to write to yet: \(why ?? "no conversation is known")."
@@ -105,7 +109,7 @@ public struct ItemDelivery: Codable, Sendable, Hashable {
         switch route.kind {
         case .none: return said(patience, "Nobody to send it to: \(route.why ?? "no conversation is known").")
         case .live: return said(patience, trip.note ?? "\(route.name) is running and has not taken it yet.")
-        case .rest: return said(restPatience, trip.note ?? "\(route.name) is not running. It goes when it starts.")
+        case .rest: return said(restPatience, trip.note ?? (route.running == true ? "\(route.name) is running a task now. It goes when it next starts." : "\(route.name) is not running. It goes when it starts."))
         case .wake: return said(wakePatience, trip.note ?? "\(route.name) gets it when it is next started.")
         }
     }

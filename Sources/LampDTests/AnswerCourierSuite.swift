@@ -262,6 +262,25 @@ enum AnswerCourierSuite {
             _ = try? RegistroRound(paths: h.paths).run(now: t0 + 360)
             t.expectEqual(box.settle(3).count, 2, "once")
         },
+        TestCase("A role whose run is going is said running, never «not running» (Mac round, 02/12)") { t in
+            let h = home()
+            ItemDeskSuite.teams(h, session: nil)
+            guard let asked = ItemDeskSuite.new(h, ["--kind", "question", "--project", "shop", "--role", "builder", "--title", "Put these away?"]) else { return t.fail("not written") }
+            func route() -> ItemRoute? {
+                let state = h.store.state()
+                return state[asked].map { ItemReach(paths: h.paths, state: state).route($0) }
+            }
+            func task(_ id: String, _ phase: TaskRunRecord.Phase, session: String) throws {
+                try TaskLedger(paths: h.paths).write(
+                    tasks: [TaskRecord(id: id, spec: RunSuite.spec(h.paths, id), origin: .auto, team: .init(project: "shop", role: "builder"), status: .ready, at: t0)],
+                    runs: [TaskRunRecord(task: id, run: 1, unit: "u", phase: phase, at: t0, account: "a", session: session)])
+            }
+            try? task("old", .finished, session: "s-old")
+            t.expectEqual(route()?.sentence, "builder is not running: it gets this when it starts.")
+            try? task("now", .started, session: "s-now")
+            t.expectEqual(route()?.running, true)
+            t.expectEqual(route()?.sentence, "builder is running a task now: it gets this when it next starts.")
+        },
         TestCase("Where it goes is asked at that moment, and said the same by the page, show and the courier") { t in
             let h = home()
             ItemDeskSuite.teams(h, session: nil)
