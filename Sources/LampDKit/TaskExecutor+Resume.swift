@@ -34,13 +34,9 @@ extension TaskExecutor {
         record.at = now
         let scope = WakeDesk.Scope.of(record)
         return launch(record, now: now, attaching: { tx, run in
-            var told = 0
-            for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) where byPerson || WakeDesk.hold(wake) != .stoppedByPerson { try WakeDesk.attach(tx, wake, to: run.id); told += 1 }
-            // What it waited on, told with it; read again when it starts. A role's task started again with
-            // nothing waiting is still woken by the person, and said so: its words are written then, and a
-            // fresh session is told what it follows (E-S7; the live box on 32d5c643 read only the contract).
-            let items = known.waitingOn.isEmpty && told == 0 && known.team != nil ? [known.item] : known.waitingOn.map(Optional.some)
-            for item in items {
+            for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) where byPerson || WakeDesk.hold(wake) != .stoppedByPerson { try WakeDesk.attach(tx, wake, to: run.id) }
+            // What it waited on, told with it; read again when it starts.
+            for item in known.waitingOn {
                 let wake = WakeDesk.make(scope, .taskResumed, source: .onDemand, item: item, by: byPerson ? .person : .lampd, "task resume", at: tx.at)
                 try tx.insert(wake)
                 try WakeDesk.attach(tx, wake, to: run.id)

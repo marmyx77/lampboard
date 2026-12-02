@@ -48,8 +48,10 @@ extension WakeDesk {
         guard let team = record.team else { return }
         let scope = Scope.of(record)
         let before = try Self.wakes(tx, of: run.id, [.queued])
-        // A run started by hand, with no wake of its own, keeps the words it was given.
-        guard !before.isEmpty else { return }
+        // A run started by hand, with no wake of its own, keeps the words it was given; begun fresh after
+        // another session (the person's task resume past its runs), it is written them, told what it follows
+        // (E-S7; the live box on 32d5c643 read only the contract).
+        guard !before.isEmpty || (footing.session == nil && footing.note != nil) else { return }
         let isDirector = Self.isDirector(paths, scope)
         // A run about one piece of work reads that: the digest waits for its own.
         var footing = footing
