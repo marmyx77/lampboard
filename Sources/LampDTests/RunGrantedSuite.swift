@@ -333,6 +333,42 @@ enum RunGrantedSuite {
             t.expectEqual(less?.run?.skills, ["notes"])
             t.expectEqual(role(p, ex, id: "k3", prompt: "You are qa.", role: "builder")?.run?.skills ?? [], [], "another role's are not its own")
         },
+        TestCase("E-E10: a skill given whose files went is said where the run is read — a warning in its log, an event of its own — and on its role's page; the run goes on (execute.ts:551-566, grok-local-skill-sync.test.ts:28)") { t in
+            // theirs: server/src/__tests__/grok-local-skill-sync.test.ts › grok local skill sync › tracks unavailable desired Grok skills as missing without persistent install state
+            let p = H.home()
+            var ex = H.executor(p)
+            ex.circuit()
+            _ = SkillVerbSuite.new(p, "Audit", "audit", "Audit it.")
+            _ = SkillVerbSuite.new(p, "Notes", "notes", "Keep notes.")
+            for skill in ["audit", "notes"] { t.expectEqual(SkillVerbSuite.run(p, ["skill", "assign", "--role", "shop/qa", "--mode", "add", skill]).code, 0, skill) }
+            let whole = SkillStore(paths: p).roleSkills("shop", "qa")
+            t.expectEqual(whole.skills.map(\.state), ["configured", "configured"])
+            t.expectEqual(whole.warnings, [])
+            if let audit = SkillVerbSuite.shelf(p).find("audit") { try? FileManager.default.removeItem(atPath: SkillStore(paths: p).folder(audit.hash)) }
+            let less = role(p, ex, id: "m1", prompt: "You are qa.")
+            t.expectEqual(less?.outcome, .pass, "it fails nothing")
+            t.expectEqual(less?.run?.skills, ["notes"])
+            let page = try? RunLogReader(paths: p).page(RunLogQuery(run: "m1#1"), now: Date()).get()
+            let warned = page?.entries.filter { $0.kind == .note && $0.text.hasPrefix("Warning: the skill «audit»") }.map(\.text) ?? []
+            t.expectEqual(warned, ["Warning: the skill «audit» is given to this role but was not mounted on this run (has no files on lampd's shelf any more (version 1)); the run goes on without it"],
+                          "in its log: \(page?.entries.map(\.text) ?? [])")
+            let events = (try? Store.open(p).read { try $0.query("SELECT payload FROM runEvents WHERE run = ? AND kind = ?", [.text("m1#1"), .text("skill.missing")]) }) ?? []
+            t.expectEqual(events.count, 1, "an event of its own")
+            t.expect(events.first?.description.contains("audit") == true, "\(events)")
+            // The role's page: the one that went is missing, with why, and warned of.
+            let shown = SkillStore(paths: p).roleSkills("shop", "qa")
+            t.expectEqual(shown.skills, [SkillStore.RoleSkill(name: "audit", version: 1, state: "missing", detail: "has no files on lampd's shelf any more (version 1)"),
+                                         SkillStore.RoleSkill(name: "notes", version: 1, state: "configured", detail: nil)])
+            t.expectEqual(shown.warnings, ["the skill «audit» is given to this role but its files are unavailable, so its runs go on without it (it has no files on lampd's shelf any more (version 1))"])
+            // One the shelf no longer has at all is missing too, never dropped.
+            _ = try? SkillStore(paths: p).update { $0.roles["shop/qa", default: []].append("kept/gone-one") }
+            t.expect(SkillStore(paths: p).roleSkills("shop", "qa").skills.contains(SkillStore.RoleSkill(name: "gone-one", version: nil, state: "missing", detail: "is not on lampd's shelf any more")))
+            let gone = role(p, ex, id: "m2", prompt: "You are qa.")
+            t.expectEqual(gone?.outcome, .pass)
+            t.expect(gone?.run?.skillsMissing?.contains("gone-one: is not on lampd's shelf any more") == true, "\(gone?.run?.skillsMissing ?? [])")
+            // A role given nothing that went has nothing to warn of.
+            t.expectEqual(SkillStore(paths: p).roleSkills("shop", "builder").warnings, [])
+        },
         TestCase("T-S10: a carried skill given and never kept is written from its text and reaches the run; one whose files went is said, not dropped; an agent that takes none is said to lack them") { t in
             // theirs: server/src/__tests__/company-skills-service.test.ts › companySkillService.list › materializes source-missing company skills from the stored markdown during runtime listing
             // theirs: server/src/__tests__/company-skills-service.test.ts › companySkillService.list › surfaces a failed runtime materialization as a missing entry instead of dropping the skill
@@ -411,7 +447,7 @@ enum RunGrantedSuite {
             t.expectNil(RunBundle.prepare(instructions: "x", skills: [], in: root + "/bundles").folder)
         },
 
-        TestCase("E-E7: a conversation that is gone starts again with the whole of what it is told") { t in
+        TestCase("E-E7: a conversation that is gone starts again with the whole of what it is told; the resume it tried first was not told it again (E-E1)") { t in
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › passes --append-system-prompt-file on a fresh session when instructionsFile is set
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › rebuilds the combined instructions file when an unknown resumed session falls back to fresh
             let p = H.home()
@@ -419,7 +455,7 @@ enum RunGrantedSuite {
             let r = role(p, ex, id: "h1", session: FakeClaude.session, prompt: "You are qa.", body: "printf '%s\\n' \"$*\" >> '\(p.home)/both'\n" + H.resumes(FakeClaude.say(H.unknown)))
             t.expectEqual(r?.outcome, .pass)
             let both = ((try? String(contentsOfFile: p.home + "/both", encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
-            t.expect(both.count == 2 && both.allSatisfy { $0.contains("--append-system-prompt You are qa.") } && both[0].contains("--resume") && !both[1].contains("--resume"), both.joined(separator: "|"))
+            t.expect(both.count == 2 && !both[0].contains("--append-system-prompt") && both[1].contains("--append-system-prompt You are qa.") && both[0].contains("--resume") && !both[1].contains("--resume"), both.joined(separator: "|"))
             // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › commandNotes reports injection on a fresh session with instructionsFile
             t.expectEqual(r?.run?.invocation?.arguments.suffix(2), ["--append-system-prompt", "<11 characters>"])
         },

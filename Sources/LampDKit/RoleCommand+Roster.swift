@@ -11,6 +11,8 @@ extension RoleCommand {
         let startable: Bool, why: String?, warning: String?, chain: [RoleChain.Link], actions: [RoleRoster.Offered]
         let mayBeAssigned: Bool, notAssigned: String?, may: RoleSwitches.State
         let settings: [String: String]
+        /// The skills lampd's shelf gives it, each mounted on its runs or missing, and a warning for each missing (E-E10).
+        let skillsGiven: [SkillStore.RoleSkill], skillWarnings: [String]
     }
 
     static func shown(_ standing: RoleStanding, members: [RoleChain.Member], paths: LampDPaths) throws -> Shown {
@@ -27,6 +29,7 @@ extension RoleCommand {
             settings["every"] = s.every.map(String.init)
             settings["tokens"] = s.tokens.map(String.init)
         }
+        let given = SkillStore(paths: paths).roleSkills(standing.project, standing.role)
         return Shown(project: standing.project, role: standing.role, name: role?.name, title: role?.title, reportsTo: role?.reportsTo, skills: role?.skills ?? [],
                      agent: role?.settings.agent.rawValue, account: team?.account, state: standing.state.rawValue, status: standing.status.rawValue,
                      holds: holds.map(\.rawValue), version: standing.version, error: standing.error,
@@ -34,7 +37,8 @@ extension RoleCommand {
                      startable: answer.goes, why: answer.goes ? nil : answer.words, warning: eligibility.health.warning, chain: eligibility.health.chain,
                      actions: RoleRoster.actions(state: standing.state, holds: holds, error: standing.error, gate: answer.goes ? nil : answer.words),
                      mayBeAssigned: eligibility.mayBeAssigned, notAssigned: eligibility.assignmentRefusal(),
-                     may: try RoleSwitches.state(paths: paths, project: standing.project, role: standing.role), settings: settings)
+                     may: try RoleSwitches.state(paths: paths, project: standing.project, role: standing.role), settings: settings,
+                     skillsGiven: given.skills, skillWarnings: given.warnings)
     }
 
     public static func show(project: String, role: String, json: Bool, keeper: RoleKeeper) -> TeamCommand.Output {
@@ -50,6 +54,7 @@ extension RoleCommand {
             if let badge = found.badge { lines.append("  \(badge.label)\(badge.detail.map { ". " + $0 } ?? "")\(badge.retry.map { " " + $0 } ?? "")") }
             lines.append("  " + found.chain.map(\.slug).joined(separator: " → ") + " → you")
             if let warning = found.warning { lines.append("  ! " + warning) }
+            found.skillWarnings.forEach { lines.append("  ! " + $0) }
             if let why = found.why { lines.append("  not started: " + why) }
             lines.append("  " + found.actions.map { $0.action.rawValue + ($0.why.map { " (\($0))" } ?? "") }.joined(separator: ", "))
             return .init(text: lines.joined(separator: "\n"), code: 0)

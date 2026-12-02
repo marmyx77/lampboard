@@ -124,11 +124,15 @@ enum RunInvocationSuite {
             t.expect(!TaskContract.json(r!).contains("opaque-inherited-value"), "and never by value")
         },
 
-        TestCase("appendSystemPrompt: passed on every start, fresh and resumed, kept by its length, and a session given another text is left for a fresh one") { t in
+        TestCase("E-E1, A-M03: appendSystemPrompt passed on a fresh session only, never on a resumed one (claude-local-execute.test.ts:509, :543), kept by its length, and a session given another text is left for a fresh one") { t in
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › passes --append-system-prompt-file on a fresh session when instructionsFile is set
+            // theirs: server/src/__tests__/claude-local-execute.test.ts › claude execute › omits --append-system-prompt-file on a resumed session even when instructionsFile is set
             let words = "You are the director of shop.\n--never push, and token=abcdef0123456789 stays here."
             var asked = spec(session: FakeClaude.session)
             asked.appendSystemPrompt = words
-            t.expectEqual(argv(asked), fixed + ["--resume", FakeClaude.session, "--append-system-prompt", words])
+            t.expectEqual(argv(asked), fixed + ["--resume", FakeClaude.session], "resumed: the session has them already")
+            asked.session = "not-a-claude-session"
+            t.expectEqual(argv(asked).suffix(2), ["--append-system-prompt", words], "a session that is not resumed is a fresh one, and is given them")
             asked.session = nil
             t.expectEqual(argv(asked).suffix(2), ["--append-system-prompt", words])
             t.expectEqual(RunInvocation.kept(argv(asked)).suffix(2), ["--append-system-prompt", "<\(words.count) characters>"])
@@ -150,7 +154,8 @@ enum RunInvocationSuite {
             t.expectEqual(ex.ledger.snapshot().lastRun("a1")?.evidence?.systemPrompt, SystemPrompt.fingerprint(words), "its fingerprint is on the row")
             let same = run("a2", first?.session, words)
             t.expectEqual(same?.session, first?.session, "the same text: the session goes on")
-            t.expect(passed().contains("--resume") && passed().contains("--append-system-prompt"), "and is given it again, for after a compaction")
+            t.expect(passed().contains("--resume") && !passed().contains("--append-system-prompt"), "and is not given it again: it is in the session (E-E1, A-M03)")
+            t.expectEqual(ex.ledger.snapshot().lastRun("a2")?.evidence?.systemPrompt, SystemPrompt.fingerprint(words), "the resumed run still says which text its session holds")
             t.expectNil(same?.run?.replacedSession)
             let changed = run("a3", first?.session, words + " And never deploy.")
             t.expect(changed?.session != first?.session && changed?.session != nil, "another text: a fresh one")
@@ -174,6 +179,18 @@ enum RunInvocationSuite {
             t.expectEqual(ex.nextSession(of: role, prompt: words).session, FakeClaude.fresh)
             t.expectNil(ex.nextSession(of: role, prompt: "other").session)
             t.expectEqual(ex.nextSession(of: role, prompt: "other").left, FakeClaude.fresh, "for its handoff")
+            // A resumed session found dead is begun again inside the run: that fresh start is given them.
+            let dead = FakeClaude.write(in: p.home, "printf '%s\\0' \"$@\" >> '\(p.home)/starts'; printf '\\036' >> '\(p.home)/starts'\n"
+                + "case \"$*\" in *--resume*) echo 'No conversation found with session ID: \(FakeClaude.session)' >&2; exit 1;; esac\n"
+                + FakeClaude.say(FakeClaude.result("Done.", session: FakeClaude.fresh)))
+            var again = TaskSpec(id: "a6", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "Tidy the notes.", session: FakeClaude.session)
+            again.appendSystemPrompt = words
+            _ = ex.start(again, origin: .person, now: Date())
+            let healed = ex.exec(id: "a6", run: 1, process: LiveTaskProcess(), claude: dead, home: p.home)
+            let starts = ((try? String(contentsOfFile: p.home + "/starts", encoding: .utf8)) ?? "").split(separator: "\u{1E}").map { $0.split(separator: "\0").map(String.init) }
+            t.expectEqual(healed?.session, FakeClaude.fresh, healed?.failure?.detail ?? "")
+            t.expectEqual(starts.map { $0.contains("--resume") }, [true, false], "resumed, then begun again")
+            t.expectEqual(starts.map { $0.contains("--append-system-prompt") }, [false, true], "only the fresh start is given them")
         },
     ])
 }
