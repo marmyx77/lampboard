@@ -171,7 +171,7 @@ final class HubInboxFeed: ObservableObject {
         if !hides.isEmpty { hides.tick(now) }
         // Another list, or nobody's hand on this one for a while: it takes its new order.
         if attention.show(listKey, now: now) != nil || attention.tick(now: now) != nil { pin = nil }
-        var list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), local: drafts.local, hides: hides, looking: looking,
+        var list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), blocked: InboxList.blocked(machines), local: drafts.local, hides: hides, looking: looking,
                              now: now, pin: pin)
         // From the cards' own cache: a form is read again only when it, or what is marked on it, changed.
         var words: [String: String] = [:]
@@ -262,6 +262,8 @@ final class HubInboxFeed: ObservableObject {
 
     func show(_ view: ItemPlace.View) {
         var next = looking
+        // Each view keeps its own place (A-U08).
+        next.leave()
         next.view = view
         next.sticky = nil
         looking = next
@@ -269,7 +271,8 @@ final class HubInboxFeed: ObservableObject {
         picking = false
         if view == .done { done.ask(looking, machines) }
         if view == .waiting { done.askBlocked(machines) }
-        if !list.listed.contains(where: { $0.id == looking.chosen }) { choose(list.listed.first?.id) }
+        let back = looking.back(list.listed.map(\.id))
+        if back != looking.chosen { choose(back) }
     }
 
     /// Only this project's items, until «All».

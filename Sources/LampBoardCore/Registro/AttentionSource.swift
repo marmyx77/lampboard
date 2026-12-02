@@ -164,17 +164,24 @@ public enum DoneOutcome: String, Codable, Sendable, CaseIterable {
 extension RegistroInbox {
     /// Somebody's work that is stopped and is with somebody (A-U13): in no section, asked by the page.
     public static func blocked(_ entry: RegistroState.Entry, context: Context) -> Row? {
-        guard entry.isOpen, entry.item.kind == .blocked, entry.archive == nil,
-              row(entry, context, route: nil) == nil || entry.item.waiting != nil && !entry.item.gesture else { return nil }
+        guard isBlocked(entry, context) else { return nil }
         let route = context.route(entry)
         let item = entry.item
         var row = Row(id: item.id, section: .history, mark: .grey, title: PlainText.line(item.title), project: item.owner.project, account: item.account,
                       count: entry.count, phase: nil, deadline: item.deadline, directorUnseen: false, directorNote: entry.directorNote,
                       ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil, detail: item.detail, options: [], actClass: nil, actParts: [],
                       via: item.source.via, kind: item.kind, verified: false)
-        row.facts = ItemFacts.of(entry, row: row, context, route: route, trip: ItemTrip.of(entry, route: route, now: context.now))
+        // Dressed as a card in To do is: its words, its pictures, who has it now (A-A26).
+        dress(&row, entry, context, route: route)
+        row.section = .history
         row.place = ItemPlace(ItemAsk.of(item), .blocked, .blocked)
         return row
+    }
+
+    /// Somebody's work that is stopped and listed by Waiting's page, not by a section.
+    static func isBlocked(_ entry: RegistroState.Entry, _ context: Context) -> Bool {
+        entry.isOpen && entry.item.kind == .blocked && entry.archive == nil
+            && (row(entry, context, route: nil) == nil || entry.item.waiting != nil && !entry.item.gesture)
     }
 }
 

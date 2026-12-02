@@ -161,6 +161,7 @@ public struct RegistroInbox: Sendable {
             }
         }
         rows = Self.sorted(out)
+        blocked = state.all.filter { Self.isBlocked($0, context) }.count
         relate(state)
         let joined = AttentionInbox.join(rows + more, state: state)
         (rows, more) = (Array(joined.prefix(rows.count)), Array(joined.dropFirst(rows.count)))
@@ -198,6 +199,8 @@ public struct RegistroInbox: Sendable {
     /// their director first: counted in the line under the headline.
     public private(set) var checking = 0
     public private(set) var pending = 0
+    /// Stopped work with somebody on it: Waiting's page lists it, the machine counts it (A-U08).
+    public private(set) var blocked = 0
 
     public func section(_ section: Section) -> [Row] { rows.filter { $0.section == section } }
 
@@ -225,7 +228,7 @@ public struct RegistroInbox: Sendable {
 
     // MARK: - One entry
 
-    private static func dress(_ row: inout Row, _ entry: RegistroState.Entry, _ context: Context, route: ItemRoute?, state: RegistroState? = nil) {
+    static func dress(_ row: inout Row, _ entry: RegistroState.Entry, _ context: Context, route: ItemRoute?, state: RegistroState? = nil) {
         let trip = ItemTrip.of(entry, route: route, now: context.now)
         let asked = context.request(entry).flatMap { Engine.RequestKind(rawValue: $0.kind) }
         row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live, withAgent: entry.isOpen && context.withAgent(entry),
@@ -239,7 +242,10 @@ public struct RegistroInbox: Sendable {
         if case .role(let key) = audience.who { row.facts?.audience = key }
         row.facts?.excerpt = AttentionExcerpt.of(entry.item.detail)
         row.facts?.task = context.task(entry)
-        if let place = context.escalation(entry) { row.facts?.passedUp = EscalationLine.words(place, from: entry.item.owner.role) }
+        if let place = context.escalation(entry) {
+            row.facts?.passedUp = EscalationLine.words(place, from: entry.item.owner.role)
+            row.facts?.passedTo = place.role
+        }
         // Its real pictures, never the names it asks of the person (A-A26).
         let pictures = Self.pictures(entry, kept: context.files(entry))
         let drawn = Array(pictures.prefix(AttentionExcerpt.images))
@@ -488,6 +494,8 @@ public enum RegistroInboxJSON {
         /// Minutes the person was told they take.
         public var minutes = 0
         public var stuck = 0, agent = 0, check = 0, later = 0
+        /// Stopped work with somebody on it, listed by Waiting's page; nil from a `lampd` before it (A-U08).
+        public var blocked: Int?
         public init() {}
 
         /// The badge: all of To do.
@@ -515,6 +523,7 @@ public enum RegistroInboxJSON {
             var out = a
             out.decide += b.decide; out.do += b.do; out.know += b.know; out.minutes += b.minutes
             out.stuck += b.stuck; out.agent += b.agent; out.check += b.check; out.later += b.later
+            if a.blocked != nil || b.blocked != nil { out.blocked = (a.blocked ?? 0) + (b.blocked ?? 0) }
             return out
         }
     }
@@ -566,7 +575,8 @@ public enum RegistroInboxJSON {
         let carried = Set(kept.map(\.id))
         let waiting = inbox.rows.filter { $0.section == .history && $0.place?.view == ItemPlace.View.waiting.rawValue && !carried.contains($0.id) }
         let all = kept.map(row) + (inbox.more + waiting).map(row)
-        let counts = Counts(all)
+        var counts = Counts(all)
+        counts.blocked = inbox.blocked > 0 ? inbox.blocked : nil
         // What is folded goes last, and past the bound it is asked by the page.
         let old = waiting.filter { $0.place?.folded != true } + waiting.filter { $0.place?.folded == true }
         let rows = fit(kept.map(row)), more = fit((inbox.more + old.prefix(waitingCarried)).map(row))

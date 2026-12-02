@@ -33,6 +33,8 @@ public enum InboxBlocked {
     /// «Waits for you: Payment keys», «Waits for work by writer».
     static func words(_ row: Row) -> (text: String, you: Bool) {
         let reason = row.facts?.waiting.flatMap(WaitingReason.init(rawValue:))
+        // Passed up to a manager first: theirs until their window ends, then the person's (A-U13).
+        if isYours(reason), let manager = row.facts?.passedTo { return ("Waits for \(manager): " + label(reason), false) }
         if isYours(reason) { return ("Waits for you: " + label(reason), true) }
         if let given = row.facts?.givenTo { return ("Waits for work by " + given, false) }
         return ("Waits for " + label(reason), false)
