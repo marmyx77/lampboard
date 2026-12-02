@@ -179,6 +179,22 @@ enum AttentionDeskSuite {
             }
         },
 
+        // Red 9's family, the live box on 193e76cd: writer's run began at 03:02:19.225Z and failed at .544; its card,
+        // kept to the second (03:02:19Z), was closed by that very run as «a newer run of the same work».
+        TestCase("A-A16, red 9: the run whose failure made the card, begun in the card's own second, is no newer run: the card stays") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = Machine(p)
+                WorkF.item(p, "b1", at: t0)
+                m.look(t0 + 1); m.look(t0 + 61)
+                _ = m.run(t0 + 70, failure: #"{"category":"other","detail":"it broke","resetsAt":null}"#)
+                guard let card = cards(m, AttentionDesk.failedPrefix).first, let run = m.runs().last(where: { $0.role == "ceo" }) else { return t.fail("no card") }
+                // Begun in the card's second, after its whole moment: as the box had it.
+                try Store.open(p).write { try $0.query("UPDATE runs SET startedAt = ? WHERE id = ?", [.text(EngineRowCodec.stamp(card.openedAt + 0.225)), .text(run.id)]) }
+                AttentionDesk(paths: p).look(try Store.open(p), now: t0 + 90)
+                t.expectEqual(cards(m, AttentionDesk.failedPrefix).count, 1, "its own run does not take it away")
+            }
+        },
         TestCase("A-A16: a role's card goes with a newer run of that role, not of another role nor of the role's other tasks' project") { t in
             WorkF.with(t) { p in
                 WorkF.shop(p)

@@ -189,6 +189,19 @@ enum RecoverLaneSuite {
             }
         },
 
+        // Red 15, the coordinator's decision: theirs wakes the issue's assignee. em-4 on the live box woke ceo,
+        // the item's role, about work qa had.
+        // theirs: server/src/services/heartbeat/scheduling.ts#tickDueIssueMonitors at dadbc495
+        TestCase("E-M4, red 15: at its time, whoever has the work is woken, not the item's role; nobody has it, the item's role") { t in
+            WorkF.with(t) { p in
+                let m = watched(p, on: true)
+                try Store.open(p).write { tx in try tx.insert(Engine.Work(item: "w1", project: "shop", role: "qa", state: .inProgress, at: t0)) }
+                m.look(t0 + 3601)
+                let due = m.wakes().filter { $0.reason == WakeReason.monitorDue.rawValue }
+                t.expectEqual(due.map(\.role), ["qa"], "\(m.said())")
+            }
+        },
+
         TestCase("E-M4, off: its wake is written and kept, held, as anything lampd asks by itself; the monitor is said done") { t in
             WorkF.with(t) { p in
                 let m = watched(p, on: false)

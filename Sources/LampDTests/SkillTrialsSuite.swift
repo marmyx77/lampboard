@@ -10,7 +10,7 @@ enum SkillTrialsSuite {
 
     /// A circuit with a real team folder (the fixture's), a skill on two versions, and a claude
     /// that keeps its words and says what it was given.
-    static func with(_ t: Assertions, _ body: (CostCircuit, SkillTrials) throws -> Void) {
+    static func with(_ t: Assertions, engine: String = "cli", _ body: (CostCircuit, SkillTrials) throws -> Void) {
         CostCircuitSuite.with(t) { c in
             let folder = c.home + "/work/core-exec-team"
             try? FileManager.default.copyItem(atPath: TeamSuite.fixtures + "/core-exec-team", toPath: folder)
@@ -23,7 +23,7 @@ enum SkillTrialsSuite {
                                       input: { Data("---\nname: review-notes\ndescription: x\n---\nVersion two.\n".utf8) })
             t.expectEqual(v2.code, 0, v2.text)
             answers(c)
-            let environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_CLAUDE_ENGINE": "cli"]
+            let environment = ["HOME": c.home, "LAMPBOARD_HOME": c.home, "PATH": "\(c.home)/bin:/usr/bin:/bin", "LAMPD_CLAUDE_ENGINE": engine]
             var executor = TaskExecutor(paths: c.paths, launcher: SystemdRunLauncher(tool: c.home + "/bin/systemd-run"), selfPath: c.binary,
                                         windows: { _ in .none }, environment: environment)
             executor.circuit()
@@ -73,6 +73,18 @@ enum SkillTrialsSuite {
                 t.expectEqual(listed.last?.superseded, true)
                 let head = try trials.start(skill: "review-notes", version: nil, role: "shop/qa", input: "Again, on the newest.")
                 t.expect(ended(c, trials, head)?.output?.hasPrefix("Tried with Version two.") == true)
+            }
+        },
+        // Red 10, the live box on 2087e03e: growth on the command line (lampd role engine --engine cli), the
+        // machine on ACP with no bridge: its runs started, its try failed at once asking for the bridge.
+        TestCase("T-S14, red 10: a try starts on its role's own engine: a role on the command line, the machine on ACP with no bridge") { t in
+            with(t, engine: "acp") { c, trials in
+                try Store.open(c.paths).write { tx in try tx.save(RoleSwitches(id: "shop/qa", name: "engine", value: "cli", by: "person", at: tx.at)) }
+                let trial = try trials.start(skill: "review-notes", version: 1, role: "shop/qa", input: "Review the notes of today.")
+                guard let done = ended(c, trials, trial) else { return t.fail("never ended") }
+                t.expectEqual(done.state, .succeeded, done.error ?? "")
+                t.expect(done.output?.hasPrefix("Tried with Version one.") == true, done.output ?? "")
+                t.expectEqual(c.task(trial.task)?.spec.text(ClaudeEngine.setting), "cli", "its role's engine is on its spec")
             }
         },
         // theirs: server/src/__tests__/company-skill-test-runs-service.test.ts › companySkillService skill test runs › only deletes terminal runs and soft-deletes them out of history

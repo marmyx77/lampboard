@@ -32,12 +32,14 @@ struct AttentionDesk {
         guard !open.isEmpty else { return [] }
         return open.compactMap { entry -> RegistroEvent? in
             guard let key = entry.item.identityKey?.dropFirst(Self.failedPrefix.count) else { return nil }
-            let since: SQLValue = .text(EngineRowCodec.stamp(entry.openedAt))
+            // Kept to the second, the card's moment is its whole second: a run begun in it is the run that made it,
+            // never a newer one (red 9's rule, RegistroState.atOrAfter): newer is from the next second on.
+            let since: SQLValue = .text(EngineRowCodec.stamp(Date(timeIntervalSince1970: entry.openedAt.timeIntervalSince1970.rounded(.down) + 1)))
             let newer = (try? store.read { tx -> Bool in
                 let condition = key.contains("/") ? "project = ? AND role = ?" : "execution = ?"
                 let values: [SQLValue] = key.contains("/") ? key.split(separator: "/", maxSplits: 1).map { .text(String($0)) } : [.text(String(key))]
                 // Keyless, a task of no team, compares by its own runs: the same as theirs per agent.
-                return try !tx.query("SELECT 1 FROM runs WHERE \(condition) AND startedAt > ? LIMIT 1", values + [since]).isEmpty
+                return try !tx.query("SELECT 1 FROM runs WHERE \(condition) AND startedAt >= ? LIMIT 1", values + [since]).isEmpty
             }) ?? false
             return newer ? RegistroEvent(at: now, .closed(item: entry.item.id, reason: .recovered, by: Self.newerRun)) : nil
         }

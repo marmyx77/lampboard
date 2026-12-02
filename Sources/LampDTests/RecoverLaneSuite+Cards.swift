@@ -332,6 +332,20 @@ extension RecoverLaneSuite {
                          "\(asked) \(pl.map { "\($0.wroteBackAt.map { "\($0)" } ?? "-")" } ?? "")")
             }
         },
+        // Red 13, the live box on 193e76cd: writer said four words from its run with item say and left the work
+        // in progress; «word asked», then «word exhausted». Its comment is its word, as theirs' run-authored comment.
+        TestCase("A-M08, red 13: given to qa, whose run only comments on its work (item say) and leaves it in progress: its word is said, the handoff is asked; the comment is qa's") { t in
+            EngineCircuitSuite.with(t) { c in
+                try given(c, ["\"\(c.binary)\" item say --item pl --text 'Half of it is done; the rest tomorrow.' >> \"\(c.home)/say.out\" 2>&1", CostCircuit.ended(1)])
+                let qa = { EngineCircuitSuite.runs(c).filter { $0.role == "qa" } }
+                guard c.until(120, { if qa().last?.state.isEnded ?? true { later(c) }; return qa().count >= 2 && qa()[1].state.isEnded }) else {
+                    return t.fail("never asked again: \(qaWakes(c)) \((try? String(contentsOfFile: c.home + "/say.out", encoding: .utf8)) ?? "")")
+                }
+                t.expectEqual(qaWakes(c).prefix(2).map { $0 }, ["issue_assigned delivered", "finish_successful_run_handoff delivered"])
+                let said = RegistroStore(paths: c.paths).state()["pl"]?.thread.first { $0.message.text.hasPrefix("Half of it") }?.message
+                t.expectEqual(said?.name, "qa", "the comment is its role's: \(String(describing: said))")
+            }
+        },
     ])
 
     // MARK: E-R4…R7: what the sweep took up, said
