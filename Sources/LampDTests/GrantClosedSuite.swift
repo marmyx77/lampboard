@@ -167,6 +167,58 @@ enum CodexLadderSuite {
                 t.expect(FakeCodex.args(f).suffix(3) == ["resume", FakeCodex.session, "-"], "\(FakeCodex.args(f))")
                 t.expect(safer?.run?.notes?.contains("Codex retry: safer_invocation") == true, "\(safer?.run?.notes ?? [])")
                 t.expectEqual(m.states(), ["failed", "failed", "failed"], "two retries, as there, then exhausted")
+                // The collaudo's red (02/12): the ladder spent, the piece of work began again by itself two minutes
+                // later, a fresh execution, from wakes of its assignment that stayed behind.
+                var at = later + 2
+                for _ in 0..<12 {
+                    at += 60
+                    let units = m.launcher.units.count
+                    m.look(at)
+                    if m.launcher.units.count > units { _ = exec(at + 1) }
+                }
+                let wakes = m.wakes().map { "\($0.reason) \($0.state.rawValue)\($0.holdReason.map { "(\($0))" } ?? "") \($0.run ?? "-")" }
+                t.expectEqual(m.states(), ["failed", "failed", "failed"], "nothing starts by itself after the ladder: \(m.runs().map { "\($0.id) \($0.state.rawValue)" }) \(wakes)")
+            }
+        },
+        TestCase("E-T10, as in the box: a role's piece of work given by the person, the ladder spent; nothing starts it again by itself, its assignment's wakes ended with it") { t in
+            WorkF.with(t) { p in
+                ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop"]}"#)
+                TeamSuite.teams(p, #"{"shop":{"mode":"org","director":"ceo","roles":["ceo","coder"],"account":"default","folder":"\#(ExecutorSuite.folder(p))","adapter":"codex","command":""}}"#)
+                AgentGrants(paths: p).seed(now: t0)
+                CheckoutSuite.letRoles(p, TeamsConfig.load(p.teamsFile).projects["shop"]!, ["coder"])
+                let f = FakeCodex.folder(FakeClaude.say(FakeCodex.thread()) + "\n" + FakeClaude.say(FakeCodex.failed("We\u{2019}re currently experiencing high demand, which may cause temporary errors.")) + "\nexit 1")
+                defer { try? FileManager.default.removeItem(atPath: f) }
+                let path = ProcessInfo.processInfo.environment["PATH"] ?? ""
+                setenv("PATH", f + "/bin:" + path, 1)
+                defer { setenv("PATH", path, 1) }
+                let m = WorkF.Machine(p)
+                m.executor.brakes = Set(RetrySwitch.Brake.allCases)
+                WorkF.switchOn(p)
+                try? Store.open(p).write { try $0.set(RoleSwitch.name, to: RoleSwitch.on, by: "check") }
+                TeamSuite.write(p, ["new", "--kind", "decided", "--project", "shop", "--role", "ceo", "--title", "Cdx work", "--id", "cx"], at: t0)
+                t.expectEqual(WorkCommand.run(["assign", "--item", "cx", "--to", "coder"], paths: p, caller: .person, now: t0).code, 0)
+                // Given to a role whose conversation is known, the courier's gift wakes it a second time (G3), as in the box.
+                try? TaskLedger(paths: p).transact(now: t0 + 3) { tx in
+                    guard let row = try tx.get(Engine.Work.self, "cx") else { return }
+                    _ = try CheckoutDesk.wake(tx, row, by: .agent("given"), key: "given:cx:1", automatic: true)
+                }
+                var at = t0
+                var ran = 0
+                for step in 0..<40 {
+                    // In the box another scenario said «retries on» again, while they were on, after the ladder was spent.
+                    if step == 30 { t.expectEqual(RetriesCommand.run(paths: p, verb: "on", now: at).code, 0) }
+                    at += 30
+                    let units = m.launcher.units.count
+                    m.look(at)
+                    guard m.launcher.units.count > units, let command = m.launcher.units.last?.command, command.count > 6, let n = Int(command[6]) else { continue }
+                    _ = m.executor.exec(id: command[4], run: n, process: LiveTaskProcess(), claude: nil, home: p.home, now: { at + 1 })
+                    m.control.states[m.launcher.units.last!.name] = .inactive
+                    ran += 1
+                }
+                let runs = m.runs().filter { $0.role == "coder" }
+                let wakes = m.wakes().map { "\($0.reason) \($0.state.rawValue)\($0.holdReason.map { "(\($0))" } ?? "") \($0.run ?? "-")" }
+                t.expectEqual(runs.map(\.state.rawValue), ["failed", "failed", "failed"], "\(runs.map { "\($0.id) \($0.state.rawValue) \($0.lane?.rawValue ?? "-")" }) \(wakes)")
+                t.expectEqual(Set(runs.map(\.execution)).count, 1, "one execution: \(runs.map(\.id))")
             }
         },
     ])

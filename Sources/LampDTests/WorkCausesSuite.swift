@@ -184,6 +184,32 @@ enum WorkCausesSuite {
             }
         },
 
+        // theirs: server/src/services/recovery/blocker-stall-wakeups.ts (a stall: what is waited for needs the person, «a run whose retries are exhausted») at dadbc495
+        TestCase("red 16, E-W18: retries off, the run of what it waits for fails and nothing will try it again: who waits is woken once for that stall, issue_blocker_stalled") { t in
+            with(t, automatic: false) { s in
+                waiting(s, "a", "qa", on: ["b"])
+                func stalled() -> [String] { s.wakes("qa").filter { $0.contains("stalled") } }
+                t.expectEqual(s.person(["assign", "--item", "b", "--to", "cto"]).code, 0)
+                s.look(1)
+                let launched = s.m.runs().filter { $0.state == .launched && $0.role == "cto" }
+                t.expectEqual(launched.count, 1, "\(s.runs())")
+                for row in launched {
+                    let at = s.now + 5
+                    _ = s.m.executor.exec(id: row.execution, run: row.n, process: LiveTaskProcess(), claude: nil, home: s.p.home, now: { at })
+                    s.m.control.states[row.unit] = .inactive
+                }
+                // The team's agent is a real program, which says nothing a run can end well on.
+                t.expect(s.m.runs().first { $0.role == "cto" }?.pid != nil, "a real process ran")
+                t.expectEqual(s.runs("cto").first.map { $0.hasPrefix("cto failed") }, true, "\(s.runs("cto"))")
+                s.settle(3, run: false)
+                t.expectEqual(s.runs("cto").count, 1, "retries off: nothing tries it again")
+                t.expectEqual(stalled().count, 1, "\(s.wakes())")
+                t.expect(stalled().allSatisfy { $0.hasPrefix("qa issue_blocker_stalled:a ") && !$0.contains("cancelled") && !$0.contains("skipped") }, "\(stalled())")
+                s.settle(4, run: false)
+                t.expectEqual(stalled().count, 1, "once for that stall")
+            }
+        },
+
         // theirs: server/src/__tests__/heartbeat-issue-liveness-escalation.test.ts › heartbeat issue graph liveness escalation › backs off re-waking a blocked task whose resolved-dependency runs keep failing
         // theirs: server/src/__tests__/heartbeat-issue-liveness-escalation.test.ts › heartbeat issue graph liveness escalation › wakes again once the failure backoff has passed
         // theirs: server/src/__tests__/heartbeat-issue-liveness-escalation.test.ts › heartbeat issue graph liveness escalation › resets the failure backoff after a later successful run on the task

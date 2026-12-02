@@ -1,7 +1,7 @@
 // The disposition gate ported from Paperclip (github.com/paperclipai/paperclip),
 // server/src/routes/issues.ts (`assertAgentInReviewDisposition`, the valid review paths) at
 // dadbc495. MIT, Copyright (c) 2025 Paperclip AI. Changed: lampd's paths — a review the person
-// must give, a question or request this run asked, the person's own work, a check set on it, the
+// must give, a question or request this run asked or one asked about it, the person's own work, a check set on it, the
 // work itself a question to the person that they did not hand over (their pending interaction).
 // See Ported/PAPERCLIP.md.
 import Foundation
@@ -10,7 +10,7 @@ import LampBoardCore
 /// A run may send its work to review only where somebody has the next step (A-M07).
 extension WorkCommand {
 
-    static let reviewPaths = ["a review the person must give (lampd item require)", "a question or request of this run's about it (lampd item new, lampd item request)",
+    static let reviewPaths = ["a review the person must give (lampd item require)", "a question or request of this run's, or one asked about it (lampd item new --request … --cause <it>)",
                               "the person's own work", "a check set on it (lampd item monitor)", "the work itself a question to the person, which only their answer settles"]
 
     /// Why a run may not send this to review; nil when somebody has the next step.
@@ -19,6 +19,9 @@ extension WorkCommand {
         if try !tx.query("SELECT 1 FROM itemMonitors WHERE item = ?", [.text(item)]).isEmpty { return nil }
         if try !tx.query("SELECT 1 FROM requests WHERE sourceRun = ? AND state IN ('pending', 'accepted', 'answered')", [.text(id)]).isEmpty { return nil }
         let entry = state[item]
+        // A request about it (asked with --cause it), whichever run asked it: theirs counts any pending interaction on the issue.
+        if let project = entry?.item.owner.project, try tx.query("SELECT item FROM requests WHERE project = ? AND state = 'pending'", [.text(project)])
+            .contains(where: { $0["item"]?.text.flatMap { state[$0] }?.item.related?.contains(item) == true }) { return nil }
         if entry?.item.owner.role == nil { return nil }
         // It asks the person and they did not hand it over: their answer is the next step (WorkCloser).
         let handed = try tx.fact(item)["assignedBy"]?.text == WorkCaller.person.name

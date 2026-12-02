@@ -58,7 +58,9 @@ public enum RequestCommand {
     /// The words `item new` is given for a request: what it says of itself, where the command does not.
     static func words(_ request: ItemRequest, _ args: [String]) -> [String] {
         let o = Options(args)
-        var words = args
+        // A request's cause is the work it asks about, as theirs puts an interaction on its issue: beside
+        // it, never joined into it as another sign of the same thing, which closes it (red 14).
+        var words = args.map { $0 == "--cause" ? "--with" : $0 }
         if words.first.map({ $0.hasPrefix("--") }) ?? true { words.insert("new", at: 0) }
         words.append("--form")
         func add(_ name: String, _ value: String?) {
