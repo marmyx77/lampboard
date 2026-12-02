@@ -131,17 +131,23 @@ extension TaskExecutor {
         // person's too: started now it would only meet it again. Then it goes (red 3, 2087e03e).
         if let until = try LimitDesk.rateLimit(tx, account: run.account, now: tx.at) { return LimitDesk.rateWords(until) }
         guard try RetryDesk.isAutomatic(tx, run) else { return nil }
+        // D329, red 3: the person's word inside it (their answer, decision, assignment, comment): the role
+        // goes now. The hour's cap, its spacing and the brake are for what starts by itself alone.
+        if try RetryDesk.carriesPersonsWord(tx, run) { return nil }
         if let limit = try LimitDesk.limit(tx, account: run.account, model: record.spec.model, now: tx.at) { return AccountLimit.words(limit) }
         let repair = try RetryDesk.isRepair(tx, run) || RetryDesk.isRepeat(tx, run)
         let card = try RetryDesk.isCardStart(tx, run)
         // D410, red 6: whatever road asked for it (a retry lane, recovery, a card lampd wrote, a limit's
         // reset), a repair of failed work starts only while retries are on, or for the person's word.
-        if repair, try !RetryDesk.personWaits(tx, run), !RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: brakes) { throw Held.retriesOff }
+        // A role's own card about its failed work is D329's to say (it wakes its role), not a repair of lampd's.
+        if try RetryDesk.isOnlyRepair(tx, run), try !RetryDesk.personWaits(tx, run), !RetrySwitch.isOn(word: try tx.setting(RetrySwitch.name), built: brakes) { throw Held.retriesOff }
         // What nothing scheduled is counted here: recovery's, an agent's, a role's cards' (E-T9, D329).
         // The person's word waiting behind it: the role goes now, and the word after it (D329).
+        // Below the hour's cap, 2, 4, 8, then 15 minutes after the piece of work's last start by itself (E-R6, red 11).
         if repair || card, run.lane == nil, try !RetryDesk.personWaits(tx, run),
-           case .refused(let until, _) = RetryAllowance.underCap(try RetryDesk.starts(tx, like: run, now: tx.at), now: tx.at) {
-            return "started by itself \(RetryAllowance.cap) times in an hour: again from \(ISO8601DateFormatter().string(from: until))"
+           case .refused(let until, let capped) = Self.allowance(repair: repair, try RetryDesk.starts(tx, like: run, now: tx.at), now: tx.at) {
+            let at = ISO8601DateFormatter().string(from: until)
+            return capped ? "started by itself \(RetryAllowance.cap) times in an hour: again from \(at)" : "started by itself a moment ago: again from \(at), later each time"
         }
         if repair {
             let since: SQLValue = .text(EngineRowCodec.stamp(tx.at.addingTimeInterval(-60)))
@@ -155,6 +161,11 @@ extension TaskExecutor {
         if card { try tx.note(run: run.id, kind: RetryDesk.cardKind, sourceEvent: RetryDesk.cardKind, by: "dispatcher") }
         try tx.note(run: run.id, kind: RetryDesk.automaticKind, sourceEvent: RetryDesk.automaticKind, by: "dispatcher")
         return nil
+    }
+
+    /// A repair of failed work is spaced, 2, 4, 8, 15 minutes (theirs' continuation); a card's start only counted under the cap.
+    static func allowance(repair: Bool, _ starts: [Date], now: Date) -> RetryAllowance.Answer {
+        repair ? RetryAllowance.continuation(starts, now: now) : RetryAllowance.underCap(starts, now: now)
     }
 
     func retriesOn(_ store: Store) -> Bool { (try? store.read { RetrySwitch.isOn(word: try $0.setting(RetrySwitch.name), built: brakes) }) ?? false }

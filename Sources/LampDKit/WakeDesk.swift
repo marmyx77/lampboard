@@ -72,21 +72,8 @@ public struct WakeDesk {
             // A card lampd wrote, or one about an item whose newest run of this role failed, is kept
             // while nothing starts by itself, and let go when it may (D242, D329). The person's act goes.
             let kept = try entry.automatic || (!entry.persons && failedLast(tx, scope, item: entry.item))
-            if kept { try repair(tx, wake) } else { try request(tx, wake) }
+            if kept { _ = try WakeRound.ask(tx, wake, automatic: false) } else { try request(tx, wake) }
         }
-    }
-
-    /// A wake that would start failed work again by itself (a card lampd wrote, or one about work whose
-    /// last run of the role failed): a retry, and the retries switch's alone (D410, red 6). Off, it waits
-    /// for the person's word or for retries on, whatever the team's roles switch says; on, it goes when
-    /// the team's roles run.
-    static func repair(_ tx: StoreTransaction, _ wake: Engine.Wake) throws {
-        guard try RetrySwitch.isOn(word: tx.setting(RetrySwitch.name)) else {
-            let (known, made) = try request(tx, wake)
-            if made, known.state == .requested { try hold(tx, known, .retryOff) }
-            return
-        }
-        _ = try WakeRound.ask(tx, wake, automatic: false)
     }
 
     /// Who asks for a wake that one of lampd's own cards caused.
