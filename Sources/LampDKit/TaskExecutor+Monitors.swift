@@ -48,6 +48,9 @@ extension TaskExecutor {
             if let why = try tx.notInvokable(scope) { return .never("\(role) cannot be woken: \(why)") }
             // Its role is at it now: looked at again when that run is over.
             if try !tx.openRuns(project: monitor.project, role: role).filter({ $0.state.isLive }).isEmpty { return .later("a run of \(role)'s is going on", nil) }
+            // Retries off, its role's last run on it failed: woken by itself it is a retry; it waits for the word (red 6, D410).
+            // theirs: server/src/services/heartbeat/issue-monitor-deferral.ts (parked while its issue is held for recovery) at dadbc495
+            if !automatic, try tx.lastFailed(monitor.item, role: role) { return .later("retries are off and \(role)'s last run on it failed", nil) }
             switch due {
             case .no: return .later("not due", nil)
             case .check:

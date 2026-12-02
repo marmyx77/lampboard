@@ -85,9 +85,12 @@ extension AskFirstDesk {
             guard let role = first.role else { return }
             let text = (["What became of the actions you asked the person for:"] + fresh.map { "- \($0.id): " + AskFirst.outcome($0.state, tool: $0.call.tool, result: $0.result) })
                 .joined(separator: "\n")
+            // What came of the person's yes or no is the person's word (D329): never held, nor cancelled, as a
+            // repair while retries are off (the collaudo on dc072100). Only an ask that expired is lampd's.
+            let persons = fresh.contains { $0.decidedBy != nil }
             let wake = WakeDesk.make(.init(project: first.project, role: role), .continuationNeeded, source: .automation, item: nil,
                                      payload: .object(["text": .string(text), "actions": .array(fresh.map { .string($0.id) })]),
-                                     by: .lampd, "lampd", key: "ask-first:\(run):\(fresh.map(\.id).joined(separator: ","))", at: at)
+                                     by: persons ? .person : .lampd, persons ? "you" : "lampd", key: "ask-first:\(run):\(fresh.map(\.id).joined(separator: ","))", at: at)
             _ = try WakeDesk.request(tx, wake)
         }
     }
