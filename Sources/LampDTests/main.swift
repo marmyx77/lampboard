@@ -212,6 +212,7 @@ let suites: [TestSuite] = [
     BrakesCircuitSuite.suite,
     BrakesCircuitSuite.cap,
     RestartCircuitSuite.suite,
+    AskFirstCircuitSuite.suite,
     BudgetBookSuite.suite,
     BudgetStopSuite.suite,
     BudgetCircuitSuite.suite,
