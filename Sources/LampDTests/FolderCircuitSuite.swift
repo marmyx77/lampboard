@@ -396,5 +396,26 @@ enum FolderCircuitSuite {
                 t.expectEqual(made("dev-work"), ["page.md dev#2"])
             }
         },
+        // Red 12, the live box on 193e76cd: dev's run on w-pr was credited with five files other runs had left
+        // untracked in the folder before it began. A run is credited with what changed while it ran alone.
+        TestCase("A-W11, red 12: files another run left untracked before this one began are never its; what it wrote, or changed, is") { t in
+            with(t) { c in
+                F.repository(c.folder)
+                agent(c, "echo old > a27v.md; echo old > a18x.md")
+                t.expectEqual(start(c, "before").code, 0); t.expect(c.ended("before"))
+                t.expectEqual(c.lampd(["item", "new", "--project", "shop", "--kind", "question", "--title", "PR", "--id", "w-pr"]).code, 0)
+                agent(c, "true")
+                t.expectEqual(start(c, "dev").code, 0); t.expect(c.ended("dev"))
+                try Store.open(c.paths).write { _ = try $0.query("UPDATE executions SET item = 'w-pr' WHERE id = 'dev'") }
+                func made() -> [String] {
+                    ((try? Store.open(c.paths).read { try $0.all(Engine.Product.self, where: "item = ?", [.text("w-pr")], order: "createdAt, id") }) ?? []).map(\.title).sorted()
+                }
+                t.expectEqual(c.lampd(["task", "resume", "--id", "dev"]).code, 0); t.expect(c.ended("dev", 2))
+                t.expectEqual(made(), [], "a run that touched nothing made nothing")
+                agent(c, "echo new > pr.md; echo changed >> a18x.md")
+                t.expectEqual(c.lampd(["task", "resume", "--id", "dev"]).code, 0); t.expect(c.ended("dev", 3))
+                t.expectEqual(made(), ["a18x.md", "pr.md"], "what it wrote, and what it changed")
+            }
+        },
     ])
 }

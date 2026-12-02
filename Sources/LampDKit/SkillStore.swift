@@ -90,9 +90,52 @@ public struct SkillStore {
                 }
                 return RunBundle.Skill(name: given.slug, folder: folder(given.hash), unavailable: "could not be written from the text LampBoard carries")
             }
-            let why = FileManager.default.fileExists(atPath: folder(given.hash)) ? "is not what it was on lampd's shelf" : "has no files on lampd's shelf any more"
-            return RunBundle.Skill(name: given.slug, folder: folder(given.hash), unavailable: why + (given.version.map { " (version \($0))" } ?? ""))
-        }
+            return RunBundle.Skill(name: given.slug, folder: folder(given.hash), unavailable: lost(given))
+        } + Self.gone(shelf, "\(team.project)/\(team.role)").map { RunBundle.Skill(name: $0, folder: directory + "/gone", unavailable: Self.notKept) }
+    }
+
+    private func lost(_ given: SkillShelf.Given) -> String {
+        let why = FileManager.default.fileExists(atPath: folder(given.hash)) ? "is not what it was on lampd's shelf" : "has no files on lampd's shelf any more"
+        return why + (given.version.map { " (version \($0))" } ?? "")
+    }
+
+    static let notKept = "is not on lampd's shelf any more"
+
+    /// The names a role was given that the shelf no longer has, nor LampBoard carries.
+    static func gone(_ shelf: SkillShelf, _ role: String) -> [String] {
+        (shelf.roles[role] ?? []).filter { shelf.find($0) == nil && CatalogLookup.find($0, CarriedSkills.skills) == nil }
+            .map { String($0.split(separator: "/").last ?? Substring($0)) }
+    }
+
+    /// A skill given to a role, as its page says it (E-E10): mounted on its runs, or missing and why.
+    public struct RoleSkill: Codable, Equatable, Sendable {
+        public let name: String, version: Int?, state: String, detail: String?
+    }
+
+    /// What a role is given, read and nothing written: each skill with its state, and a warning
+    /// for each that its runs go without.
+    // theirs: packages/adapter-utils/src/server-utils.ts#buildRuntimeMountedSkillSnapshot at dadbc495
+    public func roleSkills(_ project: String, _ role: String) -> (skills: [RoleSkill], warnings: [String]) {
+        let shelf: SkillShelf
+        do { shelf = try load() } catch { return ([], ["lampd's shelf of skills could not be read, so none of this role's skills is given to its runs (\(error))"]) }
+        let key = "\(project)/\(role)"
+        let given = shelf.given(key).map { given -> RoleSkill in
+            // A carried one whose files are not kept yet is written from its text when a run is given it.
+            let mounted = files(given.hash) != nil || CarriedSkills.skills.contains { $0.contentHash == given.hash }
+            return RoleSkill(name: given.slug, version: given.version, state: mounted ? "configured" : "missing", detail: mounted ? nil : lost(given))
+        } + Self.gone(shelf, key).map { RoleSkill(name: $0, version: nil, state: "missing", detail: Self.notKept) }
+        return (given, given.compactMap { one in one.detail.map { Self.roleWarning(one.name, $0) } })
+    }
+
+    /// What a role's page says of a skill it is given that its runs go without.
+    static func roleWarning(_ name: String, _ why: String) -> String {
+        "the skill «\(name)» is given to this role but its files are unavailable, so its runs go on without it (it \(why))"
+    }
+
+    /// What a run's log says of a skill its role is given that it was not (Paperclip's run says the same).
+    // theirs: packages/adapters/claude-local/src/server/execute.ts at dadbc495 (Warning: skill … is enabled for this agent but its files are unavailable and it was not mounted)
+    static func runWarning(_ name: String, _ why: String) -> String {
+        "Warning: the skill «\(name)» is given to this role but was not mounted on this run (\(why)); the run goes on without it"
     }
 
     /// A skill LampBoard carries, as a run is given it: written from its text where it is not kept yet (T-S02).

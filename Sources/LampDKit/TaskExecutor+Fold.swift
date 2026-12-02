@@ -54,11 +54,20 @@ extension TaskExecutor {
     /// ran. A role has one run at a time; a close by anybody else, or before it began, is not it.
     static func closedBy(_ run: Engine.Run, _ entry: RegistroState.Entry) -> Bool {
         guard !entry.isOpen, let closed = entry.closed, [.done, .resolved, .verified].contains(closed.reason),
-              let role = run.role, let from = run.startedAt, closed.at >= from else { return false }
+              let role = run.role, let from = run.startedAt, RegistroState.atOrAfter(closed.at, from) else { return false }
         return entry.settledBy == role || entry.closedBy == role
     }
 
     static func item(of run: Engine.Run, _ paths: LampDPaths) -> String? {
         ((try? Store.open(paths).read { try $0.get(Engine.Execution.self, run.execution)?.item }) ?? nil) ?? nil
+    }
+}
+
+extension RegistroState {
+    /// A moment of the Registro, kept to the second, at or after a moment kept to the millisecond
+    /// (a run's start): in the same second counts as after it (red 9: a resolve in a run's first
+    /// second was taken for one before it began).
+    static func atOrAfter(_ registro: Date, _ precise: Date) -> Bool {
+        registro >= Date(timeIntervalSince1970: precise.timeIntervalSince1970.rounded(.down))
     }
 }

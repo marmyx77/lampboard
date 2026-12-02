@@ -148,6 +148,12 @@ if let why = InterviewDesk.refusal(arguments, task: RoutineAsker.currentTask() ?
 // `task exec` is the unit's own command, not the run's.
 if arguments.prefix(2) == ["task", "exec"], let why = RunScope.execRefusal(task: option("id")) { fail(why, code: 1) }
 let bound = arguments.prefix(2) == ["task", "exec"] ? nil : RunScope.current(arguments, environment: environment, paths: paths)
+// A watchdog's run reopens work of the tree it watches (E-M6): before the rules that keep `item reopen` the person's.
+if arguments.prefix(2) == ["item", "reopen"], let scope = bound?.scope, let run = scope.run, let watching = WatchdogScope.watched(run: run, paths: paths) {
+    let r = WatchdogCommand.reopen(paths: paths, item: option("item"), why: option("why"), run: run, role: scope.role.map { TaskRecord.TeamRef(project: scope.project, role: $0) },
+                                   watching: watching, now: Date())
+    print(r.text); exit(r.code)
+}
 if let bound, let why = bound.scope?.refusal(arguments, state: { RegistroStore(paths: paths).state() }, product: { try? ProductDesk(paths: paths).item(of: $0) }, answerable: { RequestDesk(paths: paths).mayAnswer($0, by: bound.scope) })
     ?? bound.refusal ?? WatchdogScope.refusal(arguments, run: bound.scope?.run, paths: paths) { fail(why, code: 1) }
 if let why = PersonOnly.gate(arguments, caller: { .current(environment: environment) }) { fail(why, code: 1) }
@@ -314,6 +320,8 @@ case "item", "voce":
     var words = Array(arguments.dropFirst())
     // A run's item is its role's, said or not.
     if words.first == "new" || words.first?.hasPrefix("--") == true, option("role") == nil, let role = asker.scope?.role { words += ["--role", role] }
+    // A run's word on an item is its role's, whoever owns the item (A-M08, red 13).
+    if words.first == "say", option("by") == nil, let role = asker.scope?.role { words += ["--by", role] }
     var asked: ItemRequest?
     // The run that has a piece of work says it is done; another's is refused (Paperclip's assignee, by its run).
     var hold: WorkCloser.Hold?
@@ -389,6 +397,8 @@ case "item", "voce":
         }
         _ = try? RequestDesk(paths: paths).reconcile(store.state(), now: Date())
         if hold != nil || words.first == "resolve" { WorkCloser.follow(paths: paths, now: Date()) }
+        // Said by a run on an item: the run's own word, kept on it (theirs: a run-authored comment counts, A-M08).
+        if words.first == "say", let run = asker.scope?.run, let item = option("item") { TaskExecutor.saidBy(paths: paths, run: run, item: item, now: Date()) }
     }
 
 case "language":

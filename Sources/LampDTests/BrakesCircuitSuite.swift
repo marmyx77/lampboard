@@ -25,11 +25,11 @@ enum BrakesCircuitSuite {
         private var service: Process?
 
         /// - Parameter starts: false, the agent is not executable: each run of it cannot start.
-        init?(_ t: Assertions, starts: Bool = true) {
+        init?(_ t: Assertions, starts: Bool = true, busyResetsIn: Int? = nil, quota: Bool = false) {
             guard let c = CostCircuit.make(t) else { return nil }
             self.c = c
             ExecutorSuite.config(c.paths, #"{"executor":true,"registro":true,"teams":["shop"],"probeInterval":1}"#)
-            agent(executable: starts)
+            if let busyResetsIn { busyOnce(resetsIn: busyResetsIn, quota: quota) } else { agent(executable: starts) }
             let team = #"{"shop":{"mode":"org","director":"ceo","account":"default","folder":"\#(c.folder)","adapter":"command","command":"\#(c.home)/bin/agent","roles":["ceo","dev","qa"]}}"#
             TeamSuite.teams(c.paths, team)
             AgentGrants(paths: c.paths).seed(now: Date())
@@ -63,6 +63,25 @@ enum BrakesCircuitSuite {
 
                 """
             _ = FileManager.default.createFile(atPath: c.home + "/bin/agent", contents: Data(body.utf8), attributes: [.posixPermissions: executable ? 0o755 : 0o644])
+        }
+
+        /// The stand-in as a provider that answers 429 once: its first run fails busy, with when it
+        /// resets; every one after passes.
+        func busyOnce(resetsIn seconds: Int, quota: Bool = false) {
+            let body = """
+                #!/bin/bash
+                spec=$(cat)
+                echo "$(date +%s.%N) $LAMPBOARD_TASK_ID" >> '\(c.home)/agent.log'
+                if [ ! -e '\(c.home)/answered-429' ] && [[ "$spec" == *c22* ]]; then
+                  touch '\(c.home)/answered-429'
+                  at=$(date -u -d "+\(seconds) seconds" +%Y-%m-%dT%H:%M:%SZ)
+                  printf '{"id":"%s","outcome":"fail","text":"429","session":null,"failure":{"category":"\(quota ? "quotaExhausted" : "transient")","code":"\(quota ? "quota" : "busy")","detail":"\(quota ? "usage limit reached" : "429 Too Many Requests")","resetsAt":"%s"},"tokens":{"input":0,"cacheWrite":0,"cacheRead":0,"output":0,"calls":1},"products":[],"costUsd":0}\\n' "$LAMPBOARD_TASK_ID" "$at"
+                  exit 1
+                fi
+                printf '{"id":"%s","outcome":"pass","text":"done","session":null,"tokens":{"input":30,"cacheWrite":0,"cacheRead":0,"output":5,"calls":1},"products":[],"costUsd":0}\\n' "$LAMPBOARD_TASK_ID"
+
+                """
+            _ = FileManager.default.createFile(atPath: c.home + "/bin/agent", contents: Data(body.utf8), attributes: [.posixPermissions: 0o755])
         }
 
         func serve() {
@@ -118,8 +137,8 @@ enum BrakesCircuitSuite {
         }
     }
 
-    static func with(_ t: Assertions, starts: Bool = true, _ body: (Box) throws -> Void) {
-        guard let box = Box(t, starts: starts) else { return }
+    static func with(_ t: Assertions, starts: Bool = true, busyResetsIn: Int? = nil, quota: Bool = false, _ body: (Box) throws -> Void) {
+        guard let box = Box(t, starts: starts, busyResetsIn: busyResetsIn, quota: quota) else { return }
         do { try body(box) } catch { t.fail("threw: \(error)") }
     }
 
@@ -191,6 +210,52 @@ enum BrakesCircuitSuite {
             }
         },
 
+        // The live box on 2087e03e: the Nous agent's server answered 429, its run failed «busy» with
+        // resetsAt +30 s; the person's word after it made a run that stayed queued for ten minutes,
+        // through looks, a restart, a grant revoked, and said nowhere why.
+        // theirs: server/src/services/heartbeat/retries.ts (a provider's limit waits until its reset, then the run goes) at dadbc495
+        TestCase("a provider's 429, retries off: the person's word after it starts its run once the limit resets, never held by the automatic brake; while it waits it says why") { t in
+            // The stand-in is written before its grant is: a changed agent is another agent (D262).
+            with(t, busyResetsIn: 8) { b in
+                given(b, "c22")
+                t.expect(b.c.until(30) { b.runs("qa", "c22").contains { $0.state.isEnded } }, "the first run ended: \(line(b.runs("qa", "c22")))\n\(b.said)")
+                t.expectEqual(b.runs("qa", "c22").first?.state, .failed, line(b.runs("qa", "c22")))
+                // The person's word, as the Mac or `item say` at the box door writes it.
+                let at = Date()
+                try RegistroStore(paths: b.p).append([RegistroEvent(at: at, .said(item: "c22", message: ItemMessage(id: "m-go-on", by: "you", text: "Please go on.", at: at), back: nil))])
+                let say = "you: Please go on."
+                var why: String?
+                let went = b.c.until(60) {
+                    if let waiting = b.runs("qa", "c22").first(where: { $0.state == .queued }) {
+                        let said = b.person(["task", "list"])
+                        why = said.split(separator: "\n").first { $0.contains(waiting.execution) && $0.contains("wait") }.map(String.init) ?? why
+                    }
+                    return b.runs("qa", "c22").contains { $0.state == .succeeded }
+                }
+                t.expect(went, "the person's run went once the limit reset: \(say)\n\(line(b.runs("qa", "c22")))\n\(b.wakes("qa", "c22"))\n\(b.person(["task", "list"]))\n\(b.person(["work", "show", "--item", "c22"]))\n\(b.person(["item", "show", "--item", "c22"]))\n\(b.said)")
+                t.expect(why?.contains("429") == true, "while it waited, its line said why: \(why ?? b.person(["task", "list"]))")
+                // Not before the reset it was told: started then, it would only meet the limit again.
+                let first = b.runs("qa", "c22").first, second = b.runs("qa", "c22").first { $0.state == .succeeded }
+                if let ended = first?.endedAt, let started = second?.startedAt { t.expect(started.timeIntervalSince(ended) >= 6, "it waited for the reset: \(started.timeIntervalSince(ended)) s") }
+            }
+        },
+
+        // The live box on 193e76cd: retries off, a piece of work whose run ended on the account's quota
+        // was started again by itself at the reset, a dispatcher work.repair (red 6). D410: nothing starts
+        // by itself after a failure while retries are off, a quota's included; the person's word does.
+        TestCase("D410, red 6: retries off, a run ended on quota is not started again by itself at the reset, by no road; retries on takes it up") { t in
+            with(t, busyResetsIn: 6, quota: true) { b in
+                given(b, "c22")
+                t.expect(b.c.until(30) { b.runs("qa", "c22").contains { $0.state.isEnded } }, "the first run ended: \(line(b.runs("qa", "c22")))\n\(b.said)")
+                let after = b.watch(30, "qa", "c22")
+                t.expect(after.isEmpty, "nothing by itself past the reset: \(line(after))\n\(b.wakes("qa", "c22"))")
+                let repairs = (try? Store.open(b.p).read { try $0.query("SELECT run FROM runEvents WHERE kind = ?", [.text(RetryDesk.repairKind)]) }) ?? []
+                t.expectEqual(repairs.count, 0, "no work.repair: \(repairs)")
+                b.person(["retries", "on"])
+                t.expect(b.c.until(30) { b.runs("qa", "c22").contains { $0.state == .succeeded } }, "the person's word takes it up: \(line(b.runs("qa", "c22")))\n\(b.wakes("qa", "c22"))")
+            }
+        },
+
         // D410: «With it off, all of them are written, held, and wait for the person»; on, they go.
         TestCase("D410: what a failed run left held while retries were off is taken up at the next look once the person says on, once") { t in
             with(t) { b in
@@ -209,7 +274,9 @@ enum BrakesCircuitSuite {
     // theirs: server/src/services/recovery/task-automatic-attempts.ts#taskAutomaticAttempts at dadbc495
     // theirs: server/src/services/recovery/assigned-work-invariant.ts#CONTINUATION_CAP at dadbc495
     static let cap = TestSuite("lampd: a piece of work tried again and again", [
-        TestCase("E-W19, E-T9: a role whose run on a piece of work failed starts on it again by itself six times in an hour, whatever wakes it; the seventh waits") { t in
+        // Red 11 (E-R6), box b2 on 2087e03e: the six starts of the hour came a flat two minutes apart.
+        // theirs: server/src/services/recovery/assigned-work-invariant.ts#continuationAllowance at dadbc495
+        TestCase("E-W19, E-T9, E-R6: a role whose run on a piece of work failed starts on it again by itself six times in an hour, 2, 4, 8, 15 and 15 minutes apart, whatever wakes it; the seventh waits") { t in
             WorkF.with(t) { p in
                 CheckoutSuite.team(p, items: ["i1"])
                 try Store.open(p).write { try $0.set(RoleSwitch.name(project: "shop"), to: RoleSwitch.on, by: "person") }
@@ -217,13 +284,13 @@ enum BrakesCircuitSuite {
                 let m = RetrySuite.machine(p)
                 m.control.other = .inactive
                 // Each woken by what it waited for, which ended again: no repair, no card, lampd's own wake.
-                func run(_ n: Int, state: RunState) throws {
+                func run(_ n: Int, state: RunState, at: TimeInterval) throws {
                     let id = "w\(n)"
                     try Store.open(p).write { tx in
                         var record = TaskRecord(id: id, spec: RunSuite.spec(p, id), origin: .auto, team: .init(project: "shop", role: "qa"), status: .ready, at: t0)
                         record.item = "i1"
                         try tx.put(record)
-                        var row = Engine.Run(execution: id, n: 1, project: "shop", role: "qa", state: state, unit: "lampboard-task-\(id)", account: "a", at: t0 + Double(n) * 60)
+                        var row = Engine.Run(execution: id, n: 1, project: "shop", role: "qa", state: state, unit: "lampboard-task-\(id)", account: "a", at: t0 + at)
                         row.queuedAt = row.createdAt
                         if state != .queued { row.startedAt = row.createdAt; row.endedAt = row.createdAt + 5 }
                         try tx.insert(row)
@@ -234,19 +301,113 @@ enum BrakesCircuitSuite {
                         try WakeDesk.attach(tx, wake, to: row.id)
                     }
                 }
-                try run(1, state: .failed)
-                for n in 2...7 {
-                    try run(n, state: .queued)
-                    m.executor.dispatchDue(now: t0 + Double(n) * 60 + 1, enabled: ["shop"])
-                    t.expectEqual(m.launcher.units.count, n - 1, "the \(n)th goes: \(m.runs().map { "\($0.id) \($0.state) \($0.errorCode ?? "") \($0.detail ?? "")" })")
-                    try Store.open(p).write { try $0.query("UPDATE runs SET state = 'failed', startedAt = ?, endedAt = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + Double(n) * 60 + 1)), .text(EngineRowCodec.stamp(t0 + Double(n) * 60 + 2)), .text("w\(n)#1")]) }
+                func line() -> String { "\(m.runs().map { "\($0.id) \($0.state) \($0.errorCode ?? "") \($0.detail ?? "")" })" }
+                func failed(_ n: Int, at: TimeInterval) throws {
+                    try Store.open(p).write { try $0.query("UPDATE runs SET state = 'failed', startedAt = ?, endedAt = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + at)), .text(EngineRowCodec.stamp(t0 + at + 1)), .text("w\(n)#1")]) }
                 }
-                try run(8, state: .queued)
-                m.executor.dispatchDue(now: t0 + 1200, enabled: ["shop"])
+                try run(1, state: .failed, at: 60)
+                // Queued at `made`; the spacing after the starts before it lets it go at `goes`: 2, 4, 8, 15, 15 minutes.
+                let plan: [(n: Int, made: TimeInterval, goes: TimeInterval)] = [(2, 120, 120), (3, 180, 240), (4, 300, 420), (5, 600, 780), (6, 900, 1500), (7, 1600, 1800)]
+                for (i, one) in plan.enumerated() {
+                    try run(one.n, state: .queued, at: one.made)
+                    if one.goes > one.made {
+                        m.executor.dispatchDue(now: t0 + one.goes - 20, enabled: ["shop"])
+                        t.expectEqual(m.launcher.units.count, i, "the \(one.n)th not before its spacing: \(line())")
+                    }
+                    m.executor.dispatchDue(now: t0 + one.goes + 1, enabled: ["shop"])
+                    t.expectEqual(m.launcher.units.count, i + 1, "the \(one.n)th goes at its time: \(line())")
+                    try failed(one.n, at: one.goes + 2)
+                }
+                try run(8, state: .queued, at: 1900)
+                m.executor.dispatchDue(now: t0 + 3000, enabled: ["shop"])
                 t.expectEqual(m.launcher.units.count, 6, "the seventh try in an hour waits")
                 t.expectEqual(m.runs().first { $0.execution == "w8" }?.state, .queued, "waiting, not given up")
                 m.executor.dispatchDue(now: t0 + 120 + 3600 + 1, enabled: ["shop"])
                 t.expectEqual(m.launcher.units.count, 7, "when the oldest leaves the hour")
+            }
+        },
+
+        // Red 3, its core shape (box 1, ceo): eleven starts by itself in the hour held the run the person's
+        // answer and assignment had joined, for up to an hour. D329: the person's word waiting behind it, the role goes now.
+        TestCase("D329, red 3: the hour's cap full of starts by itself, a run that carries the person's answer or assignment starts now; one that carries none waits, and says why") { t in
+            WorkF.with(t) { p in
+                CheckoutSuite.team(p, items: ["i1"])
+                try Store.open(p).write { try $0.set(RoleSwitch.name(project: "shop"), to: RoleSwitch.on, by: "person") }
+                _ = WorkCommand.run(["assign", "--item", "i1", "--to", "qa"], paths: p, caller: .person, now: t0)
+                let m = RetrySuite.machine(p)
+                m.control.other = .inactive
+                try Store.open(p).write { tx in
+                    // Six starts by itself of qa's on i1 this hour, each a card's.
+                    for n in 1...6 {
+                        let id = "c\(n)"
+                        var record = TaskRecord(id: id, spec: RunSuite.spec(p, id), origin: .auto, team: .init(project: "shop", role: "qa"), status: .done, at: t0)
+                        record.item = "i1"
+                        try tx.put(record)
+                        var row = Engine.Run(execution: id, n: 1, project: "shop", role: "qa", state: .succeeded, unit: "lampboard-task-\(id)", account: "a", at: t0 + Double(n) * 60)
+                        row.startedAt = row.createdAt; row.endedAt = row.createdAt + 5
+                        try tx.insert(row)
+                        try tx.note(run: row.id, kind: RetryDesk.cardKind, sourceEvent: RetryDesk.cardKind, by: "check")
+                    }
+                    for (id, reason, by) in [("held", WakeReason.problemBack, RewakeThrottle.Actor.lampd), ("answer", .personAnswered, .lampd), ("given", .assigned, .person)] {
+                        var record = TaskRecord(id: id, spec: RunSuite.spec(p, id), origin: .auto, team: .init(project: "shop", role: "qa"), status: .ready, at: t0)
+                        record.item = "i1"
+                        try tx.put(record)
+                        var row = Engine.Run(execution: id, n: 1, project: "shop", role: "qa", state: .queued, unit: "lampboard-task-\(id)", account: "a", at: t0 + 600)
+                        row.queuedAt = row.createdAt
+                        try tx.insert(row)
+                        let wake = WakeDesk.make(.init(project: "shop", role: "qa"), reason, source: .automation, item: "i1", by: by, by == .person ? "you" : WakeDesk.cardActor,
+                                                 key: "k-\(id)", at: row.createdAt)
+                        try tx.insert(wake)
+                        try WakeDesk.attach(tx, wake, to: row.id)
+                    }
+                }
+                func state(_ id: String) -> RunState? { m.runs().first { $0.execution == id }?.state }
+                // One at a time per role: the first that may go goes; the next goes once it has ended.
+                for k in 0..<3 {
+                    m.executor.dispatchDue(now: t0 + 700 + Double(k) * 10, enabled: ["shop"])
+                    try Store.open(p).write { try $0.query("UPDATE runs SET state = 'succeeded', startedAt = ?1, endedAt = ?1 WHERE state IN ('launching', 'launched', 'running')", [.text(EngineRowCodec.stamp(t0 + 701 + Double(k) * 10))]) }
+                }
+                t.expectEqual(state("answer"), .succeeded, "the person's answer goes now: \(m.runs().map { "\($0.id) \($0.state)" })")
+                t.expectEqual(state("given"), .succeeded, "the person's assignment goes now")
+                t.expectEqual(state("held"), .queued, "a card's own start waits for the hour")
+                let line = m.executor.waitingLines(now: t0 + 730).joined(separator: "\n")
+                t.expect(line.contains("held#1") && line.contains("started by itself"), "and says why: \(line)")
+            }
+        },
+
+        // Red 6, the live box on 193e76cd: retries off, a piece of work whose run ended on quota was started
+        // again at the reset by a dispatcher work.repair. Whatever road queued it, the launch is the one door.
+        TestCase("D410, red 6: retries off, a repair of failed work queued by any road (a card of lampd's, recovery, a limit's reset) is not launched; held for the person; retries on, it goes") { t in
+            WorkF.with(t) { p in
+                CheckoutSuite.team(p, items: ["i1"])
+                try Store.open(p).write { try $0.set(RoleSwitch.name(project: "shop"), to: RoleSwitch.on, by: "person") }
+                _ = WorkCommand.run(["assign", "--item", "i1", "--to", "qa"], paths: p, caller: .person, now: t0)
+                let m = RetrySuite.machine(p)
+                m.control.other = .inactive
+                try Store.open(p).write { try $0.set(RetrySwitch.name, to: "off", by: "person") }
+                try Store.open(p).write { tx in
+                    for (id, state) in [("q1", RunState.failed), ("q2", RunState.queued)] {
+                        var record = TaskRecord(id: id, spec: RunSuite.spec(p, id), origin: .auto, team: .init(project: "shop", role: "qa"), status: .ready, at: t0)
+                        record.item = "i1"
+                        try tx.put(record)
+                        var row = Engine.Run(execution: id, n: 1, project: "shop", role: "qa", state: state, unit: "lampboard-task-\(id)", account: "a", at: t0 + (id == "q1" ? 0 : 60))
+                        row.queuedAt = row.createdAt
+                        if state != .queued {
+                            row.startedAt = row.createdAt; row.endedAt = row.createdAt + 5
+                            row.failure = TaskFailure(code: .quota, detail: "usage limit reached", resetsAt: t0 + 30)
+                        }
+                        try tx.insert(row)
+                    }
+                    // What a card of lampd's woke it for: the limit's card closed at the reset.
+                    let wake = WakeDesk.make(.init(project: "shop", role: "qa"), .problemBroken, source: .automation, item: "i1", by: .lampd, WakeDesk.cardActor, key: "card:i1", at: t0 + 60)
+                    try tx.insert(wake)
+                    try WakeDesk.attach(tx, wake, to: "q2#1")
+                }
+                m.executor.dispatchDue(now: t0 + 61, enabled: ["shop"])
+                t.expectEqual(m.launcher.units.count, 0, "not launched: \(m.runs().map { "\($0.id) \($0.state) \($0.errorCode ?? "")" })")
+                t.expectEqual(m.runs().first { $0.execution == "q2" }?.errorCode, TaskExecutor.retriesOffCode)
+                let held = (try? Store.open(p).read { try $0.all(Engine.Wake.self, where: "idempotencyKey = 'card:i1'") }) ?? []
+                t.expectEqual(held.map { $0.holdReason ?? $0.state.rawValue }, [WakeAdmission.Hold.retryOff.rawValue], "what woke it waits for the person")
             }
         },
 

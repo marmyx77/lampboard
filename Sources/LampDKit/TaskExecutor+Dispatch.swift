@@ -19,6 +19,8 @@ extension TaskExecutor {
         /// Its role's home is another run's still (E-T17).
         case home(AgentHomeBusy.Turn)
         case draining
+        /// A repair of failed work while retries are off, with no word of the person's behind it (D410).
+        case retriesOff
         case rejected(String)
         case gone(RunState?)
     }
@@ -76,7 +78,10 @@ extension TaskExecutor {
             let person = one.place.byPerson || one.place.reason?.isPerson == true
             guard Self.backoff.allows(one.run.id, mark: mark(one.run), person: person, now: now) else { continue }
             let outcome = dispatch(one.run.id, now: now)
-            if case .refused = outcome { Self.backoff.note(one.run.id, mark: mark(one.run), at: now) } else { Self.backoff.forget(one.run.id) }
+            if case .refused(let why) = outcome {
+                Self.backoff.note(one.run.id, mark: mark(one.run), at: now)
+                keepWait(one.run.id, why, now: now)
+            } else { Self.backoff.forget(one.run.id) }
             out[one.run.id] = outcome
         }
         return out
@@ -109,10 +114,29 @@ extension TaskExecutor {
         return QueueLine.order(places, now: now, sinceRecovery: since.recovery, sinceOldest: since.oldest).compactMap { place in queued.first { $0.id == place.id }.map { ($0, place, explicit.contains(place.id)) } }
     }
 
-    /// `lampd task list`'s lines for what waits: next, or after whom, or why.
+    /// `lampd task list`'s lines for what waits: next, or after whom, and why the dispatcher last
+    /// would not start it, kept: a queued run always says why it waits.
     func waitingLines(now: Date) -> [String] {
         guard Store.exists(paths), let store = try? Store.open(paths), let line = try? store.read({ try line($0, now: now) }) else { return [] }
-        return QueueLine.places(line.map(\.place)).map { "queued  " + $0 }
+        let why = (try? store.read { tx in try line.compactMap { one in try Self.lastWait(tx, one.run.id).map { (one.run.id, $0) } } }) ?? []
+        let said = Dictionary(why, uniquingKeysWith: { a, _ in a })
+        return zip(line, QueueLine.places(line.map(\.place))).map { one, place in "queued  " + place + (said[one.run.id].map { "  — " + $0 } ?? "") }
+    }
+
+    /// Why the dispatcher would not start a queued run, kept on the run as an event when it changes.
+    static let waitsKind = "dispatch.waits"
+
+    func keepWait(_ run: String, _ why: String, now: Date) {
+        _ = try? ledger.transact(now: now) { tx in
+            guard try tx.get(Engine.Run.self, run)?.state == .queued, try Self.lastWait(tx, run) != why else { return }
+            _ = try tx.note(run: run, kind: Self.waitsKind, by: "dispatcher", payload: .object(["why": .string(why)]))
+        }
+    }
+
+    static func lastWait(_ tx: StoreTransaction, _ run: String) throws -> String? {
+        guard let text = try tx.query("SELECT payload FROM runEvents WHERE run = ? AND kind = ? ORDER BY seq DESC LIMIT 1", [.text(run), .text(waitsKind)]).first?["payload"]?.text,
+              let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return nil }
+        return object["why"] as? String
     }
 
     /// A scheduled run started now, at somebody's word: the same run, the same gates.
@@ -215,6 +239,12 @@ extension TaskExecutor {
             _ = try? cancelQueued(run, status: .done, reason: why, code: "role_ended", now: now)
             return .refused(why)
         case .draining: return .refused("\(run) waits: lampd is stopping")
+        case .retriesOff:
+            let why = "retries are off: a repair of failed work starts on the person's word, or with retries on"
+            _ = try? cancelQueued(run, status: .failed, reason: why, code: Self.retriesOffCode, now: now, also: { tx, won in
+                for wake in try WakeDesk.wakes(tx, of: won.id, [.queued]) { try WakeDesk.hold(tx, wake, .retryOff) }
+            })
+            return .refused("\(run): \(why)")
         case .home(.wait(let until, let count, let fresh)):
             // Uncharged: no attempt is spent, the run stays in its line until its time.
             if fresh { AgentHomeBusy.keep(paths, run: run, until: until, count: count, now: now) }

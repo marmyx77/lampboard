@@ -37,6 +37,16 @@ enum RetryDesk {
         }
     }
 
+    /// A repair and nothing else (D410, red 6): a retry lane, or every wake it carries one of lampd's
+    /// repairs (recovery, a card of lampd's, a retry asked); one that also carries a role's own card, or
+    /// anything else, is not held as a repair.
+    static func isOnlyRepair(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
+        if let lane = run.lane { return repairs.contains(lane) }
+        let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed, .delivered, .returned])
+        guard !wakes.isEmpty else { return try isRepair(tx, run) }
+        return wakes.allSatisfy { WakeDesk.reason($0).isRecovery || WakeDesk.reason($0) == .retryFailedRun || $0.actor == cardActor }
+    }
+
     /// An automatic start of a role on a piece of work whose last run of that role on it failed:
     /// one more try of it, whatever woke it (a dependency ended again, a part, a stall, a clock),
     /// counted under the hour of the piece of work as theirs counts every automatic attempt (E-W19).
@@ -49,6 +59,16 @@ enum RetryDesk {
     }
 
     static let cardKind = "work.card"
+
+    /// The person's word in the run itself (D329, red 3): their answer, a decision of theirs, their
+    /// assignment, comment or message, whoever wrote its wake. A run that carries it is no start by itself.
+    static func carriesPersonsWord(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {
+        try WakeDesk.wakes(tx, of: run.id, [.queued, .claimed]).contains(where: isPersonsWord)
+    }
+
+    static func isPersonsWord(_ wake: Engine.Wake) -> Bool {
+        wake.actorKind == RewakeThrottle.Actor.person.rawValue || [.personAnswered, .decisionResolved].contains(WakeDesk.reason(wake)) || WakeDesk.reason(wake).isPerson
+    }
 
     /// The person's own word waits behind this run, for its role: the run is no longer only lampd's.
     static func personWaits(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Bool {

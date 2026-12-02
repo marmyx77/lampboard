@@ -57,6 +57,7 @@ public struct AskFirstDesk {
         }
         let at = now(), store = try store
         if let why = try store.read({ try Self.closed($0, task: record.execution) }) { throw Refused(why) }
+        _ = try folder(call.cwd, task: record.execution, project: record.project)
         let id = "act-" + UUID().uuidString.lowercased().prefix(12)
         // Kept unsigned here: a run never sees lampd's key (RunMask). lampd seals it at its next look (`seal`).
         var row = Row(id: String(id), task: record.execution, run: record.run, project: record.project, role: record.role, call: call, digest: call.digest,
@@ -179,7 +180,17 @@ public struct AskFirstDesk {
             if had.state == .failed { try finish(had) }
             return had
         }
-        let (ok, text) = runner(row.call)
+        // Its folder asked again as the disk has it now: a link put in its place since is seen.
+        var call = row.call
+        do { call.cwd = try folder(row.call.cwd, task: row.task, project: row.project) } catch {
+            try store.write { tx in
+                _ = try Self.move(tx, row.id, from: .executing, to: .failed, set: ["result": .text("\(error): it was not run"), "endedAt": .text(EngineRowCodec.stamp(now()))])
+            }
+            let failed = try self.row(id) ?? row
+            try finish(failed, by: by)
+            return failed
+        }
+        let (ok, text) = runner(call)
         let kept = String(SecretRedaction.diagnostic(text).suffix(AskFirst.resultKept))
         try store.write { tx in
             _ = try Self.move(tx, row.id, from: .executing, to: ok ? .executed : .failed,
@@ -201,6 +212,24 @@ public struct AskFirstDesk {
         }
         try deliver(run: row.run)
     }
+
+    /// Where a call may run (A-I30): a real folder inside its run's project, or its task's own folder,
+    /// resolved as the disk has it now; never /proc, a device, a descriptor, a link out, a file, or a
+    /// place of lampd's or the person's that no run works in. Theirs runs no local program: stricter here.
+    func folder(_ cwd: String, task: String, project: String) throws -> String {
+        func kernel(_ path: String) -> Bool { Self.kernel.contains { path == $0 || path.hasPrefix($0 + "/") } }
+        if kernel((cwd as NSString).standardizingPath) { throw Refused("\(cwd) is not a folder an action runs in: /proc, /dev and /sys are the kernel's") }
+        guard let real = SpecGate.real(cwd), !kernel(real) else { throw Refused("\(cwd) is not a folder here") }
+        let spec = try store.read { try $0.record(task)?.spec.folder }
+        let roots = ([spec] + [TeamsConfig.load(paths.teamsFile).projects[project]?.folder]).compactMap { $0 }.compactMap(SpecGate.real)
+        guard roots.contains(where: { real == $0 || real.hasPrefix($0 == "/" ? "/" : $0 + "/") }) else {
+            throw Refused("\(cwd) is not a folder of \(project): an action runs inside its run's project")
+        }
+        if let why = SpecGate.protectedRefusal(opened: real, paths: paths) { throw Refused("\(cwd) is not a folder an action runs in: \(why)") }
+        return real
+    }
+
+    static let kernel = ["/proc", "/dev", "/sys"]
 
     /// A call, run as its words say, in its folder, with no shell between.
     public static func run(_ call: AskFirst.Call) -> (ok: Bool, text: String) {

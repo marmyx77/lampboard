@@ -78,6 +78,8 @@ extension TaskExecutor {
             throw FolderRefusal(.noPush, "its work ends in a pull request, and \(given.path) has no remote to push to")
         }
         let head = given.repository == nil ? nil : (try? WorktreeGit(given.path).head) ?? nil
+        // What the folder holds as the run begins, tracked and untracked: none of it is the run's (red 12).
+        if given.repository != nil, let start = try? WorktreeGit(given.top ?? given.path).changes() { Self.keepStart(paths, run.id, start.marks) }
         try store.write { tx in
             guard var row = try tx.get(FolderRun.self, run.id) else { throw FolderRefusal(.unknown, "\(run.id) has no folder of its own") }
             row.given = given
@@ -204,7 +206,8 @@ extension TaskExecutor {
             try tx.save(row)
         }
         if wrong == nil, left.report.failed == nil, !sharedWindow(run.id, spot: row.spot, now: now) {
-            leftProducts(run, commits: left.report.commits.map { ($0.id, $0.title) }, changed: left.report.changed, folder: given.top ?? given.path, now: now)
+            let changed = Self.changedSinceStart(paths, run.id, folder: given.top ?? given.path, said: left.report.changed)
+            leftProducts(run, commits: left.report.commits.map { ($0.id, $0.title) }, changed: changed, folder: given.top ?? given.path, now: now)
         }
         FolderFault.reach(.left)
         // Those that wait for it may be asked again at once.

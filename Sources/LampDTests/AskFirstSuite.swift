@@ -249,6 +249,35 @@ enum AskFirstSuite {
             t.expectEqual(s.ran.all.count, 0)
         },
 
+        // The Mac collaudo on 2087e03e: «/proc/self/fd/3» was taken as an action's folder. Theirs runs no
+        // local program, so has no folder to check: stricter here, a real folder of the run's own project.
+        TestCase("A-I30 an action's folder: a real folder inside its run's project, resolved; never /proc, a device, a descriptor, a link out, a file or elsewhere; asked again when it runs") { t in
+            guard let s = set(t) else { return }
+            let root = ExecutorSuite.folder(s.p), fm = FileManager.default
+            try? fm.createDirectory(atPath: root + "/sub", withIntermediateDirectories: true)
+            try? fm.createDirectory(atPath: s.p.home + "/elsewhere", withIntermediateDirectories: true)
+            try? fm.createSymbolicLink(atPath: root + "/out", withDestinationPath: "/etc")
+            _ = fm.createFile(atPath: root + "/a-file", contents: Data("x".utf8))
+            func asked(_ cwd: String) -> String? {
+                why { _ = try s.desk.ask(AskFirst.Call(tool: "deploy", argv: ["/bin/echo", "x", cwd], cwd: cwd), token: s.token) }
+            }
+            for bad in ["/proc/self/fd/3", "/proc/self/cwd", "/proc/1/root", "/dev", "/dev/fd/0", "/sys/kernel", root + "/out", root + "/a-file",
+                        s.p.home + "/elsewhere", root + "/missing", "/tmp", root + "/../.."] {
+                t.expect(asked(bad)?.contains("is not") == true, "\(bad): \(asked(bad) ?? "taken")")
+            }
+            t.expectNil(asked(root), "its project's folder")
+            t.expectNil(asked(root + "/sub"), "a folder inside it")
+            t.expectNil(asked(root + "/sub/../sub"), "said another way, the same folder")
+            // Approved, then its folder swapped for a link out: asked again, not run.
+            guard let row = pending(t, s, AskFirst.Call(tool: "deploy", argv: ["/bin/echo", "late"], cwd: root + "/sub")) else { return }
+            try? fm.removeItem(atPath: root + "/sub")
+            try? fm.createSymbolicLink(atPath: root + "/sub", withDestinationPath: "/etc")
+            let done = try? s.desk.approve(row.id)
+            t.expectEqual(done?.state, .failed, "\(done?.result ?? "")")
+            t.expect(done?.result?.contains("is not") == true, "\(done?.result ?? "")")
+            t.expectEqual(s.ran.all.count, 0, "nothing ran")
+        },
+
         TestCase("A-I30 only a run asks, with its own token; a call with no program, or past 16 KB, is refused whole") { t in
             guard let s = set(t) else { return }
             t.expect(why { _ = try s.desk.ask(call(s), token: nil) }?.hasPrefix("only a run asks") == true)

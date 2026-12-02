@@ -56,6 +56,26 @@ struct LimitDesk {
         return AccountLimit.limit(ends, model: model, releasedAt: released, now: now)
     }
 
+    /// A provider's rate limit with its reset said (a 429 that says when): every run on the account
+    /// waits for it, the person's too, and goes once it has passed; a success since lifts it. Without
+    /// a reset said it is a passing failure, and holds nothing.
+    // theirs: server/src/services/native-runtime/native-startup-retry.ts#limitEvidence (rate_limit with its retryAt) at dadbc495
+    static func rateLimit(_ tx: StoreTransaction, account: String, now: Date) throws -> Date? {
+        let rows = try tx.all(Engine.Run.self, where: "account = ? AND endedAt >= ? AND state IN ('succeeded', 'failed', 'timed_out')",
+                              [.text(account), .text(EngineRowCodec.stamp(now.addingTimeInterval(-AccountLimit.evidenceLife)))], order: "endedAt DESC LIMIT 20")
+        for run in rows {
+            if run.state == .succeeded { return nil }
+            guard run.failure?.code == .busy, let at = run.failure?.resetsAt else { continue }
+            let until = min(at, now.addingTimeInterval(AccountLimit.evidenceLife)).addingTimeInterval(AccountLimit.afterReset)
+            return until > now ? until : nil
+        }
+        return nil
+    }
+
+    static func rateWords(_ until: Date) -> String {
+        "the provider is limiting the account (429): it resets at \(ISO8601DateFormatter().string(from: until)), and the run goes then"
+    }
+
     /// A word later than any end (E-L2): work on the account is looked at again now.
     static func release(_ tx: StoreTransaction, account: String, why: String, by: String) throws {
         try tx.query("INSERT INTO limitReleases (account, at, why, by) VALUES (?, ?, ?, ?) ON CONFLICT (account, at) DO NOTHING",

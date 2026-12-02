@@ -60,6 +60,7 @@ extension TaskExecutor {
         let recorder = RunRecorder(RunName(execution: id, n: n), paths: paths, environment: ProcessInfo.processInfo.environment,
                                    plain: agents.find(spec.adapter)?.descriptor.streams != true)
         recorder.start()
+        unmounted(bundle.missing + unbundled, recorder: recorder, run: Engine.Run.id(id, n))
         let unplanned = planBegan(record, run: n)
         // Its own token, for what it writes; without one it is refused nothing (D267).
         let name = RunName(execution: id, n: n), startedAt = run.startedAt ?? now()
@@ -151,6 +152,26 @@ extension TaskExecutor {
         bundle.notes += names.isEmpty ? [] : ["\(record.spec.adapter.rawValue) is given no skills: its role's \(names.joined(separator: ", ")) are not in this run"]
         return (bundle, names.map { "\($0): \(record.spec.adapter.rawValue) is given no skills" })
     }
+
+    /// A skill its role is given and this run is not (E-E10): said in its log and in its events,
+    /// where whoever reads the run looks, as Paperclip's run log says it; the run goes on.
+    func unmounted(_ missing: [String], recorder: RunRecorder, run: String) {
+        let said = missing.map { line -> (name: String, why: String) in
+            guard let cut = line.range(of: ": ") else { return (line, "unavailable") }
+            return (String(line[..<cut.lowerBound]), String(line[cut.upperBound...]))
+        }
+        guard !said.isEmpty else { return }
+        said.forEach { recorder.note(SkillStore.runWarning($0.name, $0.why)) }
+        guard Store.exists(paths), let store = try? Store.open(paths) else { return }
+        _ = try? store.write { tx in
+            for one in said {
+                _ = try tx.note(run: run, kind: Self.skillMissingKind, sourceEvent: "\(Self.skillMissingKind):\(one.name)", by: "exec",
+                                payload: .object(["skill": .string(one.name), "why": .string(one.why)]))
+            }
+        }
+    }
+
+    static let skillMissingKind = "skill.missing"
 
     /// The engine setting that says an agent handed a task in, and whose it is.
     static func agentKey(_ execution: String) -> String { "agent-started:\(execution)" }
