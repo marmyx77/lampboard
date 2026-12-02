@@ -135,6 +135,7 @@ let suites: [TestSuite] = [
     RetrySuite.brakes,
     RetrySuite.due,
     RetrySuite.verified,
+    RetrySuite.cutResumed,
     RecoverLaneSuite.shutdown,
     RecoverLaneSuite.fold,
     RecoverLaneSuite.monitors,

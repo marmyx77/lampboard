@@ -357,8 +357,9 @@ enum BrakesCircuitSuite {
                     try Store.open(p).write { try $0.query("UPDATE runs SET state = 'failed', startedAt = ?, endedAt = ? WHERE id = ?", [.text(EngineRowCodec.stamp(t0 + at)), .text(EngineRowCodec.stamp(t0 + at + 1)), .text("w\(n)#1")]) }
                 }
                 try run(1, state: .failed, at: 60)
-                // Queued at `made`; the spacing after the starts before it lets it go at `goes`: 2, 4, 8, 15, 15 minutes.
-                let plan: [(n: Int, made: TimeInterval, goes: TimeInterval)] = [(2, 120, 120), (3, 180, 240), (4, 300, 420), (5, 600, 780), (6, 900, 1500), (7, 1600, 1800)]
+                // Queued at `made`; the spacing after the start before it (each started a second past `goes`) lets it go at
+                // `goes`: 2, 4, 8, 15, 15 minutes from start to start, as theirs spaces each attempt from the latest (E-R6).
+                let plan: [(n: Int, made: TimeInterval, goes: TimeInterval)] = [(2, 120, 120), (3, 180, 240), (4, 300, 480), (5, 600, 960), (6, 1000, 1860), (7, 1900, 2760)]
                 for (i, one) in plan.enumerated() {
                     try run(one.n, state: .queued, at: one.made)
                     if one.goes > one.made {
@@ -369,11 +370,11 @@ enum BrakesCircuitSuite {
                     t.expectEqual(m.launcher.units.count, i + 1, "the \(one.n)th goes at its time: \(line())")
                     try failed(one.n, at: one.goes + 2)
                 }
-                try run(8, state: .queued, at: 1900)
+                try run(8, state: .queued, at: 2800)
                 m.executor.dispatchDue(now: t0 + 3000, enabled: ["shop"])
                 t.expectEqual(m.launcher.units.count, 6, "the seventh try in an hour waits")
                 t.expectEqual(m.runs().first { $0.execution == "w8" }?.state, .queued, "waiting, not given up")
-                m.executor.dispatchDue(now: t0 + 120 + 3600 + 1, enabled: ["shop"])
+                m.executor.dispatchDue(now: t0 + 121 + 3600 + 1, enabled: ["shop"])
                 t.expectEqual(m.launcher.units.count, 7, "when the oldest leaves the hour")
             }
         },
@@ -517,12 +518,11 @@ enum BrakesCircuitSuite {
                     launched += s.m.runs().filter { $0.role == "qa" && $0.state == .launched }
                     _ = s.runAll(failure: #"{"category":"other","detail":"the box said no","resetsAt":null}"#)
                 }
-                // Theirs spaces each from the last one's making (createdAt): 2, 4, 8 minutes after the 1st, 2nd and 3rd
-                // repairs were made; the first start was the person's assignment, the second the role's two minutes.
-                let after = (2..<launched.count).map { k in Int(((launched[k].launchedAt ?? .distantPast).timeIntervalSince(launched[k - 1].createdAt) / 60).rounded()) }
+                // Theirs spaces each from the attempt before it (continuationAllowance: spacingWindow[0], the latest, plus
+                // 2·2ⁿ⁻¹ minutes), an attempt being a start: 2, 4, 8 minutes between the starts after the role's first two
+                // (the person's assignment, then the role's two minutes). Live on b17a0c1e: 2, 2, 4, 6, from the run's making.
                 let gaps = zip(launched.dropFirst(), launched).map { Int((($0.launchedAt ?? .distantPast).timeIntervalSince($1.launchedAt ?? .distantPast) / 60).rounded()) }
-                t.expect(after.count == 3 && after[0] >= 2 && after[1] >= 4 && after[2] >= 8,
-                         "spaced: \(after) minutes after the last made, \(gaps) between starts \(s.runs("qa")) \(s.wakes("qa"))")
+                t.expect(gaps.count == 4 && gaps[1] >= 2 && gaps[2] >= 4 && gaps[3] >= 8, "spaced from the start before: \(gaps) minutes between starts \(s.runs("qa")) \(s.wakes("qa"))")
             }
         },
     ])
