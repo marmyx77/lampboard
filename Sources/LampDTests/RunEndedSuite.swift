@@ -141,14 +141,20 @@ enum RunEndedSuite {
             }
             swapper.start()
             let log = p.home + "/cwds"
-            for _ in 0..<200 {
+            // 200 tries as before, and on until enough have started to tell, within two minutes: under a whole run's
+            // load most starts are refused while the names change places, and 200 tries were once 5 starts.
+            func started() -> Int { ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n").count }
+            let until = Date().addingTimeInterval(120)
+            var tries = 0
+            while tries < 200 || started() <= 20, Date() < until {
                 let call = TaskInvocation(tool: "/bin/sh", arguments: ["-c", "pwd -P >> '\(log)'"], directory: folder, environment: [:], input: Data())
                 _ = try? LiveTaskProcess().run(call, deadline: 10) { _ in true }
+                tries += 1
             }
             stop.set()
             usleep(20_000)
             let seen = ((try? String(contentsOfFile: log, encoding: .utf8)) ?? "").split(separator: "\n")
-            t.expect(seen.count > 20, "it started often enough to tell: \(seen.count)")
+            t.expect(seen.count > 20, "it started often enough to tell: \(seen.count) of \(tries)")
             t.expectEqual(seen.filter { $0.contains("secret-place") }.count, 0, "never where the link led")
         },
 
