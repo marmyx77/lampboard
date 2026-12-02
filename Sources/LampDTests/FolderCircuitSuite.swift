@@ -104,7 +104,8 @@ enum FolderCircuitSuite {
                 t.expectEqual(start(c, "one").code, 0)
                 guard c.until(20, { log(c).count == 1 }) else { return t.fail("not started") }
                 t.expectEqual(start(c, "two").code, 0, "nothing set: beside it")
-                t.expect(c.until(20) { log(c).filter { $0.hasPrefix("start") }.count == 2 } && log(c).contains("overlap"), "\(log(c))")
+                // The agent writes «overlap» a moment after its «start» line: both are waited for.
+                t.expect(c.until(20) { log(c).filter { $0.hasPrefix("start") }.count == 2 && log(c).contains("overlap") }, "\(log(c))")
                 t.expect(told(c).contains("Your folder is worked in right now by run `one#1`: expect changes you did not make"), told(c))
                 t.expectEqual(c.lampd(["folder", "set", "--task", "three", "--together", "serialize"]).code, 0)
                 t.expectEqual(start(c, "three").code, 3, "it asked to be alone")

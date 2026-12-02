@@ -70,6 +70,12 @@ public enum RegistroDigest {
     /// what the capture takes from a turn. Decided by the road, never by the author's word.
     public static let lampdsRoads: Set<String> = [ItemSource.executor, "invariant", "recovery", "lampd", "budget", "registro", RegistroUnreadable.unreadable, "block", "net"]
 
+    /// A card of lampd's runs (a failed run, a role in error): its going is no news to any role.
+    static func goesQuietly(_ item: RegistroItem) -> Bool {
+        guard item.source.via == ItemSource.executor, let key = item.identityKey else { return false }
+        return key.hasPrefix(AttentionInbox.failed) || key.hasPrefix(RegistroInbox.roleErrorPrefix)
+    }
+
     /// Whether lampd wrote it, by its road or by its name.
     public static func isLampds(_ item: RegistroItem) -> Bool { item.author == "lampd" || lampdsRoads.contains(item.source.via) }
 
@@ -101,7 +107,10 @@ public enum RegistroDigest {
             switch phase {
             case .broken, .cantTell:
                 add(.problemBroken, entry, "Broken: \(Untrusted.line(entry.item.title))\(entry.count > 1 ? " (×\(entry.count))" : "")", at: entry.openedAt, occurrence: "#\(entry.count)")
-            case .history where entry.closed?.reason == .recovered && after(entry.closed!.at):
+            // A failed run's card and a role's error card are the person's to look at; one that goes wakes nobody,
+            // as theirs: each run that came after a failure woke the director about it (red 3, 11 an hour).
+            // theirs: server/src/services/attention.ts (failed_run, agent_error_alert) at dadbc495
+            case .history where entry.closed?.reason == .recovered && after(entry.closed!.at) && !Self.goesQuietly(entry.item):
                 add(.problemBack, entry, "Back: \(Untrusted.line(entry.item.title))", at: entry.closed!.at)
             default: break
             }

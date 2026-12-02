@@ -395,6 +395,21 @@ enum RecoveryCoreSuite {
             t.expectEqual(Set(read.map(\.author)), ["agent", "qa"])
         },
 
+        // theirs: server/src/services/attention.ts (failed_run and agent_error_alert are the operator's cards; one that goes wakes nobody) at dadbc495
+        TestCase("problem_back: a failed run's card and a role's error card that go wake nobody, as theirs; any other problem back is told once") { t in
+            func card(_ id: String, key: String?, via: String) -> RegistroItem {
+                RegistroItem(id: id, kind: .problem, title: id, owner: ItemOwner(project: "shop", role: "qa"), account: "default", author: "lampd",
+                             source: ItemSource(text: id, via: via), createdAt: t0 - 3600, identityKey: key)
+            }
+            let cards = [card("failed-1", key: "executor:failed:shop/qa", via: ItemSource.executor),
+                         card("role-error-1", key: RegistroInbox.roleErrorPrefix + "shop/qa", via: ItemSource.executor),
+                         card("site-down", key: nil, via: "lampd item")]
+            let state = RegistroState(events: cards.map { RegistroEvent(at: $0.createdAt, .created($0)) }
+                + cards.map { RegistroEvent(at: t0 - 60, .closed(item: $0.id, reason: .recovered, by: "lampd")) })
+            let back = RegistroDigest.entries(state, project: "shop", since: nil, now: t0, director: "ceo").filter { $0.reason == .problemBack }
+            t.expectEqual(back.map(\.item), ["site-down"])
+        },
+
         TestCase("E-R23: a role says what went wrong, five hundred letters of it, until a run ends well; one that never reached its provider says nothing") { t in
             func run(_ s: RunState, _ why: String? = nil, _ ago: Double, before: Bool = false) -> RoleTrouble.Run { .init(s, reason: why, endedAt: t0 - ago, beforeWork: before) }
             t.expectNil(RoleTrouble.of([]))

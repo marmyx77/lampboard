@@ -193,6 +193,9 @@ enum CodexLadderSuite {
                 defer { setenv("PATH", path, 1) }
                 let m = WorkF.Machine(p)
                 m.executor.brakes = Set(RetrySwitch.Brake.allCases)
+                // The live daemon's brake over the recovery's roads (TaskExecutor+Live): the box's 8 minutes are its spacing.
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: m.executor.brakes)
+                defer { RecoveryDesk.allowance = RecoveryDesk.noBrake }
                 WorkF.switchOn(p)
                 try? Store.open(p).write { try $0.set(RoleSwitch.name, to: RoleSwitch.on, by: "check") }
                 TeamSuite.write(p, ["new", "--kind", "decided", "--project", "shop", "--role", "ceo", "--title", "Cdx work", "--id", "cx"], at: t0)
@@ -204,7 +207,9 @@ enum CodexLadderSuite {
                 }
                 var at = t0
                 var ran = 0
-                for step in 0..<40 {
+                // An hour, as long as the box was watched (02/12): the continuation that came about 8 minutes after #3,
+                // spaced by the starts' 2, 4, 8 minutes, is the one it must never get.
+                for step in 0..<120 {
                     // In the box another scenario said «retries on» again, while they were on, after the ladder was spent.
                     if step == 30 { t.expectEqual(RetriesCommand.run(paths: p, verb: "on", now: at).code, 0) }
                     at += 30
@@ -219,6 +224,11 @@ enum CodexLadderSuite {
                 let wakes = m.wakes().map { "\($0.reason) \($0.state.rawValue)\($0.holdReason.map { "(\($0))" } ?? "") \($0.run ?? "-")" }
                 t.expectEqual(runs.map(\.state.rawValue), ["failed", "failed", "failed"], "\(runs.map { "\($0.id) \($0.state.rawValue) \($0.lane?.rawValue ?? "-")" }) \(wakes)")
                 t.expectEqual(Set(runs.map(\.execution)).count, 1, "one execution: \(runs.map(\.id))")
+                // Theirs: a failed run's continuation goes by its own bounded retry; the budget spent, the issue is
+                // escalated, never continued with a fresh ladder.
+                let verdicts = (try? Store.open(p).read { tx in try tx.query("SELECT run, verdict FROM recoveryRuns ORDER BY at").compactMap { r in r["verdict"]?.text.map { (r["run"]?.text ?? "") + " " + $0 } } }) ?? []
+                t.expect(!verdicts.contains { $0.contains(" continued") }, "no run's end continued after the ladder: \(verdicts)")
+                t.expect(verdicts.contains { $0.hasPrefix(runs.last?.id ?? "-") && $0.hasSuffix("blocked: its retries are spent") }, "the spent ladder is told as stuck, as theirs escalates it: \(verdicts)")
             }
         },
     ])

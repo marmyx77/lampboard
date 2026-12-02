@@ -160,6 +160,13 @@ extension RecoveryDesk {
         f.roleInvokable = try tx.notInvokable(scope) == nil
         // A day's items that the person is asked about are theirs to settle.
         f.explicitBlocker = one.record.status == .deferred
+        // A failed run is continued only by its own bounded retry: its budget spent, the work is told
+        // as stuck, never continued with a fresh ladder (E-T10, the collaudo 02/12).
+        // theirs: server/src/services/recovery/service.ts#enqueueStrandedIssueRecovery at dadbc495
+        if let spent = try Self.retriesSpent(tx, run), !f.suppressed {
+            if f.hasPath { return .nothing("its retries are spent; another path goes on") }
+            return .card(.continuationFailed, why: run.failure?.detail ?? run.detail, attempts: spent, verdict: "blocked: its retries are spent")
+        }
         if f.held, f.immediateApplies, !f.suppressed, !f.hasPath, !f.explicitBlocker { return .later }
         switch ReleasePolicy.recovery(f) {
         case .released, .queueReview: return .nothing("released")
@@ -185,6 +192,14 @@ extension RecoveryDesk {
         let scope = try tx.record(run.execution).map(WakeDesk.Scope.of) ?? WakeDesk.Scope(project: run.project ?? "", role: run.role ?? "")
         let back = try WakeDesk.wakes(tx, scope, [.held]).filter { WakeDesk.hold($0)?.waitsForAnother == true && $0.requestedAt <= started && $0.updatedAt >= ended }
         return named + back
+    }
+
+    /// How many tries a run's spent retry ladder made, when its end spent it.
+    static func retriesSpent(_ tx: StoreTransaction, _ run: Engine.Run) throws -> Int? {
+        guard let row = try tx.query("SELECT payload FROM runEvents WHERE run = ? AND kind = 'retry.exhausted' LIMIT 1", [.text(run.id)]).first else { return nil }
+        guard let text = row["payload"]?.text, let data = text.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let n = object["attempts"] as? Double else { return 1 }
+        return max(1, Int(n))
     }
 
     /// The runs of the chain of continuations that ended the same way.

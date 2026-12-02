@@ -25,11 +25,12 @@ enum BrakesCircuitSuite {
         private var service: Process?
 
         /// - Parameter starts: false, the agent is not executable: each run of it cannot start.
-        init?(_ t: Assertions, starts: Bool = true, busyResetsIn: Int? = nil, quota: Bool = false) {
+        /// - Parameter stand: writes the stand-in instead, before its grant is (D262).
+        init?(_ t: Assertions, starts: Bool = true, busyResetsIn: Int? = nil, quota: Bool = false, stand: ((CostCircuit) -> Void)? = nil) {
             guard let c = CostCircuit.make(t) else { return nil }
             self.c = c
             ExecutorSuite.config(c.paths, #"{"executor":true,"registro":true,"teams":["shop"],"probeInterval":1}"#)
-            if let busyResetsIn { busyOnce(resetsIn: busyResetsIn, quota: quota) } else { agent(executable: starts) }
+            if let stand { stand(c) } else if let busyResetsIn { busyOnce(resetsIn: busyResetsIn, quota: quota) } else { agent(executable: starts) }
             let team = #"{"shop":{"mode":"org","director":"ceo","account":"default","folder":"\#(c.folder)","adapter":"command","command":"\#(c.home)/bin/agent","roles":["ceo","dev","qa"]}}"#
             TeamSuite.teams(c.paths, team)
             AgentGrants(paths: c.paths).seed(now: Date())
@@ -101,6 +102,16 @@ enum BrakesCircuitSuite {
             if !c.until(15, { !service.isRunning }) { kill(service.processIdentifier, SIGKILL) }
             service.waitUntilExit()
             self.service = nil
+        }
+
+        /// As a machine that goes down: lampd and every unit's processes killed at once, nothing said (red 3).
+        func crash() {
+            if let service { kill(service.processIdentifier, SIGKILL); service.waitUntilExit(); self.service = nil }
+            for unit in (try? FileManager.default.contentsOfDirectory(atPath: c.home + "/pids")) ?? [] where !unit.hasSuffix(".out") {
+                guard let text = try? String(contentsOfFile: c.home + "/pids/" + unit, encoding: .utf8),
+                      let session = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { continue }
+                kill(-session, SIGKILL)
+            }
         }
 
         @discardableResult
