@@ -18,6 +18,9 @@ struct HubCrewChart: View {
     @State private var choosing = false
     @State private var showsLeft = false
     @State private var chosen: Set<String> = []
+    /// The roster's agent filter (T-L29); nil for all.
+    @State private var agent: String?
+    @State private var bulk = false
 
     var body: some View {
         let live = teams.team(ref)
@@ -25,7 +28,7 @@ struct HubCrewChart: View {
         let key = HubCrew.Key(host: host ?? "", project: ref.name, role: nil)
         let nodes = live.map { self.nodes($0.live, crew.teams[key], host: host) } ?? []
         let many = nodes.count > CrewChart.many
-        let some = CrewChart.filtered(nodes, filter, find: find)
+        let some = CrewChart.filtered(nodes, filter, find: find, agent: agent)
         let drawn = all || some.count <= CrewChart.shown + 2 ? some : Array(some.prefix(CrewChart.shown))
         VStack(alignment: .leading, spacing: 0) {
             if let wrong = live?.live.problems, !wrong.isEmpty {
@@ -39,7 +42,8 @@ struct HubCrewChart: View {
             if let why = crew.teams[key]?.problem { CrewNote(look: .bad, icon: .know, title: "The team's life could not be read", text: why) { retry(host) } }
             if let host, let team = crew.teams[key], let on = team.rolesRun { HubRolesRun(crew: crew, project: ref.name, host: host, on: on, engineOn: team.engineOn ?? false) }
             if let host, crew.teams[key] != nil { HubTeamSetup(crew: crew, project: ref.name, host: host, stamp: crew.teams[key]?.at) }
-            if many || filter != .all { filters(many: many) } else { Color.clear.frame(height: 8) }
+            let roles = nodes.filter { $0.kind == .role }
+            if CrewChart.offersFilters(roles.count) || filter != .all || agent != nil { filters(many: many, agents: CrewChart.agents(roles)) } else { Color.clear.frame(height: 8) }
             VStack(alignment: .leading, spacing: 6) {
                 you(page.you)
                 ForEach(page.conversations, id: \.id) { conversation($0) }
@@ -73,11 +77,17 @@ struct HubCrewChart: View {
         Button("Try again") { if let host { Task { await crew.reload(team: ref.name, host: host) } } }.crew(.plain, .small)
     }
 
-    private func filters(many: Bool) -> some View {
+    private func filters(many: Bool, agents: [String]) -> some View {
         HStack(spacing: 6) {
             if many { CrewField(label: "Find a role", text: $find, width: 150) }
             ForEach(CrewChart.Filter.allCases, id: \.self) { one in
                 Button(one.label) { filter = one }.crew(filter == one ? .on : .plain, .small).accessibilityAddTraits(filter == one ? .isSelected : [])
+                    .accessibilityIdentifier("hub.crew.filter.\(one.rawValue)")
+            }
+            // Paperclip's harness filter: only where the team has more than one agent.
+            if agents.count > 1 || agent != nil {
+                CrewPick(label: "Agent", value: $agent, choices: [(String?.none, "All agents")] + agents.map { (String?.some($0), $0) })
+                    .frame(width: 160).accessibilityIdentifier("hub.crew.filter.agent")
             }
         }
         .padding(.bottom, 8)
@@ -229,6 +239,18 @@ struct HubCrewChart: View {
         HStack(spacing: 6) {
             Button("Pause \(chosen.count)") { several(.pause, host) }.crew(.primary, .acts).disabled(chosen.isEmpty || host == nil)
             Button("Resume \(chosen.count)") { several(.resume, host) }.crew(.plain, .acts).disabled(chosen.isEmpty || host == nil)
+            // Paperclip's bulk settings sheet: one model for the chosen roles of one agent (T-L29).
+            Button("Settings for \(chosen.count)…") { bulk = true }.crew(.plain, .acts).disabled(chosen.isEmpty || host == nil)
+                .accessibilityIdentifier("hub.crew.bulkSettings")
+                .sheet(isPresented: $bulk) {
+                    if let host, let live = teams.team(ref)?.live {
+                        HubCrewBulkSheet(crew: crew, project: ref.name, host: host,
+                                         chosen: live.roles.filter { chosen.contains($0.slug) }.map { (slug: $0.slug, name: $0.name, agent: RoleSettings.Agent(rawValue: $0.agent) ?? .claude) }) {
+                            bulk = false
+                            choosing = false
+                        }
+                    }
+                }
             Button("Cancel") { choosing = false }.crew(.ghost, .acts).keyboardShortcut(.cancelAction)
         }
         .padding(.top, 14)
