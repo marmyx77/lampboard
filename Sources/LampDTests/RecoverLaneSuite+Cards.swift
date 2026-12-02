@@ -300,6 +300,44 @@ extension RecoverLaneSuite {
     }
 
     static let givenWork = TestSuite("lampd: recover by itself — work given to a role, with real processes: what it is asked reaches it (E-R17, A-M08)", [
+        TestCase("E-W25: a busy routine never starves work given to its role: the work waited first, so the next slot is its, and the routine's run comes after (theirs: oldest first)") { t in
+            EngineCircuitSuite.with(t) { c in
+                RoutineCircuitSuite.slow(c)
+                _ = try Store.open(c.paths).write { tx in
+                    try tx.set(RoleSwitch.name(project: EngineCircuitSuite.project), to: RoleSwitch.on, by: "check")
+                    try tx.set(RetrySwitch.name, to: "on", by: "check")
+                }
+                let d = try RoutineCircuitSuite.desk(c)
+                let r = try d.create(project: EngineCircuitSuite.project, title: "Sitemap check", text: "Look at the sitemap.", role: "qa", catchUp: .skip, inputs: RoutineInputs(), by: "you")
+                _ = try d.update(r.id, base: nil, RoutineCircuitSuite.busy(.alwaysEnqueue), asker: .person)
+                try d.turn(true, by: .person)
+                let qa = { EngineCircuitSuite.runs(c).filter { $0.role == "qa" } }
+                // The routine's first run is going when the work is given.
+                _ = try d.fire(r.id, key: nil, source: .schedule, by: "lampd")
+                t.expect(c.until(30) { EngineCircuitSuite.round(c); return qa().contains { $0.startedAt != nil } }, "the routine's run: \(qa().map(\.state)) \(qaWakes(c))")
+                var item = RegistroItem(id: "pl", kind: .decided, title: "The order page", detail: nil, owner: ItemOwner(project: EngineCircuitSuite.project, role: "ceo"), account: "",
+                                        author: "ceo", source: ItemSource(text: "ceo's", via: "cli"), createdAt: Date())
+                item.edition = 1
+                try RegistroStore(paths: c.paths).append([RegistroEvent(at: Date(), .created(item)), RegistroEvent(at: Date(), .given(item: "pl", to: "\(EngineCircuitSuite.project)/qa"))])
+                EngineCircuitSuite.round(c)
+                // The clock rings again while it works: the routine's next run waits too, asked after the work.
+                sleep(1)
+                _ = try d.fire(r.id, key: nil, source: .schedule, by: "lampd")
+                EngineCircuitSuite.round(c)
+                _ = FileManager.default.createFile(atPath: c.home + "/go", contents: Data())
+                t.expect(c.until(30) { EngineCircuitSuite.round(c); return qa().first?.state.isEnded == true }, "the first run ends: \(qa().map(\.state))")
+                try? FileManager.default.removeItem(atPath: c.home + "/go")
+                // The spacing of starts by itself is over; what waits keeps its order.
+                RecoverySuite.sql(c, "UPDATE runs SET launchedAt = ?1, startedAt = ?1 WHERE startedAt IS NOT NULL", [RecoverySuite.ago(600)])
+                RecoverySuite.sql(c, "UPDATE wakes SET holdUntil = ? WHERE state = 'held'", [RecoverySuite.ago(1)])
+                t.expect(c.until(30) { EngineCircuitSuite.round(c); return qa().count >= 2 }, "a second run: \(qa().map(\.state)) \(qaWakes(c))")
+                let second = qa().dropFirst().first
+                let took = ((try? Store.open(c.paths).read { try $0.all(Engine.Wake.self, where: "run = ?", [.text(second?.id ?? "")]) }) ?? []).map(\.reason)
+                t.expect(took.contains(WakeReason.assigned.rawValue), "the next slot is the work's, not the routine's: \(took) \(qaWakes(c))")
+                t.expect(!took.contains(WakeReason.routine.rawValue), "the routine's run comes after: \(took)")
+                _ = FileManager.default.createFile(atPath: c.home + "/go", contents: Data())
+            }
+        },
 
         TestCase("E-R17: given to qa, whose run ends without a word: «word asked» wakes qa and its run is asked, never cancelled as somebody else's") { t in
             EngineCircuitSuite.with(t) { c in

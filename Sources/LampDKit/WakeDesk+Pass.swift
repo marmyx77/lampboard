@@ -163,10 +163,20 @@ extension WakeDesk {
         // The person's own words have a run each: the first of them, and nobody else's of the kind.
         // So has each run of a routine, as each is a piece of work of its own (R05).
         let ordered = open.filter { chosen.contains($0.id) }
-        let manual = try inOrder(tx, ordered.filter { (Self.reason($0).isPerson || Self.reason($0) == .routine) && words($0) != nil && hold($0) != .interrupted })
-        let mine = ordered.filter { wake in !manual.contains { $0.id == wake.id } || wake.id == manual.first?.id }
+        let own = { (wake: Engine.Wake) in words(wake) != nil && hold(wake) != .interrupted }
+        // A routine's run the person asked for now is the person's (theirs: requestedByUser goes first).
+        let asked = { (wake: Engine.Wake) in Self.reason(wake).isPerson || wake.actorKind == RewakeThrottle.Actor.person.rawValue }
+        let persons = try inOrder(tx, ordered.filter { (Self.reason($0).isPerson || Self.reason($0) == .routine && asked($0)) && own($0) })
+        let routines = ordered.filter { Self.reason($0) == .routine && !asked($0) && own($0) }
+        let manual = persons + routines
+        // The person's words go first; else what has waited longest, a routine's run or other work:
+        // a clock that rings again never starves work given before it (E-W25; theirs: oldest first).
+        // An answer is about no piece of work and rides with whichever run there is: it leads nothing.
+        let work = ordered.first { wake in !manual.contains { $0.id == wake.id } && !isAnswer(wake) }
+        let lead = persons.first ?? [routines.first, work].compactMap { $0 }.min { $0.requestedAt < $1.requestedAt }
+        let mine = ordered.filter { wake in !manual.contains { $0.id == wake.id } || wake.id == lead?.id }
         // And of one piece of work: the first of them says which (E-S1).
-        let item = try (manual.first ?? mine.first).flatMap { try taskKey(tx, $0) }
+        let item = try lead.flatMap { try taskKey(tx, $0) }
         // An answer is about no piece of work: it goes with whichever run there is (G8, E-W14).
         let taken = try mine.filter { wake in try taskKey(tx, wake).map { $0 == item } ?? (item == nil || isAnswer(wake)) }
         var record = try role.record(tx)
