@@ -444,7 +444,7 @@ struct HubTeamPageSwitch<Content: View>: View {
         case .teamHow(let ref)?:
             HubTeamHowPage(model: model, teams: teams, ref: ref).id("how" + ref.root)
         case .made?:
-            HubMadePage(inbox: model.deps.inbox ?? HubNoInbox.feed) { id in
+            HubMadePage(inbox: model.deps.inbox ?? HubNoInbox.feed, openInbox: { model.choose(HubModel.inboxId) }) { id in
                 model.deps.inbox?.open(id)
                 model.choose(HubModel.inboxId)
             }

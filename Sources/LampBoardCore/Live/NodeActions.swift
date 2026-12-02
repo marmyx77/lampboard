@@ -247,7 +247,7 @@ public enum NodeAction: Equatable, Sendable {
             words = [ItemReview.commandWords[action.verb] ?? action.verb.rawValue, "--item", q(action.item), "--device", device]
                 + (action.text.map { ["--text", q($0)] } ?? [])
         // The person's star on «Made» (A-W11): `lampd item product star`.
-        case .star: words = ["product", "star", "--item", q(action.item)] + (action.on == false ? ["--off"] : [])
+        case .star: words = ["product", "star", "--item", q(action.item)] + (action.option.map { ["--product", q($0)] } ?? []) + (action.on == false ? ["--off"] : [])
         case .did, .undo, .run, .split: words = [action.verb.rawValue, "--item", q(action.item), "--device", "phone"]
         case .done: words = ["close", "--item", q(action.item), "--reason", "done", "--by", "phone"]
         case .clear: words = ["close", "--item", q(action.item), "--reason", "archived", "--by", "phone"]

@@ -62,5 +62,9 @@ extension StoreMigrations {
         StoreMigration(68, "what the person starred on Made", """
         CREATE TABLE madeStars (item TEXT PRIMARY KEY NOT NULL, at TEXT NOT NULL) STRICT;
         """),
+        // What the person starred on «Made» card by card, and when (A-W11, m3).
+        StoreMigration(69, "what the person starred on Made, card by card", """
+        CREATE TABLE productStars (product TEXT PRIMARY KEY NOT NULL, item TEXT NOT NULL, at TEXT NOT NULL) STRICT;
+        """),
     ]
 }

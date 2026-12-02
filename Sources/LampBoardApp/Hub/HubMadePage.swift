@@ -32,10 +32,12 @@ struct HubMadeLook: Equatable {
     }
 }
 
-/// «Made» (A-W11): what the items the Inbox carries made, by item, newest first, a page at a time;
-/// one project, one agent, or what the person starred, which their machine keeps.
+/// «Made» (A-W11, m3): what the items the Inbox carries made, by item, newest first, a page at a
+/// time, in cards three a row; one project, kind or agent, or what the person starred, card by card,
+/// which their machine keeps.
 struct HubMadePage: View {
     @ObservedObject var inbox: HubInboxFeed
+    var openInbox: () -> Void = {}
     let openItem: (String) -> Void
 
     var body: some View {
@@ -43,35 +45,36 @@ struct HubMadePage: View {
         let all = ProductGallery(rows)
         let look = inbox.made
         let shown = look.shown(rows)
-        let stars = ProductGallery.stars(rows)
         VStack(spacing: 0) {
+            // m3's `.crumb`: Inbox / Everything made.
             HStack(spacing: 8) {
-                Text("Made").css(13, .semibold)
-                Text(ProductWords.count(shown.groups.reduce(0) { $0 + $1.products.count })).css(13).foregroundStyle(HubPalette.muted)
+                Button("Inbox", action: openInbox).buttonStyle(MockLinkStyle(size: 13, weight: .regular)).accessibilityIdentifier("hub.made.crumb")
+                Text("/").css(13).foregroundStyle(HubPalette.muted)
+                Text("Everything made").css(13, .semibold)
                 Spacer(minLength: 8)
             }
             .padding(.horizontal, 24).frame(height: 53)
+            .accessibilityValue(ProductWords.count(shown.groups.reduce(0) { $0 + $1.products.count }))
             CrewRule()
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Everything made").tracking(-0.2).css(20, .bold)
                     Text("By agents, for tasks. Drafts and scraps are left out, and a file that is also a delivery appears once.")
-                        .css(12.5).foregroundStyle(HubPalette.muted).padding(.top, 4)
-                    HubMadeFilters(inbox: inbox, all: all).padding(.top, 12)
+                        .css(12).foregroundStyle(HubPalette.muted).padding(.top, 4)
+                    HubMadeFilters(inbox: inbox, all: all).padding(.top, 10).padding(.bottom, 4)
                     if let why = shown.why ?? (inbox.saidBad ? inbox.said : nil) {
-                        Text(why).css(13).foregroundStyle(InboxInk.redInk).padding(.top, 18).accessibilityIdentifier("hub.made.said")
+                        Text(why).css(13).foregroundStyle(InboxInk.redInk).padding(.top, 14).accessibilityIdentifier("hub.made.said")
                     }
                     if shown.groups.isEmpty, shown.why == nil {
-                        Text(look.narrowed ? "Nothing matches." : look.starred ? "Nothing starred yet: star an item's work with ☆." : ProductGallery.empty).css(13)
-                            .foregroundStyle(HubPalette.muted).padding(.top, 18).accessibilityIdentifier("hub.made.empty")
+                        Text(look.narrowed ? "Nothing matches." : look.starred ? "Nothing starred yet: star a card with ☆." : ProductGallery.empty).css(13)
+                            .foregroundStyle(HubPalette.muted).padding(.top, 14).accessibilityIdentifier("hub.made.empty")
                     }
-                    ForEach(shown.groups) { group in groupView(group, starred: stars[group.id] != nil) }
+                    ForEach(shown.groups) { group in groupView(group) }
                     if shown.next {
-                        Button("More") { inbox.made.pages += 1 }.buttonStyle(InboxButtonStyle()).padding(.top, 18)
+                        Button("More") { inbox.made.pages += 1 }.buttonStyle(InboxButtonStyle()).padding(.top, 4)
                             .tooltip("More: the next page of what was made").accessibilityIdentifier("hub.made.more")
                     }
                 }
-                .frame(maxWidth: HubInboxItemView.widest, alignment: .leading)
                 .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 40)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -80,27 +83,58 @@ struct HubMadePage: View {
         .accessibilityIdentifier("hub.made.page")
     }
 
-    private func groupView(_ group: ProductGallery.Group, starred: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Button { star(group, on: !starred) } label: {
-                    Image(systemName: starred ? "star.fill" : "star").font(.system(size: 12)).foregroundStyle(starred ? HubPalette.amberInk : HubPalette.muted)
-                }
-                .buttonStyle(.plain).tooltip((starred ? "Unstar what «" : "Star what «") + group.title + "» made")
-                .accessibilityLabel(starred ? "Unstar" : "Star").accessibilityIdentifier("hub.made.star.\(group.id)")
-                Button(group.title) { openItem(group.id) }.buttonStyle(MockLinkStyle(size: 13.5, weight: .semibold))
-                    .accessibilityIdentifier("hub.made.item.\(group.id)")
-                Text("· \(group.project) · \(ProductWords.count(group.products.count))").css(12).foregroundStyle(HubPalette.muted)
+    /// m3's `.h3` over its `.gal`: the item's title in capitals, its project and agents, then its cards.
+    private func groupView(_ group: ProductGallery.Group) -> some View {
+        let agents = group.products.compactMap(\.by).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                Button { openItem(group.id) } label: { Text(group.title.uppercased()).tracking(0.66).css(11, .semibold) }
+                    .buttonStyle(.plain).foregroundStyle(CrewInk.faint)
+                    .tooltip("Open «\(group.title)» in the Inbox").accessibilityIdentifier("hub.made.item.\(group.id)")
+                Text(([group.project] + agents).joined(separator: " · ")).css(11, .medium).foregroundStyle(CrewInk.faint)
             }
-            ForEach(group.products) { product in
-                HubMadeCard(inbox: inbox, previews: inbox.previews, product: product, row: group.id)
+            MadeCardsLayout {
+                ForEach(group.products) { product in
+                    HubMadeCard(inbox: inbox, previews: inbox.previews, product: product, row: group.id) { openItem(group.id) }
+                }
             }
         }
-        .padding(.top, 18)
+        .padding(.top, 10).padding(.bottom, 6)
+    }
+}
+
+/// m3's `.gal`: as many cards a row as `MadeGrid` says fit, each as wide as the others, 8 apart.
+struct MadeCardsLayout: SwiftUI.Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 690
+        let (columns, cell) = grid(width)
+        let heights = rowHeights(subviews, columns: columns, cell: cell)
+        return CGSize(width: width, height: heights.reduce(0, +) + CGFloat(max(0, heights.count - 1)) * CGFloat(MadeGrid.gap))
     }
 
-    /// Kept by the item's machine: the page shows it starred when that machine says so.
-    private func star(_ group: ProductGallery.Group, on: Bool) { inbox.act(group.id, .star, on: on) }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: LayoutSubviews, cache: inout ()) {
+        let (columns, cell) = grid(bounds.width)
+        let heights = rowHeights(subviews, columns: columns, cell: cell)
+        var y = bounds.minY
+        for (r, row) in MadeGrid.rows(subviews.count, columns: columns).enumerated() {
+            for (c, index) in row.enumerated() {
+                let x = bounds.minX + CGFloat(c) * (cell + CGFloat(MadeGrid.gap))
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: cell, height: heights[r]))
+            }
+            y += heights[r] + CGFloat(MadeGrid.gap)
+        }
+    }
+
+    private func grid(_ width: CGFloat) -> (Int, CGFloat) {
+        let columns = MadeGrid.columns(width: Double(width))
+        return (columns, max(0, (width - CGFloat(columns - 1) * CGFloat(MadeGrid.gap)) / CGFloat(columns)))
+    }
+
+    private func rowHeights(_ subviews: LayoutSubviews, columns: Int, cell: CGFloat) -> [CGFloat] {
+        MadeGrid.rows(subviews.count, columns: columns).map { row in
+            row.map { subviews[$0].sizeThatFits(ProposedViewSize(width: cell, height: nil)).height }.max() ?? 0
+        }
+    }
 }
 
 /// The mock's row of filters (m3 «made»): Search, All projects, All kinds, All agents, Starred.
@@ -137,16 +171,63 @@ struct HubMadeFilters: View {
     }
 }
 
-/// One thing made, as the item's own card draws it: a picture with its thumbnail, fetched through
-/// its machine as there (A-W13, m3); a table's rows stay on the item's page.
+/// One thing made, as m3's `.g` draws it: its thumbnail (a picture's own, fetched through its machine,
+/// A-W13) or its kind's glyph, its name, its kind, and its own star. A click opens its link, or its item.
 struct HubMadeCard: View {
     @ObservedObject var inbox: HubInboxFeed
     @ObservedObject var previews: HubProductPreviews
     let product: ItemReview.Product
     let row: String
+    let openItem: () -> Void
 
     var body: some View {
         let preview = ProductPreview.thumbnail(product) == nil ? nil : previews.preview(product, row: row)
-        HubProductCard(product: InboxItem.line(product), preview: preview) { inbox.hands.open($0) }
+        let line = InboxItem.line(product)
+        let starred = product.starredAt != nil
+        HStack(alignment: .center, spacing: 9) {
+            thumbnail(preview)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    Text(product.title).css(12.5, .semibold).foregroundStyle(HubPalette.ink).lineLimit(1).truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading).tooltip(product.title)
+                    Button { inbox.act(row, .star, option: product.id, on: !starred) } label: {
+                        Image(systemName: starred ? "star.fill" : "star").font(.system(size: 11))
+                            .foregroundStyle(starred ? HubPalette.amber : CrewInk.faint).frame(width: 20, height: 16)
+                    }
+                    .buttonStyle(.plain).tooltip(starred ? "Unstar «\(product.title)»" : "Star «\(product.title)»")
+                    .accessibilityLabel(starred ? "Unstar" : "Star").accessibilityValue(starred ? "on" : "off")
+                    .accessibilityIdentifier("hub.made.star.\(product.id)")
+                }
+                Text(ProductGallery.cardKind(product)).css(11.5).foregroundStyle(HubPalette.muted).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 11).padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(HubPalette.panel))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HubPalette.line, lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .onTapGesture { if let link = line.link { inbox.hands.open(link) } else { openItem() } }
+        .tooltip(line.link.map { "Open \($0.absoluteString)" } ?? "Open its item in the Inbox")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(ProductGallery.cardKind(product)) \(product.title), \(line.status)" + (product.by.map { ", made by \($0)" } ?? ""))
+        .accessibilityIdentifier("hub.product.\(product.id)")
+    }
+
+    /// m3's glyphs: a preview and a video play, a pull request links, a table is a grid, a package a box.
+    static func glyph(_ product: ItemReview.Product) -> String {
+        let glyphs = ["Preview": "play", "Video": "play", "Pull request": "link", "Table": "square.grid.2x2", "Package": "archivebox",
+                      "Document": "doc.text", "Picture": "doc.text"]
+        return glyphs[ProductGallery.cardKind(product)] ?? HubProductCard.symbol(product.kind)
+    }
+
+    /// m3's `.th`: 30 points, the picture itself when its machine gave its bytes.
+    @ViewBuilder private func thumbnail(_ preview: HubProductPreviews.Shown?) -> some View {
+        if case .picture(let image)? = preview {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fill).frame(width: 30, height: 30)
+                .clipShape(RoundedRectangle(cornerRadius: 6)).accessibilityIdentifier("hub.product.thumbnail.\(product.id)")
+        } else {
+            Image(systemName: Self.glyph(product)).font(.system(size: 12)).foregroundStyle(HubPalette.muted)
+                .frame(width: 30, height: 30).background(RoundedRectangle(cornerRadius: 6).fill(HubPalette.soft))
+        }
     }
 }
