@@ -140,7 +140,8 @@ struct HubInboxList: View {
             if section.open {
                 ForEach(section.rows, id: \.id) { row in
                     if let tomb = feed.hides.tomb(row.id) {
-                        HubListTomb(text: tomb) { feed.undoHide(row.id) }.id(section.id + "/" + row.id)
+                        // Its own identity: under the row's, the lazy stack kept drawing the row (A-U19).
+                        HubListTomb(text: tomb, id: row.id) { feed.undoHide(row.id) }.id(section.id + "/" + row.id + "/tomb")
                     } else {
                         HubInboxRowView(line: feed.list.line(row, fresh: feed.isFresh(row)), title: row.title, id: row.id,
                                         chosen: feed.chosen == row.id) { feed.choose(row.id) }

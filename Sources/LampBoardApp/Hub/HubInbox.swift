@@ -190,6 +190,8 @@ final class HubInboxFeed: ObservableObject {
     func settle() {
         guard looking.chosen == nil || find(looking.chosen) == nil else { return }
         looking.chosen = list.listed.first?.id
+        // Shown is seen, as Paperclip's issue page sends its read receipt when shown (A-U19).
+        if let id = looking.chosen { seen(id) }
     }
 
     func find(_ id: String?) -> RegistroInboxJSON.RowPayload? {
@@ -230,7 +232,6 @@ final class HubInboxFeed: ObservableObject {
             // An item of another project, opened from elsewhere, is not hidden by a filter.
             if let project = next.desk.project, row.project != project { next.desk.project = nil }
             if list.view(row) == .todo, !row.goesOn { next.view = .todo }
-            if let reply = row.replyId, drafts.seen[row.id] != reply { change { $0.seen[row.id] = reply } }
         }
         if id != looking.chosen {
             clearSaid()
@@ -242,8 +243,14 @@ final class HubInboxFeed: ObservableObject {
         closing = false
         withdrawing = false
         looking = next
-        // What is done is not seen again.
-        if let id, let row = find(id), ![.done, .expired, .blocked].contains(row.view) { act(id, .seen) }
+        if let id { seen(id) }
+    }
+
+    /// The item shown: its last answer read here, and its machine told; what is done is not seen again.
+    private func seen(_ id: String) {
+        guard let row = find(id) else { return }
+        if let reply = row.replyId, drafts.seen[row.id] != reply { change { $0.seen[row.id] = reply } }
+        if ![.done, .expired, .blocked].contains(row.view) { act(id, .seen) }
     }
 
     /// Opened from elsewhere (the project page, a notification): its own view.

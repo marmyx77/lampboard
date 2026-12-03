@@ -32,14 +32,16 @@ struct HubListHeading: View {
 /// The place of a row put away, while it can be undone.
 struct HubListTomb: View {
     let text: String
+    /// The row it stands in for, as the tests read what is drawn.
+    var id = ""
     let undo: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             ListIconView(data: ListIcon.box)
-            Text(text).ink(12.5)
+            Text(text).ink(12.5).drawn("tomb:\(id) \(text)")
             Spacer(minLength: 0)
-            Button("Undo", action: undo).buttonStyle(InboxLinkStyle(size: 12)).accessibilityIdentifier("hub.inbox.tomb.undo")
+            Button("Undo", action: undo).buttonStyle(InboxLinkStyle(size: 12)).accessibilityIdentifier("hub.inbox.tomb.undo").drawn("tomb.undo:\(id)")
         }
         .foregroundStyle(HubPalette.muted)
         .padding(.horizontal, 16).padding(.vertical, 8)

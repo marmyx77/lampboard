@@ -94,6 +94,32 @@ enum InboxListE2ESuite {
                 a.expectEqual(machine.text("why"), "It changed, so it is back.")
             },
 
+            // As Paperclip draws an archived row's Undo in its place while it can be undone.
+            TestCase("A-U19 archived: its place is drawn as «Archived» with Undo for its seconds, not as its row") { a in
+                guard fresh(a) else { return }
+                let first = machine.text("chosen")
+                func drawn() -> [String] { machine.report()["pageTooltips"] as? [String] ?? [] }
+                key("a")
+                a.expectEqual(machine.list("tombs"), ["\(first) Archived"], "the model has it")
+                a.expect(wait(3) { drawn().contains("tomb:\(first) Archived") && drawn().contains("tomb.undo:\(first)") },
+                         "drawn in its place, with Undo, within 3 s: \(drawn().filter { $0.hasPrefix("tomb") })")
+                if AccessReader.allowed {
+                    let pid = pid_t(app.processIdentifier)
+                    a.expect(AccessReader.element("hub.inbox.tomb.undo", pid: pid) != nil, "Undo is there for a reader too")
+                    a.expect(AccessReader.element("hub.inbox.row.\(first)", pid: pid) == nil, "and its row is not")
+                }
+                machine.press(["undoHide": first])
+                a.expect(wait(3) { !drawn().contains("tomb.undo:\(first)") }, "Undo puts its row back: \(drawn().filter { $0.hasPrefix("tomb") })")
+            },
+
+            // As Paperclip's issue page sends a read receipt when the issue is shown (IssueDetail.tsx, markIssueRead).
+            TestCase("A-U19 the item shown when the Inbox opens is seen, as one chosen is: its new mark goes") { a in
+                guard fresh(a) else { return }
+                let first = machine.text("chosen")
+                a.expect(!first.isEmpty, "one is shown")
+                a.expect(wait(4) { machine.list("seen").contains(String(first.dropFirst(5))) }, "told seen: \(machine.list("seen"))")
+            },
+
             TestCase("brought back by a press; kept, never by itself") { a in
                 guard fresh(a) else { return }
                 let first = machine.text("chosen"), id = String(first.dropFirst(5))
