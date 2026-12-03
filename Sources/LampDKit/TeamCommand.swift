@@ -287,6 +287,8 @@ extension TeamCommand {
                 live.measuredSince = TeamSpend.range(now: now).from
                 live.roles = live.roles.map { role in
                     var role = role
+                    // What its runs start on: teams.json's adapter over the file's agent (T-L29).
+                    if let adapter = team.adapter { role.agent = adapter.rawValue }
                     role.measure = measures[role.slug]
                     role.trouble = troubles[role.slug]
                     role.weekTokens = role.measure.flatMap { $0.calls > 0 || $0.tokens > 0 ? $0.tokens : nil }
