@@ -205,6 +205,7 @@ let suites: [TestSuite] = [
     FirstTaskSuite.suite,
     InterviewRunSuite.suite,
     InterviewLinesSuite.suite,
+    InterviewCardSuite.suite,
     TeamWorkSuite.suite,
     RecoveryCoreSuite.suite,
     RecoveryCoreSuite.pace,

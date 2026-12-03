@@ -165,6 +165,45 @@ enum InterviewRoundSuite {
             t.expectEqual(InterviewLinkSuite.state(p, task)?.run?.phase, .reading)
         },
 
+        TestCase("J2: a fresh lampd, with no config.json (its Registro off): the first chat's run goes, the person answers, the chief comes back") { t in
+            let p = InterviewLinkSuite.home(), env = overSSH(p)
+            t.expect(!FileManager.default.fileExists(atPath: p.configFile), "no config.json at all")
+            t.expectEqual(LampDConfig.load(p.configFile).config.registro, false)
+            guard let task = act(p, env, InterviewAction(verb: .start, project: "bakery", way: .ask)).wire?.task else { return t.fail("not started") }
+            // The service's moment, as its loop has it.
+            EngineClock.due(p, now: t0.addingTimeInterval(5), executor: RetryChild.executor(p))
+            t.expectEqual(RetryChild.launched(p).count, 1, "the run goes")
+            guard let first = runs(p, task).first else { return t.fail("no run") }
+            let desk = try? InterviewDesk(paths: p, now: { t0 })
+            t.expectNil(RoutineSuite.why { try desk?.ask(task, [InterviewWire.Question(id: "q1", text: "Who sells?", options: ["Shops", "Nobody"])], asker: InterviewLinkSuite.chief) })
+            ended(p, first, ok: true)
+            t.expectNil(act(p, env, InterviewAction(verb: .answer, task: task, answers: ["q1": 1])).why)
+            EngineClock.due(p, now: t0.addingTimeInterval(10), executor: RetryChild.executor(p))
+            t.expectEqual(RetryChild.launched(p).count, 2, "the chief comes back")
+            EngineClock.due(p, now: t0.addingTimeInterval(15), executor: RetryChild.executor(p))
+            t.expectEqual(RetryChild.launched(p).count, 2, "once")
+            t.expect(!FileManager.default.fileExists(atPath: p.configFile), "and nothing was switched on")
+        },
+
+        TestCase("J2: a queued first run lampd does not start says lampd's reason, never «reading»; one no look came to says the service has not started it") { t in
+            let p = InterviewLinkSuite.home(), env = overSSH(p)
+            guard let task = act(p, env, InterviewAction(verb: .start, project: "bakery", way: .ask)).wire?.task else { return t.fail("not started") }
+            func said(at s: Double) -> InterviewWire? { InterviewLink(paths: p, asker: .person, environment: env, now: { t0.addingTimeInterval(s) }).act(InterviewAsk(ask: "s", task: task)).wire }
+            t.expectEqual(said(at: 1)?.run?.phase, .reading, "just queued: reading")
+            t.expectNil(said(at: 1)?.hold)
+            // The service's look never comes.
+            t.expect(said(at: 300)?.hold?.reason.contains("has not started it") == true, "\(String(describing: said(at: 300)?.hold))")
+            t.expectEqual(said(at: 300)?.run?.phase, .held)
+            // The service looks, and will not start it: no slot on this machine.
+            _ = try? Store.open(p).write { try RetryDesk.set($0, "machine", .configured(0), by: "person") }
+            service(p, at: 5)
+            t.expectEqual(RetryChild.launched(p).count, 0)
+            let held = said(at: 6)?.hold
+            t.expectEqual(held?.kind, .other)
+            t.expect(held?.reason.contains("runs of this machine are going") == true, "\(String(describing: held))")
+            t.expectEqual(said(at: 6)?.run?.phase, .held, "never reading")
+        },
+
         TestCase("J2: STOP still holds a run the person's word asks for: it waits queued, and the chat says STOP") { t in
             let p = InterviewLinkSuite.home(), env = overSSH(p)
             guard let task = act(p, env, InterviewAction(verb: .start, project: "bakery", way: .ask)).wire?.task else { return t.fail("not started") }

@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  93,097 lines · 643 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    56,929 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  53,459 lines · 286 files   3574 cases, instantaneous
+  LampBoardCore/  93,132 lines · 643 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    56,932 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  53,489 lines · 286 files   3576 cases, instantaneous
   LampBoardE2E/    10,022 lines · 39 files   336 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         54,284 lines · 421 files   lampd: the Linux machine's service
+  LampDKit/         54,314 lines · 421 files   lampd: the Linux machine's service
   LampD/              1,077 lines · 6 files   lampd's command line
-  LampDTests/         55,659 lines · 219 files   lampd's suite, on Linux
+  LampDTests/         55,698 lines · 219 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3022,7 +3022,8 @@ says in place of «reading» — why, when it goes on, and the step, the account
 Where a first task's run stands (J2): «reading» only while a run is queued or going; a hold said as
 such; a run that failed said from lampd's own class of it (it could not start, its login needs
 renewing, no credit, stopped, out of time, an error, cut short), in the person's words, with «Try
-again» and the account picker where a login or a credit is the cause.
+again» and the account picker where a login or a credit is the cause; and the card the chat shows, a
+failure in place of «Creating» while what was approved is being made.
 
 ### `InterviewLines.swift`
 The person's own lines in a first chat, kept by project and task, so that one project's words never
@@ -4409,7 +4410,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3574 cases
+## `LampBoardTests/` — 3576 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4816,7 +4817,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `CheckoutDesk+Queue.swift` | a queued run about a piece of work: its place in the line (E-Q4), whether it is still wanted (E-Q8, E-Q9), what a stop in line leaves (E-X4), what a reassignment ends (D338) |
 | `WakeDesk+Messages.swift` · `WorkCommand+Messages.swift` | what the person said and no run has read: edit, discard, order, now (D337) |
 | `WorkCommand.swift` · `+Role` | `lampd work`: session, timer, show, take, release, review, block, assign, depends, part; who may say each |
-| `InterviewDesk.swift` · `+Talk` · `+Run` · `+Hold` · `InterviewCommand.swift` · `InterviewLink.swift` · `InterviewRound.swift` | a project's first task (O03–O07, T-O14): its plan, proposals and the person's word; started as its role's piece of work with no wake of its own, and a second start the one still open (J7); what holds its run, and the team moved to another registered account so it goes on (J7); which run serves it (its own, or one woken about it) and what that run may do of the accepted scope though it is no director; its runs written by the Mac's link and started by the service, the executor on or off, the person's word and «Try again» starting the next one under every brake (J2) |
+| `InterviewDesk.swift` · `+Talk` · `+Run` · `+Hold` · `InterviewCommand.swift` · `InterviewLink.swift` · `InterviewRound.swift` | a project's first task (O03–O07, T-O14): its plan, proposals and the person's word; started as its role's piece of work with no wake of its own, and a second start the one still open (J7); what holds its run, and the team moved to another registered account so it goes on (J7); which run serves it (its own, or one woken about it) and what that run may do of the accepted scope though it is no director; its runs written by the Mac's link and started by the service, the executor on or off, the person's word and «Try again» starting the next one under every brake, with the Registro off too; a queued run lampd does not start said with lampd's reason (J2) |
 | `WakeDesk+Words.swift` · `+Round` | what a role reads when it is woken for its own work; the causes of a look — what waited, parents, stalls, comments, clocks — kept while its team's roles do not start (D335, D404), and the roles that are not directors |
 | `WakeDesk.swift` · `+Pass` · `+Read` · `+Shown` | the wakes of this machine: a cause written once, what holds it, the run that has it, what the run reads of it; the pass over a role's wakes; how they are shown, and `team-wakes.json` taken over |
 | `DeliveryDesk.swift` | the trip of each of the person's words (D246): the row, its lease and its fence, the proof that an agent has it, the wake that carries it. **Touching it** can say one answer twice to an agent at work, or lose it |

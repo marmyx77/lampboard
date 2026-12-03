@@ -107,3 +107,32 @@ enum InterviewLinesSuite {
         },
     ])
 }
+
+/// The card a first chat shows (J2): «Creating» or «reading» only while its run really goes.
+enum InterviewCardSuite {
+    static func wire(_ stage: InterviewWire.Stage, _ run: InterviewRun?, hold: InterviewHold? = nil) -> InterviewWire {
+        var w = InterviewWire(task: "first-shop-1", project: "shop", role: "chief", way: .ask, words: nil, stage: stage, questions: [], answers: [:], skipped: false,
+                              version: 1, title: nil, text: nil, rows: [], chosen: [], hold: hold)
+        w.run = run
+        return w
+    }
+
+    static let suite = TestSuite("First chat's card", [
+        TestCase("J2: a run that fails while what was approved is being made shows the failure and «Try again», not «Creating»") { t in
+            let failed = InterviewRun(phase: .failed, failure: .crashed)
+            guard case .failed(let said) = wire(.making, failed).card else { return t.fail("\(wire(.making, failed).card)") }
+            t.expect(said.tryAgain)
+            t.expectEqual(wire(.making, InterviewRun(phase: .failed, failure: .login)).card, .failed(InterviewRun(phase: .failed, failure: .login).words(role: "chief")!))
+            t.expectEqual(wire(.making, InterviewRun(phase: .reading)).card, .creating, "going: creating")
+            t.expectEqual(wire(.making, nil).card, .creating, "a lampd that does not say: as before")
+            t.expectEqual(wire(.making, InterviewRun(phase: .ended)).card, .creating, "its run ended well: what it made is said in the project")
+            let stop = InterviewHold(kind: .stopped, reason: "STOP is on")
+            t.expectEqual(wire(.making, failed, hold: stop).card, .held(stop), "a hold first")
+        },
+        TestCase("J2: the open chat: held, failed, then reading only while a run goes") { t in
+            t.expectEqual(wire(.open, InterviewRun(phase: .reading)).card, .reading)
+            guard case .failed = wire(.open, InterviewRun(phase: .failed, failure: .launch)).card else { return t.fail("not failed") }
+            t.expectEqual(wire(.made, InterviewRun(phase: .failed, failure: .launch)).card, .made, "made is made")
+        },
+    ])
+}

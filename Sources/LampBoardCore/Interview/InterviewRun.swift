@@ -117,3 +117,38 @@ public struct InterviewRun: Codable, Sendable, Equatable {
         }
     }
 }
+
+extension InterviewWire {
+
+    /// The card the chat shows for it now, from its stage and its role's run (J2).
+    public enum Card: Equatable, Sendable {
+        /// lampd holds its run: why, and the step.
+        case held(InterviewHold)
+        /// Its run failed, or ended asking nothing: why, «Try again».
+        case failed(InterviewRun.Words)
+        /// A run is queued or going.
+        case reading
+        case questions, proposal, refused
+        /// What the person approved is being made.
+        case creating
+        case made
+    }
+
+    public var card: Card {
+        switch stage {
+        case .open:
+            if let hold { return .held(hold) }
+            if let said = run?.words(role: role) { return .failed(said) }
+            return .reading
+        case .questions: return .questions
+        case .proposal, .aside: return .proposal
+        case .refused: return .refused
+        case .making:
+            if let hold { return .held(hold) }
+            // Its run failed while it made what was approved: said, with «Try again», never «Creating».
+            if run?.phase == .failed, let said = run?.words(role: role) { return .failed(said) }
+            return .creating
+        case .made: return .made
+        }
+    }
+}
