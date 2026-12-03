@@ -55,11 +55,11 @@ enum ReviewRoadsSuite {
             t.expectNil(row(lampd, "plain")?.facts?.review)
         },
         // theirs: server/src/__tests__/issue-stalled-review-decision-routes.test.ts › stalled review decision routes › persists request-changes notes as attributed comments and only wakes with a typed reference
-        TestCase("the Mac's «Request changes» over its link: the work goes back to do, what it made is changes_requested, the note is the person's from the Mac, its role woken") { t in
+        TestCase("the Mac's «Request changes» over its link: the work stays its role's in progress, what it made is changes_requested, the note is the person's from the Mac, its role woken") { t in
             guard let lampd = A.home(t), let product = R.inReview(lampd) else { return t.fail("no product") }
             let refused = try? desk(lampd).take(RegistroAction(item: "w", verb: .requestChanges, text: "Fix the header."), device: "mac", now: Date())
             t.expectNil(refused ?? nil, "\(String(describing: refused))")
-            t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .todo)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .inProgress)
             t.expectEqual(R.productState(lampd, product), .changesRequested)
             let said = Q.state(lampd)["w"]?.thread.last?.message
             t.expectEqual(said?.text, "Fix the header.")

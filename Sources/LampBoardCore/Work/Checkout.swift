@@ -3,7 +3,9 @@
 // `resolvedInteractionCheckoutExpectedStatuses` of server/src/services/heartbeat.ts. MIT,
 // Copyright (c) 2025 Paperclip AI. Changed: their two locks (checkout and execution) are one
 // run on the item's row; one pure answer over what was read in the write's own transaction,
-// so there is no second look after a lost update. See Ported/PAPERCLIP.md.
+// so there is no second look after a lost update; `resumes`: an execution_changes_requested
+// wake on work in progress of its role takes it at the claim, where theirs' returnAssignee
+// adopts its own stale lock. See Ported/PAPERCLIP.md.
 import Foundation
 
 /// Who may have an item in hand (E-Q15): one run at a time, its role the item's own.
@@ -92,6 +94,13 @@ public enum Checkout {
 
     /// What an agent that names no state expects.
     public static let expected: [WorkState] = [.todo, .backlog, .blocked, .inProgress]
+
+    /// Changes asked on its work leave it in progress, its role's (ReviewVerdict): the run woken for
+    /// them goes on with it in hand, as upstream's returnAssignee takes over its own stale lock.
+    // theirs: server/src/services/issue-execution-policy.ts (changes requested: in_progress for the returnAssignee) at dadbc495
+    public static func resumes(reason: String?, state: WorkState?, owner: String?, role: String) -> Bool {
+        reason == WakeReason.changesRequested.rawValue && state == .inProgress && owner == role
+    }
 
     // theirs: server/src/services/heartbeat.ts#resolvedInteractionCheckoutExpectedStatuses at dadbc495
     public static let expectedOfAnswer: [WorkState] = [.inProgress, .inReview]

@@ -170,6 +170,26 @@ enum BrakesCircuitSuite {
 
     static let suite = TestSuite("lampd: the brakes, with real processes and an agent that always fails", [
 
+        // The collaudo box on 193e76cd: a role's transient failure, its retry counting down; the role-error card
+        // was in the Registro ten seconds after, and in no row of `lampd inbox --json` a quarter of an hour later,
+        // held for the director's window as any other problem of a role's.
+        // theirs: server/src/services/heartbeat/agent-status.ts#settledStatus (a failed run puts the agent in error,
+        // whatever is scheduled after it) and server/src/services/attention.ts (agent_error_alert while agents.status = 'error',
+        // no window) at dadbc495
+        TestCase("E-T8: a transient failure, its retry counting down: the role's error card is in the person's Inbox at once, beside the countdown, never held for the director") { t in
+            with(t, busyResetsIn: 600) { b in
+                b.person(["retries", "on"])
+                given(b, "c22")
+                let card = { RegistroStore(paths: b.p).state().all.first { $0.isOpen && $0.item.identityKey == "attention:role-error:shop/qa" } }
+                guard b.c.until(60, { card() != nil }) else { return t.fail("no role-error card: \(line(b.runs("qa", "c22"))) \(b.said)") }
+                let counting = b.runs("qa", "c22").contains { $0.state == .scheduled }
+                t.expect(counting, "its retry counts down: \(line(b.runs("qa", "c22")))")
+                let json = b.c.lampd(["inbox", "--json"]).out, rows = b.c.lampd(["inbox"]).out
+                t.expect(json.contains(card()?.item.id ?? "?"), "in the Inbox's JSON at once: \(json.prefix(1200))")
+                t.expect(rows.contains(card()?.item.title ?? "?"), "in its rows: \(rows)")
+            }
+        },
+
         // The collaudo box on b17a0c1e: dev's automatic retry of e18 queued and braked for 50 minutes; the
         // person gave dev m08d, whose wake was held «behind» it, and dev did not run at all.
         // theirs: another issue is a run of its own; the brake defers only that issue's automatic wake (dadbc495).

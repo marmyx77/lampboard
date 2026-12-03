@@ -234,6 +234,59 @@ enum WorkWakesSuite {
                 t.expectEqual(s.m.wakes().filter { $0.reason == "person_answered" }.map { "\($0.item ?? "?") \($0.state.rawValue)" }.sorted(), ["q1 delivered", "q2 delivered"])
             }
         },
+
+        // theirs: server/src/services/issue-execution-policy.ts (changes requested: in_progress for the returnAssignee) at dadbc495, with
+        // server/src/services/heartbeat.ts#shouldAutoCheckoutIssueForWake (no checkout for execution_*: the issue is the returnAssignee's already)
+        TestCase("changes asked on work in review: the run woken for them has it in hand at once, and hands it over again with no take") { t in
+            with(t) { s in
+                _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                s.settle(3)
+                _ = try? Store.open(s.p).write { tx in _ = try tx.query("UPDATE work SET state = 'in_review', run = NULL, lockedAt = NULL, version = version + 1 WHERE item = 'a'") }
+                let changes = s.person(["verdict", "--item", "a", "--changes", "--note", "Say which pages went."])
+                t.expectEqual(changes.code, 0, changes.text)
+                // Somebody will look at it when it is handed over again: the person's own review (A-M07).
+                let required = try? RequiredReviewDesk(paths: s.p).require(RequiredReview(slots: [.init(key: "look", label: "A look")]), of: "a", by: RequestAsker(isPerson: true), now: s.now)
+                t.expectEqual(required, .written)
+                var during = "", review: TeamCommand.Output?
+                let read = s.settle(3, during: {
+                    guard review == nil else { return }
+                    during = s.work("a")
+                    let run = during.split(separator: " ").last.map(String.init) ?? "-"
+                    review = s.by("qa", ["review", "--item", "a"], run)
+                }).joined()
+                t.expect(during.hasPrefix("in_progress qa ") && !during.hasSuffix(" -"), "in its run's hands: \(during)")
+                t.expectEqual(review?.code, 0, review?.text ?? "never ran")
+                t.expect(read.contains("It was checked out for you"), read)
+                t.expect(s.work("a").hasPrefix("in_review qa "), s.work("a"))
+                t.expectEqual(s.wakes("qa").filter { $0.contains("execution_changes_requested") }, ["qa execution_changes_requested:a delivered"])
+            }
+        },
+
+        // theirs: server/src/services/heartbeat.ts (wakes coalesce per agent and task: another issue's wake is a run of its own) at dadbc495
+        TestCase("a run started again by the person, about one piece of work, takes no wake of another: that one has a run of its own") { t in
+            for how in ["resume", "retry"] {
+                with(t) { s in
+                    _ = s.person(["assign", "--item", "b", "--to", "qa"])
+                    s.settle(3, failure: how == "retry" ? "boom" : nil)
+                    guard let task = s.m.runs().last(where: { $0.role == "qa" })?.execution else { return t.fail("\(how): no run of b") }
+                    _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                    s.now += 1
+                    let started: String?
+                    if how == "resume" {
+                        _ = s.m.executor.resume(id: task, now: s.now)
+                        started = s.m.runs().last { $0.execution == task }?.id
+                    } else {
+                        if case .started(let run, _) = s.m.executor.retry(.init(execution: task), now: s.now) { started = run } else { started = nil }
+                    }
+                    guard let started else { return t.fail("\(how): nothing started: \(s.runs("qa")) \(s.wakes("qa"))") }
+                    let onIt = s.m.wakes().filter { $0.run == started }.compactMap(\.item)
+                    t.expect(!onIt.contains("a"), "\(how): a's wake rides on b's run \(started): \(onIt)")
+                    s.settle(4)
+                    let ofA = s.m.runs().filter { run in (try? Store.open(s.p).read { try $0.get(Engine.Execution.self, run.execution)?.item }) == "a" }
+                    t.expect(!ofA.isEmpty, "\(how): a has a run of its own: \(s.runs("qa")) \(s.wakes("qa"))")
+                }
+            }
+        },
     ])
 
     static let claims = TestSuite("lampd: work read again before anything is spent", [

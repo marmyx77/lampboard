@@ -11,6 +11,14 @@ extension WakeDesk {
         return item
     }
 
+    /// A wake about one piece of work rides only with a run about that piece: of another, or of
+    /// none, it waits for a run of its own.
+    // theirs: server/src/services/heartbeat.ts (wakes coalesce per agent and task) at dadbc495
+    static func rides(_ tx: StoreTransaction, _ wake: Engine.Wake, with item: String?) throws -> Bool {
+        guard let key = try taskKey(tx, wake) else { return true }
+        return key == item
+    }
+
     /// Woken by its clock: what it checks at each such wake, and what it found last (R18).
     /// - Parameter whySaid: the wakes' «why» is in the words already, and with it what the
     ///   clock carried (WakeRound.timers): then they are said once, there. A director's words say no «why».

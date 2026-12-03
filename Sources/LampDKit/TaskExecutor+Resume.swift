@@ -34,7 +34,11 @@ extension TaskExecutor {
         record.at = now
         let scope = WakeDesk.Scope.of(record)
         return launch(record, now: now, attaching: { tx, run in
-            for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) where byPerson || WakeDesk.hold(wake) != .stoppedByPerson { try WakeDesk.attach(tx, wake, to: run.id) }
+            for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) where byPerson || WakeDesk.hold(wake) != .stoppedByPerson {
+                // Another piece of work's waits for a run of its own.
+                guard try WakeDesk.rides(tx, wake, with: known.item) else { continue }
+                try WakeDesk.attach(tx, wake, to: run.id)
+            }
             // What it waited on, told with it; read again when it starts.
             for item in known.waitingOn {
                 let wake = WakeDesk.make(scope, .taskResumed, source: .onDemand, item: item, by: byPerson ? .person : .lampd, "task resume", at: tx.at)

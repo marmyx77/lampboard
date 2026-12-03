@@ -106,7 +106,8 @@ enum ReviewStallSuite {
             t.expectEqual(again.code, 0, again.out + again.err)
             t.expectEqual(DecisionCircuitSuite.work(lampd, "w")?.state, .inReview)
         },
-        // theirs: server/src/services/stalled-review-decisions.ts#stalledReviewDecisionService.decide (changes -> todo) at dadbc495
+        // theirs: server/src/services/issue-thread-interactions.ts#rejectRequestConfirmation (shouldResumeReviewedIssue: back to todo) at dadbc495, and
+        // server/src/services/issue-execution-policy.ts (changes requested: in_progress for the returnAssignee) at dadbc495
         TestCase("A-I27, the person's verdict on work whose one request asks the person: it is the answer to that request, the note its reason; the role is woken with it") { t in
             for policy in [goOn, nil] {
                 guard let lampd = A.home(t) else { return }
@@ -116,7 +117,8 @@ enum ReviewStallSuite {
                 t.expectEqual(changes.code, 0, changes.out + changes.err)
                 let q1 = try? Q.store(lampd)?.read { try $0.get(Engine.Request.self, "q1") }
                 t.expectEqual(q1.map { "\($0.state.rawValue) \(RequestWakes.field($0.result, "reason") ?? "-")" }, "rejected Say by noon.")
-                t.expectEqual(DecisionCircuitSuite.work(lampd, "w").map { "\($0.state.rawValue) \($0.role ?? "-")" }, "todo engineer")
+                t.expectEqual(DecisionCircuitSuite.work(lampd, "w").map { "\($0.state.rawValue) \($0.role ?? "-")" },
+                              policy == nil ? "in_progress engineer" : "todo engineer", "a no that says go on gives it back to do; else the verdict leaves it its role's in progress")
                 let woken = R.wakes(lampd, "engineer").filter { [WakeReason.interactionResolved.rawValue, WakeReason.changesRequested.rawValue].contains($0.reason) }
                 t.expectEqual(woken.count, 1, "\(woken.map(\.reason))")
                 t.expect(woken.contains { R.text($0).contains("Say by noon.") || $0.reason == WakeReason.changesRequested.rawValue }, "\(woken.map(R.text))")
