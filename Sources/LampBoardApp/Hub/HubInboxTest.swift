@@ -34,7 +34,7 @@ extension HubInboxFeed {
             "machine": Self.sent,
             "asked": HubInboxTestMachine.shared.asked.map { "\($0.view ?? "done") \($0.by ?? "all") \($0.query ?? "")" },
             "uploads": HubInboxTestMachine.shared.uploads.count, "pictures": files.shown.count,
-            "made": madeReport, "lines": HubInboxTestMachine.shared.lines,
+            "made": madeReport, "lines": HubInboxTestMachine.shared.lines, "seen": HubInboxTestMachine.shared.seen,
         ]
         guard let item else { return out }
         let goes = item.goes

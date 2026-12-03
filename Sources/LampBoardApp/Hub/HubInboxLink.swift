@@ -37,6 +37,8 @@ final class HubInboxTestMachine {
     /// A piece of a picture is not taken, with this reason.
     var refusesPictures: String?
     private(set) var actions: [RegistroAction] = []
+    /// The items told seen, which `actions` leaves out.
+    private(set) var seen: [String] = []
     private(set) var lines: [String] = []
     private(set) var asked: [DoneQuery] = []
     private(set) var uploads: [String: Int] = [:]
@@ -52,6 +54,7 @@ final class HubInboxTestMachine {
 
     func take(_ line: MacToNode) -> Bool {
         guard isOnline else { return false }
+        if let action = line.item, action.verb == .seen { seen.append(action.item) }
         if let action = line.item, action.verb != .seen {
             actions.append(action)
             // The line as the link would carry it, for a real `lampd mac-link` to take.
