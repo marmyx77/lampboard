@@ -34,7 +34,11 @@ enum WorkCloseSuite {
             say() { said=$("$@" 2>&1); code=$?; echo "$role $id: $* => $(echo "$said" | tr '\\n' ' ')[$code]" >> "\(c.home)/heard"; }
             case "$id" in
               w-*|p-*) say \(l) item resolve --item "$id" --by "$role" --result "Done." ;;
-              q-*|r-*) say \(l) item resolve --item "$id" --by "$role" --result "Done."; say \(l) work review --item "$id" ;;
+              q-*) say \(l) item resolve --item "$id" --by "$role" --result "Done."; say \(l) work review --item "$id" ;;
+              # The word refused, and review refused with nothing put to the person: it puts the page on a card, then sends it (J4).
+              r-*) say \(l) item resolve --item "$id" --by "$role" --result "Done."; say \(l) work review --item "$id"; printf 'The page\\n' > page.md
+                   say \(l) item new --project \(project) --request '{"kind":"request_confirmation","payload":{"version":1,"prompt":"Approve the page?","qualityReview":{"key":"page","task":"'"$id"'"},"target":{"type":"file","folder":"'"$PWD"'","path":"page.md"}}}'
+                   say \(l) work review --item "$id" ;;
               b-*|c-*) say \(l) item resolve --item a-held --by "$role" --result "Mine now."; say \(l) item resolve --item "$id" --by "$role" --result "Done." ;;
               x-*) say \(l) work assign --item q-dir --to cto ;;
             esac
@@ -199,6 +203,12 @@ enum WorkCloseSuite {
                 t.expect(until(c, ["r-page": "in_review cto"]), "\(WorkCircuitSuite.work(c, "r-page")) \(heard(c))")
                 let wanting = heard(c).first { $0.hasPrefix("cto r-page: ") && $0.contains("item resolve") } ?? "nothing heard"
                 t.expect(wanting.contains("review is wanting") && !wanting.hasSuffix("[0]"), wanting)
+                // Nothing put to the person, review is refused too; with the page on a card, it is taken (J4).
+                let sends = heard(c).filter { $0.hasPrefix("cto r-page: ") && $0.contains(" work review --item r-page =>") }
+                t.expect(sends.first.map { $0.contains("invalid_issue_disposition") && $0.contains("qualityReview") && !$0.hasSuffix("[0]") } == true, "\(sends)")
+                let card = heard(c).first { $0.hasPrefix("cto r-page: ") && $0.contains(" item new --project ") } ?? "no card"
+                t.expect(card.hasSuffix("[0]"), card)
+                t.expect(sends.count >= 2 && sends[1].hasSuffix("[0]"), "\(sends)")
                 // Carried into cto's conversation, known by now, it left the person's list (G3): it is not done for that (E-R16).
                 let page = RegistroStore(paths: c.paths).state()["r-page"]
                 t.expect(page?.settledAt == nil && [nil, .given].contains(page?.closed?.reason), "\(String(describing: page?.closed)) \(page?.log.map(\.text) ?? [])")

@@ -247,13 +247,29 @@ enum WorkWakesSuite {
                 // Somebody will look at it when it is handed over again: the person's own review (A-M07).
                 let required = try? RequiredReviewDesk(paths: s.p).require(RequiredReview(slots: [.init(key: "look", label: "A look")]), of: "a", by: RequestAsker(isPerson: true), now: s.now)
                 t.expectEqual(required, .written)
-                var during = "", review: TeamCommand.Output?
+                // The look put to the person on a card, as `item new --request` files it: only then is review a way (J4).
+                func card() -> RequestDesk.Filed? {
+                    // In shop's own folder, as its team names it.
+                    let folder = TeamsConfig.load(s.p.teamsFile).projects["shop"]?.folder ?? s.p.home + "/shop"
+                    try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+                    RequestTargetSuite.write("The pages\n", folder + "/pages.md")
+                    let ask = #"{"kind":"request_confirmation","payload":{"version":1,"prompt":"Approve the pages?","qualityReview":{"key":"look","task":"a"},"target":{"type":"file","folder":"\#(folder)","path":"pages.md"}}}"#
+                    guard case .success(let read) = RequestCommand.read(["new", "--project", "shop", "--request", ask], input: { Data() }) else { return nil }
+                    let item = RegistroItem(id: "look-a", kind: .question, title: "Approve the pages?", owner: ItemOwner(project: "shop", role: "qa"), account: "default", author: "qa",
+                                            source: ItemSource(text: "look", via: "lampd item"), createdAt: s.now)
+                    return try? RequestDesk(paths: s.p).file(read.request, item: item, events: [RegistroEvent(at: s.now, .created(item))], by: RequestAsker(isPerson: false), now: s.now)
+                }
+                var during = "", bare: TeamCommand.Output?, filed: RequestDesk.Filed?, review: TeamCommand.Output?
                 let read = s.settle(3, during: {
                     guard review == nil else { return }
                     during = s.work("a")
                     let run = during.split(separator: " ").last.map(String.init) ?? "-"
+                    bare = s.by("qa", ["review", "--item", "a"], run)
+                    filed = card()
                     review = s.by("qa", ["review", "--item", "a"], run)
                 }).joined()
+                t.expect(bare.map { $0.code != 0 && $0.text.hasPrefix("invalid_issue_disposition") && $0.text.contains("qualityReview") } == true, "nothing put to the person: \(bare?.text ?? "never ran")")
+                t.expectEqual(filed, .written(replaced: []))
                 t.expect(during.hasPrefix("in_progress qa ") && !during.hasSuffix(" -"), "in its run's hands: \(during)")
                 t.expectEqual(review?.code, 0, review?.text ?? "never ran")
                 t.expect(read.contains("It was checked out for you"), read)

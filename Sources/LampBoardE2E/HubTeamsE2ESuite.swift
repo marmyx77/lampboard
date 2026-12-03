@@ -115,7 +115,8 @@ enum HubTeamsE2ESuite {
                 a.expect(md.contains("\n- Goal: Ten shops\n"), md)
                 // What a template asks for and nothing reads yet stays in its file, word for word (D220).
                 a.expectEqual(check.team?.role("qa")?.settings.every, 120)
-                a.expectEqual(check.team?.role("senior-coder")?.settings.permissions, .skip)
+                // A ready-made team brings no skipped permissions (J3): its coder is denied, as a role with none said is.
+                a.expectEqual(check.team?.role("senior-coder")?.settings.permissions, .deny)
                 a.expectEqual(wish(["projectPage": ["root": folder]]), 204)
                 a.expect(wait(6) { (teams()["project"] as? [String: Any])?["goal"] as? String == "Ten shops" }, "the page shows the goal: \(teams()["project"] ?? "")")
                 a.expectEqual((teams()["project"] as? [String: Any])?["teamHeading"] as? String, "Team · org chart · from its files")
@@ -307,7 +308,7 @@ enum HubTeamsE2ESuite {
                     let team = TeamFolder.check(folder: atlas).team
                     a.expectEqual(added?.reportsTo, team?.director ?? team?.manager, "under the director")
                     a.expectEqual(added?.settings, RoleSettings(), "with a team file's defaults")
-                    a.expectEqual(team?.role("senior-coder")?.settings.permissions, .skip, "the others' settings as they were")
+                    a.expectEqual(team?.role("senior-coder")?.settings.permissions, .deny, "the others' settings as they were (J3)")
                 }
                 a.expectEqual(wish(["teamPage": "none"]), 204)
             },
