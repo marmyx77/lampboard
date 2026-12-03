@@ -64,7 +64,14 @@ public struct ReviewVerdict {
                     $0.lockedAt = nil
                 }
                 // Refused by what it needs (a review the person must give, A-I41): said as it is, never as a race.
-                if case .refused(_, let why) = outcome { throw Refused(description: "\(item) is not done: \(why). Nothing was done.") }
+                if case .refused(_, let why) = outcome {
+                    // The review the person must give, said in their words: each thing by its name, and what they can do (J4).
+                    if let review = try RequiredReviewDesk.requirement(item, tx) {
+                        let missing = try RequiredReviewDesk.missing(item, review, tx, TargetReader())
+                        if !missing.isEmpty { throw Refused(description: RequiredReview.personWords(missing)) }
+                    }
+                    throw Refused(description: "«\(entry.item.title)» is not done: \(why.trimmingCharacters(in: CharacterSet(charactersIn: ". ")))." + " Nothing was changed.")
+                }
                 guard let moved = outcome.won else { throw Refused(description: "\(item) was moved a moment ago: look again") }
                 if moved.state == .done { try CheckoutDesk.done(tx, item) }
                 done.append("\(item) is \(moved.state.rawValue)")

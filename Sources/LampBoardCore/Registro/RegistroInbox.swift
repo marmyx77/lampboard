@@ -260,6 +260,17 @@ public struct RegistroInbox: Sendable {
             // And in its section too, where the text Inbox and the Mac read it: what waits for the
             // person, not news (Paperclip's stalled review is with what waits for the board).
             if row.section == .fyi { row.section = .needsYou; row.mark = .amber }
+        } else if entry.isOpen, entry.item.kind == .decided, row.place?.group == ItemPlace.Group.told.rawValue, let review = row.facts?.review {
+            // A decision of the agents' that is work given to a role is no news (J4): while a role has it, it is with
+            // its agent; done, or what it made there to look at, it waits on the person, never filed as decided for them.
+            let going = Set([WorkState.backlog, .todo, .inProgress, .blocked].map(\.rawValue))
+            let made = review.products.contains { [ProductState.active, .readyForReview].map(\.rawValue).contains($0.status) }
+            if let work = review.work, going.contains(work) {
+                row.place = ItemPlace(.know, .waiting, .agent)
+            } else if review.work == WorkState.done.rawValue || (review.work == nil && made) {
+                row.place = ItemPlace(.know, .todo, .know)
+                if row.section == .fyi { row.section = .needsYou; row.mark = .amber }
+            }
         }
     }
 

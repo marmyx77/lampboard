@@ -42,13 +42,30 @@ enum ReviewCardSuite {
             t.expectEqual(row?.place?.view, "todo")
             t.expectEqual(row?.place?.group, "decide")
         },
-        TestCase("work not in review, or nothing said: no verdict, and the row stays where it stood") { t in
+        TestCase("work not in review, or nothing said: no verdict; with nothing said, a decided item is told as before") { t in
             for review in [ItemReview(work: "todo", role: "engineer", products: [product("p1", .readyForReview)]), ItemReview(work: "done"), nil] {
-                let row = row(review)
-                t.expect(row?.facts?.verbs.contains("approve") == false, "\(String(describing: review))")
-                t.expectEqual(row?.place?.view, "done", "a decided item is told, as before")
+                t.expect(row(review)?.facts?.verbs.contains("approve") == false, "\(String(describing: review))")
             }
+            t.expectEqual(row(nil)?.place?.view, "done", "a decided item is told, as before")
             t.expectNil(row(nil)?.facts?.review, "absent: the machine did not say")
+        },
+        // The journey's first task (J4): the team's result was filed in Done, «Decided for you», and found only by searching there.
+        TestCase("J4: a decision of the agents' that is work given to a role is no news: while a role has it, it is with its agent; done, or what it made there to look at, it is the person's to do") { t in
+            for (review, view, group) in [(ItemReview(work: "in_progress", role: "barista"), "waiting", "agent"),
+                                          (ItemReview(work: "todo", role: "barista", products: [product("p1", .active)]), "waiting", "agent"),
+                                          (ItemReview(work: "blocked", role: "barista"), "waiting", "agent"),
+                                          (ItemReview(work: "done", role: "barista", products: [product("p1", .active)]), "todo", "know"),
+                                          (ItemReview(products: [product("p1", .active)]), "todo", "know"),
+                                          (ItemReview(work: "in_review", role: "barista", products: [product("p1", .active)]), "todo", "decide")] {
+                let row = row(review)
+                t.expectEqual([row?.place?.view, row?.place?.group], [view, group], "\(review)")
+                if view == "todo" { t.expectEqual(row?.section, "needsYou", "the text Inbox and the Mac read it as the person's too") }
+            }
+            for review in [ItemReview(work: "cancelled", role: "barista"), ItemReview(products: [product("p1", .approved)])] {
+                t.expectEqual(row(review)?.place?.view, "done", "ended, or already looked at: told \(review)")
+            }
+            guard let page = item(row(ItemReview(work: "done", role: "barista", products: [product("p1", .active)]))) else { return t.fail("no page") }
+            t.expect(!page.boxes.contains { $0.title.hasPrefix("Decided for you") }, "\(page.boxes.map(\.title))")
         },
         TestCase("no work, something ready for a look: a verdict; only approved or changes asked: none") { t in
             t.expect(row(ItemReview(products: [product("p1", .readyForReview)]))?.facts?.verbs.contains("approve") == true, "ready")

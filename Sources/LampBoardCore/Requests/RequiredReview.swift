@@ -117,6 +117,21 @@ public struct RequiredReview: Sendable, Equatable {
     }
 
     public static func words(_ missing: [Missing]) -> String { "the person's review is wanting: " + missing.map(\.words).joined(separator: "; ") }
+
+    /// The same, said to the person when their own word is refused for it: each thing by its name,
+    /// no keys and no ids, and what they can do.
+    public static func personWords(_ missing: [Missing]) -> String {
+        let parts = missing.map { one -> String in
+            switch one.reason {
+            case .missing: return "\(one.slot.label) has not been put to you for review yet"
+            case .pending: return "\(one.slot.label) waits for your verdict on its own card"
+            case .notApproved: return "\(one.slot.label) is not approved"
+            case .stale: return "\(one.slot.label) changed after you reviewed it"
+            }
+        }
+        let next = missing.allSatisfy { $0.reason == .pending } ? "Give your verdict there first." : "Send it back, and its agent puts it to you."
+        return "It needs your review first: \(parts.joined(separator: "; ")). \(next) Nothing was changed."
+    }
 }
 
 /// Which deliverable of which task a card is of.

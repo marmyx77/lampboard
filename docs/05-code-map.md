@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  92,889 lines · 641 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardCore/  92,922 lines · 641 files  pure logic, zero AppKit; Mac, iOS, Linux
   LampBoardApp/    56,903 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  53,292 lines · 285 files   3564 cases, instantaneous
+  LampBoardTests/  53,320 lines · 285 files   3566 cases, instantaneous
   LampBoardE2E/    10,021 lines · 39 files   336 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         54,072 lines · 420 files   lampd: the Linux machine's service
+  LampDKit/         54,149 lines · 420 files   lampd: the Linux machine's service
   LampD/              1,077 lines · 6 files   lampd's command line
-  LampDTests/         55,276 lines · 217 files   lampd's suite, on Linux
+  LampDTests/         55,445 lines · 218 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4399,7 +4399,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3564 cases
+## `LampBoardTests/` — 3566 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4831,6 +4831,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RoleProgramSuite` | a role's program, the person's wrapper of Claude Code, started by its runs in place of the `claude` lampd finds, so a run has the environment the person's own sessions have |
 | `TeamApplyRolesSuite` | J7: `lampd team apply` leaves a team's roles as the person left them, on stays on and off stays off, and says which, with the real lampd |
 | `NodeJourneysSuite` | what a new person meets on the machine that runs lampd (J2, J3, J6): the goal typed at New project reaches lampd's goals, the accounts a team may run on listed, a team's account moved |
+| `ReviewWantingSuite` | J4: work sent to the person for a review nothing put to them, and their Approve refused in the engine's words: a review the person must give is a way into review only once each thing it asks has a card |
 | `RestartCircuitSuite` | red 3's third shape: the machine killed hard mid-run, lampd started again, the role's queued runs start; real processes |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |

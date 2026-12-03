@@ -65,6 +65,12 @@ public struct ItemRefusal: Codable, Equatable, Sendable {
         self.answer = answer
     }
 
+    /// Said under a lead of the app's («Not done»), as one sentence: its own full stop kept, never two (J4).
+    public func said(_ lead: String) -> String {
+        let why = why.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(lead): \(why)" + ([".", "!", "?"].contains(why.last.map(String.init) ?? "") ? "" : ".")
+    }
+
     /// Why an answer is not taken, in `answerRefusal`'s words (D206), with its code and, of
     /// one settled, who settled it and what was answered; nil when it would be.
     public static func answering(_ entry: RegistroState.Entry, option: String?, text: String?, files: [String] = [], seq: Int?, device: String,
