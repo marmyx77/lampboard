@@ -38,8 +38,13 @@ extension BudgetBook {
         WHERE \(CostLedger.current) AND \(scope)\(own) AND occurredAt >= ? AND occurredAt < ?
         """, values + [.text(EngineRowCodec.stamp(span.start)), .text(EngineRowCodec.stamp(span.end))]).first
         let going = try exposure(policy)
+        // What it leaves out, said beside it: the role's test runs in the same window.
+        let apart = policy.scope.kind != .role ? 0 : try tx.query("""
+        SELECT coalesce(\(sum), 0) AS total FROM costEvents JOIN costDetails d ON d.event = costEvents.id
+        WHERE \(CostLedger.current) AND \(scope) AND d.kind = '\(CostKind.hello.rawValue)' AND occurredAt >= ? AND occurredAt < ?
+        """, values + [.text(EngineRowCodec.stamp(span.start)), .text(EngineRowCodec.stamp(span.end))]).first?["total"]?.int ?? 0
         return BudgetObserved(ledger: row?["total"]?.int ?? 0, live: going.live, held: going.held + (try hellosHeld(policy)), unpriced: row?["unpriced"]?.int ?? 0,
-                              uncounted: try uncounted(policy, span), liveUnpriced: going.unpriced, windowStart: span.start, windowEnd: span.end)
+                              uncounted: try uncounted(policy, span), liveUnpriced: going.unpriced, apart: apart, windowStart: span.start, windowEnd: span.end)
     }
 
     private func percent(_ policy: BudgetPolicy) throws -> BudgetObserved {

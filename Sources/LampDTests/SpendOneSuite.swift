@@ -47,9 +47,14 @@ enum SpendOneSuite {
                     t.expect(!said.isEmpty, "a report: \(out.text.prefix(120))")
                     t.expectEqual(page.filter { $0.value.tokens > 0 }.mapValues(\.tokens), said.filter { $0.value > 0 }, "world \(seed)")
                     for (role, measure) in page {
-                        // And the cap over the role, over the same days, counts the same.
+                        // And the cap over the role, over the same days, says the same figure, explained: what it
+                        // counts, and beside it the role's test runs it does not count (J6), together the page's.
                         let policy = BudgetPolicy(id: "x", scope: .role("shop", role), metric: .tokens, window: .sevenDays, zone: "UTC", amount: 1)
-                        t.expectEqual(try b.see { try $0.observe(policy).ledger }, measure.tokens, "world \(seed), the cap over \(role)")
+                        let seen = try b.see { try $0.observe(policy) }
+                        t.expectEqual(seen.ledger + seen.apart, measure.tokens, "world \(seed), the cap over \(role): \(seen.ledger) counted and \(seen.apart) apart")
+                        let card = BudgetItems.item(id: "x", threshold: .soft, policy: policy, observed: seen, at: now)?.detail ?? ""
+                        t.expect(card.contains("test runs") && card.contains("are not counted against this cap"), card)
+                        if seen.apart > 0 { t.expect(card.contains(policy.said(seen.apart)), card) }
                         t.expect(measure.uncounted <= measure.runs, "\(measure)")
                     }
                 }

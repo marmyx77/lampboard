@@ -45,10 +45,12 @@ enum BudgetItems {
         let owner = ItemOwner(project: project, role: policy.scope.role.isEmpty ? nil : policy.scope.role)
         let spent = policy.said(observed.total)
         let key = ItemReserved.key(id)
+        // A role's cap says what it does not count, so its figure and the role's page agree (J6).
+        let apart = policy.apartWords(observed).map { " " + $0 } ?? ""
         switch threshold {
         case .soft:
             return RegistroItem(id: id, kind: .decided, title: "\(policy.scope.words): \(spent) of \(policy.said(policy.amount)), past \(policy.warnPercent)%",
-                                detail: "The cap is \(policy.words). Nothing was stopped.", owner: owner, account: policy.scope.account.isEmpty ? "default" : policy.scope.account,
+                                detail: "The cap is \(policy.words). Nothing was stopped." + apart, owner: owner, account: policy.scope.account.isEmpty ? "default" : policy.scope.account,
                                 author: "lampd", source: ItemSource(text: policy.words, via: "budget"), createdAt: at, identityKey: key)
         case .hard:
             let to = policy.suggested(observed)
@@ -62,8 +64,8 @@ enum BudgetItems {
                                     : short ? "held by its cap: a run of \(policy.scope.words) may spend \(policy.said(reserve)), and \(policy.said(policy.amount - observed.ledger)) is left"
                                     : "\(policy.scope.words) reached its cap: \(spent) of \(policy.said(policy.amount))",
                                 detail: held ? Self.heldWords(policy) + " It frees when they write, end, or you stop one."
-                                    : short ? "The cap is \(policy.words). The run waits, queued; raised, it goes; kept, it waits for the cap's next window."
-                                    : "The cap is \(policy.words). What runs under it is stopped and nothing new starts; raised, what was stopped goes on once.",
+                                    : short ? "The cap is \(policy.words). The run waits, queued; raised, it goes; kept, it waits for the cap's next window." + apart
+                                    : "The cap is \(policy.words). What runs under it is stopped and nothing new starts; raised, what was stopped goes on once." + apart,
                                 owner: owner, account: policy.scope.account.isEmpty ? "default" : policy.scope.account, author: "lampd",
                                 source: ItemSource(text: policy.words, via: "budget"), createdAt: at, identityKey: key,
                                 options: [ItemOption(id: raisePrefix + "\(raise)", label: "Raise it to \(policy.said(raise)) and go on", onlyYou: true),

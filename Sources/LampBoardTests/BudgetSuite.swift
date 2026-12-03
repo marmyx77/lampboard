@@ -200,5 +200,15 @@ enum BudgetSuite {
             t.expectEqual(policy(12_500_000, scope: .machine, metric: .worth, window: .month).words, "$12.50 at the list price over this month, for this machine")
             t.expectEqual(policy(80, scope: .account("claude:work"), metric: .percent, window: .fiveHours).words, "80% of the account claude:work's five-hour window")
         },
+
+        TestCase("J6: a role's cap says it does not count the role's test runs, and how much they took; any other cap says nothing") { t in
+            let at = Date(timeIntervalSince1970: 0)
+            let role = policy(300_000, scope: .role("shop", "cto"), metric: .tokens, window: .sevenDays)
+            t.expectEqual(role.apartWords(BudgetObserved(ledger: 10, windowStart: at, windowEnd: at)),
+                          "Its test runs are not counted against this cap: they count under its project's and its account's.")
+            let took = role.apartWords(BudgetObserved(ledger: 10, apart: 1200, windowStart: at, windowEnd: at)) ?? ""
+            t.expect(took.contains(role.said(1200)) && took.contains("are not counted against this cap"), took)
+            t.expectEqual(policy(300_000, scope: .project("shop"), metric: .tokens, window: .sevenDays).apartWords(BudgetObserved(ledger: 10, apart: 1200, windowStart: at, windowEnd: at)), nil)
+        },
     ])
 }

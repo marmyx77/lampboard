@@ -170,17 +170,19 @@ public struct BudgetObserved: Codable, Sendable, Equatable {
     public var liveUnpriced: Int
     /// False when the account's window could not be read: no figure is made up.
     public var known: Bool
+    /// A role's test runs in the window, said beside its cap and never counted under it (J6).
+    public var apart: Int
     public var windowStart: Date
     public var windowEnd: Date
 
-    public init(ledger: Int, live: Int = 0, held: Int = 0, unpriced: Int = 0, uncounted: Int = 0, liveUnpriced: Int = 0, known: Bool = true, windowStart: Date, windowEnd: Date) {
+    public init(ledger: Int, live: Int = 0, held: Int = 0, unpriced: Int = 0, uncounted: Int = 0, liveUnpriced: Int = 0, known: Bool = true, apart: Int = 0, windowStart: Date, windowEnd: Date) {
         self.ledger = ledger; self.live = live; self.held = held; self.unpriced = unpriced; self.uncounted = uncounted; self.liveUnpriced = liveUnpriced
-        self.known = known; self.windowStart = windowStart; self.windowEnd = windowEnd
+        self.known = known; self.apart = apart; self.windowStart = windowStart; self.windowEnd = windowEnd
     }
 
     public var total: Int { ledger + live }
 
-    enum CodingKeys: String, CodingKey { case ledger, live, held, unpriced, uncounted, liveUnpriced, known, windowStart, windowEnd }
+    enum CodingKeys: String, CodingKey { case ledger, live, held, unpriced, uncounted, liveUnpriced, known, apart, windowStart, windowEnd }
 
     /// What is not known is null, never a zero.
     public func encode(to encoder: Encoder) throws {
@@ -192,6 +194,7 @@ public struct BudgetObserved: Codable, Sendable, Equatable {
         try c.encode(uncounted, forKey: .uncounted)
         try c.encode(liveUnpriced, forKey: .liveUnpriced)
         try c.encode(known, forKey: .known)
+        try c.encode(apart, forKey: .apart)
         try c.encode(windowStart, forKey: .windowStart)
         try c.encode(windowEnd, forKey: .windowEnd)
     }
@@ -200,12 +203,21 @@ public struct BudgetObserved: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func n(_ key: CodingKeys) throws -> Int { try c.decodeIfPresent(Int.self, forKey: key) ?? 0 }
         self.init(ledger: try n(.ledger), live: try n(.live), held: try n(.held), unpriced: try n(.unpriced), uncounted: try n(.uncounted),
-                  liveUnpriced: try n(.liveUnpriced), known: try c.decode(Bool.self, forKey: .known),
+                  liveUnpriced: try n(.liveUnpriced), known: try c.decode(Bool.self, forKey: .known), apart: try n(.apart),
                   windowStart: try c.decode(Date.self, forKey: .windowStart), windowEnd: try c.decode(Date.self, forKey: .windowEnd))
     }
 }
 
 extension BudgetPolicy {
+    /// On a role's cap, what it does not count (J6): the role's test runs are the system's, held
+    /// under its project's and its account's caps; with what they took, so the role's page,
+    /// which counts them, and its cap say one figure, explained.
+    public func apartWords(_ o: BudgetObserved) -> String? {
+        guard scope.kind == .role else { return nil }
+        let took = o.apart > 0 ? ", \(said(o.apart)) in this window," : ""
+        return "Its test runs\(took) are not counted against this cap: they count under its project's and its account's."
+    }
+
     // theirs: server/src/services/budgets.ts#unpricedUsageBlocks at dadbc495
     public func unpricedBlocks(_ o: BudgetObserved) -> Bool { (metric == .owed || metric == .worth) && unpriced == .block && o.unpriced > 0 }
 
