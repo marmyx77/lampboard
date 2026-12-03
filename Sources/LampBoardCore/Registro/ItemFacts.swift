@@ -87,6 +87,11 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var passedUp: String?
     /// The manager it is with now, while it is passed up: who Waiting says it waits on (A-U13).
     public var passedTo: String?
+    /// The role that watches this work, and the person's words for it (A-M15); absent when none does.
+    public var watchedBy: String?
+    public var watchWords: String?
+    /// Filed by a watchdog's run (A-M15): Paperclip's «Watchdog» origin.
+    public var byWatchdog: Bool?
     /// The stable name of who answers for it, and its short one.
     public var owner: String
     public var ownerName: String
@@ -273,6 +278,9 @@ extension ItemFacts {
         if facts.review?.awaitsVerdict == true { facts.verbs += ItemReview.verbs.map(\.rawValue) }
         if facts.request?.state == RequestState.pending.rawValue, open { facts.verbs += [RegistroAction.Verb.respond, .skip, .dismiss].map(\.rawValue) }
         facts.version = entry.version
+        // Who watches it, and where it comes from (A-M15).
+        if let watch = context.watch(entry) { facts.watchedBy = watch.role; facts.watchWords = watch.words }
+        facts.byWatchdog = item.source.via == "watchdog" ? true : nil
         // Each said only where it says something a reader could not work out: a line of the
         // Mac's link carries hundreds of rows.
         let source = AttentionSource.of(entry, request: facts.request?.kind)

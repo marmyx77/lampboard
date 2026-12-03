@@ -209,9 +209,17 @@ public struct CrewWatch: Codable, Equatable, Sendable, Identifiable {
     public var instructions: String?
     /// The stop it was woken for last, when it was.
     public var lastStop: String?
+    /// Its work is closed: the watch has nothing left to look at (A-M15); nil from a lampd before.
+    public var resolved: Bool?
     public var id: String { item }
-    public init(item: String, title: String, instructions: String? = nil, lastStop: String? = nil) {
-        self.item = item; self.title = title; self.instructions = instructions; self.lastStop = lastStop
+    public init(item: String, title: String, instructions: String? = nil, lastStop: String? = nil, resolved: Bool? = nil) {
+        self.item = item; self.title = title; self.instructions = instructions; self.lastStop = lastStop; self.resolved = resolved
+    }
+
+    /// The watches as the role's page shows them (A-M15): those still looking first, those whose
+    /// work is closed folded apart, as Paperclip folds a watchdog's source-resolved runs.
+    public static func fold(_ watches: [CrewWatch]) -> (watching: [CrewWatch], resolved: [CrewWatch]) {
+        (watches.filter { $0.resolved != true }, watches.filter { $0.resolved == true })
     }
 }
 

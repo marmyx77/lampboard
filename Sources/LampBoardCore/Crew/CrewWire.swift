@@ -75,16 +75,18 @@ public struct CrewAsk: Codable, Equatable, Sendable {
     public var draft: String?
     public var log: RunLogQuery?
     public var change: CrewChange?
+    /// A give's watchdog (A-M15): the work is made an item of the role's, watched by this role.
+    public var watch: CrewGiveWatch?
 
     public init(id: String = UUID().uuidString, _ verb: Verb, project: String, role: String? = nil, task: String? = nil, run: String? = nil,
                 wake: String? = nil, text: String? = nil, path: String? = nil, on: Bool? = nil, minutes: Int? = nil, expect: String? = nil, seq: Int? = nil,
-                draft: String? = nil, log: RunLogQuery? = nil, change: CrewChange? = nil) {
+                draft: String? = nil, log: RunLogQuery? = nil, change: CrewChange? = nil, watch: CrewGiveWatch? = nil) {
         self.id = id; self.verb = verb; self.project = project; self.role = role; self.task = task; self.run = run; self.wake = wake
-        self.text = text; self.path = path; self.on = on; self.minutes = minutes; self.expect = expect; self.seq = seq; self.draft = draft; self.log = log; self.change = change
+        self.text = text; self.path = path; self.on = on; self.minutes = minutes; self.expect = expect; self.seq = seq; self.draft = draft; self.log = log; self.change = change; self.watch = watch
     }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, verb, project, role, task, run, wake, text, path, on, minutes, expect, seq, draft, log, change
+        case id, verb, project, role, task, run, wake, text, path, on, minutes, expect, seq, draft, log, change, watch
     }
 
     /// A field this does not know may narrow what is asked: without knowing it, nothing is done.
@@ -98,7 +100,7 @@ public struct CrewAsk: Codable, Equatable, Sendable {
                   on: try c.decodeIfPresent(Bool.self, forKey: .on), minutes: try c.decodeIfPresent(Int.self, forKey: .minutes),
                   expect: try c.decodeIfPresent(String.self, forKey: .expect), seq: try c.decodeIfPresent(Int.self, forKey: .seq),
                   draft: try c.decodeIfPresent(String.self, forKey: .draft), log: try c.decodeIfPresent(RunLogQuery.self, forKey: .log),
-                  change: try c.decodeIfPresent(CrewChange.self, forKey: .change))
+                  change: try c.decodeIfPresent(CrewChange.self, forKey: .change), watch: try c.decodeIfPresent(CrewGiveWatch.self, forKey: .watch))
     }
 
     public static let words = 8_000
@@ -109,6 +111,11 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         if !TeamAction.isName(project) { return "an ask names its project by its folder's name" }
         if let role, !TeamAction.isName(role) { return "an ask names its role by its slug" }
         if role == nil, verb.needsRole { return "\(verb.rawValue) names a role" }
+        if let watch {
+            if verb != .give { return "only a give has a watchdog" }
+            if !TeamAction.isName(watch.role) { return "a watchdog is a role, by its slug" }
+            if (watch.words?.utf8.count ?? 0) > 4000 { return "a watchdog's words are at most 4000 bytes" }
+        }
         switch verb {
         case .stop, .again, .takeOut, .putBack: if (task ?? "").isEmpty { return "\(verb.rawValue) names a task" }
         case .quiet:
@@ -203,4 +210,12 @@ enum StrictKeys {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "\(what) does not know \(odd.stringValue)"))
         }
     }
+}
+
+/// A give's watchdog (A-M15), as Paperclip's new issue takes one: the role that watches, and the
+/// person's words for what to look for.
+public struct CrewGiveWatch: Codable, Equatable, Sendable {
+    public var role: String
+    public var words: String?
+    public init(role: String, words: String? = nil) { self.role = role; self.words = words }
 }

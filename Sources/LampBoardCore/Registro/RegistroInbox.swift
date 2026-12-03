@@ -84,6 +84,8 @@ public struct RegistroInbox: Sendable {
         /// Where a role's blocked item stands on its reporting line (T-C15); nil where nobody knows
         /// the line, and the director alone is its filter (Q8).
         public var escalation: @Sendable (RegistroState.Entry) -> EscalationLine.Place? = { _ in nil }
+        /// The role that watches this work and the person's words for it (A-M15), as lampd keeps them.
+        public var watch: @Sendable (RegistroState.Entry) -> (role: String, words: String?)? = { _ in nil }
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },

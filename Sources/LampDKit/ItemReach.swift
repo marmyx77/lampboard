@@ -128,6 +128,11 @@ public struct ItemReach: Sendable {
         context.review = { reviews[$0.item.id] }
         context.files = { [files = ItemFiles(paths: paths)] in files.kept(item: $0.item.id) }
         context.escalation = { [line = Escalations(paths: paths)] in line.place($0, now: now) }
+        // Who watches a piece of work, the person's word kept by lampd (A-M15).
+        let watches = Store.exists(paths) ? ((try? Store.open(paths).read { try WatchdogDesk.all($0) }) ?? []) : []
+        var byItem: [String: (role: String, words: String?)] = [:]
+        for watch in watches where byItem[watch.item] == nil { byItem[watch.item] = (watch.role, watch.instructions) }
+        context.watch = { [byItem] in byItem[$0.item.id] }
         return context
     }
 
