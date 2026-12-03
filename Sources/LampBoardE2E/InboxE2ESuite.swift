@@ -503,13 +503,12 @@ enum InboxE2ESuite {
 
             TestCase("two hundred items: the list answers at once") { a in
                 guard fresh(a) else { return }
+                // Without their options: two hundred rows with them are more than the test door takes in one
+                // body (256 KiB), and a payload refused there left the list at fifteen without a word.
                 for n in 0..<185 {
-                    machine.add(InboxFixture.item("more\(n)", .question, "shop", "Question \(n): keep it or drop it?", "One of many.") {
-                        $0.options = InboxFixture.options([("k", "Keep it", ""), ("d", "Drop it", "")])
-                        $0.estimate = 1
-                    })
+                    machine.add(InboxFixture.item("more\(n)", .question, "shop", "Question \(n): keep it or drop it?", "One of many.") { $0.estimate = 1 })
                 }
-                machine.say()
+                a.expectEqual(machine.press(["payload": machine.payload, "pages": machine.pages]), 204, "the two hundred are taken")
                 // Fifty drawn, and fifty more at a press (D354).
                 a.expect(wait(8) { machine.list("list").count == 50 && machine.page["hasMore"] as? Bool == true }, "\(machine.list("list").count)")
                 for _ in 0..<3 { machine.press(["showMore": true]) }
