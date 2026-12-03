@@ -10210,6 +10210,13 @@ permission to publish.
 
 **Signal to revisit.** Reviews asked and never given, holding work that is otherwise finished.
 
+**Amended (3 December, the first-task journey).** Asked for and never put to the person, a review
+held work in review that the person could neither approve nor close. A review the person must give
+is now a way into review (A-M07) only once each thing it asks waits on a card of theirs; Paperclip
+counts no requirement at all. The person's Approve and Close on work whose review is wanting are
+refused in their words, each thing by its name, and Close never settles in the Inbox what the
+engine keeps in review.
+
 ## D380 · A role that only checks
 
 **Decided.** A role's settings in the sidecar may say `check: true` (E-M6). Such a role looks at
