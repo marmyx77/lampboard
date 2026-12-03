@@ -67,6 +67,12 @@ public enum TeamAccount {
         InterviewHold.of(status: "suspended", reason: reason, stopped: false, paused: false, account: nil, resumesAt: nil)?.kind == .quota
     }
 
+    /// What was held, started again from a command the Mac asks over ssh (J2): written here,
+    /// started by lampd's service, so its unit is the service's whatever this process lacks.
+    static func handOver(paths: LampDPaths, environment: [String: String]) -> (String) -> Void {
+        { id in _ = TaskExecutor.handingOver(paths: paths, config: LampDConfig.load(paths.configFile).config, environment: environment).resume(id: id, now: Date()) }
+    }
+
     /// `lampd team account --project p --use n`: the person's word; what was held goes on now.
     static func use(paths: LampDPaths, project: String, name: String, caller: Caller, resume: (String) -> Void, now: Date) -> TeamCommand.Output {
         if case .agent(let why) = caller { return .init(text: "a project's account is the person's to say (\(why))", code: 2) }

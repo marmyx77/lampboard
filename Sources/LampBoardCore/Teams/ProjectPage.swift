@@ -9,7 +9,7 @@ public enum ProjectPage {
     /// The line under the name: the machine, the team's mode, the account, the folder.
     public static func meta(host: String?, team: TeamLive?, account: String?, folder: String, home: String?) -> [String] {
         let mode = team.map { $0.mode == .org ? "Org chart" : "Flat" } ?? "No team"
-        return [host ?? "This Mac", mode, "account " + (account ?? team?.account ?? "default"), tilde(folder, home: home)]
+        return [host ?? "This Mac", mode, "account " + Self.account(team: team, written: account), tilde(folder, home: home)]
     }
 
     /// A folder under `home` written from `~`: `~/Development/shop`.
@@ -202,9 +202,19 @@ public enum ProjectPage {
         return out
     }
 
+    /// The project's account, one for the header and the Rules row (J2).
+    /// lampd's word for the team first, as the picker leaves it; CLAUDE.md's only where lampd says none.
+    public static func account(team: TeamLive?, charter: Charter) -> String { account(team: team, written: charter.account) }
+
+    static func account(team: TeamLive?, written: String?) -> String {
+        if let said = team?.account, !said.isEmpty { return said }
+        if let written, !written.isEmpty { return written }
+        return "default"
+    }
+
     /// The Rules card, label then value, in the mock's order; `place` is the project's.
     public static func rules(team: TeamLive?, charter: Charter, place: TeamStanding.Place) -> [(label: String, value: String)] {
-        let account = team?.account ?? charter.account ?? "default"
+        let account = Self.account(team: team, charter: charter)
         return [
             ("Account", "\(account) · \(TeamStanding.account(place))"),
             ("Agents decide alone", charter.decideAlone.map { "\($0) · \(NewProject.instruction)" } ?? "nothing written yet"),

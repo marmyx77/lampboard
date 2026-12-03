@@ -162,10 +162,12 @@ extension InterviewDesk {
         let extra = try store.read { try $0.query("SELECT way, words FROM interviews WHERE task = ?", [.text(task)]).first }
         let open = try asked(task), all = try proposals(task), latest = all.last
         let stage = InterviewWire.stage(closed: i.closedAt != nil, asked: open != nil, answered: open.map { $0.answers != nil || $0.skipped } ?? false, latest: latest)
-        return InterviewWire(task: task, project: i.project, role: i.role, way: extra?["way"]?.text.flatMap(InterviewWire.Way.init), words: extra?["words"]?.text, stage: stage,
+        var out = InterviewWire(task: task, project: i.project, role: i.role, way: extra?["way"]?.text.flatMap(InterviewWire.Way.init), words: extra?["words"]?.text, stage: stage,
                              questions: open?.questions ?? [], answers: open?.answers ?? [:], skipped: open?.skipped ?? false, version: latest?.n, title: latest?.title, text: latest?.text,
                              rows: latest?.options.map { InterviewWire.Row(id: $0.id, name: $0.label, about: $0.detail, kind: $0.kind) } ?? [], chosen: latest?.decision?.selected ?? [],
                              hold: i.closedAt == nil ? hold(i) : nil)
+        if i.closedAt == nil { out.run = run(i, held: out.hold != nil) }
+        return out
     }
 
     /// What a screen sent, done as the person's: lampd asks who sent it first (D307).
@@ -188,6 +190,8 @@ extension InterviewDesk {
         case .no: try no(task, version: try version(), asker: asker)
         case .later: try later(task, version: try version(), asker: asker)
         case .account: _ = try account(task, name: a.words ?? "", asker: asker)
+        // Its retry is lampd's executor's: the Mac's link asks it (`InterviewLink`).
+        case .retry: throw Problem("lampd task retry --id \(task)")
         }
         return try wire(task)
     }

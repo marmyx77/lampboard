@@ -100,6 +100,7 @@ let suites: [TestSuite] = [
     SkillLinkSuite.suite,
     SkillTrialsSuite.suite,
     InterviewLinkSuite.suite,
+    InterviewRoundSuite.suite,
     RoutineMoreSuite.suite,
     AskerSuite.suite,
     RoutineKeptSuite.suite,

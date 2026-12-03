@@ -66,6 +66,10 @@ public struct TaskExecutor {
     /// The dice of a retry's delay.
     package var dice: () -> Double = { Double.random(in: 0...1) }
     /// The agents it can run, and the private origins they may be asked at.
+    /// False in a process that is not lampd's service (the Mac's link over ssh, a command line):
+    /// a run is written queued and the service starts it, so its unit is the service's, made
+    /// where the user's systemd is reachable (J2: over ssh there is often no XDG_RUNTIME_DIR).
+    public var dispatches = true
     public var agents: Agents = .builtIn
     public var origins: Set<String> = []
 

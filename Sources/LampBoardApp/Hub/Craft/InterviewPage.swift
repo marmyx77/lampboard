@@ -66,7 +66,8 @@ struct HubInterviewPage: View {
     @ViewBuilder private func card(_ w: InterviewWire) -> some View {
         switch w.stage {
         case .open:
-            if let hold = w.hold { held(hold, w) } else {
+            if let hold = w.hold { held(hold, w) } else if let said = w.run?.words(role: w.role) { failed(said, w) } else {
+                // «Reading» only while its run is queued or going (J2); a lampd that does not say reads as before.
                 CraftTalkCard(title: "\(w.role) is reading") { RecHint("Its questions come here, in one card. Or just write below.") }
             }
         case .questions: questions(w)
@@ -75,19 +76,22 @@ struct HubInterviewPage: View {
             RecNote(tone: .plain, icon: .cross, title: "You said no", text: "Nothing was created. \(w.role) stays here if you want to talk.") { EmptyView() }
         case .making, .made:
             if w.stage == .making, let hold = w.hold { held(hold, w) }
-            CraftTalkCard(title: w.stage == .made ? "Done" : "Creating what you approved") {
-                ForEach(w.rows.filter { w.chosen.isEmpty || w.chosen.contains($0.id) }, id: \.id) { row in
-                    HStack(spacing: 10) {
-                        RecIconView(.wait).foregroundStyle(RecInk.faint).frame(width: 18)
-                        Text(row.name).css(13)
-                        Spacer(minLength: 6)
-                        RecHint(row.kind ?? "")
+            // A run that failed while it made what was approved says so, with «Try again» (J2).
+            if case .failed(let said) = w.card { failed(said, w) } else {
+                CraftTalkCard(title: w.stage == .made ? "Done" : "Creating what you approved") {
+                    ForEach(w.rows.filter { w.chosen.isEmpty || w.chosen.contains($0.id) }, id: \.id) { row in
+                        HStack(spacing: 10) {
+                            RecIconView(.wait).foregroundStyle(RecInk.faint).frame(width: 18)
+                            Text(row.name).css(13)
+                            Spacer(minLength: 6)
+                            RecHint(row.kind ?? "")
+                        }
+                        .padding(.vertical, 6)
                     }
-                    .padding(.vertical, 6)
-                }
-                RecHint("\(w.role) makes them in its run; what it made is said in the project, not here yet.")
-                if w.stage == .made {
-                    Button("Open the project") { project(w.project) }.buttonStyle(RecButtonStyle(kind: .primary)).padding(.top, 8)
+                    RecHint("\(w.role) makes them in its run; what it made is said in the project, not here yet.")
+                    if w.stage == .made {
+                        Button("Open the project") { project(w.project) }.buttonStyle(RecButtonStyle(kind: .primary)).padding(.top, 8)
+                    }
                 }
             }
         }
@@ -112,6 +116,26 @@ struct HubInterviewPage: View {
             }
         }
         .onAppear { if let a = hold.account { interview.account = a } }
+    }
+
+    /// Its run failed, or ended asking nothing (J2): why, in the person's words, «Try again», and
+    /// the account beside it when a login or a credit is the cause.
+    private func failed(_ said: InterviewRun.Words, _ w: InterviewWire) -> some View {
+        CraftTalkCard(title: said.title) {
+            RecHint(said.text).accessibilityIdentifier("hub.interview.failed")
+            HStack(alignment: .top, spacing: 8) {
+                if said.pickAccount {
+                    HubAccountChoice(host: host, account: $interview.account, id: "hub.interview.account").frame(maxWidth: 420, alignment: .leading)
+                    Button("Go on with it") { interview.act(.account) }.buttonStyle(RecButtonStyle())
+                        .disabled(interview.asking || interview.account.isEmpty).accessibilityIdentifier("hub.interview.useAccount")
+                }
+                if said.tryAgain {
+                    Button("Try again") { interview.act(.retry) }.buttonStyle(RecButtonStyle(kind: .primary))
+                        .disabled(interview.asking).accessibilityIdentifier("hub.interview.retry")
+                }
+            }
+            .padding(.top, 8)
+        }
     }
 
     private func questions(_ w: InterviewWire) -> some View {

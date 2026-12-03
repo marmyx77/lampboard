@@ -63,6 +63,9 @@ public struct InterviewWire: Codable, Sendable, Equatable {
     public var chosen: [String]
     /// What holds its role's run, when something does (J7): said in place of «reading».
     public var hold: InterviewHold?
+    /// Where its role's run stands (J2): «reading» only while one is queued or going. Nil from a
+    /// lampd that does not say it.
+    public var run: InterviewRun?
 
     public init(task: String, project: String, role: String, way: Way?, words: String?, stage: Stage, questions: [Question], answers: [String: Int], skipped: Bool,
                 version: Int?, title: String?, text: String?, rows: [Row], chosen: [String], hold: InterviewHold? = nil) {
@@ -86,7 +89,7 @@ public struct InterviewWire: Codable, Sendable, Equatable {
 /// the node asks who sent it as it asks any verb of theirs (D307).
 public struct InterviewAction: Codable, Sendable, Equatable {
     /// `account`: the team goes on another registered account, and a run its old one held goes on (J7).
-    public enum Verb: String, Codable, Sendable, CaseIterable { case start, answer, skip, say, choose, change, no, later, account }
+    public enum Verb: String, Codable, Sendable, CaseIterable { case start, answer, skip, say, choose, change, no, later, account, retry }
     public var verb: Verb
     /// The first task, for every verb but `start`.
     public var task: String?

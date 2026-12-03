@@ -64,9 +64,27 @@ public struct EngineClock {
         }.joined(separator: "|")
     }
 
+    /// What the engine does at a moment that is due: the Registro's round when it is on, and a
+    /// project's first chat whatever the switches say (J2). A fresh lampd has no config.json, so
+    /// its Registro is off; the person's first chat goes on all the same, and nothing else does.
+    public static func due(_ paths: LampDPaths, now: Date, executor: TaskExecutor? = nil) {
+        let config = LampDConfig.load(paths.configFile).config
+        guard config.registro else {
+            if let executor = executor ?? TaskExecutor.live(paths: paths, config: config, environment: ProcessInfo.processInfo.environment) {
+                InterviewRound.run(paths, executor: executor, now: now)
+            }
+            return
+        }
+        tick(paths, now: now, waker: executor.map { TeamWaker(paths: paths, executor: $0) })
+    }
+
     /// The engine's part of a round, between two rounds. Nothing with the executor off.
     public static func tick(_ paths: LampDPaths, now: Date, waker: TeamWaker? = nil) {
         let config = LampDConfig.load(paths.configFile).config
+        // A project's first conversation goes on the person's word, the executor on or off (J2).
+        if let executor = waker?.executor ?? TaskExecutor.live(paths: paths, config: config, environment: ProcessInfo.processInfo.environment) {
+            InterviewRound.run(paths, executor: executor, now: now)
+        }
         guard config.executor, let waker = waker ?? TeamWaker.live(paths: paths, config: config) else { return }
         let switches = RegistroSwitches(paths: paths)
         // A routine due now is received, and its wake given to a run in the same look.
@@ -83,7 +101,7 @@ extension LampDService {
         while waited < RegistroRound.every && !state.synchronized({ stopping }) {
             Thread.sleep(forTimeInterval: 1)
             waited += 1
-            if clock.isDue(now: Date()), LampDConfig.load(paths.configFile).config.registro { EngineClock.tick(paths, now: Date()) }
+            if clock.isDue(now: Date()) { EngineClock.due(paths, now: Date()) }
         }
     }
 }
