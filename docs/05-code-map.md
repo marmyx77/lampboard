@@ -1,6 +1,6 @@
 # Code map
 
-~330,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~330,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         53,815 lines · 417 files   lampd: the Linux machine's service
+  LampDKit/         53,892 lines · 418 files   lampd: the Linux machine's service
   LampD/              1,074 lines · 6 files   lampd's command line
-  LampDTests/         54,890 lines · 214 files   lampd's suite, on Linux
+  LampDTests/         54,999 lines · 215 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4785,6 +4785,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `AskFirstCircuitSuite` | A-I30 with the real lampd, retries off: what came of the person's yes or no on an ask-first action wakes the role as the person's word (D329) |
 | `RetrySiblingsSuite` | red 6's siblings (D410, E-W19): with retries off, the wakes lampd writes by itself about a piece of work never start again a role whose last run on it failed |
 | `WatchFoldSuite` | a watch whose work is closed (A-M15): the role's page says so, for the Mac to fold it |
+| `RoleProgramSuite` | a role's program, the person's wrapper of Claude Code, started by its runs in place of the `claude` lampd finds, so a run has the environment the person's own sessions have |
 | `RestartCircuitSuite` | red 3's third shape: the machine killed hard mid-run, lampd started again, the role's queued runs start; real processes |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |
@@ -4821,6 +4822,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `SkillTrials.swift` | Try it (T-S14): a hidden task of the executor with no team, given the one skill on its version, in a folder of the project's own; its end kept, nothing in the Registro; stopped while it goes, deleted once over, again; `lampd skill try` and the Mac's link |
 | `Agents/LoginSessions.swift` | `claude /login` on a terminal of its own (`script`), held by the Mac's link: its first questions answered with their default, the page sent, the person's code typed in, Claude Code writing its own credentials; ended after ten minutes or with the link (E-N3) |
 | `Roles/RoleModels.swift` · `Roles/RoleEffortKept.swift` · `Roles/RoleClear.swift` | a role's model, the person's word, over its team's (`lampd role model`, E-N6); its effort the same way, from the Mac's `effort` ask (T-L29); a role in error back to idle, its history kept, refused where Paperclip refuses it (`lampd role clear`, T-L20) |
+| `Roles/RolePrograms.swift` | a role's program, the person's word (`lampd role program`): their own wrapper of Claude Code, an absolute executable, which a run of the role starts in place of the `claude` on lampd's PATH, so the run has the environment their own sessions of the role have; one said and gone fails the run, never the bare `claude` in its place |
 | `Agents/AgentFolders.swift` · `Agents/AgentsCommand.swift` | the person's own agents, read from their folders; `lampd agents --runs` (what the executor can run here, installed or not); no sandbox is not an agent's to ask |
 | `Agents/RunTokens.swift` · `Agents/RunBinding.swift` · `Store/StoreMigrations+Agents.swift` | a run's token (D267): made as the unit starts it, told to its process, its digest and its process in the store (steps 80, 82); which run a command is in when its cgroup does not say, and that a token is used in its own |
 | `Agents/AgentGrants.swift` · `TeamWaker+Grants.swift` | what the person lets run (D262, step 81): a role by this agent, a folder's agent as its files are; `lampd agents allow`; the item that asks them |
