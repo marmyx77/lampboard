@@ -227,6 +227,15 @@ struct HubRoleNow: View {
         CrewBox {
             VStack(alignment: .leading, spacing: 8) {
                 CrewLabelled(label: "What to do") { CrewField(label: "A task", text: $look.words, onSubmit: giveIt) }
+                // Paperclip's new issue takes a watchdog (A-M15): the task is then an item of this role's, watched.
+                CrewLabelled(label: "Watched by") {
+                    CrewPick(label: "Watchdog", value: $look.watcher,
+                             choices: [("", "Nobody")] + context.live.roles.filter { $0.slug != slug }.map { ($0.slug, $0.name) })
+                        .frame(width: 220).accessibilityIdentifier("hub.role.giveWatcher")
+                }
+                if !look.watcher.isEmpty {
+                    CrewLabelled(label: "What to look for") { CrewField(label: "Your words, under its mandate", text: $look.watchWords, onSubmit: giveIt) }
+                }
                 HStack(spacing: 6) {
                     Button("Give it", action: giveIt).crew(.primary, .small).disabled(look.words.trimmed.isEmpty || !context.canAct).accessibilityIdentifier("hub.role.giveGo")
                     Button("Cancel") { look.giving = false }.crew(.ghost, .small).keyboardShortcut(.cancelAction)
@@ -241,10 +250,12 @@ struct HubRoleNow: View {
         let words = look.words.trimmed
         guard !words.isEmpty, let host = context.host else { return }
         Task {
-            let answer = await crew.act(.init(.give, project: project, role: slug, text: words), host: host,
-                                        said: "Given to \(context.role.name)" + (role.holds.isEmpty ? "" : ", who is held"))
+            let watcher = look.watcher, watchWords = look.watchWords.trimmed
+            let watch = watcher.isEmpty ? nil : CrewGiveWatch(role: watcher, words: watchWords.isEmpty ? nil : watchWords)
+            let answer = await crew.act(.init(.give, project: project, role: slug, text: words, watch: watch), host: host,
+                                        said: "Given to \(context.role.name)" + (watch == nil ? "" : ", watched by \(watcher)") + (role.holds.isEmpty ? "" : ", who is held"))
             // What was typed stays until the machine has it.
-            if answer?.ok == true { look.words = ""; look.giving = false }
+            if answer?.ok == true { look.words = ""; look.watcher = ""; look.watchWords = ""; look.giving = false }
         }
     }
 

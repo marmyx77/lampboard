@@ -231,6 +231,7 @@ extension InboxItem {
             out.append(Detail("Signals", signals.map { $0.title + ($0.count > 1 ? " ×\($0.count)" : "") + ", \(words.when($0.last))" }.joined(separator: "\n")))
         }
         if let closed = page.closed { out.append(Detail("Closed", closed)) }
+        if let by = facts?.watchedBy { out.append(Detail("Watchdog", by + (facts?.watchWords.map { " · " + $0 } ?? ""))) }
         if let lacks = facts?.format, !lacks.isEmpty { out.append(Detail("Format", lacks.joined(separator: "; "))) }
         if let lines = facts?.timeline, lines.count > 1 {
             out.append(Detail("Timeline", lines.map { "\(words.when($0.at)) · \($0.text)" + ($0.until.map { " \(words.when($0))" } ?? "") }.joined(separator: "\n")))
