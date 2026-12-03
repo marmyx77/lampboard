@@ -35,9 +35,11 @@ enum CrewBulkSuite {
             t.expectEqual(CrewBulk.plan([claude[0]], chosen: 1, model: "claude-sonnet-5").now, "claude-sonnet-5")
         },
         // theirs: ui/src/components/agents/AgentRosterFilters.tsx › AgentRosterFilters (status, harness)
-        TestCase("T-L29 the roster's filter is there with two roles, and keeps the roles of one agent") { t in
-            t.expect(CrewChart.offersFilters(2), "two roles: a filter")
-            t.expect(!CrewChart.offersFilters(1))
+        // mock m4: the filter row only past twelve roles
+        TestCase("T-L29 the roster's filter is there past twelve roles, as mock m4 has it, and keeps the roles of one agent") { t in
+            t.expect(CrewChart.offersFilters(13), "thirteen roles: a filter")
+            t.expect(!CrewChart.offersFilters(12), "twelve: none, as the mock")
+            t.expect(!CrewChart.offersFilters(2))
             func node(_ slug: String, _ agent: String) -> CrewChart.Node {
                 var node = CrewChart.Node(id: slug, slug: slug, kind: .role, level: 1, name: slug, badge: agent, lamp: .idle, text: "", tone: .plain, frame: .plain, how: "",
                                           cost: nil, heat: .plain, boss: nil, lost: nil, session: nil, isDirector: false, isRunning: false, isHeld: false, isBad: false)

@@ -10,6 +10,9 @@ final class HubRoleLook: ObservableObject {
     @Published var asksPause = false
     @Published var asksRetire = false
     @Published var giving = false
+    /// «Give it a task…»'s watchdog (A-M15): another role's slug, or none; the person's words for it.
+    @Published var watcher = ""
+    @Published var watchWords = ""
     @Published var asksChanges = false
     @Published var summary: String?
     @Published var whyOpen = false

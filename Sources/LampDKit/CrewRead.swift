@@ -164,9 +164,11 @@ public struct CrewRead {
             try line(&page, WakeDesk.Scope(project: project, role: slug), tx)
             try past(&page, project, slug, tx)
             try skips(&page, project, slug, tx)
+            let registro = RegistroStore(paths: paths).state()
             page.watches = try WatchdogDesk.all(tx).filter { $0.project == project && $0.role == slug }.map { watch in
-                CrewWatch(item: watch.item, title: RegistroStore(paths: paths).state()[watch.item]?.item.title ?? watch.item, instructions: watch.instructions,
-                          lastStop: watch.reviewed?.fingerprint)
+                // Its work closed, the watch has nothing left to look at: the Mac folds it (A-M15).
+                CrewWatch(item: watch.item, title: registro[watch.item]?.item.title ?? watch.item, instructions: watch.instructions,
+                          lastStop: watch.reviewed?.fingerprint, resolved: registro[watch.item].map { !$0.isOpen } ?? false)
             }
             page.hasCosts = try tx.query("SELECT 1 AS one FROM costEvents WHERE project = ? AND role = ? LIMIT 1", [.text(project), .text(slug)]).first != nil
             try clock(&page, WakeDesk.Scope(project: project, role: slug), team: found.team, tx)

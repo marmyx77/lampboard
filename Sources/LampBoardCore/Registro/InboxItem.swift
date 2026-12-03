@@ -115,6 +115,9 @@ public struct InboxItem: Sendable {
     /// How a request ended without its answer.
     public var ending: RequestEnding? { view == .done || view == .expired ? RequestEnding(facts?.request, name: facts?.ownerName ?? row.project) : nil }
 
+    /// Where it comes from, beside its kind: Paperclip's «Watchdog» (A-M15).
+    public var origin: String? { facts?.byWatchdog == true ? "Watchdog" : nil }
+
     /// The quiet words beside the kind.
     public var chips: [String] {
         guard view != .done, view != .expired else { return [] }
@@ -132,6 +135,7 @@ public struct InboxItem: Sendable {
         }
         if facts?.outcome == DeadlineOutcome.toCheck.rawValue { out.append("to check") }
         if let age { out.append(age.chip) }
+        if let by = facts?.watchedBy { out.append("watched by \(by)") }
         let age = words.age(facts?.openedAt ?? row.time)
         out.append(age == "now" ? "just now" : age + " ago")
         return out

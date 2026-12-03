@@ -69,8 +69,8 @@ public enum CrewBulk {
 }
 
 extension CrewChart {
-    /// The roster's filter, as soon as there are roles to tell apart (T-L29).
-    public static func offersFilters(_ roles: Int) -> Bool { roles > 1 }
+    /// The roster's filter past twelve roles, as mock m4 draws it (T-L29).
+    public static func offersFilters(_ roles: Int) -> Bool { roles > 12 }
 
     /// The agents of the chart's roles, each once: what the agent filter offers.
     public static func agents(_ nodes: [Node]) -> [String] {

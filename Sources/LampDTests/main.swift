@@ -255,6 +255,7 @@ let suites: [TestSuite] = [
     AcpRunSuite.suite,
     AcpChoiceSuite.suite,
     RoleEffortSuite.suite,
+    WatchFoldSuite.suite,
     AcpCircuitSuite.suite,
     WorkspaceSuite.chain,
     WorkspacePartsSuite.pieces,

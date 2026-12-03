@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  92,235 lines · 636 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    56,312 lines · 285 files   shell: AppKit, network, windows
-  LampBoardTests/  52,928 lines · 283 files   3541 cases, instantaneous
+  LampBoardCore/  92,273 lines · 636 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    56,351 lines · 285 files   shell: AppKit, network, windows
+  LampBoardTests/  52,975 lines · 284 files   3545 cases, instantaneous
   LampBoardE2E/    9,981 lines · 39 files   333 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         53,715 lines · 416 files   lampd: the Linux machine's service
+  LampDKit/         53,753 lines · 417 files   lampd: the Linux machine's service
   LampD/              1,074 lines · 6 files   lampd's command line
-  LampDTests/         54,682 lines · 213 files   lampd's suite, on Linux
+  LampDTests/         54,747 lines · 214 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4357,7 +4357,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3541 cases
+## `LampBoardTests/` — 3545 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4447,6 +4447,7 @@ script, before it was split. The most important ones:
 | `ModFilesSuite` | the carried mod equal to the repository's byte for byte; loopback only, nothing written or run, two model calls and both forks, the handoff's with its fixed question; a side question taken proven or not, answered with the key's proof, and the start saying `ask`; `/lampmaster` on the MCP tool's route and name, with nothing for the model; Claude Code's own install and removal steps; enabled, version and a declared marketplace read back; the band asking its route and opening through its own, never the answer route, the engine's own band when nothing waits, one clock per session stopped at its end; a question sent proven to `/question`, answered only with a signed choice, only in a shape a card shows; an edit's or a write's lines sent as counts, never text; the one note the mod leaves the model is the decision board, asked with the key, taken signed, once per change and only once its prompt entered, again after a compaction, never waiting long (D105) |
 | `WaitingQueueSuite` | the order of urgency then age, the state the row shows when a subagent is alive, a second ask as a new card armed anew, armed from when the queue shows it, a new answer re-arming the group, an amber row with nothing said, stuck only after fifteen minutes, two ready answers alone and three as one, one LampMaster card counting the rest, `A` on an amber row answering the same session's held ask and never another's (D124), a watched command that failed and not one that succeeded, armed at 600 ms, the keys and the ones not yet live, the selection kept on its card, resolved elsewhere |
 | `WatchSuite` | the report read back as posted, the malformed ones refused (a folder with a bidi mark or a newline included); at most twenty rows; a running command never pruned; yellow, green, red with the code; an end without its start; terminal sessions hidden without hiding a command; no hook can claim the harness |
+| `WatchesSuite` | a role's watches on its page (A-M15): those whose work is closed fold apart |
 | `StuckSuite` | a tool's start and end read and its line made one printable line, secrets masked; an end before its start; a subagent's call and a call from an earlier turn left out; the ledger's running tools across a measure and the end; the cap; stuck at fifteen minutes and only while working; a turn that stops takes its tool with it |
 | `SpokenAlertSuite` | said only when asked for, unlocked and a minute from the keys; the row's name in one plain line, cut, or "A session" (D117) |
 | `NotificationTextSuite` | what a notification says for a wait, a failure and a finished turn, never the previous answer; the menu bar counter with its zeros |
@@ -4783,6 +4784,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RoutineCauseSuite` · `EscalationSuite` · `AskFirstSuite` | lane last's cases: T-R24, T-C15 and A-I30 with Paperclip's own, and an agent's approval refused |
 | `AskFirstCircuitSuite` | A-I30 with the real lampd, retries off: what came of the person's yes or no on an ask-first action wakes the role as the person's word (D329) |
 | `RetrySiblingsSuite` | red 6's siblings (D410, E-W19): with retries off, the wakes lampd writes by itself about a piece of work never start again a role whose last run on it failed |
+| `WatchFoldSuite` | a watch whose work is closed (A-M15): the role's page says so, for the Mac to fold it |
 | `RestartCircuitSuite` | red 3's third shape: the machine killed hard mid-run, lampd started again, the role's queued runs start; real processes |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |
@@ -4856,6 +4858,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `ItemPickup.swift` | whether an agent took the person's words up, and what its turn ended on, read from the transcript: our own message and work after it, or nothing |
 | `LanguageFile.swift` | the language agents write to the person in, as this machine knows it |
 | `ItemReach.swift` | who can be reached about an item from this machine: `route`, the one answer to where the person's words go, which the page, `item show`, the courier and the push use (D196); `filer`, the conversation an item is filed from; the owner's conversation, running or at rest with its folder, and the agents of the project to give it to — the team's roles with a known conversation, the director the executor wakes, the conversations running there, a worktree's under its repository; `SessionBoxes.running` |
+| `GiveWatched.swift` | a task given with its watchdog in one ask (A-M15): the words made an item of the role's, assigned to it and watched by another role of the team |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |
 
 # The companion mod

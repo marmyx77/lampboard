@@ -100,6 +100,13 @@ struct HubInboxItemView: View {
                 .padding(.horizontal, 7).padding(.vertical, 2)
                 .background(RoundedRectangle(cornerRadius: 5).fill(Self.fill(kind.tone)))
                 .accessibilityIdentifier("hub.inbox.item.kind")
+            // Where it comes from: Paperclip's «Watchdog» (A-M15).
+            if let origin = item.origin {
+                Text(origin).ink(11.5, .semibold).foregroundStyle(InboxInk.accentInk)
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 5).stroke(InboxInk.accentInk.opacity(0.4)))
+                    .accessibilityIdentifier("hub.inbox.item.origin")
+            }
             let more = feed.card(item.row)?.chips ?? []
             ForEach(Array(item.chips.dropLast()) + more + Array(item.chips.suffix(1)), id: \.self) { Text($0).ink(12).foregroundStyle(HubPalette.muted) }
         }

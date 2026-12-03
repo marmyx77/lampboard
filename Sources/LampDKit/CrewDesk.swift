@@ -129,7 +129,9 @@ public struct CrewDesk {
         case .quiet: return quiet(ask)
         case .discard: return discard(ask)
         case .wake: return wake(ask, text: nil)
-        case .give: return wake(ask, text: ask.text)
+        case .give:
+            if let watch = ask.watch { return said(ask, GiveWatched.run(paths: paths, project: ask.project, role: ask.role ?? "", text: ask.text ?? "", watch: watch, now: now()), fine: [0]) }
+            return wake(ask, text: ask.text)
         case .may: return may(ask)
         case .login: return no(ask, "a sign-in is held by the Mac's link: ask it there")
         case .model: return said(ask, RoleModels.run(paths: paths, project: ask.project, role: ask.role ?? "", model: ask.text, json: false, caller: caller), fine: [0])
