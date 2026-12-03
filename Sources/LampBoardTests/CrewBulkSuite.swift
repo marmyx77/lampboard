@@ -64,5 +64,18 @@ enum CrewBulkSuite {
             t.expectEqual(RoleEfforts.choices(agent: "claude", model: "claude-haiku-5"), [])
             t.expectEqual(RoleEfforts.choices(agent: "codex", model: "gpt-6-luna"), [], "its runs are given none")
         },
+        TestCase("T-L29 a role run through another adapter is named as it: header, Settings, chart; none of its kind is offered a model") { t in
+            t.expectEqual(CrewWords.agentLabel("claude", file: .claude, adapter: "command"), "Command", "the adapter wins over the file")
+            t.expectEqual(CrewWords.agentLabel("claude", file: .claude, adapter: nil), "Claude Code")
+            t.expectEqual(CrewWords.adapterLabel("claude"), "Claude Code")
+            t.expectEqual(CrewWords.adapterLabel("process"), "Process")
+            t.expectEqual(CrewWords.adapterLabel("http"), "HTTP")
+            t.expectEqual(TeamLive.Role(slug: "qa", name: "qa", agent: "command", how: "").agentLabel, "Command")
+            t.expectEqual(TeamLive.Role(slug: "qa", name: "qa", agent: "process", how: "").agentLabel, "Process")
+            let members = ["dev", "qa"].map { CrewBulk.Member(slug: $0, name: $0, agent: .command, model: nil) }
+            t.expect(CrewBulk.groups(members).isEmpty, "a command takes no model")
+            t.expectEqual(CrewBulk.none(["Command"]), "None of these Command roles has models to choose from.", "the sheet names their agent")
+            t.expectEqual(CrewBulk.none(["Command", "Process"]), "None of these Command and Process roles has models to choose from.")
+        },
     ])
 }

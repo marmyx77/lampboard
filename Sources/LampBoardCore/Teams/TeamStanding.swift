@@ -166,7 +166,7 @@ extension TeamStanding {
     /// The manager's badge: an agent that is not Claude Code is kept, and not what lampd runs.
     public static func badge(_ role: TeamLive.Role, in team: TeamLive) -> String {
         guard team.mode == .org, role.slug == team.director else { return role.agentLabel }
-        return "manager · " + role.agentLabel + (role.agent == RoleSettings.Agent.claude.rawValue ? "" : ", not active yet")
+        return "manager · " + role.agentLabel + ([RoleSettings.Agent.claude.rawValue, TaskAdapter.command.rawValue].contains(role.agent) ? "" : ", not active yet")
     }
 }
 

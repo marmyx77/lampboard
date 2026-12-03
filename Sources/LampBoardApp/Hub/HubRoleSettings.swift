@@ -73,7 +73,7 @@ struct HubRoleSettings: View {
         return VStack(alignment: .leading, spacing: 0) {
             Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 12) {
                 GridRow {
-                    CrewLabelled(label: "Agent") { fixed(AgentChoice(role.settings.agent).label) }
+                    CrewLabelled(label: "Agent") { fixed(context.page?.adapter.map(CrewWords.adapterLabel) ?? AgentChoice(role.settings.agent).label) }
                     CrewLabelled(label: "Account") { fixed("\(read?.team.account ?? "default"), from the project") }
                 }
                 // Claude Code's engine and effort, only where its runs really start on Claude Code (T-L29).

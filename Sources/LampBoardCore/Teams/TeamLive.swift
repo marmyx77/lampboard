@@ -67,7 +67,8 @@ public struct TeamLive: Codable, Sendable, Equatable {
             self.doing = doing
         }
 
-        public var agentLabel: String { AgentChoice(RoleSettings.Agent(rawValue: agent) ?? .claude).label }
+        /// What lampd starts it on: teams.json's adapter where it names one, else its file's agent (T-L29).
+        public var agentLabel: String { CrewWords.adapterLabel(agent) }
     }
 
     /// What a machine counted of a role over the seven days: from the runs it

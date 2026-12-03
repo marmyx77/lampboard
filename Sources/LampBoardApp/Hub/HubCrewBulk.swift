@@ -8,8 +8,8 @@ struct HubCrewBulkSheet: View {
     @ObservedObject var crew: HubCrew
     let project: String
     let host: String
-    /// The chosen roles, as the chart knows them: slug, name, agent.
-    let chosen: [(slug: String, name: String, agent: RoleSettings.Agent)]
+    /// The chosen roles, as the chart knows them: slug, name, agent, and the name of what lampd starts them on.
+    let chosen: [(slug: String, name: String, agent: RoleSettings.Agent, label: String)]
     let close: () -> Void
     @State private var members: [CrewBulk.Member]?
     @State private var group = 0
@@ -21,7 +21,7 @@ struct HubCrewBulkSheet: View {
             if let members {
                 let groups = CrewBulk.groups(members)
                 if groups.isEmpty {
-                    Text("None of these roles has models to choose from.").crewWords(13).foregroundStyle(HubPalette.muted)
+                    Text(CrewBulk.none(chosen.map(\.label).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } })).crewWords(13).foregroundStyle(HubPalette.muted)
                 } else {
                     let one = groups[min(group, groups.count - 1)]
                     let plan = CrewBulk.plan(one.members, chosen: members.count, model: model)

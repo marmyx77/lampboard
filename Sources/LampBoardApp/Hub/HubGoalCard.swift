@@ -13,6 +13,7 @@ enum HubGoal {
         guard case .goal(let answer)? = TeamWire.read(TeamAnswer.self, out) else {
             return (nil, String(decoding: out, as: UTF8.self).split(separator: "\n").first.map(String.init) ?? "no answer from lampd")
         }
+        await MainActor.run { HubGoalChanges.shared.changes = HubGoalChanges.shared.changes.after(ask, answer, host: host) }
         return (answer, nil)
     }
 
@@ -23,6 +24,12 @@ enum HubGoal {
         let (answer, said) = await ask(GoalAsk(.set, project: project, edit: .init(text: words)), host: host)
         return answer?.ok == true ? nil : (answer?.words ?? said)
     }
+}
+
+/// The goals changed on each machine, as this Mac set them: every open goal card of the machine reads again.
+@MainActor final class HubGoalChanges: ObservableObject {
+    static let shared = HubGoalChanges()
+    @Published var changes = GoalChanges()
 }
 
 struct HubGoalCard: View {
@@ -63,7 +70,17 @@ struct HubGoalCard: View {
             if numbering { numberForm }
             if let problem { RecWrong(text: problem).accessibilityIdentifier("hub.project.goalProblem") }
         }
-        .task(id: ref) { await load() }
+        .task(id: ref) {
+            await load()
+            // A change made elsewhere (the phone, another Mac, `lampd goal`) is on the card at its next look.
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(GoalChanges.look * 1_000_000_000))
+                if !Task.isCancelled { await refresh() }
+            }
+        }
+        .onReceive(HubGoalChanges.shared.$changes.map { [host] in $0.count(host: host) }.removeDuplicates().dropFirst()) { _ in
+            Task { await refresh() }
+        }
         .onReceive(HubStartTest.shared.$wish) { wish in
             if wish["goalEdit"] != nil, hasTeam { begin() }
             if let value = wish["goalStatus"] { status = value }
@@ -286,9 +303,20 @@ struct HubGoalCard: View {
         await readMachine()
     }
 
+    /// The goal and the machine's goals read again, quietly: an edit under way keeps the goal it was read at.
+    private func refresh() async {
+        guard hasTeam else { return }
+        if !editing, !numbering, !saving, let fresh = await HubGoal.ask(GoalAsk(.show, project: ref.name), host: host).answer, fresh.ok {
+            // A read that crossed a save does not put back the older goal.
+            if fresh.goal != goal, !editing, (fresh.goal?.revision ?? 0) >= (goal?.revision ?? 0) { goal = fresh.goal }
+        }
+        await readMachine()
+    }
+
     /// Who may own it and what it may serve: the project's roles, the machine's other goals and their tree.
     private func readMachine() async {
         guard hasTeam, let projects = await HubGoal.ask(GoalAsk(.list), host: host).answer?.projects else { return }
+        guard projects != machine else { return }
         machine = projects
         roles = projects.first { $0.name == ref.name }?.roles ?? []
         others = projects.compactMap { project -> (name: String, line: String)? in

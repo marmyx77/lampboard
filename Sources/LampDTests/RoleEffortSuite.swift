@@ -48,5 +48,14 @@ enum RoleEffortSuite {
                 t.expectNil(CrewRead(paths: p, now: WorkWakesSuite.t0 + 10).page("shop", "qa")?.adapter, "none named: the file's agent, which the Mac reads")
             }
         },
+        RoleWorkGivenSuite.bench("T-L29 the team's roles name the adapter teams.json starts them on, not the file's agent; none named, the file's") { t, b in
+            func agents() -> [String] { TeamCommand.live(paths: b.paths, now: b.now).first { $0.project == b.project }?.roles.map(\.agent) ?? [] }
+            let filed = agents()
+            t.expect(!filed.isEmpty && !filed.contains("command"), "none named: the file's agent: \(filed)")
+            var config = TeamsConfig.load(b.paths.teamsFile)
+            config.projects[b.project]?.adapter = .command
+            try config.encoded().write(to: URL(fileURLWithPath: b.paths.teamsFile))
+            t.expectEqual(agents(), filed.map { _ in "command" }, "the team runs them through the command adapter")
+        },
     ])
 }

@@ -245,7 +245,7 @@ struct HubCrewChart: View {
                 .sheet(isPresented: $bulk) {
                     if let host, let live = teams.team(ref)?.live {
                         HubCrewBulkSheet(crew: crew, project: ref.name, host: host,
-                                         chosen: live.roles.filter { chosen.contains($0.slug) }.map { role in (slug: role.slug, name: role.name, agent: RoleSettings.Agent(rawValue: role.agent) ?? .claude) }) {
+                                         chosen: live.roles.filter { chosen.contains($0.slug) }.map { role in (slug: role.slug, name: role.name, agent: RoleSettings.Agent(rawValue: role.agent) ?? .command, label: role.agentLabel) }) {
                             bulk = false
                             choosing = false
                         }

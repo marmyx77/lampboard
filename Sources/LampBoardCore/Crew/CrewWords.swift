@@ -125,8 +125,22 @@ public enum CrewWords {
 
     /// The agent a role's page names in its head: the team's files as they are now (what its Settings
     /// read), else the chart the machine last sent (Mac round, 02/12).
-    public static func agentLabel(_ live: String, file: RoleSettings.Agent?) -> String {
-        AgentChoice(file ?? RoleSettings.Agent(rawValue: live) ?? .claude).label
+    /// - Parameter adapter: what teams.json starts its runs on (the role page's); it wins over the file (T-L29).
+    public static func agentLabel(_ live: String, file: RoleSettings.Agent?, adapter: String? = nil) -> String {
+        if let adapter { return adapterLabel(adapter) }
+        return AgentChoice(file ?? RoleSettings.Agent(rawValue: live) ?? .claude).label
+    }
+
+    /// The name of what a role's runs start on, as teams.json says it (T-L29): an agent by its own
+    /// name, another adapter by its.
+    public static func adapterLabel(_ adapter: String) -> String {
+        if adapter.isEmpty { return AgentChoice(.claude).label }
+        if adapter == TaskAdapter.http.rawValue { return "HTTP" }
+        // An adapter that is no agent of a CLI is named as teams.json says it: Command, Process.
+        if [TaskAdapter.command, .process].map(\.rawValue).contains(adapter) || RoleSettings.Agent(rawValue: adapter) == nil {
+            return adapter.prefix(1).uppercased() + adapter.dropFirst()
+        }
+        return AgentChoice(RoleSettings.Agent(rawValue: adapter) ?? .claude).label
     }
 
     /// How quiet a run is, when it is worth saying.

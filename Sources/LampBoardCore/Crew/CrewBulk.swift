@@ -38,6 +38,12 @@ public enum CrewBulk {
     /// The model a role runs when the person said none.
     public static let byDefault = "Its default"
 
+    /// The sheet's words when none of the chosen roles takes a model: what they run on, by name (T-L29).
+    public static func none(_ agents: [String]) -> String {
+        let named = agents.isEmpty ? "" : agents.joined(separator: " and ") + " "
+        return "None of these \(named)roles has models to choose from."
+    }
+
     // theirs: ui/src/components/agents/AgentBulkRoster.tsx#AgentBulkRoster at dadbc495 (groups by harness)
     /// The chosen roles by agent, each agent that has models to choose from, in the order chosen.
     public static func groups(_ chosen: [Member]) -> [(agent: RoleSettings.Agent, members: [Member])] {
