@@ -95,7 +95,8 @@ enum Verify4Hire {
         },
         TestCase("H4 ten hellos asked at once at one token from the cap") { t in
             with(t) { b in
-                try b.cap(.role("core-exec-team", "cto"), 1000, .tokens, .lifetime)
+                // The project's cap: a hello is held under its project's and its account's, never its role's own (J6).
+                try b.cap(.project("core-exec-team"), 1000, .tokens, .lifetime)
                 try b.charge("x", 999, project: "core-exec-team", role: "cto")
                 let cfg = HelloSpendSuite.config()
                 var begun = 0
