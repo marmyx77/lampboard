@@ -20,6 +20,22 @@ extension TaskExecutor {
         return executor
     }
 
+    /// What a run waits for when it was written by a process that is not the service.
+    public static let handedOver = "lampd's service starts it"
+
+    /// The executor of a process that is not lampd's service (the Mac's link, a command line):
+    /// it writes runs and their receipts with every gate of a start, and starts no unit; the
+    /// service's look does (`InterviewRound`, `dispatchDue`). Needs no systemd of its own.
+    public static func handingOver(paths: LampDPaths, config: LampDConfig, environment: [String: String]) -> TaskExecutor {
+        var executor = TaskExecutor(paths: paths, launcher: NoLauncher(), selfPath: "", settings: config.caps,
+                                    windows: ExecutorWindows.reader(paths: paths, name: config.name), environment: passed(environment))
+        executor.dispatches = false
+        executor.agents = AgentFolders.load(paths)
+        executor.origins = config.agentOrigins
+        executor.circuit()
+        return executor
+    }
+
     /// What the other lanes say of a role and of a run, asked by the engine.
     public mutating func circuit() {
         let paths = self.paths

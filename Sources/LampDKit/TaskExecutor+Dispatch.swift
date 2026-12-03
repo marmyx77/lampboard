@@ -28,6 +28,8 @@ extension TaskExecutor {
     /// One queued run, started: the gates again at the moment of the claim (E-Q10,
     /// E-Q11), the row, the unit. A run somebody else has moved is left to them.
     func dispatch(_ run: String, windows read: ExecutorCaps.Windows? = nil, now: Date) -> Outcome {
+        // Not the service: it stays queued, and the service's look starts it.
+        guard dispatches else { return .refused(Self.handedOver) }
         let claimed: Launchable
         do {
             guard let known = try Store.open(paths).read({ tx in try tx.get(Engine.Run.self, run).flatMap { try tx.record($0.execution) } }) else {

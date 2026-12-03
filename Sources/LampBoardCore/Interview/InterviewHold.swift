@@ -39,7 +39,9 @@ public struct InterviewHold: Codable, Sendable, Equatable {
         let why = reason ?? ""
         if stopped { return InterviewHold(kind: .stopped, reason: why.isEmpty ? "STOP is on" : why, account: account) }
         if paused { return InterviewHold(kind: .paused, reason: why.isEmpty ? "the role is paused" : why, account: account) }
-        guard status == "suspended" || status == "deferred" && !why.isEmpty else { return nil }
+        // Waiting on the person, said as such: never «reading» (J2).
+        if status == "deferred", why.isEmpty { return InterviewHold(kind: .other, reason: "it waits for your answer", account: account) }
+        guard status == "suspended" || status == "deferred" else { return nil }
         let lower = why.lowercased()
         if lower.contains("week is at") || lower.contains("five-hour window is at") || lower.contains("quota") {
             return InterviewHold(kind: .quota, reason: why, resumesAt: resumesAt, account: account)

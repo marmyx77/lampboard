@@ -203,6 +203,8 @@ let suites: [TestSuite] = [
     RoutineRulesSuite.suite,
     TeamInstallSuite.suite,
     FirstTaskSuite.suite,
+    InterviewRunSuite.suite,
+    InterviewLinesSuite.suite,
     TeamWorkSuite.suite,
     RecoveryCoreSuite.suite,
     RecoveryCoreSuite.pace,

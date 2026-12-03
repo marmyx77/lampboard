@@ -67,6 +67,10 @@ public struct EngineClock {
     /// The engine's part of a round, between two rounds. Nothing with the executor off.
     public static func tick(_ paths: LampDPaths, now: Date, waker: TeamWaker? = nil) {
         let config = LampDConfig.load(paths.configFile).config
+        // A project's first conversation goes on the person's word, the executor on or off (J2).
+        if let executor = waker?.executor ?? TaskExecutor.live(paths: paths, config: config, environment: ProcessInfo.processInfo.environment) {
+            InterviewRound.run(paths, executor: executor, now: now)
+        }
         guard config.executor, let waker = waker ?? TeamWaker.live(paths: paths, config: config) else { return }
         let switches = RegistroSwitches(paths: paths)
         // A routine due now is received, and its wake given to a run in the same look.

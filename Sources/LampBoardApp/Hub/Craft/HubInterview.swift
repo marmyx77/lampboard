@@ -17,8 +17,10 @@ final class HubInterview: ObservableObject {
     @Published var account = "default"
     @Published private(set) var why: String?
     @Published private(set) var asking = false
-    /// The person's own lines, as they were sent: the conversation's words are the role's, in its run.
-    @Published private(set) var said: [(at: Date, text: String)] = []
+    /// The person's own lines, as they were sent, kept by their conversation (J2): another
+    /// project's never show here. The conversation's words are the role's, in its run.
+    @Published private(set) var lines = InterviewLines()
+    var said: [InterviewLines.Line] { wire.map { lines.of(project: $0.project, task: $0.task) } ?? [] }
     private(set) var asked: [String] = []
 
     private let send: (MacToNode, String) -> Bool
@@ -55,14 +57,14 @@ final class HubInterview: ObservableObject {
             guard let self else { return }
             guard let wire = answer.wire else { self.why = answer.why ?? "Not started."; return }
             self.show(host, wire)
-            if let words, way == .task { self.said = [(Date(), words)] }
+            if let words, way == .task { self.lines.add(words, at: Date(), project: wire.project, task: wire.task) }
             opened(wire.task)
         }
     }
 
     /// Opened on one: read now and while it is on screen.
     func open(_ host: String, _ task: String) {
-        if wire?.task != task { (wire, said, picked, answers, words) = (nil, [], [], [:], "") }
+        if wire?.task != task { (wire, picked, answers, words) = (nil, [], [:], "") }
         self.host = host
         read(host, task)
         timer = Timer.publish(every: 4, on: .main, in: .common).autoconnect().sink { [weak self] _ in
@@ -97,14 +99,14 @@ final class HubInterview: ObservableObject {
         case .choose: (a.version, a.rows) = (w.version, w.rows.map(\.id).filter(picked.contains))
         case .no, .later: a.version = w.version
         case .account: a.words = account
-        case .skip, .start: break
+        case .skip, .start, .retry: break
         }
         why = nil
         ask(host, InterviewAsk(action: a)) { [weak self] answer in
             guard let self else { return }
             guard let wire = answer.wire else { self.why = answer.why ?? "Not sent."; return }
-            if verb == .say { self.said.append((Date(), self.words)); self.words = "" }
-            if verb == .change { self.said.append((Date(), self.changeWords)); self.changeWords = ""; self.changing = false }
+            if verb == .say { self.lines.add(self.words, at: Date(), project: w.project, task: w.task); self.words = "" }
+            if verb == .change { self.lines.add(self.changeWords, at: Date(), project: w.project, task: w.task); self.changeWords = ""; self.changing = false }
             self.show(host, wire)
         }
     }

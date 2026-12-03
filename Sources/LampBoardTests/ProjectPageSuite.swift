@@ -30,6 +30,24 @@ enum ProjectPageSuite {
             t.expectEqual(ProjectPage.tilde("/tmp/hb/s", home: "/tmp/h"), "/tmp/hb/s", "a sibling folder is not under home")
         },
 
+        TestCase("J2: the header and the Rules row say one account, lampd's for the project, after the picker moved it") { t in
+            var moved = team()
+            moved.account = "work"
+            // CLAUDE.md still says the account it was made with.
+            let charter = ProjectPage.Charter(account: "default")
+            let header = ProjectPage.meta(host: "node", team: moved, account: charter.account, folder: "/srv/shop", home: nil)[2]
+            let rules = ProjectPage.rules(team: moved, charter: charter, place: .lampd)[0].value
+            t.expectEqual(header, "account work")
+            t.expect(rules.hasPrefix("work · "), rules)
+            t.expectEqual(ProjectPage.account(team: moved, charter: charter), "work")
+            // A team that says none: CLAUDE.md's, then the default, the same in both.
+            var none = team()
+            none.account = ""
+            t.expectEqual(ProjectPage.meta(host: "node", team: none, account: "studio", folder: "/srv/shop", home: nil)[2], "account studio")
+            t.expect(ProjectPage.rules(team: none, charter: .init(account: "studio"), place: .lampd)[0].value.hasPrefix("studio · "))
+            t.expectEqual(ProjectPage.account(team: none, charter: .init()), "default")
+        },
+
         TestCase("The chart: the director on top as the manager, each role one level under its boss, what it spent") { t in
             let nodes = ProjectPage.nodes(team())
             t.expectEqual(nodes.map(\.level), [1, 2, 3])

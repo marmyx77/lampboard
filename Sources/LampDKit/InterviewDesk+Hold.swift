@@ -16,6 +16,21 @@ extension InterviewDesk {
                                 resumesAt: record.flatMap { resumes($0) })
     }
 
+    /// Where its role's run stands (J2): «reading» only while one is queued or going.
+    func run(_ i: Interview, held: Bool) -> InterviewRun {
+        let (record, runs) = ((try? Store.open(paths).read { tx in
+            (try tx.record(i.task), try tx.all(Engine.Run.self, where: "execution = ?", [.text(i.task)], order: "n"))
+        }) ?? nil) ?? (nil, [])
+        let code = runs.reversed().lazy.compactMap { $0.failure?.code?.rawValue ?? $0.errorCode }.first
+        return InterviewRun.of(status: record?.status.rawValue, run: runs.last?.state.rawValue, code: code, held: held)
+    }
+
+    /// «Try again» is the person's, on a first conversation still open (J2).
+    public func mayTryAgain(_ task: String, asker: RoutineAsker) throws {
+        guard asker.isPerson else { throw Problem("only the person does this") }
+        guard let i = try interview(task), i.closedAt == nil else { throw Problem("\(task) is no open interview") }
+    }
+
     /// When the account's window that holds it turns, as last read for its runs.
     private func resumes(_ record: TaskRecord) -> Date? {
         guard let kept = ExecutorWindows.load(ExecutorWindows.file(paths, account: TaskExecutor.accountKey(record.spec))),

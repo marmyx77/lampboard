@@ -11,9 +11,7 @@ extension TeamCommand {
         let verb = arguments.dropFirst().first ?? "", caller = Caller.current(environment: environment)
         if verb == "account", flag("json"), option("name") == nil { return TeamAccount.list(paths: paths) }
         if verb == "account", let project = option("project"), let name = option("use") {
-            return TeamAccount.use(paths: paths, project: project, name: name, caller: caller, resume: { id in
-                _ = TaskExecutor.live(paths: paths, config: LampDConfig.load(paths.configFile).config, environment: environment)?.resume(id: id, now: Date())
-            }, now: Date())
+            return TeamAccount.use(paths: paths, project: project, name: name, caller: caller, resume: TeamAccount.handOver(paths: paths, environment: environment), now: Date())
         }
         if verb == "account" { return TeamAccount.set(paths: paths, name: option("name"), folder: option("folder"), forget: flag("forget"), caller: caller) }
         guard let project = option("project") else { return Output(text: "team \(verb) needs --project", code: 2) }
