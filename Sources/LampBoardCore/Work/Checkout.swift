@@ -3,7 +3,9 @@
 // `resolvedInteractionCheckoutExpectedStatuses` of server/src/services/heartbeat.ts. MIT,
 // Copyright (c) 2025 Paperclip AI. Changed: their two locks (checkout and execution) are one
 // run on the item's row; one pure answer over what was read in the write's own transaction,
-// so there is no second look after a lost update. See Ported/PAPERCLIP.md.
+// so there is no second look after a lost update; `resumes`: an execution_changes_requested
+// wake on work in progress of its role takes it at the claim, where theirs' returnAssignee
+// adopts its own stale lock. See Ported/PAPERCLIP.md.
 import Foundation
 
 /// Who may have an item in hand (E-Q15): one run at a time, its role the item's own.
