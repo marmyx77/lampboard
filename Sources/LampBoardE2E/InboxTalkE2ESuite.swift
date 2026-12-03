@@ -273,7 +273,10 @@ enum InboxTalkE2ESuite {
                     heard = AccessReader.elements(pid: pid_t(app.processIdentifier), inside: "hub.inbox.page").map { "\($0.role) \($0.id): \($0.says)" }
                     return heard.contains { $0.contains("hub.inbox.send") }
                 }
-                func at(_ words: String) -> Int { heard.firstIndex { $0.contains(words) } ?? -1 }
+                // The page's own words, not the row's excerpt of them in the list (A-A26, an excerpt on the row).
+                func at(_ words: String) -> Int {
+                    heard.firstIndex { $0.contains(words) && (words.hasPrefix("hub.") || !$0.contains("hub.inbox.row")) } ?? -1
+                }
                 let order = ["hub.inbox.tab.todo", "hub.inbox.lead", "hub.inbox.row.test/one", "hub.inbox.keys", "hub.inbox.item.who", "hub.inbox.session", "hub.inbox.item.title", "Two are free.", "Nothing moves.", "The first, Cheaper", "The second", "hub.inbox.close",
                              "Write to director…", "hub.inbox.attach", "hub.inbox.send", "hub.inbox.goes"].map(at)
                 a.expect(!order.contains(-1) && order == order.sorted(), "\(order) in \(heard)")
