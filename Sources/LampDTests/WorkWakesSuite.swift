@@ -262,6 +262,31 @@ enum WorkWakesSuite {
             }
         },
 
+        // theirs: server/src/services/heartbeat.ts (wakes coalesce per agent and task: another issue's wake is a run of its own) at dadbc495
+        TestCase("a run started again by the person, about one piece of work, takes no wake of another: that one has a run of its own") { t in
+            for how in ["resume", "retry"] {
+                with(t) { s in
+                    _ = s.person(["assign", "--item", "b", "--to", "qa"])
+                    s.settle(3, failure: how == "retry" ? "boom" : nil)
+                    guard let task = s.m.runs().last(where: { $0.role == "qa" })?.execution else { return t.fail("\(how): no run of b") }
+                    _ = s.person(["assign", "--item", "a", "--to", "qa"])
+                    s.now += 1
+                    let started: String?
+                    if how == "resume" {
+                        _ = s.m.executor.resume(id: task, now: s.now)
+                        started = s.m.runs().last { $0.execution == task }?.id
+                    } else {
+                        if case .started(let run, _) = s.m.executor.retry(.init(execution: task), now: s.now) { started = run } else { started = nil }
+                    }
+                    guard let started else { return t.fail("\(how): nothing started: \(s.runs("qa")) \(s.wakes("qa"))") }
+                    let onIt = s.m.wakes().filter { $0.run == started }.compactMap(\.item)
+                    t.expect(!onIt.contains("a"), "\(how): a's wake rides on b's run \(started): \(onIt)")
+                    s.settle(4)
+                    let ofA = s.m.runs().filter { run in (try? Store.open(s.p).read { try $0.get(Engine.Execution.self, run.execution)?.item }) == "a" }
+                    t.expect(!ofA.isEmpty, "\(how): a has a run of its own: \(s.runs("qa")) \(s.wakes("qa"))")
+                }
+            }
+        },
     ])
 
     static let claims = TestSuite("lampd: work read again before anything is spent", [

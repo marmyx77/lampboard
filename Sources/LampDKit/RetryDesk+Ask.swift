@@ -87,7 +87,11 @@ extension TaskExecutor {
                 throw RetryAsk.Refusal.newerWork(found.observed)
             }
             try tx.query("UPDATE runs SET predecessor = ? WHERE id = ?", [.text(found.observed), .text(run.id)])
-            for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) where !request.isAgent || WakeDesk.hold(wake) != .stoppedByPerson { try WakeDesk.attach(tx, wake, to: run.id) }
+            for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) where !request.isAgent || WakeDesk.hold(wake) != .stoppedByPerson {
+                // Another piece of work's waits for a run of its own.
+                guard try WakeDesk.rides(tx, wake, with: known.item) else { continue }
+                try WakeDesk.attach(tx, wake, to: run.id)
+            }
             let wake = WakeDesk.make(scope, request.isAgent ? .retryFailedRun : .taskRetry, source: .onDemand, by: request.isAgent ? .role : .person, found.actor,
                                      key: WakeKey.retry(of: found.observed, attempt: 0), at: tx.at)
             try tx.insert(wake)
