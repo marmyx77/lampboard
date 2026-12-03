@@ -77,9 +77,11 @@ public struct ItemDesk {
             // Work for a role that cannot take it, or not from who gives it.
             let reach = ItemReach(paths: paths, state: state)
             if let why = RoleAssignDesk(paths: paths).refusal(give: entry, to: action.to ?? "you", by: actor, in: state, reach: reach) { return no(.invalid, why) }
-            // A name nobody answers to would take the item away and tell no one.
+            // A name nobody answers to would take the item away and tell no one; a role of the
+            // team that has never run is somebody all the same: it waits for its first run (A-A06).
             guard let to = action.to, to != "you" else { return nil }
-            guard reach.conversation(of: to, project: entry.item.owner.project) != nil || reach.wakes(to) else {
+            let project = entry.item.owner.project
+            guard reach.conversation(of: to, project: project) != nil || reach.wakes(to) || reach.isTeamRole(to, project: project) else {
                 return no(.nobodyToTell, "no conversation of \(GiveTarget.name(of: to)) is known on this machine")
             }
         case .did:
