@@ -114,13 +114,13 @@ struct HubRolePage: View {
 
     @ViewBuilder private func content(_ c: HubRoleContext) -> some View {
         let state = CrewWords.state(c.crew, needs: c.role.state == .needsYou ? c.role.doing ?? "you" : nil, waiting: c.role.state == .waiting ? c.role.doing : nil,
-                                    agent: CrewWords.agentLabel(c.role.agent, file: look.filedAgent), machine: c.machine)
+                                    agent: CrewWords.agentLabel(c.role.agent, file: look.filedAgent, adapter: c.page?.adapter), machine: c.machine)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 CrewLamp(lamp: state.lamp)
                 Text(c.role.name).tracking(-0.2).css(20, .bold)
             }
-            Text("\(state.text) · \(CrewWords.agentLabel(c.role.agent, file: look.filedAgent)), \(c.machine)").crewWords(12.5).foregroundStyle(HubPalette.muted).padding(.top, 3)
+            Text("\(state.text) · \(CrewWords.agentLabel(c.role.agent, file: look.filedAgent, adapter: c.page?.adapter)), \(c.machine)").crewWords(12.5).foregroundStyle(HubPalette.muted).padding(.top, 3)
             actions(c).padding(.top, 10)
             tabs.padding(.top, 12)
         }
