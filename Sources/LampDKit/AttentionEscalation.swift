@@ -14,7 +14,7 @@ public enum AttentionEscalation {
     @discardableResult
     public static func round(paths: LampDPaths, now: Date) -> [RegistroEvent] {
         let store = RegistroStore(paths: paths)
-        let events = moves(store.state(), teams: TeamsConfig.load(paths.teamsFile), live: { RoleMembers.live($0, paths: paths).map(\.slug) },
+        let events = moves(store.state(), teams: TeamsConfig.load(paths.teamsFile), live: { RoleMembers.live($0, paths: paths).filter { $0.status != .terminated }.map(\.slug) },
                            assigned: assigned(paths), now: now)
         guard !events.isEmpty else { return [] }
         do { try store.append(events) } catch {
@@ -25,7 +25,8 @@ public enum AttentionEscalation {
     }
 
     /// The moves due, worked out from the Registro: pure.
-    /// - Parameter live: the roles that stand in a project now.
+    /// - Parameter live: the roles that stand in a project now: one that has ended is gone for its work,
+    ///   as one that never was, though its words keep their meaning (live 28aaee1c).
     /// - Parameter assigned: whose each piece of work is, as `project/role`, when the Registro says no gift of it.
     static func moves(_ state: RegistroState, teams: TeamsConfig, live: (String) -> [String], assigned: [String: String] = [:], now: Date) -> [RegistroEvent] {
         var out: [RegistroEvent] = []
