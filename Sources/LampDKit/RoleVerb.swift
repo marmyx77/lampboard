@@ -5,7 +5,7 @@ import LampBoardCore
 /// them) and given to who answers.
 public enum RoleVerb {
 
-    static let usage = "role test|list|show|pause|resume|terminate|retry|clear|model|approve|reject|revise|proposals|may|engine|duplicate|purge|draft|chart|files|read|write|remove --project p [--role r] | template"
+    static let usage = "role test|list|show|pause|resume|terminate|retry|clear|model|program|approve|reject|revise|proposals|may|engine|duplicate|purge|draft|chart|files|read|write|remove --project p [--role r] | template"
 
     /// - Returns: what is said, and a file's bytes when one was asked for.
     public static func run(_ arguments: [String], paths: LampDPaths, environment: [String: String]) -> (TeamCommand.Output, Data?) {
@@ -52,6 +52,7 @@ public enum RoleVerb {
             let patch = RoleSwitches.Patch(allow: every("allow"), deny: every("deny"), reset: every("reset"), assign: option("assign"), propose: option("propose").map { $0 == "on" })
             return said(RoleSwitches.may(paths: paths, project: project, role: role, patch: patch, json: flag("json"), caller: caller))
         case "model": return said(RoleModels.run(paths: paths, project: project, role: role, model: option("model"), json: flag("json"), caller: caller))
+        case "program": return said(RolePrograms.run(paths: paths, project: project, role: role, program: option("program"), json: flag("json"), caller: caller))
         case "clear": return said(RoleClear.run(paths: paths, project: project, role: role, caller: caller))
         case "engine": return said(RoleEngines.run(paths: paths, project: project, role: role, engine: option("engine"), json: flag("json"), caller: caller))
         case "duplicate": return said(RoleCommand.duplicate(paths: paths, project: project, role: role, caller: caller))

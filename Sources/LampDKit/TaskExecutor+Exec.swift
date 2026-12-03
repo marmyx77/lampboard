@@ -79,6 +79,9 @@ extension TaskExecutor {
         // Its model, the person's word kept by lampd (E-N6): over its team's.
         spec = RoleModels.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
         spec = RoleEffortKept.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
+        // Its program, the person's word kept by lampd: their own wrapper of Claude Code, which gives the run
+        // the environment their sessions of it have, then starts it with lampd's words.
+        let program = RolePrograms.program(claude, adapter: spec.adapter, paths: paths, team: record.team.map { ($0.project, $0.role) })
         // Its project's setup, the person's word (E-K7, D411): made ready before it, under its grant.
         var barredCause = Self.notAllowed
         let surround = barred == nil ? surroundings(record, spec: spec, run: n, home: home, bundle: bundle, now: now) : Surroundings()
@@ -88,7 +91,7 @@ extension TaskExecutor {
                                                      variables: surround.environment),
                                    record: record, run: n, home: home, bundle: bundle, now: startedAt)
         var result = barred.map { TaskRunner.unrun(spec, $0, cause: barredCause, started: startedAt, now: now()) }
-            ?? TaskRunner.run(spec, process: told, claude: claude, home: home, deadline: deadline, limits: limits,
+            ?? TaskRunner.run(spec, process: told, claude: program, home: home, deadline: deadline, limits: limits,
                               checkpoint: { try checkpoints.save($0, task: id, run: n) }, poisoned: paths.stateDirectory + "/trash/sessions",
                               mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history,
                               agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
