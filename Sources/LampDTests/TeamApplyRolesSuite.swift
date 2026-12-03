@@ -84,8 +84,9 @@ enum TeamApplyRolesSuite {
             t.expectEqual(registered()?.folder, folder)
             // The person's click: cto from tmux to a task, the old file kept.
             let sidecar = (try? String(contentsOfFile: folder + "/.lampboard.yaml", encoding: .utf8)) ?? ""
-            guard let edit = TeamBringIn.edit(sidecar: sidecar, tasks: true, account: nil) else { return t.fail("no tmux role in the fixture") }
-            let wire = TeamApplyWire(files: [".lampboard.yaml": edit.text], base: [".lampboard.yaml": sidecar])
+            guard let edit = TeamBringIn.edit(files: TeamFolder.read(folder: folder).files, tasks: true, account: nil) else { return t.fail("no tmux role in the fixture") }
+            t.expectEqual(edit.base, [".lampboard.yaml": sidecar], "what it was read as")
+            let wire = TeamApplyWire(files: edit.files, base: edit.base)
             let kept = TeamBringIn.keptName(b.now)
             let changed = sh(TeamBringIn.changeScript(folder: folder, kept: kept),
                              input: String(decoding: (try? JSONEncoder().encode(wire)) ?? Data(), as: UTF8.self))

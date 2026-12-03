@@ -233,11 +233,11 @@ struct HubAttachPage: View {
 
     /// The sidecar as the person chose; nil while nothing is chosen.
     private var edit: TeamBringIn.Edit? {
-        TeamBringIn.edit(sidecar: teamFiles[TeamFormat.sidecar] ?? "", tasks: toTasks, account: account.isEmpty ? nil : account)
+        TeamBringIn.edit(files: teamFiles, tasks: toTasks, account: account.isEmpty ? nil : account)
     }
 
     private func attachNow() {
-        attach(lookedFolder, host.isEmpty ? nil : host, start ? choices : nil, hasTeam ? HubAttachTeam(edit: edit, base: teamFiles) : nil)
+        attach(lookedFolder, host.isEmpty ? nil : host, start ? choices : nil, hasTeam ? HubAttachTeam(edit: edit) : nil)
     }
 
     /// The folder's team, read whole (J7): what Attach will register.

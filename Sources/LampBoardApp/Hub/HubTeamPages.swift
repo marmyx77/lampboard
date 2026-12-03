@@ -411,7 +411,7 @@ struct HubTeamChangePage: View {
             if let result = teams.result, !teams.busy { Text(result).font(.system(size: 12)).foregroundStyle(HubPalette.muted) }
             HStack(spacing: 8) {
                 Button("Bring in this team") {
-                    Task { if await teams.bringIn(ref, edit: nil, base: files) { teams.close(); done() } }
+                    Task { if await teams.bringIn(ref, edit: nil) { teams.close(); done() } }
                 }
                 .buttonStyle(HubButtonStyle(kind: .primary)).disabled(teams.busy).accessibilityIdentifier("hub.team.bringIn")
                 Button("Change team…") { teams.page = .changeTeam(ref) }.buttonStyle(HubButtonStyle())
@@ -458,7 +458,7 @@ struct HubTeamPageSwitch<Content: View>: View {
                               // The team already there is registered as it is, or as the person changed it (J7).
                               if let team {
                                   Task {
-                                      if !(await teams.bringIn(ref, edit: team.edit, base: team.base)) {
+                                      if !(await teams.bringIn(ref, edit: team.edit)) {
                                           Alerts.tell(title: "The team of \(ref.name) was not registered", message: teams.result ?? "No answer.")
                                       }
                                   }

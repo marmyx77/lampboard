@@ -3226,6 +3226,13 @@ filters, the badge of a life (`RoleBadge`).
 ### `TeamApplyWire.swift`
 What the Mac writes to `lampd team apply`: the files, and what they were made from (D292).
 
+### `TeamBringIn.swift`
+A team already in a folder, brought in as it is (J7): what Attach says of it (roles kept
+in tmux, an account the machine does not know or its default sign-in), the edit of its
+sidecar the person may choose, written by the Core with the text it was read as, the name
+the old file is kept under, the scripts that register it or apply the edit over ssh, and
+why Add a team refuses a folder that has one.
+
 ### `TeamLimits.swift`
 What a role may do and may spend, as the sidecar says them now, kept in an older sidecar
 that is put back (D270): the lines that differ, or the sidecar written anew, read again
@@ -4031,6 +4038,15 @@ each role's kept settings, not active (`HubInactive`, D220) —; Add a team with
 conversation the manager's items go to (I21);
 Change team with its diff, the heir and the owners passed on, before anything is
 applied.
+
+### `HubAttachTeam.swift`
+Attach's «Its team» section (J7): what lampd will run of the team and what it will not, the
+switch of tmux roles to lampd tasks, an account picked or registered on the machine, and
+the diff Attach will write, the old file kept beside it.
+
+### `HubTeams+BringIn.swift`
+The team already in a folder read for Attach, the machine's accounts, an account
+registered, and the team registered as it is or with the Core's edit (J7).
 
 ### `HubNewProject.swift`
 New project… in four parts — what it is, who pays and who signs (not active yet), the

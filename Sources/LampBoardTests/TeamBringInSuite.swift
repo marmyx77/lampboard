@@ -59,6 +59,11 @@ enum TeamBringInSuite {
             t.expectEqual(team?.roles.filter { $0.settings.runs == .tmux }.count, 0)
             t.expectEqual(team?.roles.count, 3)
             t.expectEqual(TeamBringIn.edit(sidecar: sidecar, tasks: false, account: nil), nil, "nothing asked, nothing changed")
+            // From the files as read: the Core says what is written and what it was.
+            let fromFiles = TeamBringIn.edit(files: [TeamFormat.sidecar: sidecar, TeamFormat.entry: "x"], tasks: true, account: nil)
+            t.expectEqual(fromFiles?.files, [TeamFormat.sidecar: edit.text])
+            t.expectEqual(fromFiles?.base, [TeamFormat.sidecar: sidecar])
+            t.expectEqual(TeamBringIn.edit(files: [:], tasks: false, account: "home")?.base, [:], "none read, none was there")
             t.expect(TeamBringIn.keptName(Date(timeIntervalSince1970: 1_800_000_000)).hasPrefix(".lampboard.yaml.before-"), "kept beside it")
         },
 

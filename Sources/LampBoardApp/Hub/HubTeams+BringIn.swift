@@ -25,16 +25,16 @@ extension HubTeams {
     }
 
     /// The team registered as its files say it, or with the person's edit of its sidecar.
-    /// - Parameter base: the files as they were read: one changed since is not written over.
+    /// - Parameter edit: the Core's edit, with the files as they were read: one changed since is not written over.
     @discardableResult
-    func bringIn(_ ref: HubProjectRef, edit: TeamBringIn.Edit?, base: [String: String]) async -> Bool {
+    func bringIn(_ ref: HubProjectRef, edit: TeamBringIn.Edit?) async -> Bool {
         busy = true
         defer { busy = false }
         let kept = TeamBringIn.keptName(Date())
         let (passed, text): (Bool, String)
         if let host = ref.host {
             if let edit {
-                let wire = TeamApplyWire(files: [TeamFormat.sidecar: edit.text], base: Self.sidecarBase(base))
+                let wire = TeamApplyWire(files: edit.files, base: edit.base)
                 let input = (try? JSONEncoder().encode(wire)) ?? Data()
                 (passed, text) = TeamFolder.applied(await ProjectSource.ssh(host, TeamBringIn.changeScript(folder: ref.root, kept: kept), input: input) ?? "")
             } else {
@@ -47,18 +47,12 @@ extension HubTeams {
                     return Self.applyHere(folder: root, files: nil, removing: [], teamsFile: file, keep: keep)
                 }
                 if let refusal = TeamBringIn.keep(folder: root, kept: kept) { return (false, refusal) }
-                return Self.applyHere(folder: root, files: [TeamFormat.sidecar: edit.text], removing: [], teamsFile: file, keep: keep,
-                                      base: Self.sidecarBase(base))
+                return Self.applyHere(folder: root, files: edit.files, removing: [], teamsFile: file, keep: keep, base: edit.base)
             }.value
         }
         result = text
         Diagnostics.log("teams: bring in \(ref.name)\(ref.host.map { " on \($0)" } ?? ""): \(passed ? "passed" : "refused")")
         reload(ref)
         return passed
-    }
-
-    /// The sidecar as it was read; none read, none was there.
-    nonisolated static func sidecarBase(_ base: [String: String]) -> [String: String] {
-        base[TeamFormat.sidecar].map { [TeamFormat.sidecar: $0] } ?? [:]
     }
 }

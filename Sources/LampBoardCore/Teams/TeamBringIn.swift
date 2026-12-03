@@ -68,6 +68,23 @@ public enum TeamBringIn {
     public struct Edit: Equatable, Sendable {
         public var text: String
         public var diff: [String]
+        /// What `apply --files -` writes: the sidecar alone.
+        public var files: [String: String] { [TeamFormat.sidecar: text] }
+        /// The sidecar as it was read; none read, none was there.
+        public var base: [String: String] = [:]
+        public init(text: String, diff: [String], base: [String: String] = [:]) {
+            self.text = text
+            self.diff = diff
+            self.base = base
+        }
+    }
+
+    /// The person's choices on the team's files as they were read: the sidecar the Core
+    /// writes, with what it was. nil when nothing changes.
+    public static func edit(files: [String: String], tasks: Bool, account: String?) -> Edit? {
+        guard var out = edit(sidecar: files[TeamFormat.sidecar] ?? "", tasks: tasks, account: account) else { return nil }
+        out.base = files[TeamFormat.sidecar].map { [TeamFormat.sidecar: $0] } ?? [:]
+        return out
     }
 
     /// `.lampboard.yaml` with each role's `runs: tmux` made `runs: task` and the team's account

@@ -2,10 +2,9 @@ import LampBoardCore
 import SwiftUI
 
 /// What Attach does with the team already in the folder (J7): registered as it is, or with
-/// the person's edit of its `.lampboard.yaml`, the files it was read from beside it.
+/// the person's edit, which the Core made with the files it was read from.
 struct HubAttachTeam {
     var edit: TeamBringIn.Edit?
-    var base: [String: String]
 }
 
 /// «Its team»: what lampd will run of it and what it will not, and the two changes the
