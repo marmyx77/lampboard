@@ -43,6 +43,8 @@ public struct ItemReach: Sendable {
     let claude: String
     /// The roles that may not be given work, by `project/role`, and why.
     let refused: [String: String]
+    /// The role each piece of work is with now, by item: the person's words on it wake that role (E-W2).
+    let workRoles: [String: String]
 
     public init(paths: LampDPaths, state: RegistroState, config: LampDConfig? = nil) {
         let config = config ?? LampDConfig.load(paths.configFile).config
@@ -56,6 +58,10 @@ public struct ItemReach: Sendable {
             for member in members { refused["\(project)/\(member.slug)"] = RoleEligibility.of(member.slug, among: members).assignmentRefusal() }
         }
         self.refused = refused
+        // As `WakeRound.comments` reads them: with a role, and not ended nor put off.
+        workRoles = Store.exists(paths) ? ((try? Store.open(paths).read { tx in
+            try tx.all(Engine.Work.self, where: "role IS NOT NULL AND state NOT IN ('done', 'cancelled', 'backlog')", order: "item")
+        })?.reduce(into: [String: String]()) { out, row in out[row.item] = row.role }) ?? [:] : [:]
         var ran: [String: String] = [:], going: Set<String> = []
         let snapshot = TaskLedger(paths: paths).snapshot()
         var awaited: Set<String> = []
@@ -222,6 +228,11 @@ public struct ItemReach: Sendable {
         // Sent elsewhere by the person, when it did not arrive; given, to who has it.
         if let to = entry.redirect ?? (entry.closed?.reason == .given || entry.isOpen ? entry.givenTo.flatMap { $0 == "you" ? nil : $0 } : nil) {
             return reaching(conversation(of: to, project: project), key: to.contains("/") ? to : "\(project)/\(to)", name: GiveTarget.name(of: to), item: entry.item.id)
+        }
+        // A piece of work a role has: the person's words on it wake that role, whoever wrote it (J4).
+        // theirs: server/src/services/issue-assignment-wakeup.ts#queueIssueAssignmentWakeup at dadbc495
+        if let role = workRoles[entry.item.id] {
+            return reaching(conversation(project: project, role: role), key: "\(project)/\(role)", name: role, item: entry.item.id)
         }
         if let to = entry.ownerGoneTo {
             guard to != "you" else { return ItemRoute(.none, name: project, why: "its agent is gone") }

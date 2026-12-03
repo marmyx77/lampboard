@@ -220,6 +220,26 @@ enum WakeLaneSuite {
             }
         },
 
+        // The journey's first task (J4): «Sending to lead», «Write to lead…», and the words went to barista, whose work it was.
+        // Theirs: a comment wakes the issue's assignee, whoever wrote the issue.
+        // theirs: server/src/services/issue-assignment-wakeup.ts#queueIssueAssignmentWakeup at dadbc495
+        TestCase("J4: the person's words on work a role has go to that role, and the page names that role, not the one that wrote it") { t in
+            with(t) { s in
+                on(s)
+                // qa wrote it; the director gave it to cto.
+                t.expectEqual(s.by("ceo", ["assign", "--item", "a", "--to", "cto"]).code, 0)
+                s.settle(3)
+                let state = RegistroStore(paths: s.p).state()
+                guard let entry = state["a"] else { return t.fail("no item") }
+                t.expectEqual(entry.item.owner.role, "qa")
+                t.expectEqual(ItemReach(paths: s.p, state: state).route(entry).name, "cto", "the page's «Sending to …» and «Write to …»")
+                let words = ItemMessage(id: "m-1", by: "you", text: "Make it bigger.", at: s.now, device: "mac")
+                try RegistroStore(paths: s.p).append([RegistroEvent(at: s.now, .said(item: "a", message: words, back: nil))])
+                s.settle(3)
+                t.expectEqual(s.m.wakes().filter { $0.item == "a" && $0.reason == WakeReason.commented.rawValue }.map(\.role), ["cto"], "and there they go")
+            }
+        },
+
         // The journey's first task (J4): the page says «lead gets this when it is next started», and nothing woke it.
         // Theirs: the onboarding chat is an issue of its own, and a comment on it wakes its assignee (issue_commented).
         // theirs: server/src/services/issue-assignment-wakeup.ts at dadbc495
