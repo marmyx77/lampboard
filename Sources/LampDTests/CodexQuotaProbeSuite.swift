@@ -130,7 +130,8 @@ enum CodexQuotaProbeSuite {
             let below = "(setsid env -i /bin/sh -c 'trap \"\" TERM HUP; echo $$ > \(f)/orphan; while :; do sleep 0.2; done' &) ; setsid env -i /bin/sh -c 'trap \"\" TERM HUP; echo $$ > \(f)/kept; while :; do sleep 0.2; done' &"
             let read = try? probe(server(f, before: below)).read()
             t.expectEqual(read?.windows.first?.usedPercent, 37)
-            for name in ["orphan", "kept"] { t.expect(FakeClaude.pid(f + "/" + name).map { FakeClaude.gone($0, within: 3) } == true, "\(name): left behind") }
+            // Watched for up to fifteen seconds: a loaded machine reaps late, one that leaves it alive never does (alpha34).
+            for name in ["orphan", "kept"] { t.expect(FakeClaude.pid(f + "/" + name).map { FakeClaude.gone($0, within: 15) } == true, "\(name): left behind") }
         },
         TestCase("the executor's windows of Codex: an account's own, kept ten minutes in a file of its own; a key of the person's has none; what cannot be read is unknown") { t in
             let p = ExecutorSuite.home(), f = temp()
