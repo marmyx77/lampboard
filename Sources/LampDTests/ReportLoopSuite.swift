@@ -450,6 +450,32 @@ enum ReportLoopSuite {
             t.expectEqual(resolved.code, 0, resolved.out + resolved.err)
             t.expectEqual(Q.state(lampd)["job"]?.closed?.reason, .resolved)
         },
+        TestCase("A-A06: an item given to a role that has never run is written given, waits for its first conversation, and ages like any other") { t in
+            guard let lampd = A.home(t) else { return }
+            let h = AnswerCourierSuite.Home(root: lampd.home, paths: Q.desk(lampd).paths)
+            try? FileManager.default.createDirectory(atPath: h.sessions, withIntermediateDirectories: true)
+            guard let box = AnswerCourierSuite.FakeBox(path: h.socket) else { return t.fail("no fake box") }
+            defer { box.stop() }
+            // qa is a role of the team and has never run: no conversation of it is known here.
+            DecisionCircuitSuite.piece(lampd, "card")
+            let given = lampd.run(["item", "give", "--item", "card", "--to", "shop/qa"])
+            t.expectEqual(given.code, 0, given.out + given.err)
+            t.expectEqual(Q.state(lampd)["card"]?.givenTo, "shop/qa")
+            // Unowned a week, with qa gone from the team: up the ladder, to the person in a flat team, as any other (A-A06).
+            let state = Q.state(lampd), teams = TeamsConfig.load(h.paths.teamsFile)
+            let later = Date().addingTimeInterval(8 * 86_400)
+            t.expect(AttentionEscalation.moves(state, teams: teams, live: { _ in ["director", "qa", "engineer"] }, now: later).isEmpty, "a role that stands keeps its work")
+            let up = AttentionEscalation.moves(state, teams: teams, live: { _ in ["director", "engineer"] }, now: later).compactMap { event -> String? in
+                if case .given(let item, let to) = event.change { return "\(item)>\(to)" }
+                return nil
+            }
+            t.expectEqual(up, ["card>you"])
+            // The role's first conversation takes it.
+            named(h, name: "shop-qa")
+            _ = AnswerCourier(paths: h.paths).run(now: Date())
+            t.expectEqual(box.settle(1).count, 1)
+            t.expect(Q.state(lampd)["card"]?.gift.delivered == true, "handed")
+        },
         TestCase("G3, E-R16: work carried into a role's known conversation by its run is not done by the carrying: the item stays open, the work in hand, the missing word asked") { t in
             carried(t, retries: true) { s, asked in
                 t.expect(!asked.isEmpty && asked.allSatisfy { ![.cancelled, .skipped].contains($0.state) }, "\(s.m.said()) \(RecoverySuite.ends(s.m)) \(s.m.runs().map { "\($0.role ?? "-") \($0.state)" })")

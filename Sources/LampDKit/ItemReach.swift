@@ -298,6 +298,15 @@ public struct ItemReach: Sendable {
     /// Whether the executor's wake will carry what is given to this target.
     func wakes(_ target: String) -> Bool { woken.contains(target) }
 
+    /// Whether this is a role of the project's team, run or not: what is given to it is written
+    /// given and waits for its first conversation, and ages as any other meanwhile (A-A06).
+    func isTeamRole(_ target: String, project: String) -> Bool {
+        guard let slash = target.lastIndex(of: "/"), !target.contains("#"), target[..<slash] == project,
+              let team = teams.projects[project] else { return false }
+        let role = String(target[target.index(after: slash)...])
+        return team.director == role || team.roles?.contains(role) == true
+    }
+
     /// The folder a conversation started in, from the head of its transcript.
     static func folder(of session: String, claude: String) -> String? {
         guard V1Validation.isSessionId(session) else { return nil }
