@@ -219,6 +219,46 @@ enum WakeLaneSuite {
                 t.expectEqual(ran(s, "qa"), before + 1, "once")
             }
         },
+
+        // The journey's first task (J4): the page says «lead gets this when it is next started», and nothing woke it.
+        // Theirs: the onboarding chat is an issue of its own, and a comment on it wakes its assignee (issue_commented).
+        // theirs: server/src/services/issue-assignment-wakeup.ts at dadbc495
+        TestCase("J4: the person's words in the chat with the chief wake the chief once, with no work and no word for the team; its run reads them and they are carried; an agent's wake nobody") { t in
+            with(t, []) { s in
+                guard let chat = try? ChatDesk(paths: s.p, now: { s.now }).open("shop").1 else { return t.fail("no chat") }
+                s.settle(2)
+                let before = ran(s, "ceo")
+                let words = ItemMessage(id: "m-1", by: "you", text: "Please get the price list ready.", at: s.now, device: "mac")
+                let theirs = ItemMessage(id: "m-2", by: "agent", name: "cto", text: "I would wait.", at: s.now)
+                try RegistroStore(paths: s.p).append([RegistroEvent(at: s.now, .said(item: chat, message: words, back: nil)),
+                                                      RegistroEvent(at: s.now, .said(item: chat, message: theirs, back: nil))])
+                let read = s.settle(3).joined(separator: "\n")
+                t.expect(read.contains("Please get the price list ready.") && !read.contains("I would wait."), read)
+                t.expectEqual(s.m.wakes().filter { $0.item == chat && $0.reason == WakeReason.commented.rawValue }.map { "\($0.role) \($0.state.rawValue)" }, ["ceo delivered"])
+                t.expectEqual(ran(s, "ceo"), before + 1)
+                t.expect(s.m.registro()[chat]?.thread.first { $0.message.id == "m-1" }?.way.delivered == true, "carried")
+                s.settle(3)
+                t.expectEqual(ran(s, "ceo"), before + 1, "once")
+            }
+        },
+
+        TestCase("J4: the chat's words wake the chief within its brakes: its project stopped, they wait and nothing runs; going again, they are read") { t in
+            with(t, []) { s in
+                guard let chat = try? ChatDesk(paths: s.p, now: { s.now }).open("shop").1 else { return t.fail("no chat") }
+                s.settle(2)
+                try RegistroSwitches(paths: s.p).setStopped(project: "shop", true)
+                let before = ran(s, "ceo")
+                let words = ItemMessage(id: "m-1", by: "you", text: "Hold on to this.", at: s.now, device: "mac")
+                try RegistroStore(paths: s.p).append([RegistroEvent(at: s.now, .said(item: chat, message: words, back: nil))])
+                s.settle(3)
+                t.expectEqual(ran(s, "ceo"), before, "stopped: nothing runs")
+                t.expectEqual(s.m.wakes().filter { $0.item == chat && $0.reason == WakeReason.commented.rawValue }.map { "\($0.role) \($0.state.rawValue)" }, ["ceo held"])
+                try RegistroSwitches(paths: s.p).setStopped(project: "shop", false)
+                let read = s.settle(3).joined(separator: "\n")
+                t.expect(read.contains("Hold on to this."), "\(s.m.wakes().filter { $0.item == chat }.map { "\($0.state) \($0.holdReason ?? "")" }) \(s.m.said())")
+                t.expectEqual(ran(s, "ceo"), before + 1)
+            }
+        },
     ])
 
     static let race = TestSuite("lampd: a comment while its run starts", [
