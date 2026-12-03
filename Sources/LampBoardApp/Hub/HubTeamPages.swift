@@ -273,6 +273,8 @@ struct HubTeamChangePage: View {
     @State private var reviewing = false
     @State private var managerFrom: String = ""
     @State private var loaded = false
+    /// Add a team… on a folder that has one already: its files, never written over (J7).
+    @State private var existing: [String: String]?
     /// A team of a machine is held by its lampd; one of this Mac's folders, by nobody.
     private var place: TeamStanding.Place { teams.place(ref) }
 
@@ -285,6 +287,8 @@ struct HubTeamChangePage: View {
                 ProgressView().controlSize(.small)
             } else if change && original == nil {
                 Text("The team of \(ref.name) could not be read: \(teams.result ?? "no answer").").foregroundStyle(HubPalette.muted)
+            } else if !change, let existing {
+                already(existing)
             } else if reviewing, let original, let draft {
                 review(TeamChange(project: ref.name, from: original, to: draft.package(slug: TeamDraft.slug(folder: ref.name)), items: place == .lampd))
             } else {
@@ -371,6 +375,7 @@ struct HubTeamChangePage: View {
                 reviewing = preset.review
             }
         } else {
+            if let found = await teams.files(ref), found[TeamFormat.entry] != nil { existing = found }
             start = .blank
             pick(.blank)
             managerFrom = conversations.first { $0.name.lowercased().contains("director") || $0.name.lowercased().contains("manager") }?.id ?? ""
@@ -389,10 +394,31 @@ struct HubTeamChangePage: View {
     private func addTeam() async {
         guard let draft else { return }
         guard let files = teams.written(draft, ref) else { return }
-        if await teams.apply(ref, files: files, directorSession: managerFrom.isEmpty ? nil : managerFrom) {
+        // Read again: one that came since is not written over either.
+        if let why = TeamBringIn.overwriting(found: await teams.files(ref), files: files) { teams.result = why; return }
+        // Nothing was there when it was read: whatever is by now stays (J7).
+        if await teams.apply(ref, files: files, directorSession: managerFrom.isEmpty ? nil : managerFrom, base: [:]) {
             teams.close()
             done()
         }
+    }
+
+    /// The folder has a team: it is brought in as it is, or changed, never replaced here.
+    private func already(_ files: [String: String]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(TeamBringIn.overwriting(found: files, files: [TeamFormat.entry: ""]) ?? "")
+                .font(.system(size: 12.5)).foregroundStyle(HubPalette.muted).fixedSize(horizontal: false, vertical: true)
+            if let result = teams.result, !teams.busy { Text(result).font(.system(size: 12)).foregroundStyle(HubPalette.muted) }
+            HStack(spacing: 8) {
+                Button("Bring in this team") {
+                    Task { if await teams.bringIn(ref, edit: nil, base: files) { teams.close(); done() } }
+                }
+                .buttonStyle(HubButtonStyle(kind: .primary)).disabled(teams.busy).accessibilityIdentifier("hub.team.bringIn")
+                Button("Change team…") { teams.page = .changeTeam(ref) }.buttonStyle(HubButtonStyle())
+                Button("Cancel") { teams.close() }.buttonStyle(HubButtonStyle())
+            }
+        }
+        .accessibilityIdentifier("hub.team.already")
     }
 
     private func applyChange(_ diff: TeamChange) async {
@@ -421,7 +447,7 @@ struct HubTeamPageSwitch<Content: View>: View {
             HubAttachPage(teams: teams, hosts: model.deps.hosts(),
                           recent: { host in NewSession.recentFolders(in: model.deps.store.state, host: host) },
                           conversations: { path, host in await Self.conversations(path, host) },
-                          attach: { path, host, start in
+                          attach: { path, host, start, team in
                               teams.page = nil
                               guard teams.projects.add(path: path, host: host) else {
                                   return Alerts.tell(title: "This folder cannot be attached",
@@ -429,6 +455,14 @@ struct HubTeamPageSwitch<Content: View>: View {
                               }
                               let ref = HubProjectRef(root: path, host: host)
                               model.revealTeam?(ref)
+                              // The team already there is registered as it is, or as the person changed it (J7).
+                              if let team {
+                                  Task {
+                                      if !(await teams.bringIn(ref, edit: team.edit, base: team.base)) {
+                                          Alerts.tell(title: "The team of \(ref.name) was not registered", message: teams.result ?? "No answer.")
+                                      }
+                                  }
+                              }
                               if let start {
                                   model.startSession(folder: path, host: host, keepsRunning: start.keepsRunning,
                                                      permissions: start.permissions,

@@ -319,7 +319,7 @@ public enum AttachFindings {
         } else {
             out.append(Finding(.info, "No past conversations"))
         }
-        out.append(v["team"] == "1" ? Finding(.ok, "A team: TEAM.md is there; its column shows it once attached")
+        out.append(v["team"] == "1" ? Finding(.ok, "A team: TEAM.md is there; Attach registers it as its files say, and nothing starts")
                                     : Finding(.info, "No team yet: no TEAM.md. Add one after attaching, or never"))
         if v["agents"] == "1" { out.append(Finding(.info, "An AGENTS.md of the project's own: not a team role, left alone")) }
         out.append(Finding(.info, "The folder stays where it is: LampBoard never moves or renames it"))
