@@ -125,7 +125,8 @@ public struct ItemPage: Sendable, Equatable {
     public init(_ row: RegistroInboxJSON.RowPayload, now: Date, device: Device = .mac, calendar: Calendar = .current) {
         let words = ItemWords(now: now, calendar: calendar)
         let facts = row.facts
-        let open = row.section != "history"
+        // Stopped work in Waiting travels as history and is open (A-A26).
+        let open = row.section != "history" || row.view == .blocked && row.closeReason == nil
         title = row.title + (row.section == "broken" && facts?.intermittent == true && row.count >= 2 ? " · intermittent, \(row.count)× this week" : "")
         (tone, kind) = words.kind(row)
         place = "· \(row.project) · \(row.account)"

@@ -101,6 +101,7 @@ public struct SkillTrials {
         // Its role's engine and model, the person's words kept by lampd, as the role's own runs have them at
         // their launch (E-E33, E-N6): the try's task has no team, so it is written on its spec here (red 10).
         spec = RoleModels.placed(RoleEngines.placed(spec, paths: paths, team: (project, slug)), paths: paths, team: (project, slug))
+        spec = RoleEffortKept.placed(spec, paths: paths, team: (project, slug))
         // The skill's tries before it: superseded, and stopped if they still go (theirs: an input typed
         // in, not a saved one, is the same input as every other typed in).
         let before = try change { all -> [SkillTrial] in

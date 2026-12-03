@@ -1,13 +1,13 @@
 # Code map
 
-~328,800 lines of Swift across fourteen targets. For each file: what it contains, why
+~329,700 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  91,891 lines · 633 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    56,101 lines · 283 files   shell: AppKit, network, windows
-  LampBoardTests/  52,666 lines · 278 files   3526 cases, instantaneous
+  LampBoardCore/  92,235 lines · 636 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    56,312 lines · 285 files   shell: AppKit, network, windows
+  LampBoardTests/  52,928 lines · 283 files   3541 cases, instantaneous
   LampBoardE2E/    9,981 lines · 39 files   333 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         53,695 lines · 415 files   lampd: the Linux machine's service
+  LampDKit/         53,715 lines · 416 files   lampd: the Linux machine's service
   LampD/              1,074 lines · 6 files   lampd's command line
-  LampDTests/         54,629 lines · 212 files   lampd's suite, on Linux
+  LampDTests/         54,682 lines · 213 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -1536,6 +1536,9 @@ The phone's asks of a machine's team pages: `GoalAsk` (the projects with a team 
 goal shown or set), `TeamAsk` and `TeamAnswer` (one ask of the crew, spend or goal desk, as v1's
 `crew`, `spend` and `goal` and `lampd ask` carry it), `TeamWire` (written as v1 writes it).
 
+### `GoalTree.swift`
+A machine's goals as a tree (T-G05): the goals right under one, every goal under its parent, the projects linked to one, numbers without «.0».
+
 
 ## `Queue/`
 
@@ -2785,7 +2788,10 @@ applies at each call, what it prints read, its provider, its failures, its API s
 Claude's models in the order they are shown. Ported from Paperclip.
 
 ### `ClaudeLogin.swift`
-Signing a machine's Claude Code in from the app (E-N3): the ask and its answer, and what `claude /login` prints read without trusting it: the provider's own sign-in page only, a code that is no key. Follows Paperclip.
+Signing a machine's Claude Code in from the app (E-N3): the ask and its answer, and what `claude /login` prints read without trusting it: the provider's own sign-in page only, a code that is no key; where the person is in it (LoginPlace), a refused paste keeping the page. Follows Paperclip.
+
+### `RoleEffort.swift`
+A role's effort (T-L29): the efforts each Claude Code or Codex model takes, as Paperclip's adapters list them, the person's word kept per role over the team's, and whether a role's page speaks of Claude Code's engine.
 
 ### `RoleModel.swift`
 A role's model (E-N6): the person's word kept by lampd, or none, and what a picker offers for its agent. A name is never an option.
@@ -3272,6 +3278,9 @@ last runs, what is said before a role is taken out.
 
 ### `CrewChart.swift`
 The team as the project page draws it, its filters and legend.
+
+### `CrewBulk.swift`
+The bulk settings sheet's words (T-L29): the chosen roles by agent, who changes from what to what, who has it already; the roster's agent filter.
 
 ### `CrewLog.swift`
 A run's log as lines, its foot, its tries.
@@ -3938,6 +3947,9 @@ New project with its four ways to start (D297), and everything the old sheet had
 ### `HubGoalCard.swift`
 A machine's project's one goal as its lampd keeps it, shown and set over `lampd ask` (T-G05): m8's framed card, its sentence, number, state chip, bar, by when and who, «New number», «Change» and «What works on it»; a new project's goal kept there too.
 
+### `HubGoalTree.swift`
+Under «What works on it» (T-G05): the machine's goals each under its parent, the one shown marked, and the projects linked to this one.
+
 ### `HubTeamHow.swift`
 «How it works» (the mock's `teamView`): who reports to whom, the director as the
 filter, and how the manager wakes — what is so ticked, what is not unticked with its
@@ -3955,6 +3967,9 @@ The approved mocks 4 and 5 as colours, lamps, icons, buttons, notes, boxes, fiel
 ### `HubCrewChart.swift`
 The team of the project page: you, your conversations, the roles with their lives, the
 proposed and the unfinished; filters, several chosen, the project's pause.
+
+### `HubCrewBulk.swift`
+«Settings for N…» under the chart (T-L29): the chosen roles of one agent given one model, Paperclip's bulk settings sheet; each change lampd's `model` ask.
 
 ### `HubLogin.swift`
 «Log in on <machine>» (E-N3): the machine's own sign-in started, its page opened, the code pasted back; the token never comes here.
@@ -4342,7 +4357,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3526 cases
+## `LampBoardTests/` — 3541 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4803,7 +4818,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `TaskExecutor+RoleSettle.swift` | a role's run, ended, settles the role (T-L20): error or idle, as its agent is settled in Paperclip; `lampd role clear` takes it out |
 | `SkillTrials.swift` | Try it (T-S14): a hidden task of the executor with no team, given the one skill on its version, in a folder of the project's own; its end kept, nothing in the Registro; stopped while it goes, deleted once over, again; `lampd skill try` and the Mac's link |
 | `Agents/LoginSessions.swift` | `claude /login` on a terminal of its own (`script`), held by the Mac's link: its first questions answered with their default, the page sent, the person's code typed in, Claude Code writing its own credentials; ended after ten minutes or with the link (E-N3) |
-| `Roles/RoleModels.swift` · `Roles/RoleClear.swift` | a role's model, the person's word, over its team's (`lampd role model`, E-N6); a role in error back to idle, its history kept, refused where Paperclip refuses it (`lampd role clear`, T-L20) |
+| `Roles/RoleModels.swift` · `Roles/RoleEffortKept.swift` · `Roles/RoleClear.swift` | a role's model, the person's word, over its team's (`lampd role model`, E-N6); its effort the same way, from the Mac's `effort` ask (T-L29); a role in error back to idle, its history kept, refused where Paperclip refuses it (`lampd role clear`, T-L20) |
 | `Agents/AgentFolders.swift` · `Agents/AgentsCommand.swift` | the person's own agents, read from their folders; `lampd agents --runs` (what the executor can run here, installed or not); no sandbox is not an agent's to ask |
 | `Agents/RunTokens.swift` · `Agents/RunBinding.swift` · `Store/StoreMigrations+Agents.swift` | a run's token (D267): made as the unit starts it, told to its process, its digest and its process in the store (steps 80, 82); which run a command is in when its cgroup does not say, and that a token is used in its own |
 | `Agents/AgentGrants.swift` · `TeamWaker+Grants.swift` | what the person lets run (D262, step 81): a role by this agent, a folder's agent as its files are; `lampd agents allow`; the item that asks them |

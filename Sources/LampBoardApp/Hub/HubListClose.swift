@@ -160,7 +160,8 @@ struct HubListWhen: View {
 struct HubListDay: View {
     let day: Date?
     let pick: (Date) -> Void
-    @State private var open = true
+    /// Closed until pressed: the page opens on its pictures, not on a calendar (A-A26).
+    @State private var open = false
     @State private var shown = Date()
 
     var body: some View {

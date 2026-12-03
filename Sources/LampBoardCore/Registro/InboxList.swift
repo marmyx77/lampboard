@@ -59,6 +59,17 @@ public struct InboxList: Sendable {
         /// How many rows of To do are drawn.
         public var limit = InboxList.page
         public init() {}
+
+        /// Leaving a view: the item chosen in it, kept for coming back (A-U08).
+        public mutating func leave() { chosenIn[view] = chosen }
+
+        /// Back in a view: the item last chosen in it while it is still listed, else its first.
+        public func back(_ listed: [String]) -> String? {
+            chosenIn[view].flatMap { listed.contains($0) ? $0 : nil } ?? listed.first
+        }
+
+        /// The item chosen in each view, when it was left.
+        public var chosenIn: [ItemPlace.View: String] = [:]
     }
 
     /// How many rows are drawn at first, and by each «Show 50 more».
@@ -125,10 +136,12 @@ public struct InboxList: Sendable {
     public let pages: [Row]
     /// Waiting items the machines count and do not carry.
     public let uncarried: Int
+    /// Stopped work the machines count, listed in Waiting once its page is asked (A-U08).
+    public let blocked: Int
     /// What the view is made of, worked out once.
     public private(set) var sections: [Section] = []
 
-    public init(rows: [Row], pages: [Row] = [], uncarried: Int = 0, local: [String: InboxLocal] = [:], hides: InboxHides = InboxHides(),
+    public init(rows: [Row], pages: [Row] = [], uncarried: Int = 0, blocked: Int = 0, local: [String: InboxLocal] = [:], hides: InboxHides = InboxHides(),
                 looking: Looking, now: Date, calendar: Calendar = .current, pin: OrderPin? = nil) {
         self.hides = hides
         // A card of what holds work whose work has a row of its own is drawn on that row (lane 8, D363).
@@ -155,6 +168,7 @@ public struct InboxList: Sendable {
         self.heldBy = heldBy
         self.pages = pages
         self.uncarried = uncarried
+        self.blocked = blocked
         self.local = local
         self.looking = looking
         self.now = now
@@ -189,6 +203,17 @@ public struct InboxList: Sendable {
             let told = counts.stuck + counts.agent + counts.check + counts.later
             return sum + max(0, told - rows(inbox).filter { $0.view == .waiting }.count)
         }
+    }
+
+    /// « · 4 pictures», or nothing (A-A26).
+    static func pictures(_ row: Row) -> String {
+        guard let count = row.facts?.pictureCount ?? row.facts?.pictures?.count ?? row.facts?.images?.count else { return "" }
+        return " · \(count) picture\(count == 1 ? "" : "s")"
+    }
+
+    /// How much stopped work the machines count: Waiting's «Blocked, somebody is on it».
+    public static func blocked(_ inboxes: [String: RegistroInboxJSON.Payload]) -> Int {
+        inboxes.values.reduce(0) { $0 + ($1.counts?.blocked ?? 0) }
     }
 
     // MARK: - Where a row is, now
@@ -247,7 +272,13 @@ public struct InboxList: Sendable {
     /// An answer with nobody to send it to: kept on its machine for whoever asked, as Paperclip keeps
     /// an answer, and never «did not arrive» (Mac round, 01/12/2026).
     public static func kept(_ row: Row) -> Bool { row.group == .stuck && row.facts?.route?.kind == ItemRoute.State.none }
-    public var waitingCount: Int { rows.filter { view($0) == .waiting }.count + uncarried }
+    /// What Waiting lists: its rows, those the machines count past them, and the stopped work it
+    /// lists once asked, by the machines' count or by what came, whichever is more (A-U08).
+    public var waitingCount: Int {
+        let ids = Set(rows.map(\.id))
+        let listed = pages.filter { $0.view == .blocked && !ids.contains($0.id) }.count
+        return rows.filter { view($0) == .waiting }.count + uncarried + max(blocked, listed)
+    }
 
     public var tabs: [Tab] {
         let stuck = stuckCount
@@ -570,7 +601,7 @@ extension InboxList {
             let signals = row.facts?.signals?.count ?? 0
             if signals > 0 { under += " · \(signals + 1) signals, one cause" }
             else if row.count > 1 { under += " · ×\(row.count)" }
-            if let pictures = row.facts?.pictureCount ?? row.facts?.pictures?.count ?? row.facts?.images?.count { under += " · \(pictures) picture\(pictures == 1 ? "" : "s")" }
+            under += Self.pictures(row)
             let right = right(row, words)
             var line = Line(icon: row.goesOn && looking.view == .waiting ? .wait : icon(row), said: nil, under: under, right: fresh ? "new reply" : right.text,
                             tone: fresh ? .good : right.tone, gone: false, new: row.isNew(now: now, calendar: calendar),
@@ -594,8 +625,10 @@ extension InboxList {
             return Line(icon: .check, said: nil, under: words.putAway(row), right: words.clock(Self.doneAt(row)), tone: .plain, gone: true, grey: true)
         case .blocked:
             let waits = InboxBlocked.words(row)
-            return Line(icon: .wait, said: nil, under: row.project + account, right: "stopped " + words.age(row.facts?.openedAt ?? row.time), tone: .plain,
-                        gone: false, strong: waits.text, alarm: waits.you)
+            var line = Line(icon: .wait, said: nil, under: row.project + account + Self.pictures(row), right: "stopped " + words.age(row.facts?.openedAt ?? row.time),
+                            tone: .plain, gone: false, strong: waits.text, alarm: waits.you)
+            line.excerpt = row.facts?.excerpt.flatMap { $0 == row.title ? nil : $0 }
+            return line
         case .done, .expired:
             return Line(icon: .check, said: row.lastWords.map { "You: \($0)" }, under: row.facts?.result ?? words.closed(row),
                         right: words.clock(Self.doneAt(row)), tone: .plain, gone: true, grey: view(row) == .expired || !Self.isPersons(row) && row.group != .told)

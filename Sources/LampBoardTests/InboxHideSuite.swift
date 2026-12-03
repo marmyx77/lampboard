@@ -339,7 +339,7 @@ enum InboxHideSuite {
             t.expect(list.line(list.listed[0]).alarm && !list.line(list.listed[1]).alarm, "list.line(list.listed[0]).alarm && !list.line(list.listed[1]).alarm")
             t.expectEqual(list.line(list.listed[1]).strong, "Waits for other work")
             t.expectEqual(list.line(list.listed[1]).right, "stopped 2 h")
-            t.expectEqual(list.tabs[1].count, 0, "not counted")
+            t.expectEqual(list.tabs[1].count, 2, "counted as listed: the tab says what it lists (A-U08)")
         },
     ])
 }

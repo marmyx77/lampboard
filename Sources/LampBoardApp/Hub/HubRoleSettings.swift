@@ -17,6 +17,7 @@ struct HubRoleSettings: View {
     @State private var pending: [String: Bool] = [:]
     @State private var pendingEngine: ClaudeEngine?
     @State private var pendingModel: String?
+    @State private var pendingEffort: String?
 
 
     var body: some View {
@@ -75,8 +76,13 @@ struct HubRoleSettings: View {
                     CrewLabelled(label: "Agent") { fixed(AgentChoice(role.settings.agent).label) }
                     CrewLabelled(label: "Account") { fixed("\(read?.team.account ?? "default"), from the project") }
                 }
-                if let engine = context.page?.engine, [RoleSettings.Agent.claude, .consult].contains(role.settings.agent) { engineRow(engine) }
+                // Claude Code's engine and effort, only where its runs really start on Claude Code (T-L29).
+                let claude = context.page?.runsClaudeCode(agent: role.settings.agent) ?? false
+                if let engine = context.page?.engine, claude { engineRow(engine) }
                 if let model = context.page?.model, !RoleModel.choices(agent: role.settings.agent.rawValue).isEmpty { modelRow(model, agent: role.settings.agent) }
+                if let effort = context.page?.effort, claude, !RoleEfforts.choices(agent: "claude", model: pendingModel ?? context.page?.model?.model).isEmpty {
+                    effortRow(effort)
+                }
                 GridRow {
                     CrewLabelled(label: "Folder") { fixed(context.ref.root) }
                     CrewLabelled(label: "Reports to") {
@@ -173,6 +179,33 @@ struct HubRoleSettings: View {
             await crew.act(.init(.model, project: context.ref.name, role: context.slug, text: model), host: host,
                            said: model == "default" ? "Its default model from its next run" : "\(model) from its next run")
             pendingModel = nil
+        }
+    }
+
+    // MARK: - Its effort (T-L29)
+
+    /// The efforts of the model it runs, as Paperclip's agent settings offer them; the team's by default.
+    private func effortRow(_ effort: RoleEffort) -> some View {
+        let shown = Binding<String>(get: { pendingEffort ?? effort.effort ?? "default" }, set: { chooseEffort($0) })
+        let listed = RoleEfforts.choices(agent: "claude", model: pendingModel ?? context.page?.model?.model)
+        let extra = effort.effort.map { listed.contains($0) ? [] : [$0] } ?? []
+        return GridRow {
+            CrewLabelled(label: "Effort") {
+                CrewPick(label: "Effort", value: shown, choices: [("default", "The team's")] + (listed + extra).map { ($0, $0) })
+                    .disabled(!context.canAct || pendingEffort != nil)
+                    .accessibilityIdentifier("hub.role.effort")
+            }
+            CrewLabelled(label: "Chosen by") { fixed(effort.explicit ? "You, from its next run." : "The team.") }
+        }
+    }
+
+    private func chooseEffort(_ effort: String) {
+        guard let host = context.host, effort != (context.page?.effort?.effort ?? "default") else { return }
+        pendingEffort = effort
+        Task {
+            await crew.act(.init(.effort, project: context.ref.name, role: context.slug, text: effort), host: host,
+                           said: effort == "default" ? "The team's effort from its next run" : "Effort \(effort) from its next run")
+            pendingEffort = nil
         }
     }
 

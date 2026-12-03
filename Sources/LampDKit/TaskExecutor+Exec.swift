@@ -78,6 +78,7 @@ extension TaskExecutor {
         spec = RoleEngines.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
         // Its model, the person's word kept by lampd (E-N6): over its team's.
         spec = RoleModels.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
+        spec = RoleEffortKept.placed(spec, paths: paths, team: record.team.map { ($0.project, $0.role) })
         // Its project's setup, the person's word (E-K7, D411): made ready before it, under its grant.
         var barredCause = Self.notAllowed
         let surround = barred == nil ? surroundings(record, spec: spec, run: n, home: home, bundle: bundle, now: now) : Surroundings()

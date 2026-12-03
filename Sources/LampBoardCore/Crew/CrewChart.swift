@@ -30,6 +30,16 @@ public enum CrewChart {
         public var isRunning: Bool
         public var isHeld: Bool
         public var isBad: Bool
+        /// Its agent, as the person reads it: what the roster's agent filter keys on (T-L29).
+        public var agent = ""
+
+        public init(id: String, slug: String, kind: Kind, level: Int, name: String, badge: String, lamp: CrewWords.Lamp, text: String, tone: CrewWords.Tone,
+                    frame: Frame, how: String, cost: String?, heat: CrewWords.Heat, boss: String?, lost: String?, session: String?, isDirector: Bool,
+                    isRunning: Bool, isHeld: Bool, isBad: Bool, agent: String = "") {
+            (self.id, self.slug, self.kind, self.level, self.name, self.badge, self.lamp, self.text, self.tone) = (id, slug, kind, level, name, badge, lamp, text, tone)
+            (self.frame, self.how, self.cost, self.heat, self.boss, self.lost, self.session) = (frame, how, cost, heat, boss, lost, session)
+            (self.isDirector, self.isRunning, self.isHeld, self.isBad, self.agent) = (isDirector, isRunning, isHeld, isBad, agent)
+        }
     }
 
     /// What a role's own conversation shows, when it is open and not at rest.
@@ -94,7 +104,8 @@ public enum CrewChart {
                             frame: frame(state), how: ProjectPage.how(role, in: team, starts: crew?.rolesRun == true && crew?.engineOn == true),
                             cost: cost?.text ?? role.weekTokens.map { "\(TeamChange.tokens($0)) tokens this week" } ?? role.tokens.map { "cap \(TeamChange.tokens($0)) tokens a week" },
                             heat: cost?.heat ?? .plain, boss: CrewWords.bossPaused(mine, names: name), lost: CrewWords.lost(mine), session: role.session, isDirector: director,
-                            isRunning: mine.run?.state.isLive == true || (mine.holds.isEmpty && awake[role.slug]?.lamp == .working), isHeld: !mine.holds.isEmpty, isBad: state.lamp == .stopped))
+                            isRunning: mine.run?.state.isLive == true || (mine.holds.isEmpty && awake[role.slug]?.lamp == .working), isHeld: !mine.holds.isEmpty, isBad: state.lamp == .stopped,
+                            agent: role.agentLabel))
         }
         // Those that are leaving and are no longer in the team's files.
         for gone in crew?.roles ?? [] where !team.roles.contains(where: { $0.slug == gone.slug }) && [.terminating, .cleaningUp].contains(gone.state) {
@@ -132,10 +143,11 @@ public enum CrewChart {
         }
     }
 
-    public static func filtered(_ nodes: [Node], _ filter: Filter, find: String = "") -> [Node] {
+    public static func filtered(_ nodes: [Node], _ filter: Filter, find: String = "", agent: String? = nil) -> [Node] {
         let find = find.trimmed.lowercased()
         return nodes.filter { node in
             (find.isEmpty || node.name.lowercased().contains(find) || node.slug.lowercased().contains(find))
+                && (agent == nil || node.agent == agent)
                 && (filter == .all || (filter == .running && node.isRunning) || (filter == .held && node.isHeld) || (filter == .bad && node.isBad))
         }
     }

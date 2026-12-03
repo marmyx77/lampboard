@@ -229,7 +229,14 @@ public enum GoalSave {
 
 extension GoalSave {
     /// The card the Mac draws (m8): the phone's words for the goal lampd keeps.
-    public static func card(_ goal: ProjectGoal) -> Pocket.GoalCard { Pocket.card(Pocket.goal(goal)) }
+    /// The phone's words, and the goal it serves after who looks after it.
+    public static func card(_ goal: ProjectGoal) -> Pocket.GoalCard {
+        var card = Pocket.card(Pocket.goal(goal))
+        if let parent = goal.parent, !parent.isEmpty {
+            card.foot = [card.foot, "under \(parent)'s goal"].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+        return card
+    }
 
     public struct Refused: Error, Equatable, Sendable {
         public let why: String

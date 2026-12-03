@@ -25,6 +25,8 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         case engine
         /// Its model: a name, or `default` (`lampd role model`, E-N6).
         case model
+        /// How hard it thinks: one of its model's efforts, or `default` for its team's (T-L29).
+        case effort
         /// The machine's Claude Code signed in (E-N3): `text` is `start`, `cancel`, or the code; `run` the session.
         case login
         /// Tested as it would run, saved or not.
@@ -127,6 +129,7 @@ public struct CrewAsk: Codable, Equatable, Sendable {
         case .engine: if !["acp", "cli", "default"].contains(text ?? "") { return "an engine is acp, cli or default" }
         case .login: if (text ?? "").isEmpty { return "start, cancel, or a code" }
         case .model: if !(text == "default" || RoleModel.isName(text ?? "")) { return "a model is a name, or default" }
+        case .effort: if !(text == "default" || RoleEfforts.isWord(text ?? "")) { return "an effort is a word, or default" }
         case .roles, .setupLet: if on == nil { return "on or off" }
         case .clock: if text.flatMap(CrewClock.Setting.read) == nil { return "a clock is minutes between 1 and a week, with runs and cents a day" }
         case .save: if change == nil { return "save has no change" }

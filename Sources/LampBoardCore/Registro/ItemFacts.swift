@@ -85,6 +85,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var openedAt: Date
     /// Who a role's blocked item went up to, and who has it now (T-C15); absent from an older `lampd`.
     public var passedUp: String?
+    /// The manager it is with now, while it is passed up: who Waiting says it waits on (A-U13).
+    public var passedTo: String?
     /// The stable name of who answers for it, and its short one.
     public var owner: String
     public var ownerName: String

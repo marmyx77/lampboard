@@ -133,6 +133,7 @@ public struct CrewDesk {
         case .may: return may(ask)
         case .login: return no(ask, "a sign-in is held by the Mac's link: ask it there")
         case .model: return said(ask, RoleModels.run(paths: paths, project: ask.project, role: ask.role ?? "", model: ask.text, json: false, caller: caller), fine: [0])
+        case .effort: return said(ask, RoleEffortKept.run(paths: paths, project: ask.project, role: ask.role ?? "", effort: ask.text, caller: caller), fine: [0])
         case .clear: return said(ask, RoleClear.run(paths: paths, project: ask.project, role: ask.role ?? "", caller: caller), fine: [0])
         case .engine: return said(ask, RoleEngines.run(paths: paths, project: ask.project, role: ask.role ?? "", engine: ask.text, json: false, caller: caller), fine: [0])
         case .test: return test(ask)

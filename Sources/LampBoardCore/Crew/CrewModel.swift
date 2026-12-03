@@ -232,6 +232,10 @@ public struct CrewRolePage: Codable, Equatable, Sendable {
     public var engine: ClaudeEngine.Selection?
     /// Its model, said by the person or not, and what a picker offers (E-N6); nil from a lampd before.
     public var model: RoleModel?
+    /// Its effort, said by the person or not (T-L29); nil from a lampd before.
+    public var effort: RoleEffort?
+    /// The adapter teams.json starts its runs on: `claude`, `command`… (T-L29); nil when it names none (the role's file says) or from a lampd before.
+    public var adapter: String?
     /// Who answers to it: they lose their boss if it goes.
     public var reports: [String]
     public var openItems: Int
