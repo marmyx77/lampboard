@@ -103,6 +103,8 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 if arguments.first == "task", arguments.dropFirst().first == "exec" { RunSignals.shared.listen() } // a run's stop may come before its first line
 let environment = ProcessInfo.processInfo.environment
 let paths = LampDPaths.current(environment: environment)
+// The machine's engine as the service runs with it, also for a lampd started over ssh (J6).
+ClaudeEngine.fallback = MachineEngine.resolve(environment: environment, paths: paths)
 /// Where this binary is, on Linux; the words it was started with elsewhere.
 let selfPath = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe")) ?? CommandLine.arguments[0]
 let (config, configProblem) = LampDConfig.load(paths.configFile)
@@ -166,6 +168,7 @@ if let rules = AgentRulesCommand.output(arguments, paths: paths, caller: { Calle
 switch arguments.first {
 case "serve":
     if let problem = configProblem { FileHandle.standardError.write(Data("lampd: \(problem)\n".utf8)) }
+    MachineEngine.record(environment: environment, paths: paths)
     let hookPort: UInt16?
     switch HookPortOverride.port(environment: environment, paths: paths) {
     case .success(let port): hookPort = port

@@ -58,7 +58,7 @@ struct HubStartPage: View {
         _machine = State(initialValue: p.host ?? "")
     }
 
-    /// Account, fallback and budget are kept, not set: nothing reads them for a team (D220).
+    /// Fallback and budget are kept, not set: nothing reads them for a team (D220). The account is chosen (J3).
     private var place: TeamStanding.Place { .of(host: machine.isEmpty ? nil : machine) }
 
     private var project: NewProject {
@@ -98,7 +98,7 @@ struct HubStartPage: View {
                 }
                 CraftField(label: "Account") {
                     HStack(spacing: 8) {
-                        HubInactive(.account, label: "Account", value: p.account, place: place).frame(width: 188, alignment: .leading)
+                        HubAccountChoice(host: machine.isEmpty ? nil : machine, account: $p.account, id: "hub.np.account").frame(maxWidth: 420, alignment: .leading)
                         if machine.isEmpty {
                             CrewOffControl(title: "Test it", why: "This Mac keeps no lampd to test an account with: a machine's lampd does")
                         } else {
@@ -205,7 +205,9 @@ struct HubStartPage: View {
         defer { testing = false }
         let host = machine
         let folder = p.folderProblem == nil ? p.parent : "/tmp"
-        let spec = TaskSpec(id: "new-project-test", adapter: .claude, folder: folder, instructions: "A test of the account before a team is made.")
+        let accounts = TeamAccounts.read(await ProjectSource.ssh(host, TeamAccounts.script))
+        let spec = TaskSpec(id: "new-project-test", adapter: .claude, folder: folder, instructions: "A test of the account before a team is made.",
+                            configDir: accounts?.accounts.first { $0.name == p.account }?.folder)
         guard let data = try? JSONEncoder().encode(spec) else { return }
         let script = NewSession.posix("f=$(mktemp \"${TMPDIR:-/tmp}/lampboard-spec.XXXXXXXX\") || exit 1; printf %s \(data.base64EncodedString()) | base64 -d > \"$f\"; "
                                       + "\"$HOME/.local/bin/lampd\" agents test --spec \"$f\" --no-hello 2>&1; s=$?; rm -f \"$f\"; echo \"exit $s\"")
@@ -275,7 +277,10 @@ struct HubStartPage: View {
             if made.team == nil { made.team = TeamDraft.chief(name: made.name, agent: agentName) }
             let host = machine
             Task {
-                guard await teams.create(made) else { return }
+                // A second try on the same name: the project there is taken up, never made again,
+                // and lampd gives back its first conversation still open (J7).
+                let there = await teams.package(HubProjectRef(root: made.folder, host: made.host)) != nil
+                if !there { guard await teams.create(made) else { return } }
                 interview.start(host, project: made.folderName, way: door == .task ? .task : .ask, words: door == .task ? words : nil) { task in talk(host, task) }
             }
         }

@@ -246,7 +246,8 @@ public enum LampDArguments {
         Verb(path: ["team", "diff"], values: ["project", "path", "from", "to"], usage: "team diff --project p --path f --to n [--from n]"),
         Verb(path: ["team", "restore"], values: ["project", "to", "path", "expect"], flags: ["yes"],
              usage: "team restore --project p --to n --yes [--path f] [--expect t]   (the files as change n left them; no cap and no permission of a role changes by it)"),
-        Verb(path: ["team", "account"], values: ["name", "folder"], flags: ["forget"], usage: "team account [--name n --folder f | --name n --forget]"),
+        Verb(path: ["team", "account"], values: ["name", "folder", "project", "use"], flags: ["forget", "json"],
+             usage: "team account [--json | --name n --folder f | --name n --forget | --project p --use n]"),
         Verb(path: ["role", "test"], values: ["project", "role", "draft"], flags: ["no-hello", "json"],
              usage: "role test --project p [--role r] [--draft -] [--no-hello] [--json]   (starts the agent once and spends; --no-hello does not; "
                  + "--draft: settings that are not saved, on standard input, kept nowhere)"),

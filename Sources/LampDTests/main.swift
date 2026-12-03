@@ -79,7 +79,7 @@ let suites: [TestSuite] = [
     RoleKillSuite.suite,
     RoleHireSuite.suite, RoleHireSpendSuite.suite, Verify4New.suite, Verify4Kill.suite, Verify4Pure.suite, Verify4Hire.suite, Verify4Slice.suite, HeldRoomSuite.suite, TaskRoadsSuite.suite, HelloSpendSuite.suite, SpendOneSuite.suite,
     RoleFilesSuite.suite,
-    TeamDeskSuite.suite, TeamLossSuite.suite, CallerSuite.suite, PersonVerbsSuite.suite, CheckRoleWorkSuite.suite,
+    TeamDeskSuite.suite, NodeJourneysSuite.suite, TeamLossSuite.suite, CallerSuite.suite, PersonVerbsSuite.suite, CheckRoleWorkSuite.suite,
     RoleWorkGivenSuite.suite,
     TeamEditsSuite.suite,
     TeamRegistrationSuite.suite,

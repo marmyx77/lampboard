@@ -104,8 +104,14 @@
       "case": "New project: the machine's script makes the folder and its files, never over one that is there"
     },
     "NewProject.account": {
-      "effect": "none",
-      "inactive": "account"
+      "effect": "file",
+      "reads": [
+        [
+          "Sources/LampBoardCore/Teams/NewProject.swift",
+          "team.account = account"
+        ]
+      ],
+      "case": "New project: the team takes the sheet's account and budget, and its folder's slug"
     },
     "NewProject.fallback": {
       "effect": "none",
@@ -222,8 +228,18 @@
       ]
     },
     "TeamDraft.account": {
-      "effect": "none",
-      "inactive": "account"
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/TeamCommand.swift",
+          "TeamAccount.folder(team.account"
+        ]
+      ],
+      "case": "T-H15 the account a team says is the folder its runs sign in with, on this machine: known, unknown, said later, forgotten",
+      "mac": "account",
+      "seen": [
+        "config ~/.claude-studio"
+      ]
     },
     "TeamDraft.budget": {
       "effect": "none",
@@ -378,8 +394,17 @@
       ]
     },
     "Team.account": {
-      "effect": "none",
-      "inactive": "account"
+      "effect": "engine",
+      "reads": [
+        [
+          "Sources/LampDKit/Roles/TeamAccount.swift",
+          "previous.account == account"
+        ]
+      ],
+      "app": false,
+      "seen": [
+        "config ~/.claude-studio"
+      ]
     },
     "Team.folder": {
       "effect": "engine",

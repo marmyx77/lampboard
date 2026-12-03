@@ -80,6 +80,14 @@ public enum CrewWords {
         RoleHold.allCases.filter(role.holds.contains).map { ($0, hold($0, cap: role.cap)) }
     }
 
+    /// «Why it did not run» with no wake skipped (J5): a held role says what holds it,
+    /// never that every wake of it ran.
+    public static func noSkips(_ role: CrewRole) -> String {
+        let held = holds(role).map(\.text)
+        guard !held.isEmpty else { return "Every wake of it became a run." }
+        return "Held: \(held.joined(separator: ", ")). A wake that comes now waits until that ends; none was skipped."
+    }
+
     /// Under several holds.
     public static let severalHolds = "It runs again when none of these is left. Resume takes away only yours."
 

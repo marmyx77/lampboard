@@ -8,8 +8,8 @@ enum HubTeamText {
 
     static func how(_ role: TeamLive.Role, in team: TeamLive, place: TeamStanding.Place) -> String { ProjectPage.how(role, in: team, place: place) }
 
-    static func cost(_ role: TeamLive.Role) -> String? {
-        let cap = role.tokens.map { "cap \(TeamChange.tokens($0)) tokens a week, not enforced yet" }
+    static func cost(_ role: TeamLive.Role, place: TeamStanding.Place) -> String? {
+        let cap = role.tokens.map { TeamStanding.cap($0, place: place) }
         guard let spent = role.weekTokens else { return cap }
         return "\(TeamChange.tokens(spent)) tokens this week" + (cap.map { " · " + $0 } ?? "")
     }
@@ -26,7 +26,7 @@ enum HubTeamText {
     static func lines(_ team: TeamLive, place: TeamStanding.Place) -> [String] {
         team.roles.map { role in
             String(repeating: "  ", count: team.level(role)) + "\(role.name) [\(badge(role, in: team))] \(state(role)) · \(how(role, in: team, place: place))"
-                + (cost(role).map { " · \($0)" } ?? "")
+                + (cost(role, place: place).map { " · \($0)" } ?? "")
         }
     }
 
@@ -168,7 +168,7 @@ struct HubTeamColumn: View {
                     .lineLimit(1).truncationMode(.tail)
                 Text(HubTeamText.state(role)).font(.system(size: 11.5)).foregroundStyle(HubTeamText.color(role.state)).lineLimit(2)
                 Text(HubTeamText.how(role, in: team, place: place)).font(.system(size: 10.5)).foregroundStyle(HubPalette.faint).lineLimit(2)
-                if let cost = HubTeamText.cost(role) {
+                if let cost = HubTeamText.cost(role, place: place) {
                     Text(cost).font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(role.weekTokens == nil ? HubPalette.greenInk : HubPalette.amberInk)
                 }
@@ -195,7 +195,7 @@ struct HubTeamColumn: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Add a role: \(p.name)").font(.system(size: 12.5, weight: .semibold))
             Text(p.why).font(.system(size: 11.5)).foregroundStyle(HubPalette.muted).fixedSize(horizontal: false, vertical: true)
-            Text("Cap \(TeamChange.tokens(p.tokens)) tokens a week, not enforced yet" + (p.estimatedTokens.map { ", expected \(TeamChange.tokens($0))" } ?? "")
+            Text(TeamStanding.cap(p.tokens, place: .of(host: host)).capitalizedFirst + (p.estimatedTokens.map { ", expected \(TeamChange.tokens($0))" } ?? "")
                  + (p.reportsTo.map { " · reports to \($0)" } ?? "") + (p.by.map { " · proposed by \($0)" } ?? ""))
                 .font(.system(size: 10.5)).foregroundStyle(HubPalette.faint)
             HStack(spacing: 8) {

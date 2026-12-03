@@ -1109,12 +1109,14 @@ listening on the port can put words in front of a model
 
 ## The first minute
 
-The first launch opens a small window of seven screens, each with one idea and one
+The first launch opens a small window of eight screens, each with one idea and one
 button that does what is still missing: connect Claude Code (and Codex, where it is
 installed); wait for the first lamp, or put three sample rows in the panel; the
 three colours worth knowing; the click that brings the right window forward, and
 the Accessibility permission it needs; answering a permission from the panel, and
-the helper that takes; ⌘K; and alerts only when a session needs you. A screen whose
+the helper that takes; ⌘K; alerts only when a session needs you; and, for teams,
+`lampd` on a Linux machine that stays on, with the lines that install it and
+*Link a machine…*. A screen whose
 step is already done says *Next*. Settings › About & help opens it again
 ([D126](docs/04-decisions.md#d126--the-first-minute-on-your-own-sessions)).
 
@@ -1808,7 +1810,7 @@ Sources/
 
 ```bash
 ./Scripts/test.sh                      # both suites, then the documentation
-swift run LampBoardTests              # 3552 domain tests, instantaneous
+swift run LampBoardTests              # 3564 domain tests, instantaneous
 swift run LampBoardE2E                # 336 end-to-end tests, ~1 minute
 swift run LampBoardTests "Subagents"  # filter by suite or case
 ./Scripts/check-docs.sh                # the figures the docs state are still true

@@ -31,8 +31,9 @@ public struct NewProject: Sendable, Equatable {
     public var remote: String
 
     // 2 · Who pays and who signs
-    /// Kept: no control sets it (`TeamStanding`).
-    public internal(set) var account: String
+    /// The account the team runs on, by its name on the machine (J3): lampd signs its runs in
+    /// from the folder `lampd team account` registered for it.
+    public var account: String
     /// Where it would go when the account runs out: written down, not active yet.
     public internal(set) var fallback: String?
 
@@ -88,6 +89,9 @@ public struct NewProject: Sendable, Equatable {
     /// The folder that will be made, absolute.
     public var folder: String {
         let base = parent.hasSuffix("/") ? String(parent.dropLast()) : parent
+        // A parent that is the project's own folder already (a second try, the owner's run of 3
+        // December made …/shop/shop): the project goes there, never in a folder of its name.
+        if !folderName.isEmpty, (base as NSString).lastPathComponent == folderName { return base }
         return base + "/" + folderName
     }
 

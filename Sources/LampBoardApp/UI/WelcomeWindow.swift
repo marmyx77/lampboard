@@ -2,7 +2,7 @@ import AppKit
 import LampBoardCore
 import SwiftUI
 
-/// The first minute with LampBoard (U4): seven screens on the person's own
+/// The first minute with LampBoard (U4): eight screens on the person's own
 /// sessions, each with one idea and one button that does what is still missing
 /// (`Welcome`). Opened at the first launch, always — in 1.0 the setup opened only
 /// when the hooks were installed from the first alert's button, and the README
@@ -18,9 +18,12 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     var onClose: (() -> Void)?
 
     /// Set once at launch by whoever owns the server and the panel.
-    func configure(port: UInt16, panel: @escaping () -> PanelController?) {
+    func configure(port: UInt16, panel: @escaping () -> PanelController?, machines: @escaping () -> [String] = { [] },
+                   openSettings: @escaping (SettingsCatalog.ID) -> Void = { _ in }) {
         model.port = port
         model.panel = panel
+        model.machines = machines
+        model.openSettings = openSettings
     }
 
     /// - Parameter step: the screen to open on; without one, the first when
@@ -34,7 +37,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
             return
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 330),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: WelcomeView.height),
             styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false
         )
         window.title = "Welcome to LampBoard"
@@ -69,6 +72,9 @@ final class WelcomeModel: ObservableObject {
     @Published private(set) var working = false
     var port = AppConfig.listenPort
     var panel: () -> PanelController? = { nil }
+    /// The machines of Settings › Other machines, and the way there (J1).
+    var machines: () -> [String] = { [] }
+    var openSettings: (SettingsCatalog.ID) -> Void = { _ in }
     private var timer: Timer?
 
     func start() {
@@ -93,7 +99,8 @@ final class WelcomeModel: ObservableObject {
             hasRow: !(panel?.store.state.sessions.isEmpty ?? true) || panel?.samples.isOn == true,
             accessibility: AXIsProcessTrusted(),
             helperInstalled: ModSetup.isInstalled,
-            alertsOn: Preferences().notificationsEnabled
+            alertsOn: Preferences().notificationsEnabled,
+            machineLinked: !machines().isEmpty
         )
     }
 
@@ -129,6 +136,8 @@ final class WelcomeModel: ObservableObject {
             }
         case .turnOnAlerts:
             if !Preferences().notificationsEnabled { panel()?.toggleNotifications() }
+        case .linkMachine:
+            openSettings(.otherMacs)
         case .close:
             close()
         }
@@ -137,6 +146,8 @@ final class WelcomeModel: ObservableObject {
 }
 
 struct WelcomeView: View {
+    /// Tall enough for the install lines of the screen about lampd.
+    static let height: CGFloat = 372
     @ObservedObject var model: WelcomeModel
     let close: () -> Void
 
@@ -174,7 +185,7 @@ struct WelcomeView: View {
             }
         }
         .padding(24)
-        .frame(width: 520, height: 330)
+        .frame(width: 520, height: Self.height)
     }
 
     @ViewBuilder
@@ -199,6 +210,8 @@ struct WelcomeView: View {
                     Text("Waiting for the first session to speak…").font(.callout).foregroundStyle(.secondary)
                 }
             }
+        case .teams:
+            WelcomeInstallLines()
         default:
             EmptyView()
         }
@@ -212,7 +225,35 @@ struct WelcomeView: View {
         case .grantAccessibility: return "Grant Accessibility…"
         case .installHelper: return model.working ? "Installing…" : "Install the helper"
         case .turnOnAlerts: return "Alert me when needed"
+        case .linkMachine: return "Link a machine…"
         case .close: return "Close"
+        }
+    }
+}
+
+/// lampd's install lines, the guide's own (`NodeSetup`), to copy onto the Linux machine.
+struct WelcomeInstallLines: View {
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top) {
+                Text(NodeSetup.install)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button(copied ? "Copied" : "Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(NodeSetup.install, forType: .string)
+                    copied = true
+                }
+                .controlSize(.small)
+                .accessibilityIdentifier("welcome.copyInstall")
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+            Text("On the Linux machine, in a terminal. The guide: \(NodeSetup.guide).").font(.caption).foregroundStyle(.secondary)
         }
     }
 }

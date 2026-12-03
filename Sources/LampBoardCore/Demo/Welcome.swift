@@ -1,7 +1,8 @@
 import Foundation
 
-/// The first minute with LampBoard (U4): seven screens, each with one idea and
-/// one action, done on the person's own sessions.
+/// The first minute with LampBoard (U4): eight screens, each with one idea and
+/// one action, done on the person's own sessions. The seventh leads to lampd, where
+/// teams run (J1): without it nothing in the app said a team needs a Linux machine.
 ///
 /// It replaces three things that did not reach people. The alert of the first
 /// launch opened Getting started only when the hooks were installed from its
@@ -21,15 +22,18 @@ public enum Welcome {
         public let accessibility: Bool
         public let helperInstalled: Bool
         public let alertsOn: Bool
+        /// A machine is in Settings › Other machines.
+        public let machineLinked: Bool
 
         public init(connected: Bool, codexPresent: Bool, hasRow: Bool, accessibility: Bool,
-                    helperInstalled: Bool, alertsOn: Bool) {
+                    helperInstalled: Bool, alertsOn: Bool, machineLinked: Bool = false) {
             self.connected = connected
             self.codexPresent = codexPresent
             self.hasRow = hasRow
             self.accessibility = accessibility
             self.helperInstalled = helperInstalled
             self.alertsOn = alertsOn
+            self.machineLinked = machineLinked
         }
     }
 
@@ -43,11 +47,13 @@ public enum Welcome {
         case grantAccessibility
         case installHelper
         case turnOnAlerts
+        /// Settings › Other machines, where a machine running lampd is added.
+        case linkMachine
         case close
     }
 
     public enum Step: Int, CaseIterable, Sendable {
-        case welcome, firstLamp, colours, click, answer, search, done
+        case welcome, firstLamp, colours, click, answer, search, teams, done
 
         public var title: String {
             switch self {
@@ -57,6 +63,7 @@ public enum Welcome {
             case .click: return "One click and you are there"
             case .answer: return "Answer without changing window"
             case .search: return "⌘K finds everything"
+            case .teams: return "Teams run on a machine that stays on"
             case .done: return "That's it"
             }
         }
@@ -75,6 +82,8 @@ public enum Welcome {
                 return "When a session asks «may I run this?», the question can open under its row, with Allow and Deny. It takes the helper, a small Claude Code plugin that talks only to this Mac."
             case .search:
                 return "In the panel, ⌘K finds a session, a past conversation, a message to send or a question for LampMaster. A few letters of a project are enough."
+            case .teams:
+                return "A team of agents runs on lampd, LampBoard's service on a Linux machine that stays on. Install it there, then add the machine in Settings › Other machines."
             case .done:
                 return "LampBoard alerts you only when a session needs you or stops. Everything else is in ⋯ › Settings, when you want it."
             }
@@ -88,6 +97,7 @@ public enum Welcome {
             case .colours, .search: return .next
             case .click: return facts.accessibility ? .next : .grantAccessibility
             case .answer: return facts.helperInstalled ? .next : .installHelper
+            case .teams: return facts.machineLinked ? .next : .linkMachine
             case .done: return facts.alertsOn ? .close : .turnOnAlerts
             }
         }

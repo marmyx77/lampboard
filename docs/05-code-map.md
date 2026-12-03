@@ -1,13 +1,13 @@
 # Code map
 
-~331,100 lines of Swift across fourteen targets. For each file: what it contains, why
+~332,300 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  92,526 lines · 637 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    56,637 lines · 287 files   shell: AppKit, network, windows
-  LampBoardTests/  53,115 lines · 285 files   3552 cases, instantaneous
+  LampBoardCore/  92,889 lines · 641 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    56,903 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  53,292 lines · 285 files   3564 cases, instantaneous
   LampBoardE2E/    10,021 lines · 39 files   336 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         53,894 lines · 418 files   lampd: the Linux machine's service
-  LampD/              1,074 lines · 6 files   lampd's command line
-  LampDTests/         55,105 lines · 216 files   lampd's suite, on Linux
+  LampDKit/         54,072 lines · 420 files   lampd: the Linux machine's service
+  LampD/              1,077 lines · 6 files   lampd's command line
+  LampDTests/         55,276 lines · 217 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -1171,10 +1171,15 @@ the permission api asks for, events' side answer and LampMaster's reply, checked
 by the same rule.
 
 ### `Welcome.swift`
-The first minute (U4, D126): seven screens — connect, the first lamp, three colours,
-the click, answering from the panel, ⌘K, alerts —, each with one idea and a button
-that does what is still missing, read from what the Mac shows, and *Next* once it is
-done. Codex is named only where it is installed.
+The first minute (U4, D126): eight screens — connect, the first lamp, three colours,
+the click, answering from the panel, ⌘K, alerts, and the machine a team runs on (J1) —,
+each with one idea and a button that does what is still missing, read from what the Mac
+shows, and *Next* once it is done. Codex is named only where it is installed.
+
+### `NodeSetup.swift`
+How a new person reaches lampd (J1): the install lines of `docs/guides/mac-and-node.md`,
+word for word, and what the empty Inbox says — link a machine, or install lampd on the
+one linked — with the step it leads to.
 
 ### `Tips.swift`
 A line the first time something is on the panel (U5, D127): a session asking, a
@@ -2668,11 +2673,13 @@ What the person lets a role's runs do, as a command line; the root one confined 
 ### `RunMail.swift`
 A message to a run that goes: its line, its echo; a tool that had not answered (D396).
 
-### `ClaudeEngine.swift` · `AcpPlan.swift`
+### `ClaudeEngine.swift` · `AcpPlan.swift` · `MachineEngine.swift`
 How Claude Code is run (E-E33): ACP by default, the command line when it is said, never one
 for the other; the bridge pinned (`claude-agent-acp` 0.107.3); what a failure of the bridge is
 (a sign-in, a quota); the lines the engine adds to the stream. The plan: the CLI's own words
 read into an ACP session, a word it cannot give refusing the run, every ask refused.
+The machine's engine, as its service runs with it, kept by `serve` for a lampd started over
+ssh without the unit's environment (J6): its role pages then say the engine that runs.
 
 ### `RunActivity.swift`
 Whether a silent run works: two samples of its processes compared, time, disk and who they
@@ -3007,6 +3014,10 @@ An interview as a screen shows it: its stage worked out from what was said and d
 questions and answers, the latest proposal's rows and version; and `InterviewAction`, what the
 person does to it over the Mac's link (D308). `InterviewAsk` and `InterviewAnswer` carry them on the Mac's link (D298).
 
+### `InterviewHold.swift`
+What holds a first task's run (J7): a spent week or window, a cap, a pause, STOP; and what the chat
+says in place of «reading» — why, when it goes on, and the step, the account picker for a spent week.
+
 ### `FirstTask.swift`, `FirstTaskSkill.swift`
 
 What may be done on a first task before the person's yes, from what is written alone; its brief, and
@@ -3135,7 +3146,12 @@ holds the team (`Place`): a lampd, or nobody, as a folder of this Mac.
 
 ### `TeamCatalog.swift`
 The five example teams of `Tests/teams`, carried in the app as templates;
-`TeamSheetsSuite` fails when they and the folders differ.
+`TeamSheetsSuite` fails when they and the folders differ. They bring no tmux, terminal,
+Mac or skipped permissions (J3, T-F24): a role runs as lampd's tasks on the machine.
+
+### `TeamAccounts.swift`
+The accounts a machine's lampd knows by name (`lampd team account --json`, J3), read over
+ssh, and what is said under the choice: not registered there, or its week spent.
 
 ### `TeamLive.swift`
 A team as it runs: its chart in order, each role's agent, state (working, needs you,
@@ -3497,6 +3513,7 @@ What was spent and what may be: pure (docs/11, lane 4; D255–D261). Ported from
 | `BudgetPolicy.swift` | a cap, what it sees, what it refuses, its incidents |
 | `BudgetClaim.swift` | what goes on after a raise, and what does not |
 | `QuotaRow.swift` | a provider's quota answers read into rows: Claude's, Codex's |
+| `TokenCap.swift` | a cap typed by a person, in tokens a week (J6): `300k`, `2M` or `300,000` read, a bare number under a thousand refused with what it would have meant |
 
 ## `Engine/`
 
@@ -4048,6 +4065,15 @@ the diff Attach will write, the old file kept beside it.
 The team already in a folder read for Attach, the machine's accounts, an account
 registered, and the team registered as it is or with the Core's edit (J7).
 
+### `HubAccountChoice.swift`
+The account a team runs on, chosen from those its machine registered, with what is wrong
+with it said plainly (J3); used by New project, the start page and a role's Settings.
+
+### `HubProjectAccount.swift`
+An existing project's account on its page (J7): every account its machine's lampd registered,
+with its week; «Use it» runs `lampd team account --project p --use n`, which writes `account:` as
+team apply does and lets go on what the old account's quota held.
+
 ### `HubNewProject.swift`
 New project… in four parts — what it is, who pays and who signs (not active yet), the
 rules as lines of CLAUDE.md, the team — and what Create will do; Attach a project…: a machine,
@@ -4348,11 +4374,11 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `ShortcutsWindow.swift` | 69 | Help › Keyboard shortcuts, from `AppShortcuts` |
 | `MenuAction.swift` | 21 | an `NSMenuItem` target that runs a closure, because target/action is Objective-C dispatch and a Swift class silently answers nothing |
 | `SettingsView.swift` | 150 | the Settings window's content (D125): the eleven sections of `SettingsCatalog` down the side, the chosen one on the right with an orange line when it acts on the sessions or leaves the Mac; the group box, a setting's row (name and control on a line, what it does under them, from the catalogue) and a switch's |
-| `WelcomeWindow.swift` | 212 | the welcome (D126): seven screens on the person's own sessions, opened at the first launch whatever is installed and from Settings › About & help; `--getting-started [n]` opens it on a step. `WelcomeModel` reads the Mac every second while it is open, so a session that speaks or a permission granted moves its screen on |
+| `WelcomeWindow.swift` | 259 | the welcome (D126): eight screens on the person's own sessions, the last with the lines that install lampd on the machine a team runs on (J1), opened at the first launch whatever is installed and from Settings › About & help; `--getting-started [n]` opens it on a step. `WelcomeModel` reads the Mac every second while it is open, so a session that speaks or a permission granted moves its screen on |
 | `CapabilitiesWindow.swift` | 134 | «What LampBoard can do» (D127): the six groups, a badge for what needs the helper, *Try* doing the gesture in the real panel — the bar opened with its first characters typed, the samples, the legend — and *Turn on…* opening the switch in Settings, installing the helper first when it is the helper's |
 | `PanelTips.swift` | 70 | the tip at the top of the panel (D127): asked when the state changes and every half minute, never in the demo, only while the panel is on screen and the bar not being typed in; gone by itself when its thing is over; two lines and *Got it*, one line with a bulb in the narrow panel; remeasured, never rebuilt; shown tips kept by name with when |
 | `SettingsPanes.swift` | 497 | the sections of Settings (D125), and Look › Custom's pickers for every colour of the terminal, the sixteen ANSI colours named with their use (D167): Panel (where it lives, the lamp, its counter, width, the filter, terminal sessions, hidden projects, login), Clicks & keys (Accessibility, the VS Code tab, the bar from anywhere), Alerts (notifications, finished turns, the voice, mute, away, silenced projects with the way back, the phone), Claude Code & Codex (connect or disconnect, the helper, the band), Acting from the panel (sending, answering, the safety catch), Privacy & data (usage, updates, the search index), About & help (version and updates, Getting started, the legend, clearing the list) |
-| `OtherMacsPane.swift` | 126 | Settings › Other machines: the machines over ssh, their tunnel and connection, Check, Connect… with the alert that says what it writes there, Disconnect… and Forget…, which ask (D193) |
+| `OtherMacsPane.swift` | 149 | Settings › Other machines: what lampd is and the lines that install it (J1); the machines over ssh, their tunnel and connection, Check, Connect… with the alert that says what it writes there, Disconnect… and Forget…, which ask (D193) |
 | `MenuEntriesView.swift` | 68 | a menu built in Core drawn as SwiftUI context-menu content — a switch as a check mark before its name, ⌘ and its key where there is one, a submenu as a menu — and as an `NSMenu` for the lamp (D125) |
 | `SettingsWindowController.swift` | 143 | owns the Settings window, 880 by 560, opened on a section by `--settings <section>`; activates the app so it comes up in front. `SettingsModel` reads the panel's flags every second and runs the panel's own actions, so a switch with a dialog first — sending messages, the usage — asks it here too |
 | `LampMasterSettings.swift` | 109 | Settings › LampMaster: the switch with the sentence that says what it sends and spends, on screen before it is pressed (D60); the second switch, which lets every session ask it (D63); how often, which model, the kinds switched off — by the person or by themselves, with why (D95) — and "Suggest again", which restarts a kind's count |
@@ -4373,7 +4399,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3552 cases
+## `LampBoardTests/` — 3564 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4415,7 +4441,7 @@ script, before it was split. The most important ones:
 | `MenusSuite` | the ⋯'s entries in the mock's order with ⌘N, ⇧⌘N and ⌘, what is on checked, the hidden projects only when there are some; a row's with Quiet and More, nothing needing this Mac's files on a remote row, Don't blink only where something blinks or while it is on; a project's and a conversation's one menu, losing nothing of a row's; a disabled entry saying why; the lamp's, its summary, the other home (D125) |
 | `SettingsCatalogSuite` | eleven sections in order, one id and one name per setting and a line for each, the three marked sections, a menu's switch named as Settings names it (D125) |
 | `ActionNamesSuite` | every action's one name word for word, every Core menu calling an action by it, Settings' labels the same, the name without «…» (D193) |
-| `WelcomeSuite` | the seven screens and their buttons, Codex named only where it is, the samples marked and under their own folder, their colours playing out, added to the column's state and never to the store's (D126) |
+| `WelcomeSuite` | the eight screens and their buttons, the last leading to lampd with the guide's install lines, the empty Inbox and Settings › Other machines saying the next step (J1), Codex named only where it is, the samples marked and under their own folder, their colours playing out, added to the column's state and never to the store's (D126) |
 | `DemoScriptSuite` | the demo's script holding nothing real and catching what would be, a beat as the hook's payload, LampMaster's demo card, the allowance line, the permission and the answers it plays (D64, D120) |
 | `LearnSuite` | a tip the first time its thing is on screen and none otherwise, each once, one a day, the most urgent first, every sentence within two lines, holding only while its thing does; the catalogue's six groups, one name each, each capability tried, turned on or found, the helper's marked (D127) |
 | `AllowanceLinesSuite` | the session window unless another limit is spent, no line for a window that has not started, the fullest limit without a session window, short names that stay unique (D123) |
@@ -4762,7 +4788,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `Costs/RunCosts.swift` | a run's receipts kept and charged, at its end and at every round; the events for `RunEnd.costs` |
 | `Costs/TranscriptCosts.swift` | the teams' conversations, only what is new, a message by its id; a run's own left to its receipt |
 | `Costs/CostReports.swift` | the sums, made each time; the gaps; an item and what came of it |
-| `Costs/HelloCosts.swift` | a hello of a role's test: the caps looked at before it, what it took charged to its role; one with no end is not known |
+| `Costs/HelloCosts.swift` | a hello of a role's test: the project's and account's caps looked at before it, what it took charged as a hello, which the role's own cap does not count (J6); one with no end is not known |
 | `Costs/CostAccounts.swift` · `Costs/CostsCommand.swift` · `Costs/CostsVerb.swift` | how an account is billed; `lampd costs` and the round's look |
 | `Costs/PersonOnly.swift` | whether a word only the person may say is said from inside an agent |
 | `Budgets/BudgetBook.swift` · `+Observe` · `+Stops` | the caps in the store: what each sees, opens, stops and lets go on, in the caller's transaction |
@@ -4780,7 +4806,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `CheckoutDesk+Queue.swift` | a queued run about a piece of work: its place in the line (E-Q4), whether it is still wanted (E-Q8, E-Q9), what a stop in line leaves (E-X4), what a reassignment ends (D338) |
 | `WakeDesk+Messages.swift` · `WorkCommand+Messages.swift` | what the person said and no run has read: edit, discard, order, now (D337) |
 | `WorkCommand.swift` · `+Role` | `lampd work`: session, timer, show, take, release, review, block, assign, depends, part; who may say each |
-| `InterviewDesk.swift` · `+Talk` · `+Run` · `InterviewCommand.swift` · `InterviewLink.swift` | a project's first task (O03–O07, T-O14): its plan, proposals and the person's word; started as its role's piece of work with no wake of its own; which run serves it (its own, or one woken about it) and what that run may do of the accepted scope though it is no director |
+| `InterviewDesk.swift` · `+Talk` · `+Run` · `+Hold` · `InterviewCommand.swift` · `InterviewLink.swift` | a project's first task (O03–O07, T-O14): its plan, proposals and the person's word; started as its role's piece of work with no wake of its own, and a second start the one still open (J7); what holds its run, and the team moved to another registered account so it goes on (J7); which run serves it (its own, or one woken about it) and what that run may do of the accepted scope though it is no director |
 | `WakeDesk+Words.swift` · `+Round` | what a role reads when it is woken for its own work; the causes of a look — what waited, parents, stalls, comments, clocks — kept while its team's roles do not start (D335, D404), and the roles that are not directors |
 | `WakeDesk.swift` · `+Pass` · `+Read` · `+Shown` | the wakes of this machine: a cause written once, what holds it, the run that has it, what the run reads of it; the pass over a role's wakes; how they are shown, and `team-wakes.json` taken over |
 | `DeliveryDesk.swift` | the trip of each of the person's words (D246): the row, its lease and its fence, the proof that an agent has it, the wake that carries it. **Touching it** can say one answer twice to an agent at work, or lose it |
@@ -4804,6 +4830,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `WatchFoldSuite` | a watch whose work is closed (A-M15): the role's page says so, for the Mac to fold it |
 | `RoleProgramSuite` | a role's program, the person's wrapper of Claude Code, started by its runs in place of the `claude` lampd finds, so a run has the environment the person's own sessions have |
 | `TeamApplyRolesSuite` | J7: `lampd team apply` leaves a team's roles as the person left them, on stays on and off stays off, and says which, with the real lampd |
+| `NodeJourneysSuite` | what a new person meets on the machine that runs lampd (J2, J3, J6): the goal typed at New project reaches lampd's goals, the accounts a team may run on listed, a team's account moved |
 | `RestartCircuitSuite` | red 3's third shape: the machine killed hard mid-run, lampd started again, the role's queued runs start; real processes |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |

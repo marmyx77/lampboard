@@ -60,6 +60,10 @@ enum TeamApplyRolesSuite {
             try? FileManager.default.createSymbolicLink(atPath: bin + "/lampd", withDestinationPath: binary)
             let folder = b.probe.root + "/tennis-team"
             try? FileManager.default.copyItem(atPath: TeamSuite.fixtures + "/core-exec-team", toPath: folder)
+            // The catalog's teams run every role as a task (J3): this one was kept by hand with its cto in tmux.
+            let yaml = folder + "/.lampboard.yaml"
+            try? ((try? String(contentsOfFile: yaml, encoding: .utf8)) ?? "").replacingOccurrences(of: "  cto:\n", with: "  cto:\n    runs: tmux\n    permissions: skip\n")
+                .write(toFile: yaml, atomically: true, encoding: .utf8)
             let entry = folder + "/TEAM.md"
             try? ((try? String(contentsOfFile: entry, encoding: .utf8)) ?? "").replacingOccurrences(of: "slug: core-exec-team", with: "slug: tennis-team")
                 .write(toFile: entry, atomically: true, encoding: .utf8)

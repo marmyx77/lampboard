@@ -248,7 +248,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.searchIndex = searchIndex
         controller.decisionBoard = decisions
         controller.governor = governor
-        WelcomeWindowController.shared.configure(port: port, panel: { [weak controller] in controller })
+        WelcomeWindowController.shared.configure(port: port, panel: { [weak controller] in controller },
+                                                 machines: { [weak self] in self?.fleet.hosts ?? [] },
+                                                 openSettings: { [weak self] id in self?.settingsWindow.show(section: SettingsCatalog.section(of: id).title) })
         CapabilitiesWindowController.shared.configure(
             panel: { [weak controller] in controller },
             openSettings: { [weak self] id in self?.settingsWindow.show(section: SettingsCatalog.section(of: id).title) }

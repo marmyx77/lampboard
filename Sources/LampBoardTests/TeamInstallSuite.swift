@@ -119,7 +119,7 @@ enum TeamInstallSuite {
             t.expectNil(p.files["agents/cto/AGENTS.md"], "the one there is not touched")
             t.expectNil(p.files["TEAM.md"])
             t.expectNil(p.files[".lampboard.yaml"], "the settings there are the person's")
-            t.expect(p.warnings.contains { $0.hasPrefix("senior-coder joins with the usual settings: ") && $0.contains("runs: tmux") && $0.hasSuffix("is for you to write in .lampboard.yaml") }, "\(p.warnings)")
+            t.expect(p.warnings.contains { $0.hasPrefix("senior-coder joins with the usual settings: ") && $0.contains("tokens: ") && $0.hasSuffix("is for you to write in .lampboard.yaml") }, "\(p.warnings)")
             t.expect(p.lines.contains("> agents/cto-2/AGENTS.md"), "each file is listed")
             t.expectEqual(head(p, "projects/product-engineering/PROJECT.md")["owner"]?.text, "cto-2")
             t.expectEqual(p.routines.first?.role, "cto-2")

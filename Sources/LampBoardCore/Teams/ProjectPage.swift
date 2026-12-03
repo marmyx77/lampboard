@@ -206,7 +206,7 @@ public enum ProjectPage {
     public static func rules(team: TeamLive?, charter: Charter, place: TeamStanding.Place) -> [(label: String, value: String)] {
         let account = team?.account ?? charter.account ?? "default"
         return [
-            ("Account", "\(account) · a name, not active yet: \(TeamStanding.Inactive.account.reason(place))"),
+            ("Account", "\(account) · \(TeamStanding.account(place))"),
             ("Agents decide alone", charter.decideAlone.map { "\($0) · \(NewProject.instruction)" } ?? "nothing written yet"),
             ("Always yours", NewProject.alwaysYours + " · " + NewProject.alwaysYoursHow(place)),
             ("Weekly budget", (team?.budget.map { "\(TeamChange.tokens($0)) tokens" } ?? charter.budget).map {

@@ -10,6 +10,8 @@ struct HubRoleSettings: View {
     let context: HubRoleContext
     @State private var read: (team: TeamPackage, files: [String: String])?
     @State private var draft: TeamDraft.Role?
+    /// The team's account, chosen here among those its machine registered (J3); saved with the role.
+    @State private var account = "default"
     @State private var problem: String?
     @State private var stale = false
     @State private var saving = false
@@ -44,6 +46,7 @@ struct HubRoleSettings: View {
         guard let found = await teams.package(context.ref), let role = found.team.role(context.slug) else { unread = true; return }
         unread = false
         read = (found.team, found.files)
+        account = found.team.account
         draft = TeamDraft(found.team, files: found.files).roles.first { $0.slug == role.slug }
     }
 
@@ -74,7 +77,7 @@ struct HubRoleSettings: View {
             Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 12) {
                 GridRow {
                     CrewLabelled(label: "Agent") { fixed(context.page?.adapter.map(CrewWords.adapterLabel) ?? AgentChoice(role.settings.agent).label) }
-                    CrewLabelled(label: "Account") { fixed("\(read?.team.account ?? "default"), from the project") }
+                    CrewLabelled(label: "Account, the team's") { HubAccountChoice(host: context.host, account: $account, id: "hub.role.account") }
                 }
                 // Claude Code's engine and effort, only where its runs really start on Claude Code (T-L29).
                 let claude = context.page?.runsClaudeCode(agent: role.settings.agent) ?? false
@@ -263,6 +266,7 @@ struct HubRoleSettings: View {
         var whole = TeamDraft(read.team, files: read.files)
         guard let at = whole.roles.firstIndex(where: { $0.slug == role.slug }) else { return }
         whole.roles[at] = role
+        whole.account = account
         let problems = whole.problems
         guard problems.isEmpty else { problem = problems.joined(separator: " "); return }
         let files = whole.files(slug: TeamDraft.slug(folder: context.ref.name))

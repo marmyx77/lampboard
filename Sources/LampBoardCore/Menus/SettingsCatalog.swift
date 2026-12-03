@@ -150,7 +150,8 @@ public enum SettingsCatalog {
         ]),
         Section(title: otherMachines, warns: false, groups: [
             Group(title: "Machines over ssh", items: [
-                i(.otherMacs, "Machines", "Their sessions appear as rows, through a tunnel over your own ssh. The machine needs key login, python3 and curl."),
+                i(.otherMacs, "Machines", "Their sessions appear as rows, through a tunnel over your own ssh. The machine needs key login, python3 and curl. "
+                    + "Teams run on lampd there, LampBoard's service on a Linux machine that stays on: install it with Scripts/lampd-install.sh, as \(NodeSetup.guide) says."),
             ]),
         ]),
         Section(title: "iPhone & iPad", warns: true, groups: [

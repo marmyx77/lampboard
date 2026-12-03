@@ -9,8 +9,6 @@ roles:
     permissions: deny
     tokens: 400000
   cto:
-    runs: tmux
-    permissions: skip
     tokens: 1500000
   qa:
     tokens: 600000

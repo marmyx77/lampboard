@@ -26,7 +26,9 @@ struct HubTeamPlanRemote: View {
 
     private var folder: String { project?.root ?? fresh?.folder ?? "" }
     private func line(_ roles: [String]) -> TeamInstallLine {
-        TeamInstallLine(team: id, folder: folder, roles: out.isEmpty ? nil : Set(roles.filter { !out.contains($0) }), same: same, paused: paused)
+        TeamInstallLine(team: id, folder: folder, roles: out.isEmpty ? nil : Set(roles.filter { !out.contains($0) }), same: same, paused: paused,
+                        // A new project runs on the account chosen at creation (J3); one there keeps its own.
+                        account: project == nil ? fresh?.account : nil)
     }
 
     var body: some View {

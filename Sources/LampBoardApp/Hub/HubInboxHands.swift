@@ -66,7 +66,7 @@ enum HubInboxText {
 
     /// Under «Inbox» in the column: can't check first, then the Core's line.
     @MainActor static func columnLine(_ feed: HubInboxFeed) -> (text: String, bad: Bool) {
-        guard let inbox = feed.inbox else { return ("No machine sends an Inbox yet", false) }
+        guard let inbox = feed.inbox else { return ("Nothing comes here yet", false) }
         return inbox.cantCheck ? (beat(inbox), true) : feed.list.column
     }
 
@@ -106,7 +106,7 @@ struct HubInboxRow: View {
         .tooltip(inbox.map(HubInboxText.tooltip) ?? "Inbox")
         .accessibilityIdentifier("hub.inbox")
         // What the one line has no room for (W11).
-        .help(inbox.map(HubInboxText.tooltip) ?? "No machine sends an Inbox yet")
+        .help(inbox.map(HubInboxText.tooltip) ?? "Nothing comes here yet: the Inbox says the next step")
         .accessibilityLabel("Inbox, \(count) to do, \(line.text)\(inbox?.cantCheck == true ? ", can't check" : "")")
     }
 }

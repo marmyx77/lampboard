@@ -8,6 +8,8 @@ struct HubInboxView: View {
     @ObservedObject var feed: HubInboxFeed
     /// The sessions LampBoard sees, for the line of the last check.
     let sessions: Int
+    /// The machines in Settings › Other machines: what the empty Inbox says next (J1).
+    var machines: [String] = []
 
     static let listWidth: CGFloat = 364
 
@@ -15,7 +17,7 @@ struct HubInboxView: View {
         GeometryReader { space in
             HStack(spacing: 0) {
                 // Read one after the other, the list and then the item, never line by line across them.
-                HubInboxList(feed: feed, sessions: sessions).frame(width: Self.width(space.size.width) - 1)
+                HubInboxList(feed: feed, sessions: sessions, machines: machines).frame(width: Self.width(space.size.width) - 1)
                     .accessibilityElement(children: .contain).accessibilityLabel("List").accessibilityIdentifier("hub.inbox.side")
                 Rectangle().fill(HubPalette.line).frame(width: 1)
                 Group {
@@ -43,6 +45,7 @@ struct HubInboxView: View {
 struct HubInboxList: View {
     @ObservedObject var feed: HubInboxFeed
     let sessions: Int
+    var machines: [String] = []
     private var words: ItemWords { ItemWords(now: Date()) }
 
     var body: some View {
@@ -76,8 +79,7 @@ struct HubInboxList: View {
                 HubListSkeleton()
                 Spacer(minLength: 0)
             } else {
-                Text("No machine sends an Inbox yet. It comes from lampd, the service on a Linux machine.")
-                    .words(12.5).foregroundStyle(HubPalette.muted).padding(16)
+                HubInboxNoMachine(empty: NodeSetup.empty(machines: machines))
                 Spacer(minLength: 0)
             }
             foot
@@ -121,7 +123,7 @@ struct HubInboxList: View {
     @ViewBuilder private func rows(_ inbox: RegistroInboxJSON.Payload) -> some View {
         if let empty = feed.list.empty {
             HStack(spacing: 4) {
-                Text(inbox.cantCheck && !feed.list.isFiltered ? "Nothing to show, and nothing can be checked: an empty list is not a green." : empty)
+                Text(inbox.cantCheck && !feed.list.isFiltered ? "Nothing to show, and no machine could be asked: something may be missing." : empty)
                     .words(12.5).foregroundStyle(HubPalette.muted)
                 if feed.list.isFiltered {
                     Button("Show everything") { feed.clearFilters() }.buttonStyle(InboxLinkStyle(size: 12)).accessibilityIdentifier("hub.inbox.empty.everything")
@@ -371,10 +373,10 @@ struct HubInboxZero: View {
     }
 
     private func line(_ done: Bool) -> String {
-        guard let inbox = feed.inbox else { return "No machine sends an Inbox yet: an empty list is not a green." }
+        guard let inbox = feed.inbox else { return "What fills it, and the next step, are in the list beside this." }
         guard inbox.cantCheck else { return done ? "You hear from here when something needs you." : "Its conversation opens here." }
         let since = inbox.heartbeat.map { " since \(ItemWords(now: Date()).when($0))" } ?? ""
-        return "lampd has not answered\(since): an empty list is not a green."
+        return "lampd has not answered\(since), so something may be missing here."
     }
 }
 
@@ -409,5 +411,56 @@ struct HubInboxKeys: NSViewRepresentable {
         }
 
         deinit { if let monitor { NSEvent.removeMonitor(monitor) } }
+    }
+}
+
+/// The Inbox before any machine sends one (J1): what fills it, and the next step, a
+/// machine to link or lampd to install, with the guide's own lines to copy.
+struct HubInboxNoMachine: View {
+    let empty: NodeSetup.Empty
+    @State private var showing = false
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(empty.title).words(13, .semibold).foregroundStyle(HubPalette.ink)
+            Text(empty.text).words(12.5).foregroundStyle(HubPalette.muted).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button(empty.button) {
+                    switch empty.next {
+                    case .linkMachine: (NSApp.delegate as? AppDelegate)?.settingsWindow.show(section: SettingsCatalog.otherMachines)
+                    case .installLampd: showing.toggle()
+                    }
+                }
+                .buttonStyle(HubButtonStyle()).accessibilityIdentifier("hub.inbox.empty.next")
+                if empty.next == .linkMachine {
+                    Button(showing ? "Hide the install lines" : "How to install lampd") { showing.toggle() }
+                        .buttonStyle(InboxLinkStyle(size: 12)).accessibilityIdentifier("hub.inbox.empty.install")
+                }
+            }
+            if showing {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("On the Linux machine, in a terminal:").words(12).foregroundStyle(HubPalette.muted)
+                    Text(NodeSetup.install).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(HubPalette.ink)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(HubPalette.window))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(HubPalette.line2, lineWidth: 1))
+                    HStack(spacing: 8) {
+                        Button(copied ? "Copied" : "Copy") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(NodeSetup.install, forType: .string)
+                            copied = true
+                        }
+                        .buttonStyle(HubButtonStyle()).accessibilityIdentifier("hub.inbox.empty.copy")
+                        Text("Then Settings › Other machines, and Connect…. The guide: \(NodeSetup.guide).").words(11.5).foregroundStyle(HubPalette.faint)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityIdentifier("hub.inbox.empty.lines")
+            }
+        }
+        .padding(16)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("hub.inbox.empty")
     }
 }

@@ -41,6 +41,15 @@ struct OtherMacsPane: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+            // J1: a team needs lampd there, and nothing else in the app said how to get it.
+            VStack(alignment: .leading, spacing: 4) {
+                Text("To install lampd: on the machine, in a terminal, before Connect…")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(NodeSetup.install).font(.system(size: 11.5, design: .monospaced)).textSelection(.enabled)
+                    .padding(6).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.06)))
+                    .accessibilityIdentifier("settings.otherMacs.install")
+            }
         }
         .alert(
             "Connect \(installTarget ?? "")?",

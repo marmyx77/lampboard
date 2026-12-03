@@ -14,9 +14,11 @@ public struct TeamInstallLine: Sendable, Equatable {
     public var roles: Set<String>?
     public var same: Same
     public var paused: Bool
+    /// The account the team runs on, by its name on the machine (J3); nil, the team's own.
+    public var account: String?
 
-    public init(team: String, folder: String, roles: Set<String>? = nil, same: Same = .rename, paused: Bool = true) {
-        self.team = team; self.folder = folder; self.roles = roles; self.same = same; self.paused = paused
+    public init(team: String, folder: String, roles: Set<String>? = nil, same: Same = .rename, paused: Bool = true, account: String? = nil) {
+        self.team = team; self.folder = folder; self.roles = roles; self.same = same; self.paused = paused; self.account = account
     }
 
     /// Why it cannot be asked, or nil: nothing in it may read as an option.
@@ -25,6 +27,7 @@ public struct TeamInstallLine: Sendable, Equatable {
         if !folder.hasPrefix("/") || folder.split(separator: "/").contains("..") { return "a project is an absolute folder" }
         if roles?.isEmpty == true { return "no role is ticked" }
         if (roles ?? []).contains(where: { !TeamAction.isName($0) }) { return "not a role's name" }
+        if let account, !TeamAction.isName(account) { return "not an account's name" }
         return nil
     }
 
@@ -32,6 +35,7 @@ public struct TeamInstallLine: Sendable, Equatable {
     public func words(install: Bool) -> [String] {
         var out = ["team", install ? "install" : "preview", team, "--folder", folder, "--conflict", same.rawValue]
         for role in (roles ?? []).sorted() { out += ["--role", role] }
+        if let account { out += ["--account", account] }
         if paused { out.append("--paused") }
         out.append(install ? "--apply" : "--json")
         return out

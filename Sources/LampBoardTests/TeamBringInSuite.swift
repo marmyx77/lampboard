@@ -10,7 +10,12 @@ enum TeamBringInSuite {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Tests/teams/core-exec-team").path
 
-    static func files() -> [String: String] { TeamFolder.read(folder: fixture).files }
+    /// The catalog's teams run every role as a task (J3): the team here was kept by hand with its cto in tmux.
+    static func files() -> [String: String] {
+        var files = TeamFolder.read(folder: fixture).files
+        files[TeamFormat.sidecar] = files[TeamFormat.sidecar]?.replacingOccurrences(of: "  cto:\n", with: "  cto:\n    runs: tmux\n    permissions: skip\n")
+        return files
+    }
 
     static let sidecar = """
     schema: lampboard/v1

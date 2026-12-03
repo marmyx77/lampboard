@@ -87,9 +87,9 @@ enum HubTeamsE2ESuite {
                 a.expectEqual(c["from"] as? String, "test")
                 a.expectEqual(c["header"] as? String, "Team · org chart · live")
                 a.expectEqual(c["roles"] as? [String], [
-                    "CEO [manager · Claude Code] working · Weekly priorities · lampd wakes it on a class change, if set to · cap 400k tokens a week, not enforced yet",
-                    "  CTO [opencode] needs you · Which staging host? · nothing starts it by itself yet · reports to CEO · 1.2 M tokens this week · cap 1.5 M tokens a week, not enforced yet",
-                    "    QA [Claude Code] resting · nothing starts it by itself yet · reports to CTO · cap 600k tokens a week, not enforced yet",
+                    "CEO [manager · Claude Code] working · Weekly priorities · lampd wakes it on a class change, if set to · cap 400k tokens a week",
+                    "  CTO [opencode] needs you · Which staging host? · nothing starts it by itself yet · reports to CEO · 1.2 M tokens this week · cap 1.5 M tokens a week",
+                    "    QA [Claude Code] resting · nothing starts it by itself yet · reports to CTO · cap 600k tokens a week",
                 ])
                 a.expectEqual(c["proposals"] as? [String], ["growth"])
                 a.expectEqual(c["absences"] as? [String], ["Release notes (qa): blocked, and nothing says why"])

@@ -27,6 +27,14 @@ enum CrewWordsSuite {
 
     static let suite = TestSuite("Team pages: what a role says", [
 
+        // J5: a held role's page said «Every wake of it became a run.»
+        TestCase("J5: with no wake skipped, a held role says why nothing ran, and a free one that every wake ran") { t in
+            t.expectEqual(CrewWords.noSkips(role()), "Every wake of it became a run.")
+            let held = CrewWords.noSkips(role(.paused, [.budget]))
+            t.expect(held.contains("Weekly cap reached") || held.contains("Cap reached"), held)
+            t.expect(!held.contains("became a run"), held)
+            t.expect(CrewWords.noSkips(role(.paused, [.manual])).contains("Paused by you"), "the person's pause")
+        },
         TestCase("a control lampd has no verb for says why, in one sentence, and promises nothing (rule 3)") { t in
             for words in CrewOff.all {
                 t.expect(words.hasSuffix(".") && !words.contains("soon") && !words.contains("TODO"), words)

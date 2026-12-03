@@ -214,5 +214,55 @@ enum FirstTaskSuite {
             t.expectEqual(FirstTaskBrief.name("   ", role: "qa"), "QA")
             t.expectEqual(FirstTaskBrief.name("", role: "nobody knows"), "")
         },
+        // J7 (the owner's run of 3 December): the chat said «chief is reading» while lampd held the task on a spent week.
+        TestCase("J7: what holds a first task's run is said in place of «reading»: why, when it goes on, and what to do") { t in
+            let utc = TimeZone(identifier: "UTC")!, now = Date(timeIntervalSince1970: 1_796_256_000)  // a Thursday, 00:00 UTC
+            let back = now.addingTimeInterval(3 * 3600)
+            let quota = InterviewHold.of(status: "suspended", reason: "the account's week is at 100%", stopped: false, paused: false, account: "default", resumesAt: back)
+            t.expectEqual(quota?.kind, .quota)
+            let said = quota?.words(role: "chief", now: now, zone: utc)
+            t.expectEqual(said?.text, "Its account's week is used up. It resumes at 03:00, or pick another account.")
+            t.expectEqual(said?.step, .pickAccount, "the account picker one click away")
+            t.expectEqual(InterviewHold.of(status: "suspended", reason: "the account's five-hour window is at 100%", stopped: false, paused: false, account: "work", resumesAt: nil)?
+                .words(role: "chief", now: now, zone: utc).text, "Its account work's five-hour window is used up. Pick another account, and it goes on now.")
+            t.expect(quota?.words(role: "chief", now: now.addingTimeInterval(-86_400 * 2), zone: utc).text.contains("on Thursday at 03:00") == true, "a day away says its day")
+            t.expectEqual(InterviewHold.of(status: "suspended", reason: "stopped at its cap: 300,000 tokens a week", stopped: false, paused: false, account: nil, resumesAt: nil)?.kind, .budget)
+            t.expectEqual(InterviewHold.of(status: "ready", reason: nil, stopped: false, paused: true, account: nil, resumesAt: nil)?.words(role: "chief", now: now).step, .resume)
+            t.expectEqual(InterviewHold.of(status: "ready", reason: nil, stopped: true, paused: true, account: nil, resumesAt: nil)?.kind, .stopped, "STOP first")
+            t.expectNil(InterviewHold.of(status: "ready", reason: nil, stopped: false, paused: false, account: nil, resumesAt: nil), "reading: nothing holds it")
+            t.expectNil(InterviewHold.of(status: "done", reason: "x", stopped: false, paused: false, account: nil, resumesAt: nil))
+            t.expectEqual(InterviewHold.of(status: "suspended", reason: "something new", stopped: false, paused: false, account: nil, resumesAt: nil)?.kind, .other, "never silent")
+            // On the wire, and absent on an older node's.
+            var wire = InterviewWire(task: "first-x", project: "x", role: "chief", way: .ask, words: nil, stage: .open, questions: [], answers: [:], skipped: false,
+                                     version: nil, title: nil, text: nil, rows: [], chosen: [], hold: quota)
+            let back2 = (try? JSONEncoder().encode(wire)).flatMap { try? JSONDecoder().decode(InterviewWire.self, from: $0) }
+            t.expectEqual(back2?.hold, quota)
+            wire.hold = nil
+            t.expectNil(InterviewAsk(ask: "a", action: InterviewAction(verb: .account, task: "first-x", words: "work")).problem)
+            t.expectNotNil(InterviewAsk(ask: "a", action: InterviewAction(verb: .account, task: "first-x", words: "../x")).problem)
+        },
+        TestCase("J7: New project starts on an account that has credit, and says which is full") { t in
+            let utc = TimeZone(identifier: "UTC")!
+            let read = TeamAccounts(accounts: [.init(name: "default", week: .init(percent: 100, resetsAt: Date(timeIntervalSince1970: 1_796_634_000))),
+                                               .init(name: "work", folder: "/srv/acct/.claude-work", week: .init(percent: 40))])
+            t.expectEqual(read.preferred(over: "default"), "work")
+            t.expectNil(read.preferred(over: "work"), "one with credit is kept")
+            t.expectEqual(read.full(zone: utc), "Week used up: default (until Monday 09:00).")
+            t.expectNil(TeamAccounts(accounts: [.init(name: "default", week: .init(percent: 100))]).preferred(over: "default"), "no other with credit: kept, and said")
+            // An existing project's page lists each with its week, and puts the project on one through lampd.
+            t.expectEqual(read.label("default", zone: utc), "default · full until Monday 09:00")
+            t.expectEqual(read.label("work", zone: utc), "work · 40% of its week used")
+            t.expectEqual(read.label("studio", zone: utc), "studio · not registered")
+            let use = TeamAccounts.use(project: "shop", account: "work") ?? ""
+            t.expect(use.contains("team account --project") && use.contains("shop") && use.contains("--use") && use.contains("work"), use)
+            t.expectNil(TeamAccounts.use(project: "../x", account: "work"), "a name that is a path is no project")
+            t.expectNil(TeamAccounts.use(project: "shop", account: "a b"))
+        },
+        TestCase("J7: a second try never nests the project in a folder of its own name") { t in
+            let first = NewProject(name: "Shop", parent: "/srv/work", purpose: "a", origin: "b", audience: "c")
+            t.expectEqual(first.folder, "/srv/work/shop")
+            let again = NewProject(name: "Shop", parent: "/srv/work/shop/", purpose: "a", origin: "b", audience: "c")
+            t.expectEqual(again.folder, "/srv/work/shop")
+        },
     ])
 }

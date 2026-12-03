@@ -140,13 +140,18 @@ enum TeamKeysSuite {
         let p = ExecutorSuite.home(), folder = ExecutorSuite.folder(p)
         var out: [String] = []
         let store = RegistroStore(paths: p)
+        // An account the person registered here (T-H15, J3): a team put on it signs its runs in from its folder.
+        let studio = p.home + "/.claude-studio"
+        try? FileManager.default.createDirectory(atPath: studio, withIntermediateDirectories: true)
+        _ = TeamAccount.set(paths: p, name: "studio", folder: studio, forget: false, caller: .person)
         let applied = TeamCommand.apply(paths: p, folder: folder, change: .init(files: w.draft.files(slug: "shop"), directorSession: w.session), now: t0)
         guard applied.code == 0 else { return "not applied: \(applied.text)" }
         var config = TeamsConfig.load(p.teamsFile)
         guard var entry = config.projects["shop"] else { return "not registered" }
         entry.adapter = w.entry?.adapter ?? .command
         entry.command = w.entry?.command ?? "/bin/true"
-        entry.configDir = w.entry?.configDir
+        // The folder of the team's account, as apply found it, unless the hand writes one.
+        if let hand = w.entry { entry.configDir = hand.configDir }
         entry.maxTurns = w.entry?.maxTurns
         entry.tokens = w.entry?.tokens
         entry.onHired = w.entry?.onHired.map { _ in
@@ -252,7 +257,7 @@ enum TeamKeysSuite {
                     t.expect(acts, "\(key) says the engine reads it: changing it changes nothing lampd does")
                 case "none":
                     t.expect(!acts || spec.kept != nil, "\(key) says nothing reads it, and the engine does something else: open it, with its reader")
-                    t.expect(writes || key == "Team.account" || key == "NewProject.fallback" , "\(key) is not even kept")
+                    t.expect(writes || key == "NewProject.fallback" , "\(key) is not even kept")
                 default: t.expect(writes, "\(key) says it makes a file: changing it changes none")
                 }
             }

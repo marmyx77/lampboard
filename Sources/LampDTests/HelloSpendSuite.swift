@@ -26,23 +26,31 @@ enum HelloSpendSuite {
     static func events(_ b: Bench) throws -> [Engine.CostEvent] { try Store.open(b.paths).read { try $0.all(Engine.CostEvent.self) } }
 
     static let suite = TestSuite("lampd: what a hello costs", [
-        RoleHireSuite.bench("`lampd role test` charges its hello to the role, once, as the system's; at the cap it is not asked, and says so") { t, b in
+        RoleHireSuite.bench("`lampd role test` charges its hello to the role, once, as the system's; at the project's cap it is not asked, and says so") { t, b in
             b.probe.fake(stdout: [RoleProbeSuite.initLine, said(40)])
             t.expectEqual(test(b).code == 1, false)
             t.expectEqual(try events(b).map { "\($0.role ?? "-") \($0.input) \($0.microUsd ?? -1) \($0.source)" }, ["cto 40 1000 hello"])
             t.expectEqual(try Store.open(b.paths).read { try CostReports($0).total(CostRange(allTime: true), .init(system: true)).input }, 40)
-            _ = try RoleHireSpendSuite.book(b) { try $0.set(.role(b.project, "cto"), .tokens, .lifetime, zone: "UTC", .init(amount: 40), by: "person") }
+            _ = try RoleHireSpendSuite.book(b) { try $0.set(.project(b.project), .tokens, .lifetime, zone: "UTC", .init(amount: 40), by: "person") }
             let calls = b.probe.calls.count
             let held = test(b)
             t.expectEqual(b.probe.calls.count, calls, "not asked")
             t.expect(held.code == 3 && held.text.contains("reached its cap"), held.text)
             t.expectEqual(try events(b).count, 1)
         },
-        RoleHireSuite.bench("a hello that passes the cap holds its role, in the write that charges it") { t, b in
+        // J6: a new role's test («Respond with hello», 2.4k tokens) stopped it at once on its own cap.
+        // theirs: packages/adapters/claude-local/src/server/test.ts#testEnvironment at dadbc495: the probe records no cost against the agent.
+        RoleHireSuite.bench("J6: a role's own cap neither refuses its test nor is reached by it: the hello is the system's, in the ledger, apart from the role's work") { t, b in
             b.probe.fake(stdout: [RoleProbeSuite.initLine, said(40)])
             _ = try RoleHireSpendSuite.book(b) { try $0.set(.role(b.project, "cto"), .tokens, .lifetime, zone: "UTC", .init(amount: 30), by: "person") }
+            let first = test(b)
+            t.expect(!first.text.contains("reached its cap"), first.text)
+            t.expectEqual(b.role("cto")?.holds ?? [], [], "not held by its own test")
+            t.expectEqual(try events(b).map { "\($0.role ?? "-") \($0.input)" }, ["cto 40"], "charged, and said as the role's")
+            let calls = b.probe.calls.count
             _ = test(b)
-            t.expectEqual(b.role("cto")?.holds, [.budget])
+            t.expectEqual(b.probe.calls.count, calls + 1, "its cap, past by its tests, still lets it be tested")
+            t.expectEqual(b.role("cto")?.holds ?? [], [])
         },
         RoleHireSuite.bench("a hello that says no usage, one killed before its end and one of another agent: not known, in words, in JSON and in the gaps; one that could not start is nothing") { t, b in
             let costs = HelloCosts(paths: b.paths)
@@ -102,14 +110,14 @@ enum HelloSpendSuite {
             guard case .refused(let why) = HelloCosts(paths: b.paths).begin(config()) else { return t.fail("asked") }
             t.expect(why.contains("held by runs that go on"), why)
         },
-        RoleHireSuite.bench("a test of settings not saved is capped and charged as the role's") { t, b in
+        RoleHireSuite.bench("a test of settings not saved is capped by the project and charged as the role's") { t, b in
             b.probe.fake(stdout: [RoleProbeSuite.initLine, said(40)])
             func draft() -> TeamCommand.Output {
                 RoleTrial.test(paths: b.paths, project: b.project, role: "cto", data: Data("{}".utf8), hello: true, json: false, probe: b.keeper.probe!, unsure: [], caller: .person)
             }
             _ = draft()
             t.expectEqual(try events(b).map { "\($0.role ?? "-") \($0.input)" }, ["cto 40"])
-            _ = try RoleHireSpendSuite.book(b) { try $0.set(.role(b.project, "cto"), .tokens, .lifetime, zone: "UTC", .init(amount: 40), by: "person") }
+            _ = try RoleHireSpendSuite.book(b) { try $0.set(.project(b.project), .tokens, .lifetime, zone: "UTC", .init(amount: 40), by: "person") }
             let calls = b.probe.calls.count
             t.expect(draft().text.contains("reached its cap"), "said")
             t.expectEqual(b.probe.calls.count, calls, "not asked")
