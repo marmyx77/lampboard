@@ -76,6 +76,11 @@ enum InterviewRoundSuite {
             // «Go on with it» in the chat, and `lampd team account --use` from the project's page.
             let moved = act(p, env, InterviewAction(verb: .account, task: task, words: "work"))
             t.expectNil(moved.why)
+            // The project's header and its Rules row read lampd's team, which says the new account.
+            let live = TeamLive.make(folder: p.home + "/bakery", check: TeamFolder.check(folder: p.home + "/bakery"), state: RegistroState(), ledgers: [:], now: t0)
+            t.expectEqual(ProjectPage.meta(host: "node", team: live, account: "default", folder: p.home + "/bakery", home: nil)[2], "account work")
+            t.expect(ProjectPage.rules(team: live, charter: .init(account: "default"), place: .lampd)[0].value.hasPrefix("work · "))
+            t.expectNil(moved.wire?.hold, "the quota card closes")
             // `lampd team account --use` from the project's page, asked over ssh as well.
             try? Store.open(p).write { tx in
                 try tx.put(TaskRecord(id: "on-week", spec: TaskSpec(id: "on-week", adapter: .claude, folder: p.home + "/bakery", instructions: "x"), origin: .person,
@@ -139,6 +144,25 @@ enum InterviewRoundSuite {
             t.expectEqual(TeamWaker.runsRoles(p, project: "bakery"), false)
             // Another's link, or a closed one: refused.
             t.expectNotNil(InterviewLink(paths: p, asker: .agent, environment: env, now: { t0 }).act(InterviewAsk(ask: "r", action: InterviewAction(verb: .retry, task: task))).why)
+        },
+
+        TestCase("J2: a second start of a project whose first chat failed reopens it saying the failure, with «Try again», which the service starts") { t in
+            let p = InterviewLinkSuite.home(), env = overSSH(p)
+            guard let task = act(p, env, InterviewAction(verb: .start, project: "bakery", way: .ask)).wire?.task else { return t.fail("not started") }
+            service(p, at: 5)
+            guard let first = runs(p, task).first else { return t.fail("no run") }
+            ended(p, first, ok: false)
+            // The person comes back and starts the same project again.
+            let again = act(p, env, InterviewAction(verb: .start, project: "bakery", way: .ask))
+            t.expectEqual(again.wire?.task, task, "the conversation still open, never a second one")
+            t.expectEqual(again.wire?.run, InterviewRun(phase: .failed, failure: .crashed), "it says the failure, not «reading»")
+            t.expectEqual(again.wire?.run?.words(role: "chief")?.tryAgain, true)
+            t.expectEqual(runs(p, task).count, 1, "reopening starts nothing by itself")
+            t.expectNil(act(p, env, InterviewAction(verb: .retry, task: task)).why)
+            t.expectEqual(askedFromLink(p), [])
+            service(p, at: 10)
+            t.expectEqual(RetryChild.launched(p).count, 2, "«Try again» goes through the service")
+            t.expectEqual(InterviewLinkSuite.state(p, task)?.run?.phase, .reading)
         },
 
         TestCase("J2: STOP still holds a run the person's word asks for: it waits queued, and the chat says STOP") { t in

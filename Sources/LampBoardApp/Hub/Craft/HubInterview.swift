@@ -157,7 +157,10 @@ final class HubInterviewTestMachine {
         case .say: if wire?.stage == .proposal || wire?.stage == .aside { next() }
         case .change: next()
         case .later: wire?.stage = .aside
-        case .account: wire?.hold = nil
+        case .account:
+            wire?.hold = nil
+            wire?.run = InterviewRun(phase: .reading)
+        case .retry: wire?.run = InterviewRun(phase: .reading)
         case .no: wire?.stage = .refused
         case .choose:
             guard a.version == wire?.version else { out.why = "the proposal is version \(wire?.version ?? 0) now: answer that one"; return }
