@@ -50,11 +50,12 @@ extension TaskExecutor {
     /// A run that passes says they are back.
     func failureEvents(_ result: TaskResult, record: TaskRecord, failed: Bool, state: RegistroState, now: Date) -> [RegistroEvent] {
         let account = "executor:unclassified:\(Self.accountKey(record.spec))"
-        let own = "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)
+        let own = Self.failedKey(record)
         if result.outcome == .pass {
             let open = state.all.filter(\.isOpen)
             let keys = Set(open.compactMap(\.item.identityKey))
-            return [account, own].filter { keys.contains($0) }.map { RegistroEvent(at: now, .probe(identityKey: $0, ok: true)) }
+            // The role's card of this piece of work, and the role's own of no piece (A-A16).
+            return Array(Set([account, own, Self.failedKey(record, role: true)])).sorted().filter { keys.contains($0) }.map { RegistroEvent(at: now, .probe(identityKey: $0, ok: true)) }
                 + open.filter { $0.item.identityKey == Self.setupKey(record) }.map { RegistroEvent(at: now, .resolved(item: $0.item.id, by: "lampd", result: "It ran")) }
         }
         guard failed, let failure = result.failure else { return [] }
@@ -83,11 +84,22 @@ extension TaskExecutor {
             detail: "\(why).\(spent) It may have done its work, or part of it. Nothing starts it again by itself: lampd task resume --id \(record.id).",
             owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
             source: ItemSource(text: why, via: ItemSource.executor), createdAt: now,
-            identityKey: "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)))
+            identityKey: Self.failedKey(record)))
         // «Go on from there»: the card's own step (A-A19).
         item.step = "lampd task resume --id \(record.id)"
         // Sealed by lampd, or the card has no button and `item step` refuses it (D346, CardProof).
         return RegistroEvent(at: now, .created(CardProof(paths: paths).seal(item)))
+    }
+
+    /// The card a failed run is told on: one per role and piece of work, as theirs is one per source
+    /// issue and cause, a newer run of the same agent on the same task hiding the older (A-A16); a run
+    /// of no piece, one per role (keyless runs compare per agent); a task of no role, its own.
+    // theirs: server/src/services/recovery/service.ts#recoveryService.strandedRecoveryActionFingerprint at dadbc495
+    static func failedKey(_ record: TaskRecord, item: String? = nil, role: Bool = false) -> String {
+        guard let team = record.team else { return "executor:failed:" + record.id }
+        let own = "executor:failed:\(team.project)/\(team.role)"
+        guard !role, let piece = item ?? record.item else { return own }
+        return own + ":" + piece
     }
 
     /// Its latest words are the ones shown: the class may be another one by now.

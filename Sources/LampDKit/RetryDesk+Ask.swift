@@ -143,7 +143,7 @@ extension TaskExecutor {
                 id: "retry-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: "\(record.id) was tried again \(RetryAsk.agentsPerDay) times today by its agents",
                 detail: "It still fails. lampd task retry --id \(record.id) to try it yourself.", owner: ItemOwner(project: Self.project(record), role: record.team?.role),
                 account: TaskRunner.account(record.spec), author: "lampd", source: ItemSource(text: refusal.words, via: ItemSource.executor), createdAt: now,
-                identityKey: "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id))))])
+                identityKey: TaskExecutor.failedKey(record))))])
         }
         return .refused(refusal.words)
     }

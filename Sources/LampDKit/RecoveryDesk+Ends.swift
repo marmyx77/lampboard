@@ -233,7 +233,7 @@ extension RecoveryDesk {
         var card = RegistroItem(id: id, kind: .problem, title: seed.title, detail: "\(seed.body) \(seed.next) lampd task resume --id \(one.record.id) starts it again.",
                                 owner: ItemOwner(project: project, role: role), account: TaskRunner.account(one.record.spec), author: "lampd",
                                 source: ItemSource(text: why ?? seed.body, via: ItemSource.executor), createdAt: tx.at,
-                                identityKey: "executor:failed:" + (one.record.team.map { "\($0.project)/\($0.role)" } ?? one.record.id))
+                                identityKey: TaskExecutor.failedKey(one.record, item: one.wakes.compactMap(\.item).first))
         card.edition = 1
         try tx.post(RegistroEvent(at: tx.at, .created(card)))
         try Self.upsert(tx, {
