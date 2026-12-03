@@ -476,6 +476,25 @@ enum ReportLoopSuite {
             t.expectEqual(box.settle(1).count, 1)
             t.expect(Q.state(lampd)["card"]?.gift.delivered == true, "handed")
         },
+        TestCase("A-A06: work assigned to a role that has never run ages like any other: a week with its role gone, it goes up") { t in
+            guard let lampd = A.home(t) else { return }
+            DecisionCircuitSuite.piece(lampd, "job")
+            let out = lampd.run(["work", "assign", "--item", "job", "--to", "qa"])
+            t.expectEqual(out.code, 0, out.out + out.err)
+            let paths = Q.desk(lampd).paths, state = Q.state(lampd)
+            let teams = TeamsConfig.load(paths.teamsFile), later = Date().addingTimeInterval(8 * 86_400)
+            let assigned = AttentionEscalation.assigned(paths)
+            t.expectEqual(assigned["job"], "shop/qa", "its work says whose it is")
+            func up(_ live: [String], _ at: Date) -> [String] {
+                AttentionEscalation.moves(state, teams: teams, live: { _ in live }, assigned: assigned, now: at).compactMap { event -> String? in
+                    if case .given(let item, let to) = event.change { return "\(item)>\(to)" }
+                    return nil
+                }
+            }
+            t.expectEqual(up(["director", "qa", "engineer"], later), [], "a role that stands keeps its work")
+            t.expectEqual(up(["director", "engineer"], Date().addingTimeInterval(86_400)), [], "not before its week")
+            t.expectEqual(up(["director", "engineer"], later), ["job>you"])
+        },
         TestCase("G3, E-R16: work carried into a role's known conversation by its run is not done by the carrying: the item stays open, the work in hand, the missing word asked") { t in
             carried(t, retries: true) { s, asked in
                 t.expect(!asked.isEmpty && asked.allSatisfy { ![.cancelled, .skipped].contains($0.state) }, "\(s.m.said()) \(RecoverySuite.ends(s.m)) \(s.m.runs().map { "\($0.role ?? "-") \($0.state)" })")
