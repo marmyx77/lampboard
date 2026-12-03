@@ -93,6 +93,13 @@ public enum Checkout {
     /// What an agent that names no state expects.
     public static let expected: [WorkState] = [.todo, .backlog, .blocked, .inProgress]
 
+    /// Changes asked on its work leave it in progress, its role's (ReviewVerdict): the run woken for
+    /// them goes on with it in hand, as upstream's returnAssignee takes over its own stale lock.
+    // theirs: server/src/services/issue-execution-policy.ts (changes requested: in_progress for the returnAssignee) at dadbc495
+    public static func resumes(reason: String?, state: WorkState?, owner: String?, role: String) -> Bool {
+        reason == WakeReason.changesRequested.rawValue && state == .inProgress && owner == role
+    }
+
     // theirs: server/src/services/heartbeat.ts#resolvedInteractionCheckoutExpectedStatuses at dadbc495
     public static let expectedOfAnswer: [WorkState] = [.inProgress, .inReview]
 

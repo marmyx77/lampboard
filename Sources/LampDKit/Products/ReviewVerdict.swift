@@ -2,7 +2,8 @@
 // server/src/services/stalled-review-decisions.ts, `stalledReviewDecisionService.decide`, with the
 // review state of a work product (packages/shared/src/types/work-product.ts). MIT, Copyright (c)
 // 2025 Paperclip AI. Changed: the person's word is on the piece of work and on what it made at
-// once; changes wake its role with the note. See Ported/PAPERCLIP.md.
+// once; changes wake its role with the note; changes and a send-back leave the work in progress,
+// its role's, as the execution policy's changes do (issue-execution-policy.ts). See Ported/PAPERCLIP.md.
 import Foundation
 import LampBoardCore
 
@@ -51,8 +52,17 @@ public struct ReviewVerdict {
                 throw Refused(description: "\(item) has no work in review and nothing it made waits for a look")
             }
             var done: [String] = []
+            // Changes, or sent back: it stays in progress, its role's, and the run woken for it has it in hand (CheckoutDesk.claimed).
+            // theirs: server/src/services/issue-execution-policy.ts (changes requested: patch.status = "in_progress", patchForPrincipal(returnAssignee)) at dadbc495
+            let returns = action == .approve ? nil : work?.role ?? entry.item.owner.role
             if let work {
-                let outcome = try tx.move(Engine.Work.self, item, seen: .inReview, version: work.version, event: action == .approve ? .finish : .release, by: "review")
+                let event: WorkState.Event = action == .approve ? .finish : returns == nil ? .release : .checkout
+                let outcome = try tx.move(Engine.Work.self, item, seen: .inReview, version: work.version, event: event, by: "review") {
+                    guard event == .checkout else { return }
+                    $0.role = returns
+                    $0.run = nil
+                    $0.lockedAt = nil
+                }
                 // Refused by what it needs (a review the person must give, A-I41): said as it is, never as a race.
                 if case .refused(_, let why) = outcome { throw Refused(description: "\(item) is not done: \(why). Nothing was done.") }
                 guard let moved = outcome.won else { throw Refused(description: "\(item) was moved a moment ago: look again") }

@@ -107,6 +107,7 @@ struct CheckoutDesk {
             let ready = try tx.unresolvedBlockers(of: item).isEmpty
             let auto = Checkout.auto(reason: reason, state: row.state, owner: row.role, role: team.role, ready: ready)
                 || (answered && row.role == team.role && Checkout.expectedOfAnswer.contains(row.state))
+                || (Checkout.resumes(reason: reason, state: row.state, owner: row.role, role: team.role) && ready)
             guard auto else { continue }
             _ = try Self.take(tx, item, run: run, role: scope, expected: answered ? Checkout.expectedOfAnswer + Checkout.expected : Checkout.expected, by: "exec")
         }
