@@ -68,7 +68,7 @@ public struct RequiredReviewDesk: Sendable {
         return try Store.open(paths).read { try Self.refusal(task, $0, reader: reader) }
     }
 
-    private static func missing(_ task: String, _ review: RequiredReview, _ tx: StoreTransaction, _ reader: TargetReader) throws -> [RequiredReview.Missing] {
+    static func missing(_ task: String, _ review: RequiredReview, _ tx: StoreTransaction, _ reader: TargetReader) throws -> [RequiredReview.Missing] {
         var targets: [String: ItemTarget] = [:]
         let cards = try tx.query("SELECT item, slot, thing, hash FROM reviewCards WHERE task = ? ORDER BY rowid", [.text(task)]).compactMap { found -> RequiredReview.Card? in
             guard let item = found["item"]?.text, let slot = found["slot"]?.text, let hash = found["hash"]?.text, let row = try tx.get(Engine.Request.self, item) else { return nil }

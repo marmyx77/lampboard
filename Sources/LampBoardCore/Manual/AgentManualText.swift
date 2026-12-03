@@ -227,7 +227,8 @@ waits, and comes back to you as to do on any no. A refusal by the rule ends with
 `review_policy_denied`. `lampd work review` refuses work nobody would look at
 (`invalid_issue_disposition`) and names what would: a review the person must give, a question or
 request of your run's, the person's own work, a check set on it, the work itself a question to
-the person.
+the person. A review the person must give counts once each thing it asks has its card waiting
+for them: a `request_confirmation` whose payload has `qualityReview` bound to its key.
 
 A `request_confirmation` whose words ask only to merge pull requests («Merge
 https://github.com/acme/shop/pull/12», «Ready to merge acme/shop#12») is said yes to by lampd

@@ -199,14 +199,14 @@ extension HubInboxFeed {
             // Refused words go back to the field, never away.
             atSend[id] = nil
             if drafts.local[id]?.say.kind.isCard == true { return refusedCard(id, refused) }
-            return takeBack(id, "Not sent: \(refused.why).")
+            return takeBack(id, refused.said("Not sent"))
         }
         if cards.going[id] != nil { return refusedCard(id, refused) }
         guard chosen == id else {
-            notice = "Not done on «\(find(id)?.title ?? refused.item)»: \(refused.why)."
+            notice = refused.said("Not done on «\(find(id)?.title ?? refused.item)»")
             return
         }
-        tell("Not done: \(refused.why).", bad: true)
+        tell(refused.said("Not done"), bad: true)
     }
 
     /// What was marked stays; why it was not taken is said over it, and read aloud.
@@ -219,7 +219,7 @@ extension HubInboxFeed {
         guard let row = find(id) else { return }
         let words = card(row).map { $0.note(refused) }.map { "\($0.title). \($0.text)" } ?? refused.why
         hands.announce(words)
-        if chosen != id { notice = "Not sent on «\(row.title)»: \(refused.why)." }
+        if chosen != id { notice = refused.said("Not sent on «\(row.title)»") }
     }
 
     func tell(_ text: String, bad: Bool = false) {

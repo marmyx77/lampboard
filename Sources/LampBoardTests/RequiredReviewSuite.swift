@@ -95,5 +95,16 @@ enum RequiredReviewSuite {
                 t.expectNil(ItemRequest.read(json(bad)).request, bad)
             }
         },
+
+        // The journey's first task (J4): «Not done: kq-price is not done: the person's review is wanting: The price list (prices): missing. Nothing was done..».
+        TestCase("J4: what is wanting, said to the person: each thing by its name, no keys, what they can do, and one full stop under the app's lead") { t in
+            let some = two.missing([card("a", "copy", nil, state: .pending)], isCurrent: { _ in true })
+            let said = R.personWords(some)
+            t.expectEqual(said, "It needs your review first: Blog copy waits for your verdict on its own card; Supporting visual has not been put to you for review yet. Send it back, and its agent puts it to you. Nothing was changed.")
+            t.expectEqual(R.personWords(Array(some.prefix(1))), "It needs your review first: Blog copy waits for your verdict on its own card. Give your verdict there first. Nothing was changed.")
+            t.expectEqual(ItemRefusal(item: "kq-price", why: said).said("Not done"), "Not done: " + said)
+            t.expectEqual(ItemRefusal(item: "x", why: "no such item: x").said("Not sent"), "Not sent: no such item: x.")
+            t.expectEqual(ItemRefusal(item: "x", why: "Is it gone? ").said("Not done"), "Not done: Is it gone?")
+        },
     ])
 }
