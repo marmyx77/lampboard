@@ -452,8 +452,8 @@ extension RecoverLaneSuite {
     // MARK: E-R18's ladder for the word asked for, its pace, and D410
 
     /// qa's run on a ended well and left no word: asked for it; that ask's run fails. The moment it failed.
-    static func wordAskFailed(_ s: WorkWakesSuite.Team) -> Date {
-        _ = s.person(["assign", "--item", "a", "--to", "qa"]); s.look(1)
+    static func wordAskFailed(_ s: WorkWakesSuite.Team, item: String = "a") -> Date {
+        _ = s.person(["assign", "--item", item, "--to", "qa"]); s.look(1)
         _ = s.m.run(s.now + 5, text: "Looked.")
         s.look(400); s.look(400)
         _ = s.runAll(failure: #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#)
@@ -561,6 +561,23 @@ extension RecoverLaneSuite {
                 _ = s.person(["assign", "--item", "b", "--to", "qa"]); s.look(1)
                 let carried = try Store.open(s.p).read { tx in try s.m.runs().filter { $0.role == "qa" && $0.state == .launched }.flatMap { try WakeDesk.wakes(tx, of: $0.id, [.queued, .claimed]) }.map { "\($0.reason):\($0.item ?? "-")" } }
                 t.expect(!carried.contains { $0.hasSuffix(":a") }, "only b's: \(carried)")
+            }
+        },
+
+        // The live box on d1054c7c: dev's no-word card for e18 was written again for w25, and its «task resume» named w25 alone.
+        // Theirs: one recovery per source issue and cause; a newer run of the same agent on the same task hides the older.
+        TestCase("A-A16, E-R18: two pieces of work of one role, each ladder spent: a card each, and each resumes its own task") { t in
+            WorkWakesSuite.with(t) { s in
+                RecoveryDesk.allowance = TaskExecutor.recoveryAllowance(brakes: Set(RetrySwitch.Brake.allCases))
+                let broke = #"{"category":"other","detail":"it broke while writing the word","resetsAt":null}"#
+                for item in ["a", "b"] {
+                    _ = wordAskFailed(s, item: item)
+                    for _ in 0..<60 { s.look(60); _ = s.runAll(failure: broke) }
+                }
+                let cards = s.m.registro().all.filter { $0.isOpen && $0.item.identityKey?.hasPrefix("executor:failed:shop/qa") == true }
+                let resumed = cards.compactMap { card in card.item.detail?.range(of: #"task resume --id \S+"#, options: .regularExpression).map { String(card.item.detail![$0].dropFirst("task resume --id ".count)) } }
+                let items = try Store.open(s.p).read { tx in try resumed.map { try tx.record($0)?.item ?? "-" } }
+                t.expectEqual(Set(items), ["a", "b"], "a card for each, each its own: \(cards.map { "\($0.item.identityKey ?? "-") \($0.item.detail ?? "-")" })")
             }
         },
 

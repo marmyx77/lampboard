@@ -51,8 +51,8 @@ extension RecoveryDesk {
             action.note = try BudgetItems.card(item)
             try Self.upsert(tx, action)
             try tx.post(RegistroEvent(at: tx.at, .created(item)))
-            let told = "executor:failed:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id)
-            if let before = state.all.first(where: { $0.isOpen && $0.item.identityKey == told && $0.openedAt >= row.updatedAt.addingTimeInterval(-1) }) {
+            let told = [TaskExecutor.failedKey(record), TaskExecutor.failedKey(record, role: true)]
+            if let before = state.all.first(where: { $0.isOpen && $0.item.identityKey.map(told.contains) == true && $0.openedAt >= row.updatedAt.addingTimeInterval(-1) }) {
                 try tx.post(RegistroEvent(at: tx.at, .closed(item: before.item.id, reason: .recovered, by: "lampd")))
             }
         }

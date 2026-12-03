@@ -216,5 +216,21 @@ extension RoleSetupSuite {
             t.expectEqual(run(["test", "--project", b.project, "--role", "qa", "--draft", "x"], #"{"agent":"codex"}"#).err.contains("takes only -"), true)
             t.expectEqual(run(["test", "--project", b.project, "--role", "qa", "--draft", "-"], #"{"agent":"nobody"}"#).code, 2)
         },
+        // The live box on 28aaee1c: work given to a role, the role taken out, a week on, `lampd round`: «0 events».
+        // A role that has ended is gone for its work, as one that never was; its words still mean what they meant.
+        // Theirs: a card whose owner is no one goes to the pool, and up after its week (escalateStaleAudience).
+        bench("A-A06: work given to qa, qa ended by the person: a week on, it goes up to the director, and is said why") { t, b in
+            setenv("LAMPD_SYSTEMCTL", b.probe.bin + "/systemctl", 1)
+            defer { unsetenv("LAMPD_SYSTEMCTL") }
+            let then = b.now.addingTimeInterval(-8 * 86_400)
+            TeamSuite.write(b.paths, ["new", "--kind", "question", "--project", b.project, "--role", "ceo", "--title", "Look at the index", "--id", "g3"], at: then)
+            try RegistroStore(paths: b.paths).append([RegistroEvent(at: then, .given(item: "g3", to: "\(b.project)/qa"))])
+            t.expectEqual(TeamCommand.act(paths: b.paths, TeamAction(verb: .roleEnd, project: b.project, role: "qa"), now: b.now).code, 0)
+            t.expectEqual(b.role("qa")?.state, .terminated)
+            _ = AttentionEscalation.round(paths: b.paths, now: b.now)
+            let g3 = RegistroStore(paths: b.paths).state()["g3"]
+            t.expectEqual(g3?.givenTo, "\(b.project)/ceo", "up to the director")
+            t.expect(g3?.thread.contains { $0.message.text.contains("qa is not a role of \(b.project) any more") } == true, "\(g3?.thread.map(\.message.text) ?? [])")
+        },
     ]
 }
