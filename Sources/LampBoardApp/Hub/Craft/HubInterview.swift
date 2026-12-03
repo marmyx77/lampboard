@@ -13,6 +13,8 @@ final class HubInterview: ObservableObject {
     @Published var words = ""
     @Published var changing = false
     @Published var changeWords = ""
+    /// The account the held run goes on with, when its own has no credit left (J7).
+    @Published var account = "default"
     @Published private(set) var why: String?
     @Published private(set) var asking = false
     /// The person's own lines, as they were sent: the conversation's words are the role's, in its run.
@@ -94,6 +96,7 @@ final class HubInterview: ObservableObject {
         case .change: (a.words, a.version) = (changeWords.trimmingCharacters(in: .whitespacesAndNewlines), w.version)
         case .choose: (a.version, a.rows) = (w.version, w.rows.map(\.id).filter(picked.contains))
         case .no, .later: a.version = w.version
+        case .account: a.words = account
         case .skip, .start: break
         }
         why = nil
@@ -152,6 +155,7 @@ final class HubInterviewTestMachine {
         case .say: if wire?.stage == .proposal || wire?.stage == .aside { next() }
         case .change: next()
         case .later: wire?.stage = .aside
+        case .account: wire?.hold = nil
         case .no: wire?.stage = .refused
         case .choose:
             guard a.version == wire?.version else { out.why = "the proposal is version \(wire?.version ?? 0) now: answer that one"; return }

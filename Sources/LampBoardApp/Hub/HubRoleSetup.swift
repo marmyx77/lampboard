@@ -163,7 +163,16 @@ struct HubRoleDraftPage: View {
                 }
                 GridRow {
                     CrewLabelled(label: "Machine") { Text(host ?? "this Mac").css(13).foregroundStyle(HubPalette.inkSoft).frame(height: 32) }
-                    CrewLabelled(label: "Cap a week") { CrewField(label: "300k tokens", text: $cap, wrong: !cap.trimmed.isEmpty && Self.tokens(cap) == nil) }
+                    CrewLabelled(label: TokenCap.label) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            CrewField(label: "300k", text: $cap, wrong: Self.wrong(cap) != nil)
+                            // J6: the unit said back, so 300 is never taken for 300,000.
+                            if let shown = Self.wrong(cap) ?? Self.tokens(cap).map(TokenCap.said) {
+                                Text(shown).crewWords(11.5).foregroundStyle(Self.wrong(cap) == nil ? HubPalette.muted : CrewInk.redInk)
+                                    .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("hub.draft.capSaid")
+                            }
+                        }
+                    }
                 }
             }
             .frame(maxWidth: 640).padding(.top, 10)
@@ -199,12 +208,16 @@ struct HubRoleDraftPage: View {
         (RoleTemplate.coder.rawValue, "Coder"), (RoleTemplate.qa.rawValue, "Tester"), (RoleTemplate.security.rawValue, "Security"), (RoleTemplate.ux.rawValue, "User experience"),
     ]
 
-    /// «2 M», «500k», «300000 tokens»: tokens; empty or unreadable is no cap.
+    /// «2M», «300k», «300,000»: tokens (`TokenCap`); empty or wrong is no cap.
     static func tokens(_ text: String) -> Int? {
-        let t = text.lowercased().replacingOccurrences(of: "tokens", with: "").replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "")
-        if t.hasSuffix("m"), let n = Double(t.dropLast()) { return Int(n * 1_000_000) }
-        if t.hasSuffix("k"), let n = Double(t.dropLast()) { return Int(n * 1000) }
-        return Int(t).flatMap { $0 > 0 ? $0 : nil }
+        if case .tokens(let n) = TokenCap.read(text) { return n }
+        return nil
+    }
+
+    /// What is wrong with what was typed, said under the field.
+    static func wrong(_ text: String) -> String? {
+        if case .wrong(let why) = TokenCap.read(text) { return why }
+        return nil
     }
 
     private func load() async {

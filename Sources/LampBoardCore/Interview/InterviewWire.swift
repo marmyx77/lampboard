@@ -61,9 +61,12 @@ public struct InterviewWire: Codable, Sendable, Equatable {
     public var rows: [Row]
     /// What the person chose of it, when they said yes.
     public var chosen: [String]
+    /// What holds its role's run, when something does (J7): said in place of «reading».
+    public var hold: InterviewHold?
 
     public init(task: String, project: String, role: String, way: Way?, words: String?, stage: Stage, questions: [Question], answers: [String: Int], skipped: Bool,
-                version: Int?, title: String?, text: String?, rows: [Row], chosen: [String]) {
+                version: Int?, title: String?, text: String?, rows: [Row], chosen: [String], hold: InterviewHold? = nil) {
+        self.hold = hold
         (self.task, self.project, self.role, self.way, self.words, self.stage) = (task, project, role, way, words, stage)
         (self.questions, self.answers, self.skipped, self.version, self.title, self.text, self.rows, self.chosen) = (questions, answers, skipped, version, title, text, rows, chosen)
     }
@@ -82,7 +85,8 @@ public struct InterviewWire: Codable, Sendable, Equatable {
 /// What the person does to an interview, from a screen. Each is the person's own:
 /// the node asks who sent it as it asks any verb of theirs (D307).
 public struct InterviewAction: Codable, Sendable, Equatable {
-    public enum Verb: String, Codable, Sendable, CaseIterable { case start, answer, skip, say, choose, change, no, later }
+    /// `account`: the team goes on another registered account, and a run its old one held goes on (J7).
+    public enum Verb: String, Codable, Sendable, CaseIterable { case start, answer, skip, say, choose, change, no, later, account }
     public var verb: Verb
     /// The first task, for every verb but `start`.
     public var task: String?
@@ -124,6 +128,7 @@ public struct InterviewAsk: Codable, Sendable, Equatable {
         if let r = a.role, !TeamAction.isName(r) { return "not a role's name" }
         if (a.rows ?? []).contains(where: { $0.isEmpty || $0.utf8.count > 200 }) { return "not a row of the proposal" }
         if (a.words ?? "").utf8.count > 20_000 { return "too many words" }
+        if a.verb == .account, !TeamAction.isName(a.words ?? "") { return "not an account's name" }
         return a.verb == .start ? (a.project == nil ? "a first task is of a project" : nil) : (a.task == nil ? "which interview" : nil)
     }
 }

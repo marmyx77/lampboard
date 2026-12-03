@@ -421,6 +421,10 @@ struct HubProjectPage: View {
             .padding(.horizontal, 13).padding(.vertical, 11)
             .background(RoundedRectangle(cornerRadius: 10).fill(HubPalette.panel))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(HubPalette.line, lineWidth: 1))
+            // The account, chosen here too (J7): only where a lampd runs the team.
+            if let host = ref.host, let live = teams.team(ref)?.live {
+                HubProjectAccount(teams: teams, ref: ref, host: host, current: live.account.isEmpty ? "default" : live.account).padding(.top, 10)
+            }
         }
         .padding(.bottom, 16)
     }

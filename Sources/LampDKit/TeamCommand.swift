@@ -181,10 +181,34 @@ extension TeamCommand {
             if change != nil, let was { lines += RoleCaps.follow(from: was, to: team, project: project, by: author.by, paths: paths) }
             lines += checked.notes.map { "· \($0.description)" }
             if let note = teams.projects[project].flatMap({ TeamAccount.note($0, paths: paths) }) { lines.append("· " + note) }
+            if previous == nil, let goal = seedGoal(project: project, folder: folder, paths: paths, now: now) { lines.append(goal) }
             return Output(text: lines.joined(separator: "\n"), code: 0)
         } catch {
             return Output(text: "✗ teams.json not written: \(error)", code: 1)
         }
+    }
+
+    /// A project's first team brings its goal (J2, T-G05): the `- Goal:` line New project wrote in
+    /// its CLAUDE.md becomes lampd's goal, which the Hub shows and every role reads, as upstream's
+    /// onboarding seeds a company goal (O11). A goal lampd keeps already is the person's: left alone.
+    /// The team of `project` put on the account `name`, in its file and in teams.json, as the
+    /// person's own change (J7): its runs sign in from that account's folder from then on.
+    static func account(paths: LampDPaths, project: String, name: String, now: Date) -> Output {
+        guard let folder = TeamsConfig.load(paths.teamsFile).projects[project]?.folder else { return Output(text: "\(project) has no team in teams.json", code: 1) }
+        let read = TeamFolder.read(folder: folder).files
+        guard let team = TeamFormat.check(files: read, folder: project).team else { return Output(text: "\(project)'s team files could not be read", code: 1) }
+        var draft = TeamDraft(team, files: read)
+        draft.account = name
+        return apply(paths: paths, folder: folder, change: .init(files: draft.files(slug: project), base: read), now: now)
+    }
+
+    static func seedGoal(project: String, folder: String, paths: LampDPaths, now: Date) -> String? {
+        let store = GoalStore(paths: paths)
+        guard let goals = store.load(), goals[project] == nil,
+              let data = FileManager.default.contents(atPath: folder + "/CLAUDE.md"), data.count < 256 * 1024,
+              let text = ProjectPage.charter(claudeMD: String(decoding: data, as: UTF8.self)).goal else { return nil }
+        guard case .goal(let goal)? = try? store.edit(project, ProjectGoal.Edit(text: text), roles: nil, now: now) else { return nil }
+        return "goal: \(goal.line) (from CLAUDE.md)"
     }
 
     /// What of a team's folder is registered: what was asked, and nothing else that is there.

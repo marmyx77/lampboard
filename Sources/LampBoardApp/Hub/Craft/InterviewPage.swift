@@ -66,12 +66,15 @@ struct HubInterviewPage: View {
     @ViewBuilder private func card(_ w: InterviewWire) -> some View {
         switch w.stage {
         case .open:
-            CraftTalkCard(title: "\(w.role) is reading") { RecHint("Its questions come here, in one card. Or just write below.") }
+            if let hold = w.hold { held(hold, w) } else {
+                CraftTalkCard(title: "\(w.role) is reading") { RecHint("Its questions come here, in one card. Or just write below.") }
+            }
         case .questions: questions(w)
         case .proposal, .aside: proposal(w)
         case .refused:
             RecNote(tone: .plain, icon: .cross, title: "You said no", text: "Nothing was created. \(w.role) stays here if you want to talk.") { EmptyView() }
         case .making, .made:
+            if w.stage == .making, let hold = w.hold { held(hold, w) }
             CraftTalkCard(title: w.stage == .made ? "Done" : "Creating what you approved") {
                 ForEach(w.rows.filter { w.chosen.isEmpty || w.chosen.contains($0.id) }, id: \.id) { row in
                     HStack(spacing: 10) {
@@ -88,6 +91,27 @@ struct HubInterviewPage: View {
                 }
             }
         }
+    }
+
+    /// What holds the role's run, in place of «reading» (J7): why, when it goes on, and the step.
+    private func held(_ hold: InterviewHold, _ w: InterviewWire) -> some View {
+        let said = hold.words(role: w.role, now: Date())
+        return CraftTalkCard(title: said.title) {
+            RecHint(said.text).accessibilityIdentifier("hub.interview.hold")
+            switch said.step {
+            case .pickAccount?:
+                HStack(alignment: .top, spacing: 8) {
+                    HubAccountChoice(host: host, account: $interview.account, id: "hub.interview.account").frame(maxWidth: 420, alignment: .leading)
+                    Button("Go on with it") { interview.act(.account) }.buttonStyle(RecButtonStyle(kind: .primary))
+                        .disabled(interview.asking || interview.account == hold.account).accessibilityIdentifier("hub.interview.useAccount")
+                }
+                .padding(.top, 8)
+            case .raiseCap?, .resume?:
+                Button(said.button ?? "Open the project") { project(w.project) }.buttonStyle(RecButtonStyle()).padding(.top, 8)
+            case .liftStop?, nil: EmptyView()
+            }
+        }
+        .onAppear { if let a = hold.account { interview.account = a } }
     }
 
     private func questions(_ w: InterviewWire) -> some View {

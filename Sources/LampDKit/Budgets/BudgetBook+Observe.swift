@@ -28,11 +28,14 @@ extension BudgetBook {
         }
         // A run that left no receipt, a lower bound and what took nothing never block.
         let unpriced = policy.metric == .owed ? "billing IN (\(Self.owed))" : "1"
+        // A role's own cap is its work's: the hello of its test is the system's (J6), as
+        // upstream's environment test charges no agent's budget.
+        let own = policy.scope.kind == .role ? " AND coalesce(d.kind, '') <> '\(CostKind.hello.rawValue)'" : ""
         let row = try tx.query("""
         SELECT coalesce(\(sum), 0) AS total, coalesce(sum(CASE WHEN \(unpriced) AND microUsd IS NULL AND coalesce(d.complete, 1) = 1
             AND input + cacheWrite + cacheRead + output > 0 THEN 1 ELSE 0 END), 0) AS unpriced
         FROM costEvents LEFT JOIN costDetails d ON d.event = costEvents.id
-        WHERE \(CostLedger.current) AND \(scope) AND occurredAt >= ? AND occurredAt < ?
+        WHERE \(CostLedger.current) AND \(scope)\(own) AND occurredAt >= ? AND occurredAt < ?
         """, values + [.text(EngineRowCodec.stamp(span.start)), .text(EngineRowCodec.stamp(span.end))]).first
         let going = try exposure(policy)
         return BudgetObserved(ledger: row?["total"]?.int ?? 0, live: going.live, held: going.held + (try hellosHeld(policy)), unpriced: row?["unpriced"]?.int ?? 0,

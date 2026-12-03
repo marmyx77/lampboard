@@ -55,6 +55,78 @@ enum TeamSheetsSuite {
             t.expectEqual(TeamCatalog.templates.map(\.slug), TeamsSuite.fixtures)
         },
 
+        // J3: the account could not be chosen anywhere in the app.
+        TestCase("J3: the accounts a machine registered, chosen by name; one not registered or with its week spent is said plainly") { t in
+            let json = #"{"accounts":[{"name":"default"},{"name":"work","folder":"/srv/acct/.claude-work","week":{"percent":42}},{"name":"spent","folder":"/srv/acct/.claude-spent","week":{"percent":100,"resetsAt":"2026-12-07T09:00:00Z"}}]}"#
+            guard let read = TeamAccounts.read(json + "\nexit 0") else { return t.fail("not read") }
+            t.expectEqual(read.names, ["default", "work", "spent"])
+            t.expectNil(TeamAccounts.read("lampd is not on this machine\nexit 127"), "no answer is no list")
+            t.expectNil(TeamAccounts.read(nil))
+            let zone = TimeZone(identifier: "UTC")!
+            let work = read.status("work", host: "node", zone: zone)
+            t.expectEqual(work.bad, false)
+            t.expect(work.text.contains("/srv/acct/.claude-work") && work.text.contains("42%"), work.text)
+            let missing = read.status("studio", host: "node", zone: zone)
+            t.expectEqual(missing.bad, true)
+            t.expect(missing.text.contains("studio is not registered on node") && missing.text.contains("lampd team account --name studio --folder"), missing.text)
+            let spent = read.status("spent", host: "node", zone: zone)
+            t.expectEqual(spent.bad, true)
+            t.expect(spent.text.contains("week is spent") && spent.text.contains("Monday 09:00"), spent.text)
+            t.expect(read.status("default", host: "node", zone: zone).text.contains("own sign-in"), "the default")
+            t.expect(TeamAccounts.script.contains("team account --json"), TeamAccounts.script)
+            // Chosen, it is the team's: in the files New project writes.
+            var p = NewProject(name: "shop", parent: "/srv", team: TeamDraft.blank(name: "shop"))
+            p.account = "work"
+            t.expect(p.teamFiles?[".lampboard.yaml"]?.contains("account: work") == true, p.teamFiles?[".lampboard.yaml"] ?? "")
+            t.expect(TeamInstallLine(team: "core-exec-team", folder: "/srv/shop", account: "work").words(install: true).joined(separator: " ").contains("--account work"), "and in a ready-made team's install")
+            t.expect(!TeamInstallLine(team: "core-exec-team", folder: "/srv/shop").words(install: true).contains("--account"), "none said, none asked")
+        },
+
+        // J6: the new role's cap field said «300k tokens» and took 300 as 300 tokens.
+        TestCase("J6: a cap is typed with its unit: 300k is 300,000, 2M two million, a bare 300 is refused and said") { t in
+            t.expectEqual(TokenCap.read("300k"), .tokens(300_000))
+            t.expectEqual(TokenCap.read("300 K tokens"), .tokens(300_000))
+            t.expectEqual(TokenCap.read("2M"), .tokens(2_000_000))
+            t.expectEqual(TokenCap.read("1.5 m"), .tokens(1_500_000))
+            t.expectEqual(TokenCap.read("300,000"), .tokens(300_000))
+            t.expectEqual(TokenCap.read("300000 tokens"), .tokens(300_000))
+            t.expectEqual(TokenCap.read(""), .none)
+            t.expectEqual(TokenCap.read("  "), .none)
+            guard case .wrong(let why) = TokenCap.read("300") else { return t.fail("a bare 300 is not 300 tokens") }
+            t.expect(why.contains("300k") && why.contains("300,000"), why)
+            guard case .wrong = TokenCap.read("lots") else { return t.fail("words are not a cap") }
+            guard case .wrong = TokenCap.read("0k") else { return t.fail("nothing is not a cap") }
+            t.expectEqual(TokenCap.said(300_000), "300,000 tokens a week")
+            t.expectEqual(TokenCap.label, "Cap a week (300k, 2M)")
+        },
+
+        // J6, J5: the labels said a cap was «not enforced yet»; lampd holds a role at it.
+        TestCase("J6: where a lampd holds the team its caps are said enforced; on this Mac, that nothing runs them") { t in
+            t.expectEqual(TeamStanding.cap(400_000, place: .lampd), "cap 400k tokens a week")
+            t.expect(TeamStanding.cap(400_000, place: .thisMac).contains("nothing runs it on this Mac"), TeamStanding.cap(400_000, place: .thisMac))
+            let lampd = TeamStanding.Inactive.cap.sentence(.lampd)
+            t.expect(!lampd.contains(TeamStanding.notActive) && !lampd.contains("nothing compares"), lampd)
+            t.expect(lampd.contains("lampd holds"), lampd)
+            t.expect(TeamStanding.Inactive.cap.sentence(.thisMac).hasPrefix(TeamStanding.notActive), "on this Mac it is not")
+            t.expect(!TeamStanding.roles(.lampd).contains("and its cap"), TeamStanding.roles(.lampd))
+            for place in TeamStanding.Place.allCases { t.expect(!TeamStanding.cap(1, place: place).contains("not enforced yet"), "\(place)") }
+        },
+
+        // J3: the catalog wrote `runs: tmux`, `permissions: skip`, a terminal and the Mac.
+        TestCase("J3: a team from the catalog runs as lampd's tasks on the machine, permissions denied: no tmux, terminal, Mac or skip") { t in
+            for template in TeamCatalog.templates {
+                guard let team = template.team else { t.fail("\(template.slug) does not check"); continue }
+                for role in team.roles {
+                    let s = role.settings
+                    t.expectEqual(s.runs, .task, "\(template.slug)/\(role.slug) runs")
+                    t.expectEqual(s.host, .node, "\(template.slug)/\(role.slug) host")
+                    t.expectEqual(s.permissions, .deny, "\(template.slug)/\(role.slug) permissions")
+                }
+                let sidecar = template.files[".lampboard.yaml"] ?? ""
+                for word in ["runs:", "host:", "permissions: skip", "permissions: ask"] { t.expect(!sidecar.contains(word), "\(template.slug): \(word)") }
+            }
+        },
+
         TestCase("The writer: quotes, line breaks and a budget come back as they went") { t in
             var settings = RoleSettings()
             settings.agent = .opencode
@@ -238,7 +310,7 @@ enum TeamSheetsSuite {
             t.expectEqual(live.roles.map { live.level($0) }, [0, 1, 2])
             guard live.roles.count == 3 else { return t.fail("no chart: \(live.problems)") }
             t.expectEqual(live.roles[1].doing, "Title of q1")
-            t.expectEqual(live.roles[1].how, "wakes by task · kept in tmux")
+            t.expectEqual(live.roles[1].how, "wakes by task · per task, then ends")
             t.expectEqual(live.roles[1].tokens, 1_500_000)
             t.expectEqual(live.proposals.map(\.item), ["p1"])
             t.expectEqual(live.proposals.first?.by, "ceo")
@@ -268,6 +340,7 @@ enum TeamSheetsSuite {
             let team = TeamCatalog.template("front-desk")!.team!
             var settings = team.roles[0].settings
             settings.permissions = .deny
+            settings.host = .mac
             let kept = TeamStanding.kept(settings)
             t.expectEqual(kept.map(\.label), ["Agent", "When", "Runs", "Permissions", "Cap, tokens a week", "Where"])
             t.expectEqual(kept.map(\.value), ["Claude Code", "every 30 min", "Per task, then ends",
@@ -276,8 +349,8 @@ enum TeamSheetsSuite {
             t.expectEqual(TeamStanding.kept(settings).map(\.value), ["Claude Code, no tools", "every 30 min", "Per task, then ends", "200k", "on the Mac"],
                           "a consult role runs no tools: no permissions shown (D224)")
             t.expect(TeamStanding.Inactive.allCases.allSatisfy { s in
-                TeamStanding.Place.allCases.allSatisfy { s.sentence($0).hasPrefix("Not active yet: ") && s.reason($0).hasSuffix(".") }
-            }, "a reason each")
+                TeamStanding.Place.allCases.allSatisfy { s.sentence($0).hasPrefix(s.acts($0) ? "Enforced: " : "Not active yet: ") && s.reason($0).hasSuffix(".") }
+            }, "a reason each; a cap lampd holds is said enforced (J5)")
             // The sheet's own round: read, shown, written again, read back the same.
             let template = TeamCatalog.template("product-engineering")!
             let back = TeamFormat.check(files: template.draft()!.files(slug: "product-engineering"), folder: "product-engineering").team

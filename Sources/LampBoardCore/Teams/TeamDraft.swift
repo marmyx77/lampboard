@@ -42,8 +42,8 @@ public struct TeamDraft: Sendable, Equatable {
     public var mode: RegistroRouting.Mode
     /// In Org chart, the role at the top: the manager, who filters for the person.
     public var director: String?
-    /// Kept: no control sets it (`TeamStanding`).
-    public internal(set) var account: String
+    /// The account its roles run on, by its name on the machine (T-H15, J3).
+    public var account: String
     /// Tokens a week for the whole team: kept.
     public internal(set) var budget: Int?
     public var roles: [Role]

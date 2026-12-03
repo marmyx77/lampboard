@@ -5,5 +5,4 @@ roles:
   front-desk:
     wake: timer
     every: 30
-    host: mac
     tokens: 200000

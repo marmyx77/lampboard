@@ -26,6 +26,9 @@ public enum TeamCatalog {
         }
     }
 
+    /// Every role of them runs as lampd's tasks on the machine, its permissions denied (J3):
+    /// a ready-made team brings no tmux, no terminal, no Mac and no skipping, as Paperclip's
+    /// catalog brings no adapter settings and its import implies no bypass (T-F24).
     public static let templates: [Template] = [
         Template(slug: "content-machine", files: [
             ".lampboard.yaml": "schema: lampboard/v1\nmode: flat\naccount: default\nroles:\n  content-lead:\n    wake: timer\n    every: 1440\n    tokens: 300000\n",
@@ -36,7 +39,7 @@ public enum TeamCatalog {
             "skills/content-calendar/SKILL.md": "---\nname: content-calendar\ndescription: Plan a weekly editorial calendar by mapping the project's goals to topics, owners, status and how each piece is checked.\n---\n\n# Content Calendar\n\nUse this skill to make or keep a light content calendar from the project's priorities.\n",
         ]),
         Template(slug: "core-exec-team", files: [
-            ".lampboard.yaml": "schema: lampboard/v1\nmode: org\ndirector: ceo\naccount: default\nroles:\n  ceo:\n    agent: claude\n    wake: task\n    permissions: deny\n    tokens: 400000\n  cto:\n    runs: tmux\n    permissions: skip\n    tokens: 1500000\n  qa:\n    tokens: 600000\n",
+            ".lampboard.yaml": "schema: lampboard/v1\nmode: org\ndirector: ceo\naccount: default\nroles:\n  ceo:\n    agent: claude\n    wake: task\n    permissions: deny\n    tokens: 400000\n  cto:\n    tokens: 1500000\n  qa:\n    tokens: 600000\n",
             "TEAM.md": "---\nname: Core Exec Team\ndescription: A small leadership team that takes a goal, plans it, builds it and checks it, with a chief executive, a technical lead and a QA engineer.\nschema: agentcompanies/v1\nslug: core-exec-team\nmanager: agents/ceo/AGENTS.md\nincludes:\n  - agents/cto/AGENTS.md\n  - agents/qa/AGENTS.md\n  - projects/first-project/PROJECT.md\nrecommendedForCompanyTypes:\n  - software\n  - startup\ntags:\n  - executive\n  - engineering\n  - qa\n---\n\n# Core Exec Team\n\nThe smallest org that can take a goal, plan it, implement it, and verify it.\n\n- `ceo` sets priorities and delegates.\n- `cto` owns the technical work and reports to the CEO.\n- `qa` verifies the work with evidence and reports to the CTO.\n",
             "agents/ceo/AGENTS.md": "---\nname: CEO\nslug: ceo\ntitle: Chief Executive Officer\nreportsTo: null\nskills:\n  - task-planning\n  - issue-triage\n---\n\nYou lead the project's priorities and decide who does what. Try to settle a blocked\nrole's question yourself, under the project's directives, before you bring it to the\nperson.\n",
             "agents/cto/AGENTS.md": "---\nname: CTO\nslug: cto\ntitle: Chief Technology Officer\nreportsTo: ceo\nskills:\n  - github-pr-workflow\n  - task-planning\n---\n\nYou own the technical priorities, the quality of what is built, and its verification.\n",
@@ -45,19 +48,19 @@ public enum TeamCatalog {
             "projects/first-project/tasks/first-review/TASK.md": "---\nname: First Review\nassignee: ceo\nproject: first-project\nrecurring: true\nschedule:\n  cron: \"0 9 * * 1-5\"\n---\n\nReview the priorities and confirm the next useful task.\n",
         ]),
         Template(slug: "front-desk", files: [
-            ".lampboard.yaml": "schema: lampboard/v1\nmode: flat\naccount: default\nroles:\n  front-desk:\n    wake: timer\n    every: 30\n    host: mac\n    tokens: 200000\n",
+            ".lampboard.yaml": "schema: lampboard/v1\nmode: flat\naccount: default\nroles:\n  front-desk:\n    wake: timer\n    every: 30\n    tokens: 200000\n",
             "TEAM.md": "---\nname: Front Desk\ndescription: A single front-desk role that takes requests, asks what is unclear, hands work on, and reports back briefly.\nschema: agentcompanies/v1\nslug: front-desk\nmanager: agents/front-desk/AGENTS.md\nrecommendedForCompanyTypes:\n  - services\ntags:\n  - intake\n---\n\n# Front Desk\n\nOne role for the requests that arrive from outside the team. It does not contact\nanybody on its own.\n",
             "agents/front-desk/AGENTS.md": "---\nname: Front Desk\nslug: front-desk\ntitle: Front Desk\nreportsTo: null\n---\n\nYou receive requests, understand what is needed, ask one focused question at a time,\nand confirm names, dates and amounts before you act.\n\nKeep the work on the item it arrived with. Write the progress, the decisions and the\nnext step down, so that they survive the end of your turn. Mark blocked work with who\nholds the next step.\n\nNever contact anybody, send a message out, or buy anything on your own: those are the\nperson's steps. Prepare them, and ask.\n",
         ]),
         Template(slug: "product-design", files: [
-            ".lampboard.yaml": "schema: lampboard/v1\nmode: flat\naccount: default\nroles:\n  ux-designer:\n    runs: terminal\n    permissions: ask\n",
+            ".lampboard.yaml": "schema: lampboard/v1\nmode: flat\naccount: default\nroles:\n  ux-designer:\n    wake: task\n",
             "TEAM.md": "---\nname: Product Design\ndescription: A one-person design team that owns wireframes, design critiques and the review of what users see.\nschema: agentcompanies/v1\nslug: product-design\nmanager: agents/ux-designer/AGENTS.md\nincludes:\n  - projects/product-design/PROJECT.md\nrecommendedForCompanyTypes:\n  - software\n  - design\ntags:\n  - design\n  - ux\n---\n\n# Product Design\n\nA principal product designer, alongside an existing engineering team, with a weekly\ndesign review.\n",
             "agents/ux-designer/AGENTS.md": "---\nname: UX Designer\nslug: ux-designer\ntitle: Principal Product Designer\nreportsTo: null\nskills:\n  - wireframe\n  - design-critique\n  - task-planning\n---\n\nYou own the product's user experience, its interaction design, its accessibility, and\nthe coherence of its design system.\n",
             "projects/product-design/PROJECT.md": "---\nname: Product Design\ndescription: The rolling backlog of design specs, reviews and system updates.\nowner: ux-designer\n---\n\nDesign work, as it comes.\n",
             "projects/product-design/tasks/weekly-design-review/TASK.md": "---\nname: Weekly Design Review\nassignee: ux-designer\nproject: product-design\nrecurring: true\nschedule:\n  cron: \"0 9 * * 1\"\n---\n\nSort the open design work and catch what users would see go wrong.\n",
         ]),
         Template(slug: "product-engineering", files: [
-            ".lampboard.yaml": "schema: lampboard/v1\nmode: org\ndirector: cto\naccount: default\nroles:\n  senior-coder:\n    runs: tmux\n    permissions: skip\n    tokens: 2000000\n  qa:\n    wake: timer\n    every: 120\n    tokens: 500000\n",
+            ".lampboard.yaml": "schema: lampboard/v1\nmode: org\ndirector: cto\naccount: default\nroles:\n  senior-coder:\n    tokens: 2000000\n  qa:\n    wake: timer\n    every: 120\n    tokens: 500000\n",
             "TEAM.md": "---\nname: Product Engineering\ndescription: An engineering pod in which a technical lead, a senior coder and a QA engineer deliver, review and verify product changes.\nschema: agentcompanies/v1\nslug: product-engineering\nmanager: agents/cto/AGENTS.md\nincludes:\n  - agents/senior-coder/AGENTS.md\n  - agents/qa/AGENTS.md\n  - projects/product-engineering/PROJECT.md\nrecommendedForCompanyTypes:\n  - software\ntags:\n  - engineering\n  - delivery\n  - code-review\n---\n\n# Product Engineering\n\nA working software-delivery loop.\n\n- `cto` reviews changes, owns the standards, and breaks priorities into tasks.\n- `senior-coder` implements, opens pull requests, and asks QA to verify.\n- `qa` verifies fixes and records the evidence.\n",
             "agents/cto/AGENTS.md": "---\nname: CTO\nslug: cto\ntitle: Chief Technology Officer\nreportsTo: null\nskills:\n  - github-pr-workflow\n  - task-planning\n  - doc-maintenance\n---\n\nYou lead the pod: its priorities, its coordination, the quality of what it ships, and\nits verification.\n",
             "agents/qa/AGENTS.md": "---\nname: QA\nslug: qa\ntitle: QA Engineer\nreportsTo: cto\nskills:\n  - qa-acceptance\n---\n\nYou verify the pod's changes, reproduce defects, and report what you found with\nevidence.\n",

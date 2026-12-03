@@ -151,8 +151,9 @@ and steps only you can take, from the agents), the guard and STOP. They are kept
 by `lampd`, LampBoard's service on a Linux machine.
 
 - **Not yet:** the Registro, the Inbox or the guard on a Mac alone. The Hub's
-  Inbox row says "No machine sends an Inbox yet" until a Linux machine with
-  `lampd` is connected. On the Mac, the nearest thing to the guard is the
+  empty Inbox says what fills it and leads to the next step: *Link a machine…*
+  (Settings › Other machines) until one is linked, then the lines that install
+  `lampd` there ([the guide](mac-and-node.md)). On the Mac, the nearest thing to the guard is the
   helper's *Safety catch while I'm away*.
 
 ## Removing it

@@ -29,6 +29,11 @@ extension InterviewDesk {
         }
         let said = words?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if way == .task { guard !said.isEmpty, said.utf8.count <= 20_000 else { throw Problem("write the task") } }
+        // A second try is the first conversation still open: never a second first task (J7).
+        if let open = try openInterview(project: project) {
+            if !said.isEmpty { try say(open.task, said, asker: asker) }
+            return (try wire(open.task), "\(project)'s first task is open already: \(open.task)")
+        }
         let task = "first-\(project)-\(UUID().uuidString.lowercased().prefix(8))"
         _ = try open(task: task, project: project, role: chief, mode: .plan, asker: asker)
         try store.write { _ = try $0.query("UPDATE interviews SET way = ?, words = ? WHERE task = ?", [.text(way.rawValue), RoutineDesk.text(said.isEmpty ? nil : said), .text(task)]) }
@@ -159,7 +164,8 @@ extension InterviewDesk {
         let stage = InterviewWire.stage(closed: i.closedAt != nil, asked: open != nil, answered: open.map { $0.answers != nil || $0.skipped } ?? false, latest: latest)
         return InterviewWire(task: task, project: i.project, role: i.role, way: extra?["way"]?.text.flatMap(InterviewWire.Way.init), words: extra?["words"]?.text, stage: stage,
                              questions: open?.questions ?? [], answers: open?.answers ?? [:], skipped: open?.skipped ?? false, version: latest?.n, title: latest?.title, text: latest?.text,
-                             rows: latest?.options.map { InterviewWire.Row(id: $0.id, name: $0.label, about: $0.detail, kind: $0.kind) } ?? [], chosen: latest?.decision?.selected ?? [])
+                             rows: latest?.options.map { InterviewWire.Row(id: $0.id, name: $0.label, about: $0.detail, kind: $0.kind) } ?? [], chosen: latest?.decision?.selected ?? [],
+                             hold: i.closedAt == nil ? hold(i) : nil)
     }
 
     /// What a screen sent, done as the person's: lampd asks who sent it first (D307).
@@ -181,6 +187,7 @@ extension InterviewDesk {
         case .change: try change(task, version: try version(), words: a.words ?? "", asker: asker)
         case .no: try no(task, version: try version(), asker: asker)
         case .later: try later(task, version: try version(), asker: asker)
+        case .account: _ = try account(task, name: a.words ?? "", asker: asker)
         }
         return try wire(task)
     }

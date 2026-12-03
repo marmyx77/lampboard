@@ -204,6 +204,9 @@ enum TeamInstallVerbSuite {
             let p = TeamSuite.home(), first = p.home + "/pe", out = p.home + "/pe.zip", again = p.home + "/again/pe"
             let installed = run(p, ["team", "install", "product-engineering", "--folder", first, "--apply"])
             t.expectEqual(installed.code, 0, installed.text)
+            // A ready-made team skips nothing (J3): the person's own file does.
+            try? read(first + "/.lampboard.yaml").replacingOccurrences(of: "    tokens: 2000000\n", with: "    tokens: 2000000\n    permissions: skip\n")
+                .write(toFile: first + "/.lampboard.yaml", atomically: true, encoding: .utf8)
             let exported = run(p, ["team", "export", "--folder", first, "--zip", out])
             t.expectEqual(exported.code, 0, exported.text)
             t.expect(exported.text.contains("senior-coder skips permissions here: left out"), exported.text)
@@ -211,7 +214,9 @@ enum TeamInstallVerbSuite {
             t.expectEqual(back.code, 0, back.text)
             t.expect(there(again + "/.lampboard.yaml") && !read(again + "/.lampboard.yaml").contains("permissions: skip"), "it does not come back skipping")
             // A package that asks it itself is refused, as before.
-            let asking = zip(p, template("product-engineering"), "asks")
+            var asks = template("product-engineering")
+            asks[".lampboard.yaml"] = asks[".lampboard.yaml"]!.replacingOccurrences(of: "    tokens: 2000000\n", with: "    tokens: 2000000\n    permissions: skip\n")
+            let asking = zip(p, asks, "asks")
             let refused = run(p, ["team", "install", asking, "--folder", p.home + "/third/pe"])
             t.expectEqual(refused.code, 1, refused.text)
             t.expect(refused.text.contains("senior-coder asks to skip permissions: a team from outside may not"), refused.text)

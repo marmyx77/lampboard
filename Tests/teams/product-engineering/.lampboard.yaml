@@ -4,8 +4,6 @@ director: cto
 account: default
 roles:
   senior-coder:
-    runs: tmux
-    permissions: skip
     tokens: 2000000
   qa:
     wake: timer

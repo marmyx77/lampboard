@@ -99,13 +99,13 @@ enum ProjectPageSuite {
             t.expectEqual(charter.budget, "2 M tokens a week")
             let rules = ProjectPage.rules(team: team(), charter: charter, place: .lampd)
             t.expectEqual(rules.map(\.label), ["Account", "Agents decide alone", "Always yours", "Weekly budget", "Its news comes"])
-            t.expectEqual(rules[0].value, "studio · a name, not active yet: " + TeamStanding.Inactive.account.reason(.lampd))
+            t.expectEqual(rules[0].value, "studio · " + TeamStanding.account(.lampd))
             t.expect(rules[1].value.hasSuffix(" · a line of CLAUDE.md, an instruction: nothing enforces it"), rules[1].value)
             t.expect(rules[2].value.hasPrefix(NewProject.alwaysYours + " · an instruction"), rules[2].value)
             t.expectEqual(rules[3].value, "3 M tokens · not active yet: " + TeamStanding.Inactive.budget.reason(.lampd), "the team's budget, when it has one")
             t.expect(ProjectPage.rules(team: nil, charter: charter, place: .lampd)[3].value.hasPrefix("2 M tokens a week · not active yet: "), "and CLAUDE.md's")
             let empty = ProjectPage.rules(team: nil, charter: ProjectPage.charter(claudeMD: "# x\n"), place: .thisMac)
-            t.expectEqual(empty.map(\.value)[0...1], ["default · a name, not active yet: nothing runs a team of this Mac. The name is kept in the team's file.",
+            t.expectEqual(empty.map(\.value)[0...1], ["default · " + TeamStanding.ThisMac.account.sentence,
                                                         "nothing written yet"])
             t.expectEqual(empty[4].value, "on Today, from its conversations · nothing of it comes to the Inbox: this Mac keeps no Registro")
             t.expect(empty[2].value.hasSuffix(" · an instruction: nothing on this Mac enforces it"), empty[2].value)

@@ -9,6 +9,12 @@ extension TeamCommand {
         func option(_ name: String) -> String? { arguments.firstIndex(of: "--" + name).flatMap { $0 + 1 < arguments.count ? arguments[$0 + 1] : nil } }
         func flag(_ name: String) -> Bool { arguments.contains("--" + name) }
         let verb = arguments.dropFirst().first ?? "", caller = Caller.current(environment: environment)
+        if verb == "account", flag("json"), option("name") == nil { return TeamAccount.list(paths: paths) }
+        if verb == "account", let project = option("project"), let name = option("use") {
+            return TeamAccount.use(paths: paths, project: project, name: name, caller: caller, resume: { id in
+                _ = TaskExecutor.live(paths: paths, config: LampDConfig.load(paths.configFile).config, environment: environment)?.resume(id: id, now: Date())
+            }, now: Date())
+        }
         if verb == "account" { return TeamAccount.set(paths: paths, name: option("name"), folder: option("folder"), forget: flag("forget"), caller: caller) }
         guard let project = option("project") else { return Output(text: "team \(verb) needs --project", code: 2) }
         if verb == "roles" { return roles(paths: paths, project: project, word: arguments.dropFirst(2).first { !$0.hasPrefix("--") && $0 != project }, by: "person", now: Date()) }

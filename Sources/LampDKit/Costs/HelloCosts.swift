@@ -2,8 +2,9 @@ import Foundation
 import LampBoardCore
 
 /// The hello of a role's test (T-L10): it starts the agent, so it spends. Not a run of
-/// `lampd`'s, and as a run in the two things that count: the caps over the role are looked
-/// at before it, in the write that says it begins, and what it took is in the ledger.
+/// `lampd`'s, and as a run in the two things that count: the caps over its project and its
+/// account are looked at before it, in the write that says it begins, and what it took is
+/// in the ledger, said as the role's and the system's. The role's own cap is its work's.
 /// One that began and never said its end is a spend nobody knows, and is said.
 public struct HelloCosts {
 
@@ -27,7 +28,10 @@ public struct HelloCosts {
         config.agent == .claude ? CostAccounts.claude(config.environment["CLAUDE_CONFIG_DIR"]) : "\(config.agent.rawValue):default"
     }
 
-    static func work(_ config: ProbeConfig) -> BudgetWork { BudgetWork(project: config.project, role: config.role, account: account(config)) }
+    /// The caps a hello is looked at by and held under: its project's and its account's,
+    /// never its role's own (J6). A new role's first test passed the cap typed for it and
+    /// stopped it at once; upstream's environment test is charged to no agent's budget.
+    static func work(_ config: ProbeConfig) -> BudgetWork { BudgetWork(project: config.project, role: nil, account: account(config)) }
 
     /// The cap that holds it now, in words; nil when it may be asked.
     func refusal(_ config: ProbeConfig) -> String? {

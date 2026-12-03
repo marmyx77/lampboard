@@ -116,8 +116,8 @@ enum TeamsSuite {
             t.expectEqual(team.roles.map(\.slug), ["ceo", "cto", "qa"])
             t.expectEqual(team.manager, "ceo")
             t.expectEqual(team.role("qa")?.reportsTo, "cto")
-            t.expectEqual(team.role("cto")?.settings.runs, .tmux)
-            t.expectEqual(team.role("cto")?.settings.permissions, .skip)
+            t.expectEqual(team.role("cto")?.settings.runs, .task, "a ready-made team runs as lampd's tasks (J3)")
+            t.expectEqual(team.role("cto")?.settings.permissions, .deny, "and skips nothing (J3, T-F24)")
             t.expectEqual(team.role("cto")?.settings.tokens, 1_500_000)
             t.expectEqual(team.role("qa")?.settings.permissions, .deny, "a role the sidecar leaves out denies, never asks")
             t.expect(team.role("ceo")?.instructions.hasPrefix("You lead") == true, "the body is the instructions")
@@ -129,7 +129,10 @@ enum TeamsSuite {
         },
 
         TestCase("Piece 12: a timer on the Mac is allowed and said — the Mac sleeps") { t in
-            let c = check(files("front-desk"), folder: "front-desk")
+            // The catalog asks for no Mac (J3): the person's own file does.
+            var mine = files("front-desk")
+            mine[".lampboard.yaml"] = mine[".lampboard.yaml"]!.replacingOccurrences(of: "    tokens: 200000\n", with: "    tokens: 200000\n    host: mac\n")
+            let c = check(mine, folder: "front-desk")
             t.expect(c.isValid, "\(said(c))")
             t.expectEqual(c.notes.map(\.description),
                           [".lampboard.yaml: roles.front-desk asks for a timer on the Mac, which sleeps: kept, and nothing starts it yet"])

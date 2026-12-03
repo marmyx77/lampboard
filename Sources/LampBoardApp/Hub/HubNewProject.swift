@@ -66,9 +66,9 @@ struct HubNewProjectPage: View {
                 }
                 HubPageField(label: "Will be created") { HubPageValue(text: project.folderName.isEmpty ? "—" : project.folder) }
             }
-            HubPageSection(title: "2 · Who pays and who signs", sub: "not active yet") {
-                HubPageField(label: "Claude account", hint: TeamStanding.Inactive.account.sentence(place)) {
-                    HubInactive(.account, label: "Claude account", value: p.account, place: place)
+            HubPageSection(title: "2 · Who pays and who signs", sub: "its runs sign in with the account; the fallback is not active yet") {
+                HubPageField(label: "Claude account", hint: TeamStanding.account(place)) {
+                    HubAccountChoice(host: p.host, account: $p.account, id: "hub.np.account")
                 }
                 HubPageField(label: "When it runs out", hint: TeamStanding.Inactive.fallback.sentence(place)) {
                     HubInactive(.fallback, label: "When it runs out", value: "none", place: place)

@@ -309,7 +309,7 @@ struct HubRoleNow: View {
         .buttonStyle(.plain).padding(.top, 12).accessibilityIdentifier("hub.role.why")
         if look.whyOpen {
             CrewBox {
-                if page.skips.isEmpty { Text("Every wake of it became a run.").css(12.5).foregroundStyle(HubPalette.muted).padding(.horizontal, 12).padding(.vertical, 9) }
+                if page.skips.isEmpty { Text(CrewWords.noSkips(page.role)).css(12.5).foregroundStyle(HubPalette.muted).padding(.horizontal, 12).padding(.vertical, 9) }
                 ForEach(Array(page.skips.enumerated()), id: \.offset) { index, skip in
                     CrewRow(title: "\(skip.title), \(CrewWords.Clock().day(skip.at, now: page.at))", small: skip.why, first: index == 0)
                 }

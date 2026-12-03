@@ -21,8 +21,8 @@ public enum TeamStanding {
 
     /// A setting nothing reads to run, hold or refuse anything.
     public enum Inactive: String, CaseIterable, Sendable {
-        // The project's
-        case account, fallback, budget
+        // The project's (its account acts: lampd signs a team's runs in with it, J3)
+        case fallback, budget
         // A role's
         case agent, when, runs, permissions, cap, host
         // The manager's
@@ -34,13 +34,11 @@ public enum TeamStanding {
             case (.fallback, _): return "nothing changes account when one runs out."
             case (.when, .thisMac): return "nothing runs a team of this Mac."
             case (.when, .lampd): return "a role's clock is its page's Wakes, kept by lampd and never in the team's file: the file's timer is what the team suggests."
-            case (.cap, _), (.budget, .thisMac): return "nothing compares it with what was spent."
+            case (.cap, .lampd): return "lampd holds the role when what it spent in the week reaches it, and its page says so."
+            case (.cap, .thisMac), (.budget, .thisMac): return "nothing compares it with what was spent."
             case (.host, _): return "nothing starts a role on the Mac."
-            case (.account, .thisMac): return "nothing runs a team of this Mac. The name is kept in the team's file."
             case (.agent, .thisMac), (.runs, .thisMac), (.permissions, .thisMac), (.digest, .thisMac), (.fresh, .thisMac):
                 return "nothing runs a team of this Mac."
-            case (.account, .lampd):
-                return "a run uses the account lampd is signed in to, or `configDir` in its teams.json. The name is kept in the team's file and on its items."
             case (.budget, .lampd): return "nothing compares it with what was spent. A task waits while its account's window is at 80%, whatever the budget."
             case (.agent, .lampd): return "lampd runs the manager alone, with Claude Code or the command in its teams.json."
             case (.runs, .lampd): return "lampd runs the manager as a task that ends."
@@ -50,13 +48,16 @@ public enum TeamStanding {
             }
         }
 
-        public func sentence(_ place: Place) -> String { TeamStanding.notActive + ": " + reason(place) }
+        /// Whether it acts where it is: a role's cap where a lampd holds the team (J6).
+        public func acts(_ place: Place) -> Bool { self == .cap && place == .lampd }
+
+        public func sentence(_ place: Place) -> String { acts(place) ? "Enforced: " + reason(place) : TeamStanding.notActive + ": " + reason(place) }
     }
 
     /// What a control that acts where a lampd holds the team does on this Mac, where none
     /// does: written and drawn, and nothing follows.
     public enum ThisMac: String, CaseIterable, Sendable {
-        case shape, manager, conversation, leaving, rule, you, news, lead, roles
+        case shape, manager, conversation, leaving, rule, you, news, lead, roles, account
 
         public var sentence: String {
             switch self {
@@ -69,6 +70,7 @@ public enum TeamStanding {
             case .news: return "on Today, from its conversations · nothing of it comes to the Inbox: this Mac keeps no Registro"
             case .lead: return "No lampd holds this team: it is a folder of this Mac, and its chart is drawn from its files. This Mac keeps no Registro, "
                 + "so nothing routes its roles' questions, nothing wakes its manager, and nothing of it comes to your Inbox."
+            case .account: return "Written in the team's file. A team of this Mac is run by nothing, on any account."
             case .roles: return "\(notActive): a role's agent, when it wakes, how it runs, its permissions and its cap. "
                 + "They are kept in the team's file. No lampd holds a team of this Mac: nothing starts its roles or its manager."
             }
@@ -81,7 +83,7 @@ public enum TeamStanding {
     /// Under a team's roles, in the sheets.
     public static func roles(_ place: Place) -> String {
         guard place == .lampd else { return ThisMac.roles.sentence }
-        return "\(notActive): a role's agent, how it runs, its permissions and its cap, as the team's file says them. "
+        return "\(notActive): a role's agent, how it runs and its permissions, as the team's file says them. Its cap is enforced: lampd holds a role that reaches it. "
             + "When a role wakes is its page's Wakes, kept by lampd. Every role starts by itself once «Roles start by themselves» is on, on the team's page; "
             + "until then, in an org chart lampd wakes the manager, \(wakesWhere)."
     }
@@ -99,6 +101,18 @@ public enum TeamStanding {
         guard place == .lampd else { return ThisMac.conversation.sentence }
         return "The manager's items go to the conversation chosen, and you are told when it is silent for half an hour with blocked items waiting. "
             + "A wake by lampd does not use it yet: the first one opens a conversation of its own."
+    }
+
+    /// A role's cap, beside it in the team's column and under a proposal (J6): lampd holds a
+    /// role that reaches it; on this Mac nothing runs a team, so nothing does.
+    public static func cap(_ tokens: Int, place: Place) -> String {
+        "cap \(TeamChange.tokens(tokens)) tokens a week" + (place == .lampd ? "" : ", nothing runs it on this Mac")
+    }
+
+    /// What a team's account does (T-H15, J3): where a lampd holds it, the folder its runs sign in from.
+    public static func account(_ place: Place) -> String {
+        place == .lampd ? "lampd signs its runs in from the folder `lampd team account` registered for it; default is the machine's own sign-in."
+            : ThisMac.account.sentence
     }
 
     /// Beside a role nothing starts.
