@@ -14,3 +14,10 @@ public struct TeamApplyWire: Encodable, Sendable {
         self.base = base
     }
 }
+
+extension TeamApplyWire {
+    /// A team added where none was read (J7): nothing that is there is written over.
+    public static func adding(_ files: [String: String], directorSession: String? = nil) -> TeamApplyWire {
+        TeamApplyWire(files: files, directorSession: directorSession, base: [:])
+    }
+}

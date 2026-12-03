@@ -424,7 +424,7 @@ enum TeamSheetsSuite {
                 "A .env file is tracked by git: keys may be in its history",
                 "No CLAUDE.md: agents work here without the project's brief",
                 "2 past conversations: each can be resumed from the project",
-                "A team: TEAM.md is there; its column shows it once attached",
+                "A team: TEAM.md is there; Attach registers it as its files say, and nothing starts",
                 "An AGENTS.md of the project's own: not a team role, left alone",
                 "The folder stays where it is: LampBoard never moves or renames it",
             ])

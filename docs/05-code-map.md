@@ -1,13 +1,13 @@
 # Code map
 
-~330,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~331,100 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  92,328 lines · 636 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    56,413 lines · 285 files   shell: AppKit, network, windows
-  LampBoardTests/  53,005 lines · 284 files   3547 cases, instantaneous
+  LampBoardCore/  92,526 lines · 637 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    56,637 lines · 287 files   shell: AppKit, network, windows
+  LampBoardTests/  53,115 lines · 285 files   3552 cases, instantaneous
   LampBoardE2E/    10,021 lines · 39 files   336 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         53,892 lines · 418 files   lampd: the Linux machine's service
+  LampDKit/         53,894 lines · 418 files   lampd: the Linux machine's service
   LampD/              1,074 lines · 6 files   lampd's command line
-  LampDTests/         54,999 lines · 215 files   lampd's suite, on Linux
+  LampDTests/         55,105 lines · 216 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3226,6 +3226,13 @@ filters, the badge of a life (`RoleBadge`).
 ### `TeamApplyWire.swift`
 What the Mac writes to `lampd team apply`: the files, and what they were made from (D292).
 
+### `TeamBringIn.swift`
+A team already in a folder, brought in as it is (J7): what Attach says of it (roles kept
+in tmux, an account the machine does not know or its default sign-in), the edit of its
+sidecar the person may choose, written by the Core with the text it was read as, the name
+the old file is kept under, the scripts that register it or apply the edit over ssh, and
+why Add a team refuses a folder that has one.
+
 ### `TeamLimits.swift`
 What a role may do and may spend, as the sidecar says them now, kept in an older sidecar
 that is put back (D270): the lines that differ, or the sidecar written anew, read again
@@ -4032,6 +4039,15 @@ conversation the manager's items go to (I21);
 Change team with its diff, the heir and the owners passed on, before anything is
 applied.
 
+### `HubAttachTeam.swift`
+Attach's «Its team» section (J7): what lampd will run of the team and what it will not, the
+switch of tmux roles to lampd tasks, an account picked or registered on the machine, and
+the diff Attach will write, the old file kept beside it.
+
+### `HubTeams+BringIn.swift`
+The team already in a folder read for Attach, the machine's accounts, an account
+registered, and the team registered as it is or with the Core's edit (J7).
+
 ### `HubNewProject.swift`
 New project… in four parts — what it is, who pays and who signs (not active yet), the
 rules as lines of CLAUDE.md, the team — and what Create will do; Attach a project…: a machine,
@@ -4357,7 +4373,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3547 cases
+## `LampBoardTests/` — 3552 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4412,6 +4428,7 @@ script, before it was split. The most important ones:
 | `TaskContractSuite` | the executor's contract: a spec read with its nulls and refused; a pass with its session, the files written and every key; an empty text a fail, a cut stream can't tell; a quota with its reset, a login on stderr, max turns, a crash; one message counted once, the budget, the per-model ledger of a run with sub-agents and its cost; the items a final text raises |
 | `TeamsSuite` | the header reader; the five example teams valid, read with their chart, settings and notes; each problem of the format word for word — the files, the manager, the includes, the chart, the director, the sidecar, the settings that mean nothing together; the diff of «Change team»; a role proposal checked against its team, with no default, never a role by a deadline or a week, only the person's «add» a yes, its life, its payload through the director and back from a line |
 | `TeamSheetsSuite` | the writer: each template written back checks to the same team, quotes and line breaks and a budget; the catalog file for file; a folder named with no slug; the draft: flat clears the chart, org hangs roles on the director, a role off and its task passing to the manager, blank and added roles, I11; «Change team…» in words, its heir and its owners gone; the agents offered; the folder read for the team only, written whole, a leaving role kept aside; the team as it runs, from the brake and the Registro; New project's CLAUDE.md, its problems, its team, its script |
+| `TeamBringInSuite` | J7: a folder that has a team already is brought in as it is: registered, what lampd will not run of it said, its file changed only on the person's click, never written over |
 | `RecoveryCoreSuite` · `WorkGraphSuite` | recovery's rules, each of Paperclip's cases that has one: the invariant and its waits, the pace of a refusal, the continuations, a process that is gone, the words; what blocks what |
 | `TeamWorkSuite` | the wake brake: the person's message at once, no work and the same digest skipped and written down, progress lines never a wake (P12), wakes gathered and folded, a run holding the next, the minimum interval, the cooldown and new input, STOP, a run's end and its floor, a run that never ends; the invariant: each path, the grace, the closed list, a review nobody wakes, two roles waiting on each other, an owner gone, STOP, the absence as one item |
 | `RegistroTeamSuite` | the director as the filter (Q8): a role's only-you to the director, kept from the Inbox, a step only the person can take after the director's window with its note, and with the director down only those with a deadline, marked; the guard's denials and the everyday work it lets through, away and STOP, a project's switches, the hook's answer; the director's digest: classes only, the same fingerprint for nothing new; the handoff's bound, its long entries, the newest kept; the quota's reset read from the provider's words; a conversation's tokens, one message counted once; rotation past 150k, cold, new instructions, never mid-turn; why a run failed, in the order the checks exclude each other |
@@ -4786,6 +4803,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `RetrySiblingsSuite` | red 6's siblings (D410, E-W19): with retries off, the wakes lampd writes by itself about a piece of work never start again a role whose last run on it failed |
 | `WatchFoldSuite` | a watch whose work is closed (A-M15): the role's page says so, for the Mac to fold it |
 | `RoleProgramSuite` | a role's program, the person's wrapper of Claude Code, started by its runs in place of the `claude` lampd finds, so a run has the environment the person's own sessions have |
+| `TeamApplyRolesSuite` | J7: `lampd team apply` leaves a team's roles as the person left them, on stays on and off stays off, and says which, with the real lampd |
 | `RestartCircuitSuite` | red 3's third shape: the machine killed hard mid-run, lampd started again, the role's queued runs start; real processes |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |

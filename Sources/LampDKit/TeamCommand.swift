@@ -181,6 +181,8 @@ extension TeamCommand {
             if change != nil, let was { lines += RoleCaps.follow(from: was, to: team, project: project, by: author.by, paths: paths) }
             lines += checked.notes.map { "· \($0.description)" }
             if let note = teams.projects[project].flatMap({ TeamAccount.note($0, paths: paths) }) { lines.append("· " + note) }
+            // An apply turns nothing on or off (J7): the person's word for its roles stays, and is said.
+            if let entry = teams.projects[project] { lines.append("· roles as they were, apply changes nothing of them: " + rolesState(paths, project: project, team: entry)) }
             return Output(text: lines.joined(separator: "\n"), code: 0)
         } catch {
             return Output(text: "✗ teams.json not written: \(error)", code: 1)

@@ -83,8 +83,8 @@ final class HubTeams: ObservableObject {
         page = back
     }
     /// What the last write said, under the buttons.
-    @Published private(set) var result: String?
-    @Published private(set) var busy = false
+    @Published var result: String?
+    @Published var busy = false
     /// The last diff shown by «Change team…», for the tests' report.
     @Published var lastChange: TeamChange?
     /// What the last look at a folder found, for the tests' report.

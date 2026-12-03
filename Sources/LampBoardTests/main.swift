@@ -212,6 +212,7 @@ let suites: [TestSuite] = [
     RecoveryCoreSuite.handoffs,
     WorkGraphSuite.suite,
     TeamSheetsSuite.suite,
+    TeamBringInSuite.suite,
     TeamMergeSuite.suite,
     TeamMergeFuzzSuite.suite,
     VerifyProbeSuite.suite,

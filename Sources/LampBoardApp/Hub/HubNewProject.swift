@@ -134,7 +134,7 @@ struct HubAttachPage: View {
     let hosts: [String]
     let recent: (_ host: String?) -> [String]
     let conversations: (_ path: String, _ host: String?) async -> Int
-    let attach: (_ path: String, _ host: String?, _ start: StartChoices?) -> Void
+    let attach: (_ path: String, _ host: String?, _ start: StartChoices?, _ team: HubAttachTeam?) -> Void
     @State private var host = ""
     @State private var path = ""
     @State private var browsing = false
@@ -144,6 +144,12 @@ struct HubAttachPage: View {
     @State private var start = true
     @State private var choices = StartChoices(settings: Preferences().sessionPermissions)
     @State private var started = false
+    /// The team already in the folder, as it was read (J7).
+    @State private var reading: TeamBringIn.Reading?
+    @State private var teamFiles: [String: String] = [:]
+    @State private var toTasks = false
+    @State private var account = ""
+    @State private var hasTeam = false
 
     var body: some View {
         HubPage(title: "Attach a project", meta: "A folder that already exists, on this Mac or another machine", cancel: { teams.page = nil }) {
@@ -156,7 +162,7 @@ struct HubAttachPage: View {
                         ForEach(hosts, id: \.self) { Text($0).tag($0) }
                     }
                     .labelsHidden().fixedSize()
-                    .onChange(of: host) { _, _ in path = ""; browsing = false; found = nil }
+                    .onChange(of: host) { _, _ in path = ""; browsing = false; found = nil; reading = nil }
                 }
                 HubPageField(label: "Folder") {
                     HStack {
@@ -197,6 +203,10 @@ struct HubAttachPage: View {
                     }
                 }
                 .accessibilityIdentifier("hub.attach.found")
+                if let reading {
+                    HubAttachTeamSection(teams: teams, reading: reading, host: host.isEmpty ? nil : host, toTasks: $toTasks, account: $account,
+                                         edit: edit, kept: TeamBringIn.keptName(Date())) { Task { await readTeam(lookedFolder) } }
+                }
                 HubPageSection(title: "3 · Start a session there now", sub: "the same choices as every start") {
                     Toggle("Start a session there now", isOn: $start).toggleStyle(.checkbox)
                     if start { StartChoicesForm(choices: $choices, host: host.isEmpty ? nil : host, id: "hub.attach") }
@@ -221,7 +231,21 @@ struct HubAttachPage: View {
         found.map { $0.first?.text.hasPrefix("No folder") != true } == true && path.trimmingCharacters(in: .whitespaces) == lookedFolder
     }
 
-    private func attachNow() { attach(lookedFolder, host.isEmpty ? nil : host, start ? choices : nil) }
+    /// The sidecar as the person chose; nil while nothing is chosen.
+    private var edit: TeamBringIn.Edit? {
+        TeamBringIn.edit(files: teamFiles, tasks: toTasks, account: account.isEmpty ? nil : account)
+    }
+
+    private func attachNow() {
+        attach(lookedFolder, host.isEmpty ? nil : host, start ? choices : nil, hasTeam ? HubAttachTeam(edit: edit) : nil)
+    }
+
+    /// The folder's team, read whole (J7): what Attach will register.
+    private func readTeam(_ folder: String) async {
+        let read = await teams.bringInReading(HubProjectRef(root: folder, host: host.isEmpty ? nil : host))
+        reading = read?.reading
+        teamFiles = read?.files ?? [:]
+    }
 
     private func look() async {
         let folder = path.trimmingCharacters(in: .whitespaces)
@@ -238,6 +262,12 @@ struct HubAttachPage: View {
         found = out.map { AttachFindings.parse($0, conversations: n) } ?? [AttachFindings.Finding(.warn, "Could not look at \(folder)\(machine.map { " on \($0)" } ?? ""): no answer.")]
         looked = folder + (machine.map { " · \($0)" } ?? "")
         lookedFolder = folder
+        reading = nil
+        teamFiles = [:]
+        toTasks = false
+        account = ""
+        hasTeam = out?.contains("\nteam=1") == true
+        if hasTeam { await readTeam(folder) }
     }
 
     private func choose() {
