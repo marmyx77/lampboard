@@ -38,6 +38,9 @@ final class HubInboxFeed: ObservableObject {
     var attention = OrderAttention(view: "", now: Date())
     /// The step whose Copy was just pressed.
     @Published var copied: Int?
+    /// Shown, and their machine not reached when they were: told seen once it is (A-U19).
+    private var unsentSeen: Set<String> = []
+    private var retryingSeen = false
     /// The day of «Not now…»'s own field.
     @Published var snoozeDay = Date().addingTimeInterval(2 * 86400)
     /// What was last done at once on the item shown, or why it was not.
@@ -250,7 +253,23 @@ final class HubInboxFeed: ObservableObject {
     private func seen(_ id: String) {
         guard let row = find(id) else { return }
         if let reply = row.replyId, drafts.seen[row.id] != reply { change { $0.seen[row.id] = reply } }
-        if ![.done, .expired, .blocked].contains(row.view) { act(id, .seen) }
+        guard ![.done, .expired, .blocked].contains(row.view) else { return }
+        // Its machine not reached yet, as when the app starts: told once it is (A-U19).
+        if !act(id, .seen) { unsentSeen.insert(id); retrySeen() }
+    }
+
+    /// The seen ones that could not go yet, tried again every two seconds until each went or is gone.
+    private func retrySeen() {
+        guard !unsentSeen.isEmpty, !retryingSeen else { return }
+        retryingSeen = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.retryingSeen = false
+                for id in self.unsentSeen.sorted() where self.find(id) == nil || self.act(id, .seen) { self.unsentSeen.remove(id) }
+                self.retrySeen()
+            }
+        }
     }
 
     /// Opened from elsewhere (the project page, a notification): its own view.

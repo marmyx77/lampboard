@@ -13,7 +13,7 @@ enum InboxListE2ESuite {
 
         func open() -> Bool { app.raw(method: "POST", path: AppConfig.hubOpenPath, body: #"{"session":"inbox"}"#).status == 204 }
 
-        func launch(_ a: Assertions, keeping home: URL? = nil) -> Bool {
+        func launch(_ a: Assertions, keeping home: URL? = nil, offline: Bool = false) -> Bool {
             // What this Mac remembers, read before the old home goes with its instance.
             let view = home.flatMap { try? Data(contentsOf: $0.appendingPathComponent(".lampboard/inbox-drafts/view.json")) }
             app.stop()
@@ -28,16 +28,18 @@ enum InboxListE2ESuite {
                 }
                 let data = try? JSONSerialization.data(withJSONObject: machine.payload)
                 try? data?.write(to: new.appendingPathComponent(".lampboard/test-inbox.json"))
+                // Its machine not reached yet when the app starts.
+                if offline { try? Data().write(to: new.appendingPathComponent(".lampboard/test-inbox-offline")) }
             }
             machine.app = app
             guard (try? app.start()) != nil, wait(10, until: open), wait(8, until: { machine.report()["centre"] as? String == "inbox" }) else { a.fail("no instance"); return false }
             return true
         }
 
-        func fresh(_ a: Assertions) -> Bool {
+        func fresh(_ a: Assertions, offline: Bool = false) -> Bool {
             machine.reset()
             InboxFixture.fill(machine)
-            guard launch(a) else { return false }
+            guard launch(a, offline: offline) else { return false }
             return wait(8, until: { !machine.list("list").isEmpty })
         }
 
@@ -118,6 +120,16 @@ enum InboxListE2ESuite {
                 let first = machine.text("chosen")
                 a.expect(!first.isEmpty, "one is shown")
                 a.expect(wait(4) { machine.list("seen").contains(String(first.dropFirst(5))) }, "told seen: \(machine.list("seen"))")
+            },
+
+            TestCase("A-U19 the item shown when the Inbox opens, its machine not reached yet, is told seen once it is") { a in
+                guard fresh(a, offline: true) else { return }
+                let first = machine.text("chosen")
+                a.expect(!first.isEmpty, "one is shown")
+                Thread.sleep(forTimeInterval: 1)
+                a.expectEqual(machine.list("seen"), [], "nothing reaches a machine not reached")
+                machine.press(["offline": false])
+                a.expect(wait(6) { machine.list("seen").contains(String(first.dropFirst(5))) }, "told seen once it is reached: \(machine.list("seen"))")
             },
 
             TestCase("brought back by a press; kept, never by itself") { a in

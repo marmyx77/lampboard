@@ -26,6 +26,8 @@ extension AppDelegate {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         machine.payload.value = (try? Data(contentsOf: file)).flatMap { try? decoder.decode(RegistroInboxJSON.Payload.self, from: $0) }
+        // A test may start with its machine not reached.
+        if FileManager.default.fileExists(atPath: AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-inbox-offline").path) { machine.isOnline = false }
         let send = link.send, isConnected = link.isConnected
         link.inboxes = link.inboxes.combineLatest(machine.payload).map { inboxes, fixed in
             fixed.map { inboxes.merging([host: $0]) { mine, _ in mine } } ?? inboxes
