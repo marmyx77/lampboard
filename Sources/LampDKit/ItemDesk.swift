@@ -134,6 +134,9 @@ public struct ItemDesk {
         case .close:
             guard entry.isOpen || entry.isPending else { return no(.closed, "\(action.item) is closed already") }
             if entry.isOpen, entry.item.kind == .problem, entry.hasCheck { return no(.checkCloses, "its check closes it, not a word") }
+            // Closed here, its work is done in the engine too (CheckoutDesk.follow): what the engine would
+            // refuse is refused here, in the person's words, so that the two never disagree (J4).
+            if entry.isOpen, let why = Self.closeRefusal(paths, action.item) { return no(.invalid, why) }
         case .snooze:
             if let until = action.until, until <= now { return no(.past, "that day has passed") }
         case .archive:
@@ -160,6 +163,17 @@ public struct ItemDesk {
             break
         }
         return nil
+    }
+
+    /// Why the person's Close would leave the engine's work as it is: its review is wanting. Nil
+    /// when there is no work, it is over already, or it needs nothing more.
+    static func closeRefusal(_ paths: LampDPaths, _ item: String) -> String? {
+        guard Store.exists(paths), let store = try? Store.open(paths) else { return nil }
+        return (try? store.read { tx -> String? in
+            guard let work = try tx.get(Engine.Work.self, item), !work.state.isOver, let review = try RequiredReviewDesk.requirement(item, tx) else { return nil }
+            let missing = try RequiredReviewDesk.missing(item, review, tx, TargetReader())
+            return missing.isEmpty ? nil : RequiredReview.personWords(missing)
+        }) ?? nil
     }
 
     /// Why the answer does not go: the first one stands.

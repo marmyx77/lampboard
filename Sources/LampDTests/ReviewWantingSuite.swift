@@ -72,5 +72,37 @@ enum ReviewWantingSuite {
                 t.expectEqual(C.said(p, "a"), "in_review cto -", "nothing moved")
             }
         },
+
+        // The journey's first task (J4): «Close it» marked it done in the Inbox while lampd kept the work in review.
+        TestCase("J4: Close it on work whose review is wanting is refused in the person's words, and the Inbox and the engine still agree") { t in
+            WorkF.with(t) { p in
+                let run = try asked(p)
+                try Store.open(p).write { tx in
+                    try tx.query("UPDATE work SET state = 'in_review', run = NULL WHERE item = 'a'")
+                    _ = try tx.move(Engine.Run.self, run.id, seen: .running, event: .exited, by: "check")
+                }
+                var desk = ItemDesk(paths: p)
+                desk.caller = { .person }
+                let refused = try desk.take(RegistroAction(item: "a", verb: .close), device: "mac", now: C.t0 + 100)
+                t.expect(refused?.why.contains("The price list") == true && refused?.why.contains("(prices)") == false, refused?.why ?? "taken")
+                _ = try TaskLedger(paths: p).transact(now: C.t0 + 101) { try CheckoutDesk.follow($0, RegistroStore(paths: p).state()) }
+                t.expectEqual(RegistroStore(paths: p).state()["a"]?.isOpen, true, "not done in the Inbox")
+                t.expectEqual(C.said(p, "a"), "in_review cto -", "nor in the engine")
+            }
+        },
+
+        TestCase("J4: Close it on work in review that needs nothing more closes the engine's work too") { t in
+            WorkF.with(t) { p in
+                C.team(p)
+                _ = C.assign(p, "a", "cto")
+                try Store.open(p).write { try $0.query("UPDATE work SET state = 'in_review', run = NULL WHERE item = 'a'") }
+                var desk = ItemDesk(paths: p)
+                desk.caller = { .person }
+                t.expectNil(try desk.take(RegistroAction(item: "a", verb: .close), device: "mac", now: C.t0 + 100))
+                _ = try TaskLedger(paths: p).transact(now: C.t0 + 101) { try CheckoutDesk.follow($0, RegistroStore(paths: p).state()) }
+                t.expectEqual(RegistroStore(paths: p).state()["a"]?.isOpen, false)
+                t.expectEqual(C.said(p, "a"), "done cto -")
+            }
+        },
     ])
 }
