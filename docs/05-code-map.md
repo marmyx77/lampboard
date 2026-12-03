@@ -1537,7 +1537,7 @@ goal shown or set), `TeamAsk` and `TeamAnswer` (one ask of the crew, spend or go
 `crew`, `spend` and `goal` and `lampd ask` carry it), `TeamWire` (written as v1 writes it).
 
 ### `GoalTree.swift`
-A machine's goals as a tree (T-G05): the goals right under one, every goal under its parent, the projects linked to one, numbers without «.0».
+A machine's goals as a tree (T-G05): the goals right under one, every goal under its parent, the projects linked to one, numbers without «.0»; `GoalChanges`, a set lampd took making every goal card of that machine read again.
 
 
 ## `Queue/`
@@ -3945,7 +3945,7 @@ New project with its four ways to start (D297), and everything the old sheet had
 «Choose…» of New project: a machine's folders through its `lampd folders`, this Mac's from its disk, the same flow; read only. The tests' hands on the sheet.
 
 ### `HubGoalCard.swift`
-A machine's project's one goal as its lampd keeps it, shown and set over `lampd ask` (T-G05): m8's framed card, its sentence, number, state chip, bar, by when and who, «New number», «Change» and «What works on it»; a new project's goal kept there too.
+A machine's project's one goal as its lampd keeps it, shown and set over `lampd ask` (T-G05): m8's framed card, its sentence, number, state chip, bar, by when and who, «New number», «Change» and «What works on it»; a new project's goal kept there too. `HubGoalChanges`: a goal set from this Mac makes every open card of that machine read again, the new parent's and the old one's with them; an open card also looks every three seconds for a change made elsewhere.
 
 ### `HubGoalTree.swift`
 Under «What works on it» (T-G05): the machine's goals each under its parent, the one shown marked, and the projects linked to this one.

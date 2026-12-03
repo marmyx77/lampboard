@@ -57,6 +57,23 @@ enum GoalTreeSuite {
             ])
             t.expectEqual(GoalTree.linked("docs", in: machine).map(\.project), ["docs"])
         },
+        // As Paperclip's live updates drop the goal list on a goal's change, every goal page read again.
+        TestCase("T-G05 cafe put under shop: every goal card of that machine reads again, shop's with them; not another machine's") { t in
+            let box = "box.example.com", other = "other.example.com"
+            let set = GoalAsk(.set, project: "cafe", edit: .init(parent: "shop"))
+            let took = GoalChanges().after(set, GoalAnswer(id: set.id, ok: true), host: box)
+            t.expectEqual(took.count(host: box), 1, "shop's open card sees the machine's goals moved and reads them again")
+            t.expectEqual(took.count(host: other), 0, "another machine's cards do not read again")
+            t.expectEqual(took.after(set, GoalAnswer(id: set.id, ok: false, words: "changed meanwhile"), host: box).count(host: box), 1, "a set refused changes nothing")
+            t.expectEqual(took.after(set, nil, host: box).count(host: box), 1, "nor one not answered")
+            let list = GoalAsk(.list)
+            t.expectEqual(took.after(list, GoalAnswer(id: list.id, ok: true), host: box).count(host: box), 1, "a read changes nothing")
+            t.expect(GoalChanges.look < 4, "a change made elsewhere is on an open card before the 4 s the tester waited")
+            var under = machine
+            under[2].goal?.parent = nil
+            t.expectEqual(GoalTree.under("shop", in: under), [], "before: «Nothing yet»")
+            t.expectEqual(GoalTree.under("shop", in: machine).map(\.title), ["Coffee with every order"], "read again: cafe under shop")
+        },
         TestCase("T-G05 the form shows a whole number without «.0»") { t in
             t.expectEqual(GoalSave.field(143), "143")
             t.expectEqual(GoalSave.field(200.0), "200")

@@ -1,8 +1,9 @@
 // Ported from Paperclip (github.com/paperclipai/paperclip),
-// ui/src/components/GoalTree.tsx and ui/src/pages/GoalDetail.tsx at dadbc495
-// (the goal tree, a goal's sub-goals and its linked projects). MIT, Copyright (c) 2025
-// Paperclip AI. Changed: one goal per project, so a goal's linked projects are the one
-// that keeps it and those whose goals are under it. See Ported/PAPERCLIP.md.
+// ui/src/components/GoalTree.tsx, ui/src/pages/GoalDetail.tsx and ui/src/context/LiveUpdatesProvider.tsx
+// at dadbc495 (the goal tree, a goal's sub-goals and its linked projects; every goal page read
+// again on a goal's change). MIT, Copyright (c) 2025 Paperclip AI. Changed: one goal per project,
+// so a goal's linked projects are the one that keeps it and those whose goals are under it; a
+// change made off this Mac is found by an open card's look. See Ported/PAPERCLIP.md.
 import Foundation
 
 /// The goals of one machine as a tree (T-G05), from what `lampd ask` lists: each project
@@ -76,6 +77,30 @@ public enum GoalTree {
 
     static func state(_ goal: ProjectGoal) -> String { Pocket.words(Pocket.goal(goal).state) }
     static func percent(_ goal: ProjectGoal) -> String? { Pocket.percent(Pocket.goal(goal)) }
+}
+
+// theirs: ui/src/context/LiveUpdatesProvider.tsx (entityType "goal") at dadbc495
+/// The goals changed on each machine (T-G05). Paperclip drops its goal list on any goal's
+/// change, so every goal page reads it again: here a set lampd takes makes every goal card
+/// of that machine read its goals again, the new parent's and the old one's with them. A
+/// change made elsewhere (the phone, another Mac, `lampd goal`) is found by an open card's
+/// next look.
+public struct GoalChanges: Equatable, Sendable {
+    private let counts: [String: Int]
+    public init() { counts = [:] }
+    private init(_ counts: [String: Int]) { self.counts = counts }
+
+    /// Seconds between two looks of an open goal card.
+    public static let look: Double = 3
+
+    /// After lampd's answer to an ask of a machine: a set it took is a change of its goals.
+    public func after(_ ask: GoalAsk, _ answer: GoalAnswer?, host: String) -> GoalChanges {
+        guard ask.verb == .set, answer?.ok == true else { return self }
+        return GoalChanges(counts.merging([host: count(host: host) + 1]) { _, new in new })
+    }
+
+    /// How many changes of a machine's goals were seen: a card reads again when it moves.
+    public func count(host: String) -> Int { counts[host] ?? 0 }
 }
 
 extension GoalSave {
