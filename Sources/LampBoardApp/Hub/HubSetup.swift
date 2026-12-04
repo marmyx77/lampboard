@@ -251,7 +251,7 @@ enum HubSetup {
             guard !AppConfig.isUsingHomeOverride else { return }
             model?.resumeSession(id, folder: folder, host: host, reveal: row != nil)
         }
-        hands.start = { [weak model] project, folder, host in
+        hands.start = { [weak model] project, folder, host, failed in
             guard let model, let host else { return false }
             let known = folder ?? projectFolder(project, host: host, model: model, store: store)
             guard let known else {
@@ -260,7 +260,7 @@ enum HubSetup {
                 return false
             }
             guard !AppConfig.isUsingHomeOverride else { return true }
-            model.startSession(folder: known, host: host, reveal: false)
+            model.startSession(folder: known, host: host, reveal: false, failed: failed)
             return true
         }
         hands.project = { [weak model] project, folder, host in
@@ -300,7 +300,7 @@ enum HubSetup {
         if let session = store.state.sessions.values.first(where: { $0.workspace.host == host && $0.workspace.name == project }) {
             return store.remoteSessions[host]?.first { $0.sessionId == session.id }?.cwd ?? session.workspace.path
         }
-        if let entry = model.deps.projects.attached.first(where: { $0.host == host && ($0.path as NSString).lastPathComponent == project }) { return entry.path }
+        if let entry = model.deps.projects.attached.first(where: { $0.host == host && ProjectName.of($0.path) == project }) { return entry.path }
         return model.deps.teams?.nodes[host]?.teams.first { $0.project == project }?.folder
     }
 

@@ -92,8 +92,17 @@ public struct InboxItem: Sendable {
         if here.opens, let session = facts?.session {
             if session.live || session.folder != nil { return ItemButton(.conversation, here.device == .phone ? "Conversation" : "Open conversation") }
         }
-        guard facts?.route?.kind == ItemRoute.State.none, here.startable else { return nil }
-        return ItemButton(.start, "Start one")
+        guard facts?.route?.kind == ItemRoute.State.none else { return nil }
+        if let open = openHere { return open }
+        return here.startable ? ItemButton(.start, "Start one") : nil
+    }
+
+    /// With nobody to write to, a conversation of the project open all the same: given to, not
+    /// another one started beside it.
+    var openHere: ItemButton? {
+        let project = row.project
+        let open = give.contains { $0.live && ($0.id.hasPrefix(project + "/") || $0.id.hasPrefix(project + "#")) }
+        return open ? ItemButton(.popGive, "Give to…") : nil
     }
 
     // MARK: - The head
@@ -515,7 +524,7 @@ public struct InboxItem: Sendable {
         case .none:
             let why = route.why ?? "\(row.project) has no conversation"
             return Goes(text: "Nobody to write to yet: \(why)" + (why.hasSuffix(".") ? "" : "."), tone: .no, sends: false, writes: true,
-                        button: here.startable ? ItemButton(.start, "Start one") : nil)
+                        button: openHere ?? (here.startable ? ItemButton(.start, "Start one") : nil))
         }
     }
 

@@ -16,14 +16,17 @@ enum InboxPageSuite {
     static let resting = ItemRoute(.rest, name: "director", session: "s1", folder: "/work/exit")
     static let nobody = ItemRoute(.none, name: "exit", why: "exit has no conversation")
 
-    static func rows(_ events: [RegistroEvent], _ now: Double, route: ItemRoute? = M.live) -> [Row] {
-        let inbox = RegistroInbox(state: RegistroState(events: events), context: .init(now: R.at(now), heartbeat: R.at(now), route: { _ in route }, targets: { _ in team }))
+    /// The team with nobody running: what a project with no conversation offers.
+    static let asleep = team.map { GiveTarget(id: $0.id, name: $0.name, live: false) }
+
+    static func rows(_ events: [RegistroEvent], _ now: Double, route: ItemRoute? = M.live, targets: [GiveTarget] = team) -> [Row] {
+        let inbox = RegistroInbox(state: RegistroState(events: events), context: .init(now: R.at(now), heartbeat: R.at(now), route: { _ in route }, targets: { _ in targets }))
         return InboxList.rows(RegistroInboxJSON.payload(inbox))
     }
 
     static func item(_ events: [RegistroEvent], _ now: Double, _ id: String = "q", route: ItemRoute? = M.live, can: Set<String> = can,
-                     local: InboxLocal? = nil, offline: String? = nil) -> InboxItem? {
-        let rows = rows(events, now, route: route)
+                     local: InboxLocal? = nil, offline: String? = nil, targets: [GiveTarget] = team) -> InboxItem? {
+        let rows = rows(events, now, route: route, targets: targets)
         guard let row = rows.first(where: { $0.id == id }) else { return nil }
         let titles = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.title) })
         return InboxItem(row, here: .init(now: R.at(now), calendar: ItemPageSuite.utc, can: can, local: local, offline: offline, titles: titles))
@@ -286,13 +289,13 @@ enum InboxPageSuite {
         },
 
         TestCase("Nobody is on it: the agent it names first, another one after; with no agent, no button that gives to nobody") { t in
-            let page = item(problem(suggested: "exit/builder"), 35, "p", route: nobody)!
+            let page = item(problem(suggested: "exit/builder"), 35, "p", route: nobody, targets: asleep)!
             t.expectEqual(page.actions.map(\.title), ["Give to builder", "Another agent…"])
             t.expectEqual(page.goes.text, "Nobody to write to yet: exit has no conversation.")
             t.expectEqual(page.goes.button?.title, "Start one")
             t.expectEqual(page.conversation?.title, "Start one")
             t.expectEqual(page.who.sub, "no conversation")
-            let named = item(problem(), 35, "p", route: nobody)!
+            let named = item(problem(), 35, "p", route: nobody, targets: asleep)!
             t.expectEqual(named.actions.first?.title, "Give to…")
         },
 
@@ -303,6 +306,17 @@ enum InboxPageSuite {
             let asked = item([question()], 5)!
             t.expectEqual(asked.who.sub, asked.row.project, "\(asked.who)")
             t.expectEqual(asked.projectInHeader, .sub, "a conversation's name, and its project beside it")
+        },
+
+        TestCase("Nobody to write to, and a conversation of the project open: given to it, not another one started") { t in
+            let open = [GiveTarget(id: "exit#s7", name: "conversation s7", live: true)]
+            let page = item(problem(), 35, "p", route: nobody, targets: open)!
+            t.expectEqual(page.goes.button?.act, .popGive)
+            t.expectEqual(page.goes.button?.title, "Give to…")
+            t.expectEqual(page.conversation?.act, .popGive)
+            t.expect(!InboxPageSuite.ids([page.conversation, page.goes.button].compactMap { $0 }).contains("start"), "no Start one")
+            let none = item(problem(), 35, "p", route: nobody, targets: asleep)!
+            t.expectEqual(none.goes.button?.act, .start, "with nothing open, one is started")
         },
 
         TestCase("Where the words go is said before they are sent: running, at rest, nobody, no link") { t in
@@ -396,7 +410,7 @@ enum InboxPageSuite {
 
         TestCase("On a phone: what starts, opens and is said there, and nothing that cannot be") { t in
             func on(_ route: ItemRoute?, opens: Bool = true, starts: Bool = true, local: InboxLocal? = nil) -> InboxItem {
-                let row = rows([question()], 5, route: route)[0]
+                let row = rows([question()], 5, route: route, targets: asleep)[0]
                 return InboxItem(row, here: .init(now: R.at(5), calendar: ItemPageSuite.utc, can: can, local: local, startable: starts, opens: opens, device: .phone))
             }
             t.expectEqual(on(M.live).conversation?.title, "Conversation")

@@ -13,7 +13,7 @@ enum InboxFixture {
         "shop": ItemRoute(.live, name: "director", session: "d1e2f3a4-2222-4aaa-8bbb-000000000009", folder: "/work/shop"),
         "blog": ItemRoute(.rest, name: "blog", session: "d1e2f3a4-2222-4aaa-8bbb-000000000008", folder: "/work/blog"),
         "node": ItemRoute(.none, name: "node", why: "node has no conversation"),
-        "mail": ItemRoute(.none, name: "mail", why: "mail has no conversation"),
+        "mail": ItemRoute(.none, name: "mail", folder: "/work/mail", why: "mail has no conversation"),
     ]
     static let targets: [String: [GiveTarget]] = ["shop": [director, GiveTarget(id: "shop/builder", name: "builder", live: false)], "node": [keeper], "mail": [keeper],
                                                   "blog": [GiveTarget(id: "blog/writer", name: "writer", live: false)]]

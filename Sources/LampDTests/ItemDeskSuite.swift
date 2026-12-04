@@ -155,6 +155,59 @@ enum ItemDeskSuite {
             t.expectEqual(running("/work/blog"), [])
         },
 
+        TestCase("A project with no team: its card names its folder, and goes to the conversation started there, as Give to offers it") { t in
+            let h = A.home()
+            guard let box = A.FakeBox(path: h.socket) else { return t.fail("no fake box") }
+            defer { box.stop() }
+            let folder = h.root + "/work/blog"
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            guard let id = new(h, ["--kind", "question", "--project", "blog", "--title", "Feed down?"]) else { return t.fail("not written") }
+            func route() -> ItemRoute? {
+                let state = h.store.state()
+                return state[id].map { ItemReach(paths: h.paths, state: state).route($0) }
+            }
+            t.expectEqual(route()?.kind, ItemRoute.State.none)
+            t.expectNil(route()?.folder, "nowhere known yet")
+            _ = try? ProjectsStore(paths: h.paths).attach(folder)
+            t.expectEqual(route()?.kind, ItemRoute.State.none)
+            t.expectEqual(route()?.folder, folder, "«Start one» starts in the project's own folder, not the last one used")
+            // What the person writes now is kept on their device, not on the machine.
+            let start = SessionBoxes.startTime(pid: Int(getpid())) ?? ""
+            func running(_ cwd: String) {
+                let file = #"{"pid":\#(getpid()),"sessionId":"\#(A.session)","cwd":"\#(cwd)","name":"blog-1","procStart":"\#(start)","peerProtocol":1,"messagingSocketPath":"\#(h.socket)"}"#
+                _ = FileManager.default.createFile(atPath: h.sessions + "/\(getpid()).json", contents: Data(file.utf8), attributes: [.posixPermissions: 0o600])
+                let key = #"{"peerToken":"\#(A.token)","procStart":"\#(start)"}"#
+                _ = FileManager.default.createFile(atPath: h.sessions + "/\(getpid()).0a1b2c.key", contents: Data(key.utf8), attributes: [.posixPermissions: 0o600])
+            }
+            running("/work/elsewhere")
+            t.expectEqual(route()?.kind, ItemRoute.State.none, "another project's conversation is not this one's")
+            running(folder)
+            let reach = ItemReach(paths: h.paths, state: h.store.state())
+            t.expectEqual(reach.targets(project: "blog").map(\.id), ["blog#\(A.session)"], "Give to offers it")
+            t.expectEqual(route()?.kind, .live, "and the card's words go there too")
+            t.expectEqual(route()?.session, A.session)
+            t.expectEqual(route()?.sentence, "Goes into blog-1, running now.")
+            // The words kept while it started, sent once it is up: delivered there.
+            t.expectNil(press(h, RegistroAction(item: id, verb: .say, text: "Restart the feed"), at: t0 + 60))
+            _ = AnswerCourier(paths: h.paths).run(now: t0 + 120)
+            let got = box.settle(1).compactMap(A.content).map { A.text($0.user) }
+            t.expectEqual(got.count, 1, "\(got)")
+            t.expect(got.first?.contains("Restart the feed") == true, "\(got)")
+            let row = ItemReach.inbox(paths: h.paths, state: h.store.state(), now: t0 + 130, heartbeat: t0).rows.first { $0.id == id }
+            t.expect(row?.facts?.thread?.last.map { $0.stage == ItemTrip.Stage.delivered.rawValue || $0.stage == ItemTrip.Stage.picked.rawValue } == true,
+                     "\(String(describing: row?.facts?.thread?.last))")
+        },
+
+        TestCase("A project with a team keeps its director's route, and its folder is the team's") { t in
+            let h = A.home()
+            ItemDeskSuite.teams(h, session: nil)
+            guard let id = new(h, ["--kind", "question", "--project", "shop", "--title", "Feed down?"]) else { return t.fail("not written") }
+            A.startSession(h)
+            let state = h.store.state()
+            let route = state[id].map { ItemReach(paths: h.paths, state: state).route($0) }
+            t.expectEqual(route?.name, "director", "the team's director, not any conversation running there")
+        },
+
         TestCase("The owner's conversation: running, or at rest with the folder it started in") { t in
             let h = A.home()
             guard let id = new(h, ["--kind", "question", "--project", "shop", "--title", "Q?", "--session", A.session]) else { return t.fail("not written") }
