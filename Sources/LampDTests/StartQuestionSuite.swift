@@ -57,9 +57,9 @@ enum StartQuestionSuite {
         TestCase("The question is read off a pane's screen, and a pane is found by the folder it works in") { t in
             t.expect(StartQuestion.asks(screen), "the question")
             t.expect(!StartQuestion.asks("❯ \n  ? for shortcuts"), "Claude Code's prompt")
-            let listing = "squad\t%3\t/home/m/squad\nother\t%4\t/home/m/squad-two\nsquad-2\t%7\t/home/m/squad\n"
-            t.expectEqual(StartQuestion.panes(listing, folder: "/home/m/squad").map { "\($0.session) \($0.pane)" }, ["squad %3", "squad-2 %7"])
-            t.expectEqual(StartQuestion.panes("garbage\n", folder: "/home/m/squad").count, 0)
+            let listing = "squad\t%3\t/home/dev/squad\nother\t%4\t/home/dev/squad-two\nsquad-2\t%7\t/home/dev/squad\n"
+            t.expectEqual(StartQuestion.panes(listing, folder: "/home/dev/squad").map { "\($0.session) \($0.pane)" }, ["squad %3", "squad-2 %7"])
+            t.expectEqual(StartQuestion.panes("garbage\n", folder: "/home/dev/squad").count, 0)
         },
 
         TestCase("At rest in a repository nobody trusted, under a trusted folder: the route says Claude Code will ask") { t in
