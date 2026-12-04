@@ -25,15 +25,16 @@ extension TaskExecutor {
     func parkItem(_ park: ExecutorCaps.Park, record: TaskRecord, now: Date) -> RegistroItem {
         let project = Self.project(record)
         let account = TaskRunner.account(record.spec)
-        let resume = "lampd task resume --id \(record.id) to go on"
         let teams = TeamsConfig.load(paths.teamsFile)
         let item: RegistroItem
         switch park.kind {
         case .quotaExhausted:
-            let back = park.resumesAt.map { "Resumes at \(ISO8601DateFormatter().string(from: $0))" } ?? "No reset known: the account needs looking at"
+            // The person's words (J2): when it goes on, and the other way, an account; no ids, no commands.
+            let back = park.resumesAt.map { "It goes on by itself when the account resets, at \(ISO8601DateFormatter().string(from: $0)). Or pick another account for \(project), and it goes on now." }
+                ?? "Nobody said when the account resets. Pick another account for \(project), and it goes on now."
             item = RegistroItem(
                 id: "quota-\(Self.slug(Self.accountKey(record.spec)))-\(Int(now.timeIntervalSince1970))", kind: .quotaExhausted,
-                title: "Tasks on \(account) are held: \(park.reason)", detail: "\(back). \(resume).",
+                title: "Tasks on \(account) are held: \(park.reason)", detail: back,
                 owner: ItemOwner(project: project, role: record.team?.role), account: account, author: "lampd",
                 source: ItemSource(text: park.reason, via: ItemSource.executor), createdAt: now,
                 identityKey: Self.quotaCardKey(paths, account: Self.accountKey(record.spec), resetsAt: park.resumesAt, now: now))
@@ -44,7 +45,7 @@ extension TaskExecutor {
             let toPerson = record.team == nil || record.team?.role == director
             item = RegistroItem(
                 id: "cap-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .blocked,
-                title: "Task \(record.id) is suspended: past its cap", detail: "\(park.reason). \(resume).",
+                title: "Task \(record.id) is suspended: past its cap", detail: "\(park.reason). lampd task resume --id \(record.id) to go on.",
                 owner: ItemOwner(project: project, role: record.team?.role), account: account,
                 author: record.team?.role ?? "lampd", source: ItemSource(text: park.reason, via: ItemSource.executor), createdAt: now,
                 identityKey: "\(project):task-cap:\(record.id)", waiting: .budget, gesture: toPerson)

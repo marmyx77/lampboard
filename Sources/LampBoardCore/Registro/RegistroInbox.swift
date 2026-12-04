@@ -86,6 +86,8 @@ public struct RegistroInbox: Sendable {
         public var escalation: @Sendable (RegistroState.Entry) -> EscalationLine.Place? = { _ in nil }
         /// The role that watches this work and the person's words for it (A-M15), as lampd keeps them.
         public var watch: @Sendable (RegistroState.Entry) -> (role: String, words: String?)? = { _ in nil }
+        /// The first conversation an item is, by its task, while it waits on the person (J2).
+        public var interview: @Sendable (RegistroState.Entry) -> String? = { _ in nil }
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
@@ -254,6 +256,7 @@ public struct RegistroInbox: Sendable {
         row.facts?.pictures = drawn.isEmpty ? nil : drawn
         row.facts?.images = drawn.isEmpty ? nil : drawn.map(\.name)
         row.facts?.pictureCount = pictures.count > drawn.count ? pictures.count : nil
+        firstConversation(&row, entry, context)
         // What comes of the person's own word says so (J4): its machine's word, or the work's own.
         let fromYou = Self.fromYourYes(entry, review: row.facts?.review)
         if let fromYou { row.facts?.fromYou = fromYou }

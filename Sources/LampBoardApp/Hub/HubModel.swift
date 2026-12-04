@@ -132,6 +132,7 @@ final class HubModel: ObservableObject {
 
     init(deps: HubDependencies) {
         self.deps = deps
+        deps.inbox?.openInterview = { [weak self] host, task in self?.openInterview(host, task) }
         files.tools = deps.tools
         // A turn of the run loop later: `$selected` speaks before the value is
         // stored, and the centre is worked out from the stored one.
@@ -410,6 +411,12 @@ final class HubModel: ObservableObject {
 
     /// A role's cap, where it is raised.
     func openCaps(_ ref: HubProjectRef, incident: String?) { openUsage(.caps) }
+
+    /// A project's first conversation at the centre (J2): from «Talk to the chief», or its Inbox row.
+    func openInterview(_ host: String, _ task: String) {
+        deps.teams?.page = .interview(host, task)
+        if selected != nil { selected = nil }
+    }
 
     /// Recurring work at the centre: no session is chosen.
     func openRecurring(_ page: HubTeamPage = .recurring) {

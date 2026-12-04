@@ -216,6 +216,9 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var fromYou: String?
     /// Its work's state and role, and what it made (A-A18, A-W02, A-W13): docs/10.
     public var review: ItemReview?
+    /// The project's first conversation it is, by its task, while that waits on the person (J2):
+    /// questions to answer or a proposal to choose on. Its row opens the conversation's page.
+    public var interview: String?
 
     public struct Step: Codable, Sendable, Hashable {
         public var step: ItemStep

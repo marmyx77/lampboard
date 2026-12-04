@@ -118,6 +118,32 @@ enum InterviewCardSuite {
     }
 
     static let suite = TestSuite("First chat's card", [
+        TestCase("J2: whatever lampd's reason, the held card says it in the person's words: no task ids, no lampd commands; the roles' switch is offered as a button") { t in
+            let reasons = ["queued first-bakery-1a2b3c4d#2 waits: this team's roles do not start by themselves (lampd team roles on)",
+                           "first-bakery-1a2b3c4d#2 waits: this team's roles do not start by themselves: lampd team roles on --project bakery",
+                           "STOP is on: first-bakery-1a2b3c4d#2 waits; lampd resume to go on",
+                           "first-bakery-1a2b3c4d#3 waits: lampd is stopping",
+                           "first-bakery-1a2b3c4d#2 waits for first-bakery-1a2b3c4d#1 to end",
+                           "first-bakery-1a2b3c4d#2 waits: the runs of this machine are going (2 of 2)",
+                           "lampd's service has not started it yet: is lampd running on this machine?"]
+            for reason in reasons {
+                let held = InterviewRun.of(status: "ready", run: "queued", code: nil, held: true)
+                t.expectEqual(held.phase, .held)
+                guard case .held(let hold) = wire(.open, held, hold: InterviewHold(kind: .other, reason: reason)).card else { return t.fail("not held: \(reason)") }
+                let said = hold.words(role: "chief", now: Date(timeIntervalSince1970: 1_800_000_000))
+                for not in ["first-bakery", "#2", "#3", "lampd team", "lampd resume", "--project", "(lampd", "queued "] {
+                    t.expect(!said.title.contains(not) && !said.text.contains(not), "\(reason) → «\(said.title)» «\(said.text)» has \(not)")
+                }
+                if reason.contains("roles do not start by themselves") {
+                    t.expectEqual(said.step?.rawValue, "openTeam", reason)
+                    t.expectEqual(said.button, "Open the team", reason)
+                }
+            }
+            for kind in [InterviewHold.Kind.stopped, .budget] {
+                let said = InterviewHold(kind: kind, reason: "first-bakery-1a2b3c4d#2 waits: lampd stop off").words(role: "chief", now: Date())
+                t.expect(!said.text.contains("first-bakery") && !said.text.contains("lampd stop"), "\(kind): \(said.text)")
+            }
+        },
         TestCase("J2: a run that fails while what was approved is being made shows the failure and «Try again», not «Creating»") { t in
             let failed = InterviewRun(phase: .failed, failure: .crashed)
             guard case .failed(let said) = wire(.making, failed).card else { return t.fail("\(wire(.making, failed).card)") }

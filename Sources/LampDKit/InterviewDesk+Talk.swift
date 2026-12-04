@@ -60,7 +60,7 @@ extension InterviewDesk {
         _ = try mine(task, asker)
         let ids = questions.map(\.id)
         guard (1...6).contains(questions.count), Set(ids).count == ids.count, questions.allSatisfy({ !$0.id.isEmpty && !$0.text.isEmpty && (2...6).contains($0.options.count) }) else {
-            throw Problem("one to six questions, each with an id of its own, its words and two to six options")
+            throw Problem("one to six questions, each with an id of its own, its words and two to six options\n" + InterviewInput.questionsTakes)
         }
         guard try proposals(task).isEmpty else { throw Problem("it proposed already: the questions came before") }
         try store.write { tx in

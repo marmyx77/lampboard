@@ -139,6 +139,9 @@ public struct ItemReach: Sendable {
         var byItem: [String: (role: String, words: String?)] = [:]
         for watch in watches where byItem[watch.item] == nil { byItem[watch.item] = (watch.role, watch.instructions) }
         context.watch = { [byItem] in byItem[$0.item.id] }
+        // The first conversations that wait on the person, questions or a proposal (J2): their rows open them.
+        let waiting = InterviewDesk.waitingOnPerson(paths, state: state)
+        context.interview = { [waiting] in waiting.contains($0.item.id) ? $0.item.id : nil }
         return context
     }
 

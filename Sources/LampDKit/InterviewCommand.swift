@@ -10,8 +10,8 @@ import LampBoardCore
 ///   lampd interview resolve --task t --proposal n --accept|--reject [--option id]… [--reason r] [--message id]
 ///   lampd interview dismiss --task t --proposal n | close --task t | show --task t
 ///   lampd interview start --project p [--role r] --way ask|task [--words -]   the person's: the chief's first task, made
-///   lampd interview ask --task t --questions -        the role's questions, [{"id","text","options"}] on standard input
-///   lampd interview answer --task t --answers -       {"id": option} | skip --task t
+///   lampd interview ask --task t --questions -        the role's questions on standard input: InterviewInput.questionsShape
+///   lampd interview answer --task t --answers -       {"id": option index} (InterviewInput.answersShape) | skip --task t
 ///   lampd interview say --task t --words -            the person's words on it: its role is woken for them, as by item say
 ///   lampd interview choose|change|no|later --task t --version n [--row id]… [--words -]
 ///   lampd interview state --task t                    as a screen shows it
@@ -22,7 +22,7 @@ public enum InterviewCommand {
     static let verbs: [LampDArguments.Verb] = [
         .init(path: ["interview", "open"], values: ["task", "project", "role"], flags: ["plan"], usage: "interview open --task t --project p --role r [--plan]"),
         .init(path: ["interview", "skill"], usage: "interview skill"),
-        .init(path: ["interview", "plan"], values: ["task", "text"], usage: "interview plan --task t --text -"),
+        .init(path: ["interview", "plan"], values: ["task", "text"], usage: "interview plan --task t --text -   (the plan's words on standard input, plain text: goal, scope, steps, team, what done means)"),
         .init(path: ["interview", "propose"], values: ["task", "kind", "title", "text", "option", "key", "max"], repeated: ["option"], freeText: true,
               usage: "interview propose --task t --kind confirmation|checkbox --title t --text w [--option id=label]… [--max n] [--key k]"),
         .init(path: ["interview", "resolve"], values: ["task", "proposal", "option", "reason", "message"], repeated: ["option"], flags: ["accept", "reject"], freeText: true,
@@ -31,12 +31,12 @@ public enum InterviewCommand {
         .init(path: ["interview", "close"], values: ["task"], usage: "interview close --task t"),
         .init(path: ["interview", "show"], values: ["task"], usage: "interview show --task t"),
         .init(path: ["interview", "start"], values: ["project", "role", "way", "words"], usage: "interview start --project p [--role r] --way ask|task [--words -]"),
-        .init(path: ["interview", "ask"], values: ["task", "questions"], usage: "interview ask --task t --questions -"),
-        .init(path: ["interview", "answer"], values: ["task", "answers"], usage: "interview answer --task t --answers -"),
+        .init(path: ["interview", "ask"], values: ["task", "questions"], usage: "interview ask --task t --questions -   (the questions as JSON on standard input)\n" + InterviewInput.questionsTakes),
+        .init(path: ["interview", "answer"], values: ["task", "answers"], usage: "interview answer --task t --answers -   (the person's: each question's chosen option as JSON on standard input)\n" + InterviewInput.answersTakes),
         .init(path: ["interview", "skip"], values: ["task"], usage: "interview skip --task t"),
-        .init(path: ["interview", "say"], values: ["task", "words"], usage: "interview say --task t --words -"),
+        .init(path: ["interview", "say"], values: ["task", "words"], usage: "interview say --task t --words -   (the person's words on standard input, plain text)"),
         .init(path: ["interview", "choose"], values: ["task", "version", "row"], repeated: ["row"], usage: "interview choose --task t --version n [--row id]…"),
-        .init(path: ["interview", "change"], values: ["task", "version", "words"], usage: "interview change --task t --version n --words -"),
+        .init(path: ["interview", "change"], values: ["task", "version", "words"], usage: "interview change --task t --version n --words -   (the person's words on standard input, plain text)"),
         .init(path: ["interview", "no"], values: ["task", "version"], usage: "interview no --task t --version n"),
         .init(path: ["interview", "later"], values: ["task", "version"], usage: "interview later --task t --version n"),
         .init(path: ["interview", "state"], values: ["task"], usage: "interview state --task t"),
@@ -101,10 +101,9 @@ public enum InterviewCommand {
 
     /// The conversation's verbs; nil for the others.
     private static func talk(_ verb: String, _ desk: InterviewDesk, _ g: SkillCommand.Given, _ task: String, _ input: () -> Data, _ asker: RoutineAsker) throws -> Output? {
-        func stdin<T: Decodable>(_ name: String, _ type: T.Type) throws -> T {
-            guard g.one(name) == "-" else { throw SkillCommand.Usage(text: "--\(name) takes only -, the standard input") }
-            guard let read = try? JSONDecoder().decode(type, from: input()) else { throw SkillCommand.Usage(text: "--\(name): standard input is not what it takes") }
-            return read
+        func stdin<T>(_ name: String, _ read: (Data) throws -> T) throws -> T {
+            guard g.one(name) == "-" else { throw SkillCommand.Usage(text: "--\(name) takes only -, the standard input\n" + (name == "questions" ? InterviewInput.questionsTakes : InterviewInput.answersTakes)) }
+            do { return try read(input()) } catch let refused as InterviewInput.Refusal { throw SkillCommand.Usage(text: refused.description) }
         }
         func words() throws -> String {
             guard g.one("words") == "-" else { throw SkillCommand.Usage(text: "--words takes only -, the standard input") }
@@ -117,8 +116,8 @@ public enum InterviewCommand {
         // Who asks, before a byte of what it sends is read (verifier three).
         if verb == "ask" { _ = try desk.mine(task, asker) } else if persons.contains(verb), !asker.isPerson { throw InterviewDesk.Problem("only the person does this") }
         switch verb {
-        case "ask": try desk.ask(task, try stdin("questions", [InterviewWire.Question].self), asker: asker)
-        case "answer": try desk.answer(task, try stdin("answers", [String: Int].self), asker: asker)
+        case "ask": try desk.ask(task, try stdin("questions", InterviewInput.questions), asker: asker)
+        case "answer": try desk.answer(task, try stdin("answers", InterviewInput.answers), asker: asker)
         case "skip": try desk.skip(task, asker: asker)
         case "say": try desk.say(task, try words(), asker: asker)
         case "choose": _ = try desk.choose(task, version: try version(), rows: g.options["row"] ?? [], asker: asker)

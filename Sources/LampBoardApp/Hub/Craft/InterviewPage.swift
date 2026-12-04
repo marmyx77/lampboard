@@ -110,7 +110,7 @@ struct HubInterviewPage: View {
                         .disabled(interview.asking || interview.account == hold.account).accessibilityIdentifier("hub.interview.useAccount")
                 }
                 .padding(.top, 8)
-            case .raiseCap?, .resume?:
+            case .raiseCap?, .resume?, .openTeam?:
                 Button(said.button ?? "Open the project") { project(w.project) }.buttonStyle(RecButtonStyle()).padding(.top, 8)
             case .liftStop?, nil: EmptyView()
             }

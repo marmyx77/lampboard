@@ -80,7 +80,7 @@ public struct CrewRead {
                     + tx.openRuns(project: s.project, role: s.role).filter { $0.state == .queued || $0.state == .scheduled }.count
                 out.tested = try tx.get(RoleProof.self, s.id)?.at
                 // Its account at its quota holds every run of it, though nothing of its own does (J3).
-                if let held = try LimitDesk.held(tx, account: team.account ?? "default", model: nil, now: now), held.until > now {
+                if let held = try LimitDesk.held(tx, account: TaskExecutor.accountKey(team: team), model: nil, now: now), held.until > now {
                     out.quota = held.words
                     out.quotaUntil = held.until
                 }

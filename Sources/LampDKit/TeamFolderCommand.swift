@@ -25,8 +25,8 @@ public enum TeamFolderCommand {
         .init(path: ["team", "catalog"], values: ["search", "kind", "category", "folder"], flags: ["json", "installed"], freeText: true,
               usage: "team catalog [--search w] [--kind bundled|optional] [--category c] [--installed --folder f] [--json]"),
         .init(path: ["team", "inspect"], flags: ["json"], words: 1...1, usage: "team inspect <team> [--json]"),
-        .init(path: ["team", "chat"], values: ["project", "task"], flags: ["welcome"],
-              usage: "team chat --project p [--welcome] [--task <suggestion>]   (the chat with its primary; the welcome asked once; a suggestion made a task)"),
+        .init(path: ["team", "chat"], values: ["project", "task"], flags: ["welcome", "json"],
+              usage: "team chat --project p [--welcome] [--task <suggestion>] [--json]   (the chat with its primary; the welcome asked once; a suggestion made a task; --json: where talking goes, as one object)"),
         .init(path: ["team", "primary"], values: ["project", "role"], usage: "team primary --project p [--role r]   (who the person talks to there; the person's to choose)"),
     ]
 

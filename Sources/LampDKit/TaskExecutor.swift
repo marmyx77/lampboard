@@ -127,11 +127,18 @@ public struct TaskExecutor {
     public static func unitName(_ id: String) -> String { unitPrefix + id }
 
     /// Whose spending a task's runs are: the adapter and its account.
+    /// The one form of a Claude account's key, as its runs are stored and its limits read: «claude:default»,
+    /// never the team's bare name «default» (J2: the role page asked by the name and found no hold).
+    public static func accountKey(claude configDir: String?) -> String { CostAccounts.claude(configDir) }
+
+    /// A team's account as its runs are stored: what its quota and caps are read by.
+    public static func accountKey(team: TeamsConfig.Team) -> String { accountKey(claude: team.configDir) }
+
     public static func accountKey(_ spec: TaskSpec) -> String {
         // The folder and the name: adapters are often each a `run` in a folder of their own.
         func executable() -> String { (spec.command ?? "").split(separator: "/").suffix(2).joined(separator: "/") }
         switch spec.adapter {
-        case .claude: return CostAccounts.claude(spec.configDir)
+        case .claude: return accountKey(claude: spec.configDir)
         case .command, .process: return "\(spec.adapter.rawValue):" + executable()
         case .http:
             guard case .success(let endpoint) = AgentAddress.endpoint(spec.text("url")) else { return "http:" }

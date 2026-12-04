@@ -1,13 +1,13 @@
 # Code map
 
-~334,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~334,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  93,244 lines · 644 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    56,950 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  53,648 lines · 288 files   3587 cases, instantaneous
+  LampBoardCore/  93,339 lines · 645 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    56,981 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  53,713 lines · 289 files   3590 cases, instantaneous
   LampBoardE2E/    10,022 lines · 39 files   336 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,13 +15,13 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         54,454 lines · 422 files   lampd: the Linux machine's service
+  LampDKit/         54,583 lines · 424 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         55,853 lines · 220 files   lampd's suite, on Linux
+  LampDTests/         56,094 lines · 223 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
-No file exceeds 799 lines. The limit the project sets itself is 800.
+No file exceeds 800 lines. The limit the project sets itself is 800.
 
 Three more targets were not written here: `Vendor/SwiftTerm`, about 36,000 lines,
 the terminal emulator behind the live view, and `Vendor/Clarc`, about 4,600
@@ -3021,7 +3021,9 @@ person does to it over the Mac's link (D308). `InterviewAsk` and `InterviewAnswe
 
 ### `InterviewHold.swift`
 What holds a first task's run (J7): a spent week or window, a cap, a pause, STOP; and what the chat
-says in place of «reading» — why, when it goes on, and the step, the account picker for a spent week.
+says in place of «reading» — why, when it goes on, and the step, the account picker for a spent week;
+lampd's reason said in the person's words, with no task ids and no lampd commands, the team's page
+offered where its roles' switch holds it (J2).
 
 ### `InterviewRun.swift`
 Where a first task's run stands (J2): «reading» only while a run is queued or going; a hold said as
@@ -3041,6 +3043,11 @@ the skill it follows (O03–O07, D305).
 
 ### `StandingChat.swift`
 The one conversation with a project's chief: what it is told, and that it is talk, not work.
+
+### `ChatOpened.swift`
+What `lampd team chat --json` answers (J2): the open first conversation's task when talking to the
+chief goes there, so the Mac opens its page; and the Inbox's To do row of a first conversation that
+waits on the person, which opens it.
 
 ### `ChiefTemplates.swift`
 The chief's HEARTBEAT, SOUL and TOOLS beside its persona (T-O10), the checklist on lampd's verbs.
@@ -3798,7 +3805,7 @@ LampBoard quiet now, and *I'm away*.
 ### `HubSetup.swift` · 275
 Builds the Hub and wires it to the panel, the live view and the Dock.
 
-### `HubModel.swift` · 502
+### `HubModel.swift` · 569
 What the Hub needs from the rest of the app, handed in once (`HubDependencies`):
 the panel's view, where a transcript is read, the session's project and machine,
 the terminal that reaches a session and the live view that holds it, Move to
@@ -4415,7 +4422,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3587 cases
+## `LampBoardTests/` — 3590 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

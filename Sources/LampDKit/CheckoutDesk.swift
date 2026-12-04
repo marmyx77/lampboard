@@ -131,7 +131,11 @@ struct CheckoutDesk {
     func held(_ tx: StoreTransaction, _ run: Engine.Run, _ record: TaskRecord) throws -> String? {
         guard let team = record.team else { return nil }
         // A role lampd does not run by itself (D333, D404): what somebody starts by hand is theirs.
-        if try !tx.runsRoles(team.project), !WakeDesk.isDirector(paths, .init(project: team.project, role: team.role)), try !WakeDesk.wakes(tx, of: run.id, [.queued]).isEmpty {
+        // The project's first conversation is the person's own, as its first run is (J2): their words
+        // on it start its role's next run though the team's roles do not start by themselves. Every
+        // other brake (STOP, the project's stop, caps, quota) still holds it, elsewhere.
+        if try !tx.runsRoles(team.project), !WakeDesk.isDirector(paths, .init(project: team.project, role: team.role)), try !Self.firstConversation(tx, run, team),
+           try !WakeDesk.wakes(tx, of: run.id, [.queued]).isEmpty {
             return RecoveryDesk.notRun
         }
         for (item, _) in try Self.about(tx, run) {
@@ -139,6 +143,12 @@ struct CheckoutDesk {
             return "\(item) is in the hands of \(row.role.map { "\($0), " } ?? "")\(other)"
         }
         return nil
+    }
+
+    /// Whether a run is of a project's first conversation, its role's own: its execution is the task
+    /// lampd recorded as that interview, of the same project and role (never told by a name).
+    static func firstConversation(_ tx: StoreTransaction, _ run: Engine.Run, _ team: TaskRecord.TeamRef) throws -> Bool {
+        try !tx.query("SELECT 1 FROM interviews WHERE task = ? AND project = ? AND role = ?", [.text(run.execution), .text(team.project), .text(team.role)]).isEmpty
     }
 
     /// Why a run is not wanted any more: what it answers, what it is called, and how its

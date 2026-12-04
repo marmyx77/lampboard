@@ -146,7 +146,7 @@ struct HubInboxList: View {
                         HubListTomb(text: tomb, id: row.id) { feed.undoHide(row.id) }.id(section.id + "/" + row.id + "/tomb")
                     } else {
                         HubInboxRowView(line: feed.list.line(row, fresh: feed.isFresh(row)), title: row.title, id: row.id,
-                                        chosen: feed.chosen == row.id) { feed.choose(row.id) }
+                                        chosen: feed.chosen == row.id) { feed.press(row.id) }
                             .equatable().id(section.id + "/" + row.id)
                     }
                 }
