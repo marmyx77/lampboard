@@ -1,23 +1,23 @@
 # Code map
 
-~335,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~336,000 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  93,368 lines · 646 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    56,992 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  53,724 lines · 289 files   3591 cases, instantaneous
-  LampBoardE2E/    10,022 lines · 39 files   336 cases, the real binary
+  LampBoardCore/  93,479 lines · 646 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,123 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  53,836 lines · 289 files   3598 cases, instantaneous
+  LampBoardE2E/    10,059 lines · 39 files   338 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         54,768 lines · 424 files   lampd: the Linux machine's service
+  LampDKit/         54,822 lines · 424 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         56,533 lines · 226 files   lampd's suite, on Linux
+  LampDTests/         56,688 lines · 227 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -1385,7 +1385,7 @@ and the versioned wire the mod reads.
 
 ## `Bar/`
 
-### `CommandBar.swift` · 250
+### `CommandBar.swift` · 303
 The bar at the top of the wide panel (UX §2, D77), as logic: what was typed — text,
 `@name message`, `?question`, `/command` — and what it finds. Sessions by name first
 (exact, from the start, from a word, anywhere), then by what they say or are titled,
@@ -1847,7 +1847,7 @@ answer finished, failed on `failed` or an error, at rest otherwise; the query an
 the small body the probe sends are here, read by the same rule on both sides.
 `Tests/opencode/` holds the message fixtures.
 
-### `ProjectList.swift` · 123
+### `ProjectList.swift` · 152
 The projects attached to the Hub (D163): a folder on this Mac or on another
 machine, kept with or without a session; only an absolute folder on a machine
 ssh can be given. The list the Hub shows: the attached ones in their order, then
@@ -3807,7 +3807,7 @@ would stay, black.
 The column's foot (the mock's `.colfoot`): «⋯» with the panel's own menu, what keeps
 LampBoard quiet now, and *I'm away*.
 
-### `HubSetup.swift` · 275
+### `HubSetup.swift` · 317
 Builds the Hub and wires it to the panel, the live view and the Dock.
 
 ### `HubModel.swift` · 569
@@ -4427,7 +4427,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3591 cases
+## `LampBoardTests/` — 3598 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4717,7 +4717,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 336 cases
+## `LampBoardE2E/` — 338 cases
 
 | Suite | Covers |
 |---|---|
