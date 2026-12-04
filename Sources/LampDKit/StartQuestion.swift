@@ -85,9 +85,10 @@ public enum StartQuestion {
             return nil
         }
 
-        /// tmux's answer, or `nil`: no tmux here, no server, or no answer within two seconds.
+        /// tmux's answer, or `nil`: no tmux here, no server, or no answer within two seconds. `-u`: with
+        /// no UTF-8 locale (a service's, a container's) tmux writes a tab as «_», and no line would parse.
         private func tmux(_ arguments: [String]) -> String? {
-            guard let result = try? Command.run("/usr/bin/env", ["tmux"] + arguments, deadline: 2, capturingStandardError: false),
+            guard let result = try? Command.run("/usr/bin/env", ["tmux", "-u"] + arguments, deadline: 2, capturingStandardError: false),
                   result.succeeded else { return nil }
             return result.output
         }
