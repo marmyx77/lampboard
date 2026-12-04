@@ -96,22 +96,79 @@ public enum AcpRun {
         // The person's own Claude Code, the one the CLI engine runs: its version, its gate, its hooks.
         child["CLAUDE_CODE_EXECUTABLE"] = words.claude
         child["CLAUDE_AGENT_ACP_PROTOCOL"] = "v1"
+        // The folder the run was started in, by its name for the session; the bridge starts where
+        // this process is, never by that name again.
+        let folder: String
+        switch workingFolder() {
+        case .success(let named): folder = named
+        case .failure(let unnamed):
+            out.line(AcpRecord.startupFailure(unnamed.description))
+            return 2
+        }
         let tool = words.node ?? words.bridge
         let spawned: RunSpawn
         do {
-            spawned = try RunSpawn.start(tool, words.node == nil ? [] : [words.bridge], directory: FileManager.default.currentDirectoryPath,
-                                         environment: child, ownGroup: false)
+            spawned = try RunSpawn.start(tool, words.node == nil ? [] : [words.bridge], directory: nil, environment: child, ownGroup: false)
         } catch let failure as RunSpawn.Failure {
-            out.line(AcpRecord.startupFailure("\(tool) could not be started: \(String(cString: strerror(failure.code)))"))
+            out.line(AcpRecord.startupFailure(unstarted(tool, code: failure.code, in: folder)))
             return 2
         } catch {
-            out.line(AcpRecord.startupFailure("\(tool) could not be started: \(error)"))
+            out.line(AcpRecord.startupFailure("\(tool) could not be started in \(folder): \(error)"))
             return 2
         }
-        let driver = AcpDriver(channel: AcpChannel(input: spawned.input), plan: plan, servers: servers, out: out,
-                               folder: FileManager.default.currentDirectoryPath)
+        let driver = AcpDriver(channel: AcpChannel(input: spawned.input), plan: plan, servers: servers, out: out, folder: folder)
         let code = driver.run(spawned)
         return code
+    }
+}
+
+extension AcpRun {
+    /// Why the folder a run is in cannot be given to the bridge by name: said with the name its
+    /// process has for it, so that what is missing is the folder and never a program.
+    public struct Unnamed: Error, Equatable, CustomStringConvertible {
+        public var description: String
+    }
+
+    /// The folder this process is in, by name: what getcwd says, or, when it cannot say, where
+    /// `/proc` says this process is. A run masked by bubblewrap starts in its folder by its
+    /// descriptor (`--chdir /proc/self/fd/3`): the folder is then outside the new root's tree,
+    /// glibc's getcwd refuses its «(unreachable)/…», and Foundation says "".
+    public static func workingFolder() -> Result<String, Unnamed> {
+        folder(said: FileManager.default.currentDirectoryPath,
+               link: try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/cwd"), isHere: isHere)
+    }
+
+    /// - Parameters:
+    ///   - said: what getcwd says ("" when it cannot).
+    ///   - link: where `/proc/self/cwd` leads, nil without one.
+    ///   - isHere: whether a path is the very folder this process is in.
+    static func folder(said: String, link: String?, isHere: (String) -> Bool) -> Result<String, Unnamed> {
+        if said.hasPrefix("/"), isHere(said) { return .success(said) }
+        guard let link, link.hasPrefix("/") else {
+            return .failure(Unnamed(description: "the folder this run was started in cannot be named: its process is in a folder that has no path"))
+        }
+        let deleted = " (deleted)"
+        if link.hasSuffix(deleted), !isHere(link) {
+            return .failure(Unnamed(description: "the folder this run was started in, \(link.dropLast(deleted.count)), is no longer there"))
+        }
+        guard isHere(link) else {
+            return .failure(Unnamed(description: "the folder this run was started in cannot be named: \(link) is not the folder its process is in"))
+        }
+        return .success(link)
+    }
+
+    /// The same file as the folder this process is in.
+    static func isHere(_ path: String) -> Bool {
+        var named = stat(), here = stat()
+        return stat(path, &named) == 0 && stat(".", &here) == 0 && named.st_dev == here.st_dev && named.st_ino == here.st_ino
+    }
+
+    /// Why the bridge did not start, with what is there and what is not.
+    static func unstarted(_ tool: String, code: Int32, in folder: String) -> String {
+        let why = "\(tool) could not be started in \(folder): \(String(cString: strerror(code)))"
+        guard code == ENOENT else { return why }
+        guard FileManager.default.fileExists(atPath: tool) else { return why + " (\(tool) is not there)" }
+        return why + " (\(tool) is there: what is missing is what it needs to start, such as the interpreter its first line names)"
     }
 }
 
