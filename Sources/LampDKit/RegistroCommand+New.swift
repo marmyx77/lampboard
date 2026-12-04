@@ -174,6 +174,10 @@ extension RegistroCommand {
             guard let window = ItemWindow(text, zone: TimeZone.current.identifier) else { return "--not-between is HH:mm-HH:mm, and what it is in at most 40 characters" }
             item.notBetween = window
         }
+        if let who = o.value("acts") {
+            guard ItemActs.all.contains(who) else { return "--acts is \(ItemActs.all.joined(separator: " or ")): who acts on it" }
+            item.acts = who
+        }
         if let words = o.value("closes-when") {
             guard words.count <= 200 else { return "--closes-when is at most 200 characters" }
             item.closesWhen = words

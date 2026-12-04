@@ -75,14 +75,14 @@ public enum LampDArguments {
              values: ["kind", "project", "title", "role", "session", "account", "author", "detail", "identity", "idempotency", "deadline",
                       "option", "recommended", "only-you-option", "act", "seq", "via", "every", "waiting", "proposal", "id", "text",
                       "provider-message", "why", "step", "check", "link", "link-title", "if-nothing", "do", "ask-file", "estimate",
-                      "not-between", "option-detail", "suggest", "closes-when", "prior", "cause", "with", "rule", "request", "bundle"],
+                      "not-between", "option-detail", "suggest", "closes-when", "prior", "cause", "with", "rule", "request", "bundle", "acts"],
              repeated: ["with", "link", "link-title", "option", "only-you-option", "do", "ask-file", "option-detail"], flags: ["gesture", "verified"], freeText: true,
              usage: "item new --kind <k> --project <p> --title <t> [--role r] [--session id] [--account a] [--author a] [--detail d] "
                  + "[--identity k] [--idempotency k] [--deadline <date>|+<n>m] [--option id=label]… [--recommended id] [--only-you-option id]… "
                  + "[--act <json>] [--seq n] [--via v] [--every s] [--waiting reason] [--proposal <json>] [--id id] [--text t] "
                  + "[--provider-message m] [--gesture] [--verified] [--why w] [--step <command>] [--check <command>] "
                  + "[--link <https…>]… [--link-title t]… [--if-nothing w] [--do <step json>]… [--ask-file name]… [--estimate minutes] "
-                 + "[--not-between \"HH:mm-HH:mm what it is\"] [--option-detail id=words]… [--suggest project/role] [--closes-when w] [--prior item] [--cause item] [--with item[=\"to Vercel\"]]… [--rule <kind of work>] [--request <json>|-]\n"
+                 + "[--not-between \"HH:mm-HH:mm what it is\"] [--option-detail id=words]… [--suggest project/role] [--closes-when w] [--prior item] [--cause item] [--with item[=\"to Vercel\"]]… [--rule <kind of work>] [--request <json>|-] [--acts you|agent]\n"
                  + ItemFormat.examples),
         Verb(path: ["item", "probe"], values: ["project", "identity"], flags: ["ok", "fail", "error", "confirmed"],
              usage: "item probe --project p --identity k --ok|--fail [--confirmed]|--error"),

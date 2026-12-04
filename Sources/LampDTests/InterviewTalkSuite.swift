@@ -112,6 +112,25 @@ enum InterviewTalkSuite {
             t.expectEqual((try? d.wire(task))?.stage, .made)
             t.expectEqual(I.why { try d.say(task, "more", asker: .person) }, "the interview is closed")
         },
+        TestCase("its first task done, the wire says made with the files it handed over, though its role never closed the interview") { t in
+            // Real use, 4 December 2026: docs/proposta.md written, the card on «Creating what you approved» for ever.
+            let p = home()
+            guard let (d, task, _) = started(t, p) else { return }
+            _ = propose(d, task, key: "v1")
+            t.expectNil(I.why { _ = try d.choose(task, version: 1, rows: ["t1"], asker: .person) })
+            t.expectEqual((try? d.wire(task))?.stage, .making)
+            let folder = p.home + "/shop"
+            try? FileManager.default.createDirectory(atPath: folder + "/docs", withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: folder + "/docs/proposta.md", contents: Data("# Proposal\n".utf8))
+            let delivered = try? ProductDesk(paths: p).deliver(folder + "/docs/proposta.md", title: nil, summary: nil, item: task, folder: folder, run: nil,
+                                                               by: RequestAsker(isPerson: true), now: I.t0)
+            t.expect(delivered != nil, "delivered")
+            try? RegistroStore(paths: p).append([RegistroEvent(at: I.t0.addingTimeInterval(60), .resolved(item: task, by: "ceo", result: "docs/proposta.md written"))])
+            let wire = try? d.wire(task)
+            t.expectEqual(wire?.stage, .made, "done with its first task")
+            t.expectEqual(wire?.madeFiles.map(\.path), [folder + "/docs/proposta.md"], "\(String(describing: wire?.made)) \(String(describing: wire?.folder))")
+            t.expectEqual(wire?.madeCard.title, "Done")
+        },
         TestCase("no is no; said again it is the same; and over the Mac's link each verb is the same verb, refused to whoever is not the person") { t in
             let p = home()
             guard let (d, task, _) = started(t, p) else { return }

@@ -105,6 +105,18 @@ enum InterviewLinesSuite {
             t.expectEqual(lines.of(project: "shop", task: "first-shop-1").map(\.text), ["Shoes"])
             t.expectEqual(lines.of(project: "bakery", task: "first-bakery-1").count, 1, "and back again, its own are still there")
         },
+        TestCase("after Send the person's answers are theirs in the chat: each question with the option chosen, as lampd writes them on the task") { t in
+            // Real use, 4 December 2026: after «Send» the answers were nowhere in the chat.
+            var w = InterviewWire(task: "first-shop-1", project: "shop", role: "chief", way: .ask, words: nil, stage: .questions,
+                                  questions: [.init(id: "q1", text: "Who sells today?", options: ["The shops, by phone", "Nobody yet"]),
+                                              .init(id: "q2", text: "What must never happen?", options: ["A wrong allergen", "A late delivery", "Both"])],
+                                  answers: [:], skipped: false, version: nil, title: nil, text: nil, rows: [], chosen: [])
+            t.expectNil(w.answered, "nothing before Send")
+            (w.answers, w.stage) = (["q1": 0, "q2": 2], .open)
+            t.expectEqual(w.answered, "Who sells today? The shops, by phone\nWhat must never happen? Both")
+            (w.answers, w.skipped) = ([:], true)
+            t.expectEqual(w.answered, InterviewWire.skippedWords)
+        },
     ])
 }
 
@@ -118,6 +130,21 @@ enum InterviewCardSuite {
     }
 
     static let suite = TestSuite("First chat's card", [
+        TestCase("the work said yes to, done: «Done» with what it made, never «Creating … not here yet» for ever") { t in
+            // Real use, 4 December 2026: the proposal was written and the card still said «Creating what you approved».
+            var p = FirstTaskProposal(n: 1, kind: .checkbox, title: "Proposal", text: "x", options: [.init(id: "r1", label: "Proposal")], by: "chief", at: Date(timeIntervalSince1970: 0))
+            p.decision = .init(.accepted, by: .person, selected: ["r1"])
+            t.expectEqual(InterviewWire.stage(closed: false, asked: false, answered: false, latest: p), .making)
+            t.expectEqual(InterviewWire.stage(closed: false, asked: false, answered: false, latest: p, done: true), .made, "its first task done is enough")
+            var w = wire(.made, nil)
+            w.made = [.init(title: "docs/proposta.md", file: "docs/proposta.md")]
+            w.folder = "/home/you/shop"
+            t.expectEqual(w.madeCard.title, "Done")
+            t.expect(!w.madeCard.hint.contains("not here yet"), w.madeCard.hint)
+            t.expectEqual(w.madeFiles.map(\.path), ["/home/you/shop/docs/proposta.md"], "each file it made, to open")
+            t.expectEqual(wire(.making, nil).madeCard.title, "Creating what you approved")
+            t.expect(!wire(.making, nil).madeCard.hint.contains("not here yet"), "it says where what it makes will be")
+        },
         TestCase("J2: whatever lampd's reason, the held card says it in the person's words: no task ids, no lampd commands; the roles' switch is offered as a button") { t in
             let reasons = ["queued first-bakery-1a2b3c4d#2 waits: this team's roles do not start by themselves (lampd team roles on)",
                            "first-bakery-1a2b3c4d#2 waits: this team's roles do not start by themselves: lampd team roles on --project bakery",

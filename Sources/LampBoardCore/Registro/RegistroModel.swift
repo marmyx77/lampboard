@@ -215,6 +215,10 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     public var prior: ItemPrior?
     /// The agent offered first when nobody is on it: an id `GiveTarget` has.
     public var suggested: String?
+    /// Who acts on it, as its writer says: «you», the person; «agent», an agent. Unsaid, its place is
+    /// read as before. A watcher's «Who acts: <the person>» was only words, and the card sat in Waiting as
+    /// «somebody is on it» while a conversation of its project ran (real use, 4 December 2026).
+    public var acts: String?
     /// What is done in the same visit: other items, by id.
     public var related: [String]?
     /// What the visit is, by the other's id, in the words after «Same visit».
@@ -345,4 +349,11 @@ public struct WorkProduct: Codable, Sendable, Hashable {
         self.url = url
         self.title = title
     }
+}
+
+/// Who acts on an item, as its writer says (`lampd item new --acts`).
+public enum ItemActs {
+    public static let person = "you"
+    public static let agent = "agent"
+    public static let all = [person, agent]
 }

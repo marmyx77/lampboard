@@ -128,6 +128,8 @@ enum HubCraftE2ESuite {
                 a.expect(wait(4) { page() == "interview:first-bakery-0001" && iv()["stage"] as? String == "questions" }, "\(iv())")
                 _ = wish(["interview": ["answers": ["q1": 0, "q2": 2, "q3": 0], "press": "answer"]])
                 a.expect(wait(4) { iv()["stage"] as? String == "proposal" && iv()["version"] as? Int == 1 }, "\(iv())")
+                // After Send the answers are the person's message in the chat (real use, 4 December 2026).
+                a.expectEqual(iv()["answered"] as? String, "Who sells today? The shops, by phone\nWhat must never happen? Both\nHow much do you want to see? Only decisions")
                 _ = wish(["interview": ["change": "Somebody for the bakeries", "press": "change"]])
                 a.expect(wait(4) { iv()["version"] as? Int == 2 }, "\(iv())")
                 a.expectEqual(iv()["said"] as? [String], ["Somebody for the bakeries"])

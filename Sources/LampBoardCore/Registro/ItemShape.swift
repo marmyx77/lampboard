@@ -223,6 +223,8 @@ public struct ItemPlace: Codable, Sendable, Hashable {
         default: break
         }
         if entry.isWithAgent || withAgent { return ItemPlace(ask, .waiting, .agent, folded: folded) }
+        // Its writer says the person acts: theirs to do, whatever conversation of its project runs.
+        if entry.item.acts == ItemActs.person { return ItemPlace(.do, .todo, .do) }
         // Its agent answered the newer word, and asked nothing again.
         if historical { return ItemPlace(ask, .waiting, .agent, folded: true) }
         if ask == .know, inHand { return ItemPlace(ask, .waiting, .agent) }
