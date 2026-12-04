@@ -76,9 +76,9 @@ enum SecondRoundSuite {
                 func open() -> Int { m.registro().all.filter { $0.item.title == "a cannot start" && $0.isOpen }.count }
                 t.expectEqual(open(), 1, "said")
                 try? FileManager.default.createDirectory(atPath: p.home + "/gone", withIntermediateDirectories: true)
-                _ = m.executor.resume(id: "a", now: t0 + 10)
-                let again = m.executor.dispatchDue(now: t0 + 11, enabled: [])
-                t.expect(again.values.contains { if case .launched = $0 { return true } else { return false } }, "\(again)")
+                // Try again: the person's resume launches it at once.
+                let again = m.executor.resume(id: "a", now: t0 + 10)
+                t.expect({ if case .launched = again { return true } else { return false } }(), "\(again)")
                 _ = m.run(t0 + 20)
                 t.expectEqual(open(), 0, "it ran: the card that said it cannot start is closed")
             }

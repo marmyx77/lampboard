@@ -36,20 +36,16 @@ enum StartQuestionSuite {
         ["/usr/bin/tmux", "/usr/local/bin/tmux", "/opt/homebrew/bin/tmux"].first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    /// A tmux that starts its server, run with no pipe: the server keeps every descriptor it is
-    /// given, so a pipe read to its end (`Command.run`) would wait for the server, not the client.
-    static func started(_ tool: String, _ arguments: [String]) -> Int32? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tool)
-        process.arguments = arguments
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        let exited = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in exited.signal() }
-        guard (try? process.run()) != nil else { return nil }
-        guard exited.wait(timeout: .now() + 10) == .success else { process.terminate(); return nil }
-        return process.terminationStatus
+    /// A tmux that starts its server, its status and what it said. The server keeps every descriptor
+    /// it is given, and a pipe read to its end (`Command.run`) waits for the server, not the client:
+    /// python3 (in the suite's image) starts it with none but its own.
+    static func started(_ tool: String, _ arguments: [String]) -> (status: Int32?, said: String) {
+        let call = "import subprocess, sys; r = subprocess.run(sys.argv[1:], stdin=subprocess.DEVNULL, capture_output=True, close_fds=True, timeout=10); "
+            + "sys.stdout.write(r.stdout.decode() + r.stderr.decode()); sys.exit(r.returncode)"
+        do {
+            let result = try Command.run("/usr/bin/env", ["python3", "-c", call, tool] + arguments, deadline: 20, capturingStandardError: true)
+            return (result.status, result.output)
+        } catch { return (nil, "\(error)") }
     }
 
     static let suite = TestSuite("lampd: a start held on «Do you trust this folder?» is said", [
@@ -85,7 +81,7 @@ enum StartQuestionSuite {
             let made = started(tmux, ["-S", socket, "new-session", "-d", "-s", "squad", "-x", "150", "-y", "40", "-c", repo,
                                       "cat screen.txt; sleep 60"])
             defer { _ = started(tmux, ["-S", socket, "kill-server"]) }
-            t.expectEqual(made, 0, "tmux did not run")
+            t.expectEqual(made.status, 0, "tmux did not run: \(made.said)")
             var held: String?
             for _ in 0..<40 where held == nil {
                 held = StartQuestion.Look(configFile: config, socket: socket).held(repo)
