@@ -38,6 +38,8 @@ struct HubInterviewPage: View {
                                 .accessibilityIdentifier("hub.interview.greeting")
                         }
                     }
+                    // The person's answers to its questions, once sent: theirs, as the machine keeps them.
+                    if let answered = w?.answered { you(answered, nil).accessibilityIdentifier("hub.interview.answered") }
                     ForEach(Array(interview.said.enumerated()), id: \.offset) { _, line in you(line.text, line.at) }
                     if let w { card(w) } else { RecSkeleton(rows: 3) }
                 }
@@ -54,9 +56,9 @@ struct HubInterviewPage: View {
         .accessibilityIdentifier("hub.interview")
     }
 
-    private func you(_ text: String, _ at: Date) -> some View {
+    private func you(_ text: String, _ at: Date?) -> some View {
         VStack(alignment: .trailing, spacing: 2) {
-            Text(RecurringWords.time(at, zone: .current)).css(12).foregroundStyle(RecInk.faint)
+            if let at { Text(RecurringWords.time(at, zone: .current)).css(12).foregroundStyle(RecInk.faint) }
             Text(text).wraps(13.5).foregroundStyle(Color(hub: 0xE3EEF8)).padding(.horizontal, 12).padding(.vertical, 8)
                 .background(UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12, bottomTrailingRadius: 3, topTrailingRadius: 12).fill(HubPalette.accentSoft))
         }

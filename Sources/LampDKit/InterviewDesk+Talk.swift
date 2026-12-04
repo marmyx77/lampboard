@@ -95,14 +95,14 @@ extension InterviewDesk {
         }
         guard Set(answers.keys) == Set(open.questions.map(\.id)) else { throw Problem("those are not the questions asked") }
         try store.write { _ = try $0.query("UPDATE interviewQuestions SET answers = ?, answeredAt = ? WHERE task = ? AND n = ?", [.text(RoutineDesk.json(answers)), .text(EngineRowCodec.stamp($0.at)), .text(task), .int(Int64(open.n))]) }
-        try said(task, open.questions.compactMap { q in answers[q.id].flatMap { q.options.indices.contains($0) ? "\(q.text) \(q.options[$0])" : nil } }.joined(separator: "\n"), what: "answer")
+        try said(task, InterviewWire.answerText(open.questions, answers), what: "answer")
     }
 
     public func skip(_ task: String, asker: RoutineAsker) throws {
         _ = try person(task, asker)
         guard let open = try asked(task), open.answers == nil, !open.skipped else { throw Problem("no questions wait for an answer") }
         try store.write { _ = try $0.query("UPDATE interviewQuestions SET skipped = 1, answeredAt = ? WHERE task = ? AND n = ?", [.text(EngineRowCodec.stamp($0.at)), .text(task), .int(Int64(open.n))]) }
-        try said(task, "No questions: propose with what you have.", what: "answer")
+        try said(task, InterviewWire.skippedWords, what: "answer")
     }
 
     public func say(_ task: String, _ words: String, asker: RoutineAsker) throws {

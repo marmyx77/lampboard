@@ -113,7 +113,7 @@ final class HubInterview: ObservableObject {
 
     var report: [String: Any] {
         ["stage": wire?.stage.rawValue ?? NSNull(), "version": wire?.version ?? NSNull(), "rows": wire?.rows.map(\.name) ?? [], "picked": picked.sorted(),
-         "why": why ?? NSNull(), "asked": asked, "said": said.map(\.text)]
+         "why": why ?? NSNull(), "asked": asked, "said": said.map(\.text), "answered": wire?.answered ?? NSNull()]
     }
 }
 

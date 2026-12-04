@@ -105,6 +105,18 @@ enum InterviewLinesSuite {
             t.expectEqual(lines.of(project: "shop", task: "first-shop-1").map(\.text), ["Shoes"])
             t.expectEqual(lines.of(project: "bakery", task: "first-bakery-1").count, 1, "and back again, its own are still there")
         },
+        TestCase("after Send the person's answers are theirs in the chat: each question with the option chosen, as lampd writes them on the task") { t in
+            // Real use, 4 December 2026: after «Send» the answers were nowhere in the chat.
+            var w = InterviewWire(task: "first-shop-1", project: "shop", role: "chief", way: .ask, words: nil, stage: .questions,
+                                  questions: [.init(id: "q1", text: "Who sells today?", options: ["The shops, by phone", "Nobody yet"]),
+                                              .init(id: "q2", text: "What must never happen?", options: ["A wrong allergen", "A late delivery", "Both"])],
+                                  answers: [:], skipped: false, version: nil, title: nil, text: nil, rows: [], chosen: [])
+            t.expectNil(w.answered, "nothing before Send")
+            (w.answers, w.stage) = (["q1": 0, "q2": 2], .open)
+            t.expectEqual(w.answered, "Who sells today? The shops, by phone\nWhat must never happen? Both")
+            (w.answers, w.skipped) = ([:], true)
+            t.expectEqual(w.answered, InterviewWire.skippedWords)
+        },
     ])
 }
 

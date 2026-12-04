@@ -66,6 +66,22 @@ public struct InterviewWire: Codable, Sendable, Equatable {
     /// Where its role's run stands (J2): «reading» only while one is queued or going. Nil from a
     /// lampd that does not say it.
     public var run: InterviewRun?
+    /// The person's answers to the role's questions, as one message of theirs: nil before Send.
+    /// The chat shows it as theirs (real use, 4 December 2026: after Send it was nowhere).
+    public var answered: String? {
+        if skipped { return Self.skippedWords }
+        let text = Self.answerText(questions, answers)
+        return text.isEmpty ? nil : text
+    }
+
+    /// Each question with the option chosen, a line each: as lampd writes them on the task.
+    public static func answerText(_ questions: [Question], _ answers: [String: Int]) -> String {
+        questions.compactMap { q in answers[q.id].flatMap { q.options.indices.contains($0) ? "\(q.text) \(q.options[$0])" : nil } }.joined(separator: "\n")
+    }
+
+    /// What lampd writes on the task when the person skips the questions.
+    public static let skippedWords = "No questions: propose with what you have."
+
 
     public init(task: String, project: String, role: String, way: Way?, words: String?, stage: Stage, questions: [Question], answers: [String: Int], skipped: Bool,
                 version: Int?, title: String?, text: String?, rows: [Row], chosen: [String], hold: InterviewHold? = nil) {
