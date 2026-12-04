@@ -112,6 +112,20 @@ enum ProjectColumnSuite {
             t.expect(gained.standing.isEmpty, "with a session it is a group, drawn once")
         },
 
+        TestCase("A project taken from its machine is no heading: its team there has no role, only the problem of a folder that is gone") { t in
+            func team(roles: [String], problems: [String] = []) -> TeamLive {
+                TeamLive(project: "p", folder: "/srv/p", name: "p", mode: .flat, account: "default",
+                         roles: roles.map { TeamLive.Role(slug: $0, name: $0, agent: "claude", how: "") }, problems: problems, at: t0)
+            }
+            let gone = team(roles: [], problems: ["TEAM.md is missing"])
+            t.expect(ProjectColumn.stands(made: false, team: team(roles: ["chief"])), "a team that runs")
+            t.expect(ProjectColumn.stands(made: true, team: nil), "made here, no team yet")
+            t.expect(!ProjectColumn.stands(made: false, team: nil), "only attached: under «No session»")
+            t.expect(!ProjectColumn.stands(made: false, team: gone), "teams.json still names it, its folder is gone (projects detach)")
+            t.expect(!ProjectColumn.stands(made: true, team: gone), "made here, then taken away")
+            t.expect(ProjectColumn.stands(made: false, team: team(roles: ["chief"], problems: ["a skill is missing"])), "a team with a problem still runs")
+        },
+
         TestCase("A folder kept apart (LampMaster's) is no hidden project: nothing says «1 hidden project» for it") { t in
             let lights = state([session("lm", .idle, path: "/lm"), session("a", .working, path: "/p/a")])
             let options = ColumnOptions(hidden: ["/lm"])

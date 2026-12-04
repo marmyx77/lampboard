@@ -155,7 +155,7 @@ enum HubColumnData {
                                   directors: shared(model).directors,
                                   sight: { host in model.deps.store.remoteSight[host].map { $0.reachable ? .answers : .silent } ?? .unknown },
                                   // Made here, or with a team on its machine: a project, session or not.
-                                  stands: { $0.made || teams?.team($0.ref) != nil },
+                                  stands: { ProjectColumn.stands(made: $0.made, team: teams?.team($0.ref)?.live) },
                                   // LampMaster's folder has its own row: it is no hidden project.
                                   apart: [Workspace(path: LampMasterConductor.folder.path).key])
     }

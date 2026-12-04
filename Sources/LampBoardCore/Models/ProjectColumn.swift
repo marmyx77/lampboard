@@ -80,6 +80,15 @@ public enum ProjectColumn {
         public var hiddenCount: Int { hiddenRows.count + hiddenEmpty.count }
     }
 
+    /// Whether a project with no session is a heading all the same (`List.standing`): made in the
+    /// Hub, or with a team its machine runs. A team its machine reads nothing of — no role, only
+    /// problems: its folder or its files gone — is no reason, and takes a made one's away too: the
+    /// project was taken from that machine (Mac round, 04/12).
+    public static func stands(made: Bool, team: TeamLive?) -> Bool {
+        if let team, team.roles.isEmpty, !team.problems.isEmpty { return false }
+        return made || team?.roles.isEmpty == false
+    }
+
     /// - Parameters:
     ///   - stands: which projects with no session are headings all the same (`List.standing`).
     ///   - apart: `Workspace.key`s that are no project of the column (LampMaster's own folder,
