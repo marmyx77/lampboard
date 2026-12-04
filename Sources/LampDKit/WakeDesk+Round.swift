@@ -169,9 +169,9 @@ enum WakeRound {
     /// The person's words on a piece of work a role has: its role woken for them, once each,
     /// with them (theirs: an issue comment wakes its assignee).
     // theirs: server/src/services/issue-assignment-wakeup.ts at dadbc495
-    static func comments(_ tx: StoreTransaction, _ state: RegistroState, enabled: Set<String>) throws {
+    static func comments(_ tx: StoreTransaction, _ state: RegistroState, enabled: Set<String>, only: (Engine.Work) -> Bool = { _ in true }) throws {
         let rows = try tx.all(Engine.Work.self, where: "role IS NOT NULL AND state NOT IN ('done', 'cancelled', 'backlog')", order: "item")
-        for row in rows where enabled.contains(row.project) {
+        for row in rows where enabled.contains(row.project) && only(row) {
             guard let role = row.role, let entry = state[row.item] else { continue }
             for word in entry.thread where word.message.by == "you" && word.message.what == nil && !word.way.delivered && !word.way.unknown {
                 // A message's moment is kept to the second, the row's to the millisecond: one written in the
@@ -229,13 +229,13 @@ enum WakeRound {
 
     /// What waited for others, all of them ended: woken once for that state, whoever ended
     /// the last and however; later and later when its runs always fail.
-    static func dependencies(_ tx: StoreTransaction, enabled: Set<String>, automatic: Bool) throws {
+    static func dependencies(_ tx: StoreTransaction, enabled: Set<String>, automatic: Bool, only: (Engine.Work) -> Bool = { _ in true }) throws {
         let rows = try tx.all(Engine.Work.self, where: """
             role IS NOT NULL AND run IS NULL AND state IN ('blocked', 'todo', 'in_progress')
             AND EXISTS (SELECT 1 FROM workLinks l WHERE l.item = work.item AND l.kind = 'blocked_by')
             AND NOT EXISTS (SELECT 1 FROM workLinks l LEFT JOIN work w ON w.item = l.other WHERE l.item = work.item AND l.kind = 'blocked_by' AND coalesce(w.state, '') <> 'done')
             """, order: "updatedAt, item LIMIT \(DependencyWake.candidates)")
-        for row in rows where enabled.contains(row.project) {
+        for row in rows where enabled.contains(row.project) && only(row) {
             let blockers = try tx.blockers(of: row.item)
             let blockedAt = row.state == .blocked ? try tx.factDate(row.item, "blockedAt") : nil
             let changed = try tx.blockersChanged(row.item)
@@ -258,12 +258,12 @@ enum WakeRound {
 
     // MARK: E-W17
 
-    static func parents(_ tx: StoreTransaction, enabled: Set<String>, automatic: Bool) throws {
+    static func parents(_ tx: StoreTransaction, enabled: Set<String>, automatic: Bool, only: (Engine.Work) -> Bool = { _ in true }) throws {
         let rows = try tx.all(Engine.Work.self, where: """
             role IS NOT NULL AND state NOT IN ('done', 'cancelled', 'backlog') AND EXISTS (SELECT 1 FROM workLinks l WHERE l.other = work.item AND l.kind = 'child_of')
             AND NOT EXISTS (SELECT 1 FROM workLinks l JOIN work w ON w.item = l.item WHERE l.other = work.item AND l.kind = 'child_of' AND w.state NOT IN ('done', 'cancelled'))
             """, order: "item LIMIT \(DependencyWake.candidates)")
-        for row in rows where enabled.contains(row.project) {
+        for row in rows where enabled.contains(row.project) && only(row) {
             guard try tx.unresolvedBlockers(of: row.item).isEmpty else { continue }
             let parts = try tx.query("SELECT w.item AS item, w.state AS state, f.doneAt AS at FROM workLinks l JOIN work w ON w.item = l.item LEFT JOIN workFacts f ON f.item = w.item WHERE l.other = ? AND l.kind = 'child_of'",
                                      [.text(row.item)]).compactMap { r -> (item: String, state: WorkState, at: Date?)? in

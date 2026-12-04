@@ -1,6 +1,6 @@
 # Code map
 
-~334,500 lines of Swift across fourteen targets. For each file: what it contains, why
+~335,000 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         54,633 lines · 424 files   lampd: the Linux machine's service
+  LampDKit/         54,680 lines · 424 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         56,258 lines · 224 files   lampd's suite, on Linux
+  LampDTests/         56,400 lines · 225 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4838,7 +4838,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `CheckoutDesk+Queue.swift` | a queued run about a piece of work: its place in the line (E-Q4), whether it is still wanted (E-Q8, E-Q9), what a stop in line leaves (E-X4), what a reassignment ends (D338) |
 | `WakeDesk+Messages.swift` · `WorkCommand+Messages.swift` | what the person said and no run has read: edit, discard, order, now (D337) |
 | `WorkCommand.swift` · `+Role` | `lampd work`: session, timer, show, take, release, review, block, assign, depends, part; who may say each |
-| `InterviewDesk.swift` · `+Talk` · `+Run` · `+Hold` · `InterviewCommand.swift` · `InterviewLink.swift` · `InterviewRound.swift` | a project's first task (O03–O07, T-O14): its plan, proposals and the person's word; started as its role's piece of work with no wake of its own, and a second start the one still open (J7); what holds its run, and the team moved to another registered account so it goes on (J7); which run serves it (its own, or one woken about it) and what that run may do of the accepted scope though it is no director; its runs written by the Mac's link and started by the service, the executor on or off, the person's word and «Try again» starting the next one under every brake, with the Registro off too; a queued run lampd does not start said with lampd's reason (J2); the work of the person's yes given to a role lampd does not run by itself, its role woken for those wakes alone (J4) |
+| `InterviewDesk.swift` · `+Talk` · `+Run` · `+Hold` · `InterviewCommand.swift` · `InterviewLink.swift` · `InterviewRound.swift` | a project's first task (O03–O07, T-O14): its plan, proposals and the person's word; started as its role's piece of work with no wake of its own, and a second start the one still open (J7); what holds its run, and the team moved to another registered account so it goes on (J7); which run serves it (its own, or one woken about it) and what that run may do of the accepted scope though it is no director; its runs written by the Mac's link and started by the service, the executor on or off, the person's word and «Try again» starting the next one under every brake, with the Registro off too; a queued run lampd does not start said with lampd's reason (J2); the work of the person's yes given to a role lampd does not run by itself, its role woken for those wakes alone (J4); what the person's own work (the first task, the work of their yes) asks of such a role written with the executor off: their words on it, its parts ended, what it waited for ended (J2) |
 | `PersonsYes.swift` | the person's word a piece of work comes from (J4): the first task they gave a role, or a task made of a proposal; what a role makes under it comes back to them to look at, and its role may not close it alone; its wakes are admitted and its runs go though the team's roles do not start by themselves, under every other brake |
 | `InterviewInput.swift` · `InterviewDesk+Inbox.swift` | what `lampd interview ask` and `answer` read on standard input, the forms an agent writes taken and every refusal naming the shape with an example; the first conversations the Inbox puts in To do, waiting with no row that led to them (J2) |
 | `WakeDesk+Words.swift` · `+Round` | what a role reads when it is woken for its own work; the causes of a look — what waited, parents, stalls, comments, clocks — kept while its team's roles do not start (D335, D404), and the roles that are not directors |
@@ -4870,6 +4870,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `ChatOpenedLinkSuite` · `InterviewInputSuite` · `CrewQuotaSuite` | J2, on lampd: where talking goes while the first conversation is open, and its To do row; the shapes `interview ask` takes and the refusals that name them; the role page's quota hold found under the account's full key |
 | `InterviewRoundSuite` | J2: the first conversation's runs, written by the Mac's link and started by the service, its executor on or off |
 | `PersonsYesRunSuite` | J2/J4: flat team, roles off, no config.json: the yes's child made, assigned, its wake admitted, its run once, back to the person with the file; work of nobody's yes stays held automatic_off |
+| `FirstTaskWakesSuite` | J2: flat team, roles off, no config.json: the yes's child approved, the first task wakes its chief once for its parts ended and the chief resolves it; the person's «I already decided this» on it wakes the chief once; a role's own work of nobody's yes has nothing asked of it with the executor off |
 | `RestartCircuitSuite` | red 3's third shape: the machine killed hard mid-run, lampd started again, the role's queued runs start; real processes |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |
 | `TaskUnits.swift` · `ExecutorWindows.swift` | the transient unit and `systemd-run`; the account's windows for a task |

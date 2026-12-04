@@ -14,6 +14,7 @@ public enum InterviewRound {
     @discardableResult
     public static func run(_ paths: LampDPaths, executor: TaskExecutor, now: Date) -> [String: TaskExecutor.Outcome] {
         guard Store.exists(paths), let store = try? Store.open(paths) else { return [:] }
+        causes(paths, store, executor: executor, now: now)
         let open = (try? store.read { tx in
             try tx.query("SELECT task FROM interviews WHERE closedAt IS NULL ORDER BY createdAt").compactMap { $0["task"]?.text }
         }) ?? []
@@ -37,6 +38,32 @@ public enum InterviewRound {
         return out
     }
 
+    /// What the person's own work asks of a role lampd does not run by itself, written as the
+    /// waker writes it for a team it runs (J2, J4): the person's words on it (E-W2), all its parts
+    /// ended (E-W17), what it waited for ended (E-W16). Their own work is a project's first task and
+    /// what comes of their yes, read from lampd's records; nothing else is looked at here. Retries
+    /// off, a role whose last run on it failed is not woken by itself, as everywhere.
+    static func causes(_ paths: LampDPaths, _ store: Store, executor: TaskExecutor, now: Date) {
+        let teams = TeamsConfig.load(paths.teamsFile)
+        let enabled = Set(teams.projects.keys)
+        guard !enabled.isEmpty, (try? store.read { try !$0.query("SELECT 1 FROM work WHERE role IS NOT NULL LIMIT 1").isEmpty }) == true else { return }
+        let state = RegistroStore(paths: paths).state()
+        let automatic = executor.retriesOn(store)
+        var served: [WakeDesk.Scope: Bool] = [:]
+        func theirs(_ tx: StoreTransaction, _ row: Engine.Work) -> Bool {
+            guard let role = row.role else { return false }
+            let scope = WakeDesk.Scope(project: row.project, role: role)
+            // A role lampd runs by itself has these from its own round.
+            if served[scope] == nil { served[scope] = TeamCommand.executorRuns(paths, scope) || WakeDesk.isDirector(paths, scope) }
+            return served[scope] == false && PersonsYes.isPersons(tx, row.item, state: state)
+        }
+        _ = try? TaskLedger(paths: paths).transact(now: now) { tx in
+            try WakeRound.dependencies(tx, enabled: enabled, automatic: automatic) { theirs(tx, $0) }
+            try WakeRound.parents(tx, enabled: enabled, automatic: automatic) { theirs(tx, $0) }
+            try WakeRound.comments(tx, state, enabled: enabled) { theirs(tx, $0) }
+        }
+    }
+
     /// The work that comes of the person's yes (J4), given to a role lampd does not run by itself:
     /// its wake was admitted as theirs, and its role is woken for it here, as lampd wakes a role
     /// whose team runs, through the same pass, caps and brakes, for those wakes alone. Nothing
@@ -52,7 +79,7 @@ public enum InterviewRound {
             let state = RegistroStore(paths: paths).state()
             return try candidates.compactMap { scope in
                 guard try tx.openRuns(of: scope).isEmpty else { return nil }
-                let ids = Set(try WakeDesk.wakes(tx, scope, WakeDesk.waiting).filter { PersonsYes.wakes(tx, $0, state: state) }.map(\.id))
+                let ids = Set(try WakeDesk.wakes(tx, scope, WakeDesk.waiting).filter { serves(tx, $0, state: state) }.map(\.id))
                 return ids.isEmpty ? nil : (scope, ids)
             }
         }) ?? []
@@ -62,6 +89,13 @@ public enum InterviewRound {
                   case .started(let outcome) = waker.wake(project: scope.project, team: team, director: scope.role, only: { ids.contains($0.id) }, now: now) else { return nil }
             return (scope, outcome)
         }
+    }
+
+    /// The wakes served here: what comes of the person's yes, and the first task's that no run
+    /// carried yet. One a run carried and gave back is that run's: the person's «Try again» is its road.
+    static func serves(_ tx: StoreTransaction, _ wake: Engine.Wake, state: RegistroState) -> Bool {
+        guard let item = wake.item else { return false }
+        return PersonsYes.origin(tx, item, state: state) != nil || (wake.run == nil && PersonsYes.firstTask(tx, item))
     }
 
     enum Look: Equatable { case dispatch(String), resume }
