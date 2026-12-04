@@ -92,7 +92,7 @@ public struct InboxItem: Sendable {
         if here.opens, let session = facts?.session {
             if session.live || session.folder != nil { return ItemButton(.conversation, here.device == .phone ? "Conversation" : "Open conversation") }
         }
-        guard facts?.route?.kind == ItemRoute.State.none else { return nil }
+        guard facts?.route?.kind == ItemRoute.State.none, facts?.route?.gone != true else { return nil }
         if let open = openHere { return open }
         return here.startable ? ItemButton(.start, "Start one") : nil
     }
@@ -517,6 +517,9 @@ public struct InboxItem: Sendable {
         }
         guard let route = facts?.route else { return Goes(text: "Goes to \(facts?.ownerName ?? row.project).", tone: .plain, sends: true, writes: true) }
         switch route.kind {
+        case .none where route.gone == true:
+            return Goes(text: "\(row.project) is gone: \(route.why ?? "its folder is no longer there"). Nothing can start there: close this card.",
+                        tone: .no, sends: false, writes: false)
         case .live: return Goes(text: route.sentence, tone: .plain, sends: true, writes: true)
         case .rest, .wake:
             let starts = facts?.session?.folder != nil && here.startable

@@ -231,8 +231,21 @@ public struct ItemReach: Sendable {
 
     /// Where the person's words about an item go now: its own conversation; with
     /// none, its role's; with neither, the project's director's. An owner that is
-    /// gone passes to whoever its items passed to.
+    /// gone passes to whoever its items passed to. With nobody to write to and the
+    /// project's folder no longer here (a project taken away), that is said, and no
+    /// folder is named to start in (Mac round, 04/12).
     public func route(_ entry: RegistroState.Entry) -> ItemRoute {
+        var route = routed(entry)
+        guard route.kind == .none, let folder = folder(project: entry.item.owner.project, chain: entry.item.owner.chain) else { return route }
+        var directory: ObjCBool = false
+        guard !FileManager.default.fileExists(atPath: folder, isDirectory: &directory) || !directory.boolValue else { return route }
+        route.gone = true
+        route.folder = nil
+        route.why = "its folder \(folder) is no longer there"
+        return route
+    }
+
+    private func routed(_ entry: RegistroState.Entry) -> ItemRoute {
         let owner = entry.item.owner
         let project = owner.project
         // Sent elsewhere by the person, when it did not arrive; given, to who has it.

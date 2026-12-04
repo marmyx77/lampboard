@@ -29,6 +29,9 @@ public struct ItemRoute: Codable, Sendable, Hashable {
     /// A run of it is going now, though its conversation is not one the words reach at once
     /// (Mac round, 02/12): never said «not running» then.
     public var running: Bool?
+    /// For `none`: the project's folder is no longer on its machine (a project taken away):
+    /// nothing can be started there, and the item says so rather than offer «Start one».
+    public var gone: Bool?
 
     public init(_ state: State, name: String, session: String? = nil, folder: String? = nil, why: String? = nil) {
         self.state = state.rawValue

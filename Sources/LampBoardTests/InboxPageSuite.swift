@@ -313,6 +313,21 @@ enum InboxPageSuite {
             t.expectEqual(asked.projectInHeader, .sub, "a conversation's name, and its project beside it")
         },
 
+        TestCase("A project taken away: its card says its folder is gone, offers no start into it, and takes no words") { t in
+            var gone = ItemRoute(.none, name: "exit", why: "its folder /work/exit is no longer there")
+            gone.gone = true
+            let page = item(problem(), 35, "p", route: gone, targets: asleep)!
+            t.expectEqual(page.goes.text, "exit is gone: its folder /work/exit is no longer there. Nothing can start there: close this card.")
+            t.expectNil(page.goes.button, "no «Start one» into a folder that is not there")
+            t.expectNil(page.conversation, "nor in the header")
+            t.expectEqual(page.goes.writes, false, "words would go nowhere")
+            t.expectEqual(page.goes.sends, false)
+            // From the wire: an older machine's route says nothing of it.
+            let wire = try? JSONDecoder().decode(ItemRoute.self, from: JSONEncoder().encode(gone))
+            t.expectEqual(wire?.gone, true)
+            t.expectNil(try? JSONDecoder().decode(ItemRoute.self, from: Data(#"{"state":"none","name":"exit"}"#.utf8)).gone)
+        },
+
         TestCase("Nobody to write to, and a conversation of the project open: given to it, not another one started") { t in
             let open = [GiveTarget(id: "exit#s7", name: "conversation s7", live: true)]
             let page = item(problem(), 35, "p", route: nobody, targets: open)!

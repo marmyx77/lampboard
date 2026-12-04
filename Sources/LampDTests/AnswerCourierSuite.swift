@@ -283,7 +283,10 @@ enum AnswerCourierSuite {
         },
         TestCase("Where it goes is asked at that moment, and said the same by the page, show and the courier") { t in
             let h = home()
-            ItemDeskSuite.teams(h, session: nil)
+            // A folder that is there: one that is not is a project taken away, and is said so.
+            let shop = h.root + "/work/shop"
+            try? FileManager.default.createDirectory(atPath: shop, withIntermediateDirectories: true)
+            ItemDeskSuite.teams(h, session: nil, folder: shop)
             guard let lost = ItemDeskSuite.new(h, ["--kind", "question", "--project", "shop", "--role", "builder", "--title", "Which?"]),
                   let loose = ItemDeskSuite.new(h, ["--kind", "question", "--project", "blog", "--title", "Which?"]) else { return t.fail("not written") }
             func route(_ id: String) -> ItemRoute? {

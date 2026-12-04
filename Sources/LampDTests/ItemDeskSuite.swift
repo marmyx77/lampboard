@@ -29,9 +29,9 @@ enum ItemDeskSuite {
         return ""
     }
 
-    static func teams(_ home: A.Home, session: String? = A.session) {
+    static func teams(_ home: A.Home, session: String? = A.session, folder: String = "/work/shop") {
         try? LampDPaths.makeDirectory(home.paths.configDirectory)
-        let team = TeamsConfig(projects: ["shop": .init(mode: .org, director: "director", directorSession: session, folder: "/work/shop",
+        let team = TeamsConfig(projects: ["shop": .init(mode: .org, director: "director", directorSession: session, folder: folder,
                                                         roles: ["director", "builder"])])
         try? team.encoded().write(to: URL(fileURLWithPath: home.paths.teamsFile))
     }
@@ -196,6 +196,29 @@ enum ItemDeskSuite {
             let row = ItemReach.inbox(paths: h.paths, state: h.store.state(), now: t0 + 130, heartbeat: t0).rows.first { $0.id == id }
             t.expect(row?.facts?.thread?.last.map { $0.stage == ItemTrip.Stage.delivered.rawValue || $0.stage == ItemTrip.Stage.picked.rawValue } == true,
                      "\(String(describing: row?.facts?.thread?.last))")
+        },
+
+        TestCase("A project taken away: its card says its folder is gone, and names no folder to start in") { t in
+            let h = A.home()
+            let folder = h.root + "/work/libri"
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            guard let id = new(h, ["--kind", "question", "--project", "libri", "--title", "First task"]) else { return t.fail("not written") }
+            _ = try? ProjectsStore(paths: h.paths).attach(folder)
+            func route() -> ItemRoute? {
+                let state = h.store.state()
+                return state[id].map { ItemReach(paths: h.paths, state: state).route($0) }
+            }
+            t.expectEqual(route()?.folder, folder, "there: «Start one» starts in it")
+            t.expectNil(route()?.gone)
+            // The folder goes (moved to the Trash), the list may still name it.
+            try? FileManager.default.removeItem(atPath: folder)
+            t.expectEqual(route()?.kind, ItemRoute.State.none)
+            t.expectEqual(route()?.gone, true)
+            t.expectNil(route()?.folder, "no start into a folder that is not there")
+            t.expectEqual(route()?.why, "its folder \(folder) is no longer there")
+            // Detached as well: no folder is known any more, so nothing is said gone.
+            _ = try? ProjectsStore(paths: h.paths).detach(folder)
+            t.expectEqual(route()?.gone, nil, "nowhere known: nothing said gone")
         },
 
         TestCase("A project with a team keeps its director's route, and its folder is the team's") { t in
