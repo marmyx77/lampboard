@@ -1,23 +1,23 @@
 # Code map
 
-~336,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~337,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  93,741 lines · 646 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,401 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  54,116 lines · 289 files   3615 cases, instantaneous
-  LampBoardE2E/    10,167 lines · 39 files   342 cases, the real binary
+  LampBoardCore/  93,789 lines · 646 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,458 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  54,153 lines · 289 files   3617 cases, instantaneous
+  LampBoardE2E/    10,175 lines · 39 files   343 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         54,890 lines · 424 files   lampd: the Linux machine's service
+  LampDKit/         54,969 lines · 425 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         56,787 lines · 227 files   lampd's suite, on Linux
+  LampDTests/         56,851 lines · 227 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -172,7 +172,7 @@ The Hub's own rules for the panel's rows: what a gesture on a heading does, how 
 moves as the Hub shows it (the director first), which session shows the context's
 ring, the project's name, and where something dragged among what is drawn lands.
 
-### `ProjectColumn.swift` · 217
+### `ProjectColumn.swift` · 266
 The projects as headings (D195), for whichever surface draws them: which conversations
 are silent and fold, the lines under a heading and their order, the list (the groups, the
 ones whose machine cannot be checked, «No session», the hidden), what a heading says and
@@ -3928,7 +3928,7 @@ conversations, the director, each role with its lamp, state, way of running and
 what it spent), the legend, Add role and Change team…; what needs the person here
 and the FYI, as the Inbox's rows; the Rules card. Its report is what the tests read.
 
-### `HubColumnList.swift` · 347
+### `HubColumnList.swift` · 403
 The Hub's projects whole (D195, the mock's `.grp`, `.hiddenrow`, `.nosess`): the groups,
 the projects whose machine does not answer, the filter's note, the hidden ones' line,
 which lights up, and «No session · N» at the foot, folded and remembered. One place
@@ -4427,7 +4427,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3615 cases
+## `LampBoardTests/` — 3617 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4717,7 +4717,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 342 cases
+## `LampBoardE2E/` — 343 cases
 
 | Suite | Covers |
 |---|---|
@@ -4845,6 +4845,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `WakeDesk.swift` · `+Pass` · `+Read` · `+Shown` | the wakes of this machine: a cause written once, what holds it, the run that has it, what the run reads of it; the pass over a role's wakes; how they are shown, and `team-wakes.json` taken over |
 | `DeliveryDesk.swift` | the trip of each of the person's words (D246): the row, its lease and its fence, the proof that an agent has it, the wake that carries it. **Touching it** can say one answer twice to an agent at work, or lose it |
 | `TeamCommand+Wakes.swift` | `lampd team wake` · `done` · `log`, «Run now» |
+| `ProjectTmux.swift` | the tmux sessions the app opened in a removed project's folder, by the name it gives them, closed with the project (item 58) |
 | `TeamCommand+Roles.swift` · `RoleWake.swift` | `lampd team roles`: the person's word that a team's roles start by themselves, and lampd's engine on for it (D404); the door a routine's dispatch wakes a role's work by |
 | `TaskExecutor+Dispatch.swift` · `+Claim` · `+End` · `+Session` · `+Stop` | a queued run given to systemd, with every gate asked again; the unit's claim and what it reads; everything a run leaves, as one, and whether it is tried again; the session for the next; Stop |
 | `TaskExecutor+Retry.swift` · `RetryDesk.swift` | what was decided of a run's retry, in its end's own write; what is due; why a start waits: the caps, the limits, the brake (D315–D321), and the hour of a piece of work its role failed on, whatever woke it (E-W19). **Touching it** can start runs nobody asked for |
