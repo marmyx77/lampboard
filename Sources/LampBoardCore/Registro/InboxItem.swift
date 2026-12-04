@@ -223,7 +223,9 @@ public struct InboxItem: Sendable {
             let drop = cardDrop
             // An action's yes is the person's alone: never drawn as the agent's proposal (A-I30).
             let approves: Bool = { if case .approve = step { return true }; return false }()
-            return [Option(button: ItemButton(.step, step.label, small: step.small, style: .primary), key: "1", detail: step.small, proposed: drop && !approves, onlyYou: approves)]
+            let kind = row.kind.flatMap(ItemKind.init(rawValue:))
+            return [Option(button: ItemButton(.step, step.label(on: kind), small: step.small(on: kind), style: .primary), key: "1", detail: step.small(on: kind),
+                           proposed: drop && !approves, onlyYou: approves)]
                 + (drop ? [Option(button: ItemButton(.drop, step.dropLabel), key: "2", detail: nil, proposed: false, onlyYou: false)] : [])
         }
         guard isOpen, InboxSay.verb(.option, on: row, can: here.can) != nil else { return [] }

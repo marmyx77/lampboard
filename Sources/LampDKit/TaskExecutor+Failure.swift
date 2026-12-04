@@ -15,24 +15,30 @@ extension TaskExecutor {
         case .quota:
             return (why, parkItem(.init(kind: .quotaExhausted, reason: "the provider said the quota is spent", resumesAt: failure.resetsAt), record: record, now: now))
         case .modelNotFound, .configuration, .couldNotStart, .networkAction:
-            return (why, Self.edited(configuration(failure, record: record, now: now)))
+            // Its step the person's «Try again» from the Mac or the phone, sealed as lampd's own (D346).
+            return (why, CardProof(paths: paths).seal(Self.edited(configuration(failure, record: record, now: now))))
         default: return nil
         }
     }
 
     /// What the next try would fail on the same way (E-F13): one item of its role,
-    /// or of its task, with what is to be done; nothing is tried again.
+    /// or of its task, with what is to be done; nothing is tried again by itself. Its step
+    /// is `lampd task resume`, the person's «Try again» once it is put right; a command
+    /// that puts it right is said in its words, to run on that machine.
     private func configuration(_ failure: TaskFailure, record: TaskRecord, now: Date) -> RegistroItem {
         let who = record.team.map { "\($0.role)" } ?? "Task \(record.id)"
         let remedy = RunWords.remedy(failure, spec: record.spec)
         var item = RegistroItem(
             id: "setup-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .onlyYou, title: "\(who) cannot run: \(remedy.title)",
-            detail: "\(failure.detail). \(remedy.say) Nothing tries it again by itself: lampd task resume --id \(record.id) to go on.",
+            detail: "\(failure.detail). \(remedy.say)\(remedy.step.map { " On that machine: \($0)." } ?? "") Nothing tries it again by itself: once it is put right, «Try again» starts it again.",
             owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
             source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now, identityKey: Self.setupKey(record), gesture: true)
-        item.step = remedy.step
+        item.step = Self.resumeStep(record.id)
         return item
     }
+
+    /// The step that goes on with a task: `lampd task resume`, as a card's button runs it.
+    static func resumeStep(_ task: String) -> String { "lampd task resume --id \(task)" }
 
     static func setupKey(_ record: TaskRecord) -> String { "executor:setup:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id) }
 
@@ -81,12 +87,12 @@ extension TaskExecutor {
         let spent = tokens.map { " It had spent \($0.total) tokens." } ?? ""
         var item = Self.edited(RegistroItem(
             id: "failed-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: "\(who) ended and said nothing",
-            detail: "\(why).\(spent) It may have done its work, or part of it. Nothing starts it again by itself: lampd task resume --id \(record.id).",
+            detail: "\(why).\(spent) It may have done its work, or part of it. Nothing starts it again by itself: «Go on from there» does.",
             owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: TaskRunner.account(record.spec), author: "lampd",
             source: ItemSource(text: why, via: ItemSource.executor), createdAt: now,
             identityKey: Self.failedKey(record)))
         // «Go on from there»: the card's own step (A-A19).
-        item.step = "lampd task resume --id \(record.id)"
+        item.step = Self.resumeStep(record.id)
         // Sealed by lampd, or the card has no button and `item step` refuses it (D346, CardProof).
         return RegistroEvent(at: now, .created(CardProof(paths: paths).seal(item)))
     }

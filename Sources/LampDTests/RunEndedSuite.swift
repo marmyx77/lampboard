@@ -241,7 +241,9 @@ enum RunEndedSuite {
             t.expect(!FileManager.default.fileExists(atPath: p.home + "/nobody"), "and no empty account was made")
             t.expectEqual(ExecutorSuite.task(p, "c1")?.status, .suspended)
             t.expectEqual(setups().map(\.title), ["qa cannot run: the account's folder is not there"])
-            t.expectEqual(setups().first?.step, "CLAUDE_CONFIG_DIR='\(p.home)/nobody' claude /login")
+            // Its step is the person's «Try again» (`task resume`); what puts it right is said, to run on that machine.
+            t.expectEqual(setups().first?.step, "lampd task resume --id c1")
+            t.expect(setups().first?.detail?.contains("On that machine: CLAUDE_CONFIG_DIR='\(p.home)/nobody' claude /login.") == true, setups().first?.detail ?? "")
             for i in 2...4 { _ = start("c\(i)") { $0.configDir = p.home + "/nobody" } }
             t.expectEqual(setups().count, 1, "one of its role, however often")
             t.expectEqual(H.open(p, "executor:failed:").count, 0, "and no other says the same")

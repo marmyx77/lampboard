@@ -7,7 +7,8 @@ import Foundation
 import LampBoardCore
 
 /// `lampd role clear` (T-L20): a role in error put back to idle by the person. Its history
-/// stays: its runs, their logs, its conversation. Nothing is started by it.
+/// stays: its runs, their logs, its conversation. Nothing is started by it, but a task of the
+/// role held because its run could not start: that one goes on, as `lampd task resume`.
 ///
 /// - A role that ended, or is proposed and not answered, has no error to clear (exit 3).
 /// - One whose chain of managers is broken is told to mend it first (exit 3).
@@ -22,7 +23,7 @@ public enum RoleClear {
     }
 
     public static func run(paths: LampDPaths, project: String, role: String, caller: Caller, now: Date = Date(),
-                           alive: (Engine.Run) -> Bool = { RunIdentity($0)?.verdict() == .alive }) -> TeamCommand.Output {
+                           alive: (Engine.Run) -> Bool = { RunIdentity($0)?.verdict() == .alive }, executor: ItemDesk.Executor? = nil) -> TeamCommand.Output {
         if case .agent(let why) = caller { return .init(text: "clearing a role's error is the person's to do (\(why))", code: 2) }
         guard let team = CrewRead(paths: paths, now: now).team(project) else { return .init(text: "\(project) has no team in teams.json", code: 2) }
         guard let crew = team.roles.first(where: { $0.slug == role }) else { return .init(text: "\(role) is not a role of \(project)", code: 2) }
@@ -72,10 +73,29 @@ public enum RoleClear {
                     said.append("its last run \(run.id), cut short, is ended by you; its log stays")
                 }
             }
-            return .init(text: "\(project)/\(role): " + said.joined(separator: "; ") + ". It is idle; nothing was started.", code: 0)
+            return .init(text: "\(project)/\(role): " + said.joined(separator: "; ") + ". It is idle; " + goOn(paths, project: project, role: role, now: now, executor: executor) + ".", code: 0)
         } catch {
             return .init(text: "\(error)", code: 1)
         }
+    }
+
+    /// A task of the role held because its run could not start (E-F13): the open card of its
+    /// setup names it, sealed by lampd, and it is suspended still. Started again as `lampd task
+    /// resume` does at the person's word; else nothing is started.
+    static func goOn(_ paths: LampDPaths, project: String, role: String, now: Date, executor: ItemDesk.Executor?) -> String {
+        guard let task = heldAtStart(paths, project: project, role: role) else { return "nothing was started" }
+        guard let runner = (executor ?? ItemDesk.live(paths))() else { return CrewWords.heldNotStarted + ": no systemd-run on this machine" }
+        let done = runner.resume(id: task, now: now, byPerson: true)
+        return done.exitCode == 0 || done.exitCode == 3 ? "\(CrewWords.heldStarted) (\(task): \(done.line))" : "\(CrewWords.heldNotStarted): \(done.line)"
+    }
+
+    static func heldAtStart(_ paths: LampDPaths, project: String, role: String) -> String? {
+        let key = "executor:setup:\(project)/\(role)"
+        guard let entry = RegistroStore(paths: paths).state().all.first(where: { $0.isOpen && $0.item.identityKey == key }),
+              case .resume(let task)? = CardStep.of(entry.item), CardProof(paths: paths).holds(entry.item),
+              let record = (try? Store.open(paths).read { try $0.record(task) }) ?? nil,
+              record.status == .suspended, record.team?.project == project, record.team?.role == role else { return nil }
+        return task
     }
 
     /// The errors a role is in now.

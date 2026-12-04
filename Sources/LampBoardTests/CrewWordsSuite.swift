@@ -26,6 +26,13 @@ enum CrewWordsSuite {
     static func text(_ r: CrewRole) -> String { CrewWords.state(r, agent: "Claude Code", machine: "lab", clock: clock).text }
 
     static let suite = TestSuite("Team pages: what a role says", [
+        TestCase("«Clear error» says what lampd did: nothing started, or its task held at its start started again, or why it did not") { t in
+            t.expectEqual(CrewWords.cleared("shop/ceo: its error «x» is cleared. It is idle; nothing was started."), "Idle again. Nothing was started.")
+            t.expectEqual(CrewWords.cleared(nil), "Idle again. Nothing was started.")
+            t.expectEqual(CrewWords.cleared("shop/ceo: its error «x» is cleared. It is idle; \(CrewWords.heldStarted)."), "Idle again. Its task held at its start is started again.")
+            t.expectEqual(CrewWords.cleared("shop/ceo: its error «x» is cleared. It is idle; \(CrewWords.heldNotStarted): s1 is dropped."),
+                          "Idle again. Its task held at its start did not start again: s1 is dropped.")
+        },
 
         // J5: a held role's page said «Every wake of it became a run.»
         TestCase("J5: with no wake skipped, a held role says why nothing ran, and a free one that every wake ran") { t in

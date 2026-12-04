@@ -135,6 +135,20 @@ public enum CrewWords {
         return State(.idle, resting)
     }
 
+    /// What `lampd role clear` says when a task of the role, held because it could not start, is started again.
+    public static let heldStarted = "its task held at its start is started again"
+    /// What it says when that task did not start again, before why.
+    public static let heldNotStarted = "its task held at its start did not start again"
+
+    /// What the Hub says after «Clear error», from lampd's own words: nothing started, or the task
+    /// held at its start started again (or why not), as `lampd role clear` did it.
+    public static func cleared(_ words: String?) -> String {
+        guard let words else { return "Idle again. Nothing was started." }
+        if words.contains(heldStarted) { return "Idle again. Its task held at its start is started again." }
+        if let at = words.range(of: heldNotStarted) { return "Idle again. Its task held at its start did not start again" + words[at.upperBound...] }
+        return "Idle again. Nothing was started."
+    }
+
     /// Whether a role's page offers «Clear error»: an error that holds it (T-L20, Paperclip's
     /// clear-error), with no run of it going; a role that left or is only proposed has none.
     public static func clears(_ role: CrewRole) -> Bool {
