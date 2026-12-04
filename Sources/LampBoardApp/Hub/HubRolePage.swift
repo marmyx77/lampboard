@@ -170,7 +170,7 @@ struct HubRolePage: View {
                 Button("Run now") { act(c, .init(.wake, project: ref.name, role: slug), "\(c.role.name) is woken") }.disabled(!c.canAct || run != nil)
                 Button("Test it") { look.tab = .now; test(c) }.disabled(!c.canAct)
                 if CrewWords.clears(c.crew) {
-                    Button("Clear error") { act(c, .init(.clear, project: ref.name, role: slug), "Idle again. Nothing was started.") }.disabled(!c.canAct)
+                    Button("Clear error") { clear(c) }.disabled(!c.canAct)
                 }
                 Button("Duplicate") { act(c, .init(.duplicate, project: ref.name, role: slug), "A copy is being set up: it is on the chart, in no team yet") }.disabled(!c.canAct)
                 Button("Copy its instructions") { copy(c) }.disabled(!c.canAct)
@@ -212,6 +212,12 @@ struct HubRolePage: View {
     private func act(_ c: HubRoleContext, _ ask: CrewAsk, _ said: String? = nil) {
         guard let host = c.host else { return }
         Task { await crew.act(ask, host: host, said: said) }
+    }
+
+    /// «Clear error»: lampd's words say whether a task held at its start went on (T-L20, E-F13).
+    private func clear(_ c: HubRoleContext) {
+        guard let host = c.host else { return }
+        Task { if let answer = await crew.act(.init(.clear, project: ref.name, role: slug), host: host), answer.ok { crew.show(CrewWords.cleared(answer.words)) } }
     }
 
     private func pause(_ c: HubRoleContext) {

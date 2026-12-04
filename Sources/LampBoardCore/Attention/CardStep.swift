@@ -90,6 +90,17 @@ public enum CardStep: Equatable, Sendable {
         }
     }
 
+    /// Its words on a card of this kind: a task held because it could not start (E-F13) is the
+    /// person's to put right, and «Try again» starts it, as `lampd task resume`.
+    public func label(on kind: ItemKind?) -> String { heldAtStart(kind) ? "Try again" : label }
+
+    public func small(on kind: ItemKind?) -> String? { heldAtStart(kind) ? "Starts it again, as it is set up now" : small }
+
+    private func heldAtStart(_ kind: ItemKind?) -> Bool {
+        if case .resume = self, kind == .onlyYou { return true }
+        return false
+    }
+
     /// The mock's line under it; none under «Try now».
     public var small: String? {
         switch self {

@@ -8,8 +8,8 @@ enum CardStepPageSuite {
     typealias R = RegistroSuite
     static let can = Set(RegistroInboxJSON.can)
 
-    static func page(_ step: String?, author: String = "lampd", via: String = ItemSource.executor, can: Set<String> = can, proven: Bool = true) -> InboxItem? {
-        var item = RegistroItem(id: "c", kind: .problem, title: "Search index failed 3 times", owner: ItemOwner(project: "docs-site", role: "docs"), account: "-",
+    static func page(_ step: String?, kind: ItemKind = .problem, author: String = "lampd", via: String = ItemSource.executor, can: Set<String> = can, proven: Bool = true) -> InboxItem? {
+        var item = RegistroItem(id: "c", kind: kind, title: "Search index failed 3 times", owner: ItemOwner(project: "docs-site", role: "docs"), account: "-",
                                 author: author, source: ItemSource(text: "out of memory", via: via), createdAt: R.at(0))
         item.step = step
         let inbox = RegistroInbox(state: RegistroState(events: [RegistroEvent(at: R.at(0), .created(item))]), context: .init(now: R.at(20), heartbeat: R.at(20), proven: { _ in proven }))
@@ -43,6 +43,10 @@ enum CardStepPageSuite {
             t.expectEqual(retry?.options.first?.button.act, .step)
             t.expectEqual(retry?.options.last?.button.act, .drop)
             t.expectEqual(page("lampd task resume --id t1")?.options.map(\.button.title), ["Go on from there", "Drop it"])
+            // A task held because it could not start (E-F13): the person's card says «Try again», never a command to type.
+            t.expectEqual(page("lampd task resume --id t1", kind: .onlyYou)?.options.map { [$0.button.title, $0.detail ?? ""] },
+                          [["Try again", "Starts it again, as it is set up now"], ["Drop it", ""]])
+            t.expectEqual(page("lampd task resume --id t1", kind: .onlyYou)?.steps.count, 0, "not a command to copy")
             t.expectEqual(page("lampd task retry --id t1", can: can.subtracting(["drop"]))?.options.map { [$0.button.title, $0.proposed ? "*" : ""] },
                           [["Try once more", ""]], "an older lampd: the step alone")
             t.expect(retry?.actions.contains { $0.act == .step } == false, "once")

@@ -63,7 +63,10 @@ struct AttentionDesk {
     // theirs: server/src/services/attention.ts#agent_error_alert at dadbc495
     func roleErrors(_ store: Store, _ state: RegistroState, now: Date) -> [RegistroEvent] {
         let roles = (try? store.read { try $0.all(Engine.Role.self) }) ?? []
-        let erring = Dictionary(uniqueKeysWithValues: roles.compactMap { role in role.error.map { (Self.rolePrefix + role.id, (role, $0)) } })
+        // A role whose setup card is open has that card: «Try again» there goes on (E-F13), one card for one cause.
+        let setup = "executor:setup:"
+        let held = Set(state.all.compactMap { $0.isOpen ? $0.item.identityKey : nil }.filter { $0.hasPrefix(setup) }.map { Self.rolePrefix + $0.dropFirst(setup.count) })
+        let erring = Dictionary(uniqueKeysWithValues: roles.compactMap { role in role.error.map { (Self.rolePrefix + role.id, (role, $0)) } }.filter { !held.contains($0.0) })
         var out: [RegistroEvent] = []
         let open = state.all.filter { $0.isOpen && ($0.item.identityKey?.hasPrefix(Self.rolePrefix) ?? false) }
         for entry in open {

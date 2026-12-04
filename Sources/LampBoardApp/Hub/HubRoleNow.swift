@@ -19,7 +19,7 @@ struct HubRoleNow: View {
             if let unsure = context.page?.unsure { cut(unsure) }
             holds
             if let page = context.page { HubRoleWakes(page: page) }
-            HubRoleTest(look: look, crew: crew, context: context, again: testAgain, clear: { act(.init(.clear, project: project, role: slug), "Idle again. Nothing was started.") })
+            HubRoleTest(look: look, crew: crew, context: context, again: testAgain, clear: clearIt)
             run
             line
             HubRoleWatches(crew: crew, context: context)
@@ -56,7 +56,7 @@ struct HubRoleNow: View {
         }
         // In error after a run that failed (T-L20): the person's word puts it back to idle.
         if role.state == .ready, let error = role.error, CrewWords.clears(role) {
-            CrewNote(look: .warn, icon: .know, title: "In error: " + error, text: "Clear error puts it back to idle and starts nothing; its runs and their logs stay.") {
+            CrewNote(look: .warn, icon: .know, title: "In error: " + error, text: "Clear error puts it back to idle; its runs and their logs stay. A task of it held because it could not start is started again; nothing else is.") {
                 clearError
             }
             .accessibilityIdentifier("hub.role.inError")
@@ -84,10 +84,15 @@ struct HubRoleNow: View {
         }
     }
 
-    /// Its error back to idle (T-L20): nothing is started, what it did is kept.
+    /// Its error back to idle (T-L20): what it did is kept; a task held at its start goes on, as lampd says.
     private var clearError: some View {
-        Button("Clear error") { act(.init(.clear, project: project, role: slug), "Idle again. Nothing was started.") }
+        Button("Clear error") { clearIt() }
             .crew(.plain, .small).disabled(!context.canAct).accessibilityIdentifier("hub.role.clear")
+    }
+
+    private func clearIt() {
+        guard let host = context.host else { return }
+        Task { if let answer = await crew.act(.init(.clear, project: project, role: slug), host: host), answer.ok { crew.show(CrewWords.cleared(answer.words)) } }
     }
 
     // MARK: - What holds it

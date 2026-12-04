@@ -233,6 +233,7 @@ let suites: [TestSuite] = [
     CrewSuite.suite,
     RoleClearSuite.suite,
     RoleClearSuite.settled,
+    HeldAtStartSuite.suite,
     RoleModelSuite.suite,
     RoleProgramSuite.suite,
     CodexHomeSuite.suite,
