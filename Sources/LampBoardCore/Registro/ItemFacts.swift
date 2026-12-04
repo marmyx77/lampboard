@@ -137,6 +137,8 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var prior: ItemPrior?
     public var signals: [ItemSignal]?
     public var suggested: String?
+    /// Who acts, as its writer said (`ItemActs`).
+    public var acts: String?
     /// The items done in the same visit: told by either, none of them done.
     public var related: [String]?
     /// The addresses after `link`.
@@ -346,6 +348,7 @@ extension ItemFacts {
             facts.slots = item.slots
             facts.prior = item.prior
             facts.suggested = item.suggested
+            facts.acts = item.acts
             facts.closesWhen = item.closesWhen
             facts.format = item.lacks
         }

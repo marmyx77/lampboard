@@ -120,7 +120,11 @@ public struct ItemPage: Sendable, Equatable {
     /// Somebody is on it: its owner's conversation is running, or it was given to
     /// an agent. Only then is there nothing for the person to do; with nobody on
     /// it, a broken thing stays broken until they look.
-    static func isInHand(_ facts: ItemFacts?) -> Bool { facts?.session?.live == true || facts?.givenTo != nil }
+    /// Never when its writer said the person acts and nobody was given it.
+    static func isInHand(_ facts: ItemFacts?) -> Bool {
+        if facts?.givenTo != nil { return true }
+        return facts?.acts != ItemActs.person && facts?.session?.live == true
+    }
 
     public init(_ row: RegistroInboxJSON.RowPayload, now: Date, device: Device = .mac, calendar: Calendar = .current) {
         let words = ItemWords(now: now, calendar: calendar)
