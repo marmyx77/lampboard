@@ -93,6 +93,20 @@ enum ProjectColumnSuite {
             t.expect(gained.noSession.isEmpty, "no longer at the foot")
         },
 
+        TestCase("Item 57: a team a machine keeps for a project in no line of the column is loose, to be forgotten; one with a line is not") { t in
+            func team(_ name: String, _ folder: String) -> TeamLive {
+                TeamLive(project: name, folder: folder, name: name, mode: .org, director: "chief", account: "default", roles: [], at: Date(timeIntervalSince1970: 0))
+            }
+            let nodes = ["box": TeamsWire([team("shop", "/srv/shop"), team("prova-squadra", "/srv/prova-squadra")]),
+                         "far": TeamsWire([team("shop", "/srv/shop")])]
+            let entries = [entry("/srv/shop", host: "box"), entry("/srv/prova-squadra"), entry("/srv/other", host: "box", sessions: ["s1"])]
+            t.expectEqual(ProjectColumn.loose(nodes, entries: entries).map { "\($0.host) \($0.project)" }, ["box prova-squadra", "far shop"],
+                          "the same folder on this Mac, or on another machine, is not that machine's project")
+            t.expectEqual(ProjectColumn.loose(["test": TeamsWire([team("shop", "/srv/shop")])], entries: [entry("/srv/shop")], anyHost: ["test"]), [],
+                          "the tests' machine stands for any")
+            t.expectEqual(ProjectColumn.loose([:], entries: entries), [])
+        },
+
         TestCase("Right after launch, a machine not asked yet draws no heading of its folders: they are being checked, then settle") { t in
             // Mac round, 04/12 (item 45): every folder of the node was a heading for under a minute.
             let entries = [entry("/p/here"), entry("/srv/a", host: "node"), entry("/srv/b", host: "node"), entry("/srv/c", host: "mac2")]

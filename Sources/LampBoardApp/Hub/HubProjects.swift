@@ -159,6 +159,7 @@ enum HubColumnData {
                                   stands: { ProjectColumn.stands(made: $0.made, team: teams?.team($0.ref)?.live) },
                                   // LampMaster's folder has its own row: it is no hidden project.
                                   apart: [Workspace(path: LampMasterConductor.folder.path).key])
+            .with(loose: ProjectColumn.loose(teams?.nodes ?? [:], entries: HubProjectsSection.entries(model: model), anyHost: AppConfig.isUsingHomeOverride ? ["test"] : []))
     }
 
     /// What is the same for every project of one drawing, read once: the preferences and the
@@ -333,5 +334,14 @@ struct HubResumeSheet: View {
         .padding(18)
         .frame(width: 460)
         .task { items = await load() }
+    }
+}
+
+extension ProjectColumn.List {
+    /// The list with the loose teams of the machines (item 57).
+    func with(loose: [ProjectColumn.LooseTeam]) -> Self {
+        var out = self
+        out.loose = loose
+        return out
     }
 }

@@ -78,8 +78,32 @@ public enum ProjectColumn {
         public let hiddenEmpty: [ProjectList.Entry]
         /// How many conversations the filter folds that would have a line without it.
         public let filteredOut: Int
+        /// Teams a machine still keeps for a project that is not in the column (`loose`).
+        public var loose: [LooseTeam] = []
 
         public var hiddenCount: Int { hiddenRows.count + hiddenEmpty.count }
+    }
+
+    /// A team a machine keeps whose project is in no line of the column.
+    public struct LooseTeam: Equatable, Sendable, Identifiable {
+        public let project: String
+        public let host: String
+        public let folder: String
+        public var id: String { host + "\u{1F}" + project }
+        public init(project: String, host: String, folder: String) { self.project = project; self.host = host; self.folder = folder }
+    }
+
+    /// The teams of the machines whose project is no entry of the column: removed before Remove
+    /// forgot its team, or taken out of Projects some other way. The app is the only place left
+    /// to forget them from (real use, 4 December 2026, item 57: prova-squadra stayed in teams.json).
+    /// - Parameter anyHost: machines whose teams stand for a folder on any machine (the tests' «test»).
+    public static func loose(_ nodes: [String: TeamsWire], entries: [ProjectList.Entry], anyHost: Set<String> = []) -> [LooseTeam] {
+        let kept = Set(entries.map { ProjectList.key(path: $0.path, host: $0.host) }), paths = Set(entries.map(\.path))
+        return nodes.keys.sorted().flatMap { host in
+            (nodes[host]?.teams ?? []).filter { anyHost.contains(host) ? !paths.contains($0.folder) : !kept.contains(ProjectList.key(path: $0.folder, host: host)) }
+                .sorted { $0.project < $1.project }
+                .map { LooseTeam(project: $0.project, host: host, folder: $0.folder) }
+        }
     }
 
     /// Whether a project with no session is a heading all the same (`List.standing`): made in the
