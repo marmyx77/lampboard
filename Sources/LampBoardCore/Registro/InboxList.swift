@@ -272,12 +272,13 @@ public struct InboxList: Sendable {
     /// An answer with nobody to send it to: kept on its machine for whoever asked, as Paperclip keeps
     /// an answer, and never «did not arrive» (Mac round, 01/12/2026).
     public static func kept(_ row: Row) -> Bool { row.group == .stuck && row.facts?.route?.kind == ItemRoute.State.none }
-    /// What Waiting lists: its rows, those the machines count past them, and the stopped work it
-    /// lists once asked, by the machines' count or by what came, whichever is more (A-U08).
+    /// What Waiting lists: its rows and the stopped work that came with its page (A-U08). What the
+    /// machines only count is not listed, so it is not counted: «Waiting 579» over 19 rows meant
+    /// nothing to the person (real use, 4 December 2026).
     public var waitingCount: Int {
         let ids = Set(rows.map(\.id))
         let listed = pages.filter { $0.view == .blocked && !ids.contains($0.id) }.count
-        return rows.filter { view($0) == .waiting }.count + uncarried + max(blocked, listed)
+        return rows.filter { view($0) == .waiting }.count + listed
     }
 
     public var tabs: [Tab] {

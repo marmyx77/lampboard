@@ -9,6 +9,8 @@ import SwiftUI
 @MainActor
 struct HubInboxHands {
     var open: (URL) -> Void = { _ in }
+    /// A file a run made, read where it is and opened (machine, its folder, its path).
+    var openMade: (_ host: String?, _ folder: String, _ path: String) -> Void = { _, _, _ in }
     /// The conversation shown at the centre, opened from the item; false when this
     /// Mac has no row for it.
     var show: (_ from: RegistroInboxJSON.RowPayload, _ session: String) -> Bool = { _, _ in false }

@@ -302,8 +302,12 @@ enum MenusSuite {
             t.expectEqual(RemoveProjectQuestion.title("shop"), "Remove “shop” from Projects?")
             t.expectEqual(RemoveProjectQuestion.message(hasTeam: false),
                           "Its conversations go on and its folder stays. Its items stay in the Inbox.")
-            t.expect(RemoveProjectQuestion.message(hasTeam: true).hasSuffix("Its team stays as it is: to hold it, Stop this team… first."),
-                     "a team goes on")
+            // Removing a project of a machine is one gesture (real use, 4 December 2026): what goes and what stays, said once,
+            // and never «Stop this team first».
+            let forgets = RemoveProjectQuestion.message(host: "node")
+            t.expect(forgets.contains("Its team on node stops and is forgotten") && forgets.contains("its open items leave the Inbox"), forgets)
+            t.expect(forgets.contains("Its folder stays on node: nothing in it is deleted."), forgets)
+            t.expect(!forgets.contains("Stop this team"), forgets)
             t.expectEqual(ForgetQuestion.disconnect("devmachine").title, "Disconnect devmachine?")
             t.expectEqual(ForgetQuestion.forget(machine: "devmachine").title, "Forget devmachine?")
             t.expectEqual(ForgetQuestion.forget(device: "Phone").title, "Forget “Phone”?")

@@ -359,6 +359,7 @@ extension TeamCommand {
         case .stop: return stop(paths: paths, project: action.project, now: now)
         case .resume: return resume(paths: paths, project: action.project, now: now)
         case .wake: return queueWake(paths: paths, project: action.project, role: action.role, now: now)
+        case .forget: return forget(paths: paths, project: action.project, now: now)
         case .rolesResume:
             return RoleCommand.resumeAll(paths: paths, project: action.project, environment: ProcessInfo.processInfo.environment, caller: .person)
         case .rolePause, .roleResume, .roleRetry, .roleEnd:
@@ -373,6 +374,24 @@ extension TeamCommand {
     public static func stop(paths: LampDPaths, project: String, now: Date) -> Output {
         do { try RegistroSwitches(paths: paths).setStopped(project: project, true) } catch { return Output(text: "\(error)", code: 1) }
         return Output(text: "\(project) is stopped: nothing new starts there; a turn already running is not interrupted. lampd resume --project \(project) to go on.", code: 0)
+    }
+
+    /// The project removed from the person's projects, from the Mac (real use, 4 December 2026: it took three gestures
+    /// and left the stopped team and its cards): its team stopped and forgotten in teams.json, its open items closed as
+    /// put away by the person, and it leaves this machine's list. Its folder and what is in it stay.
+    public static func forget(paths: LampDPaths, project: String, now: Date) -> Output {
+        do {
+            try RegistroSwitches(paths: paths).setStopped(project: project, true)
+            let folder = try updateTeams(paths) { $0.projects.removeValue(forKey: project)?.folder }
+            let store = RegistroStore(paths: paths)
+            let open = store.state().all.filter { ($0.isOpen || $0.isPending) && $0.item.owner.project == project }
+            try store.append(open.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .archived, by: "you")) })
+            let projects = ProjectsStore(paths: paths)
+            for kept in projects.list() where kept.path == folder || (kept.path as NSString).lastPathComponent == project { _ = try projects.detach(kept.path) }
+            return Output(text: "\(project) removed: its team stopped and forgotten, \(open.count) open item\(open.count == 1 ? "" : "s") closed; its folder stays", code: 0)
+        } catch {
+            return Output(text: "\(error)", code: 1)
+        }
     }
 
     /// `lampd resume --project p`: its passed deadlines get a new one first, then its STOP goes.

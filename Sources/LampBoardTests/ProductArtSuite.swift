@@ -47,6 +47,16 @@ enum ProductArtSuite {
     static func file(_ id: String = sum, _ author: ProductFiles.Attached.Author? = .agent, words: Bool = false) -> ProductFiles.Attached { .init(id: id, author: author, isInWords: words) }
 
     static let suite = TestSuite("what a product looks like", [
+        TestCase("a file an agent delivered opens from its card: where it is on its machine travels with it, never only its name") { t in
+            // Real use, 4 December 2026: proposta.md on a linked machine could not be opened from the Mac, a click only selected its name.
+            let made = ItemReview.Product(row(.document, title: "proposta.md", path: "docs/proposta.md"))
+            let line = InboxItem.line(made)
+            t.expectNil(line.link, "no address of the web")
+            t.expectEqual(line.opens.map { "\($0.folder) \($0.path)" }, "/w/shop docs/proposta.md")
+            let data = try? JSONEncoder().encode(made)
+            t.expectEqual(data.flatMap { try? JSONDecoder().decode(ItemReview.Product.self, from: $0) }?.path, "docs/proposta.md", "it travels")
+            t.expectNil(InboxItem.line(ItemReview.Product(row(.previewUrl, title: "site", path: nil, url: "https://example.com"))).opens, "a link has no file")
+        },
 
         // theirs: ui/src/components/artifacts/v1/kinds.test.ts › treatmentOf › prints media that has a preview and falls back when it has none
         // theirs: ui/src/components/artifacts/v1/kinds.test.ts › treatmentOf › previews a document whose text is known and shows the sheet otherwise

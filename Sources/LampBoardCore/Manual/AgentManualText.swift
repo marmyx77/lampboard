@@ -352,6 +352,8 @@ An item's page offers the person a way forward. Write it, do not describe it:
 - `--estimate <minutes>`, `--not-between "15:00-22:00 after the final"`, `--closes-when "<words>"`,
   `--suggest <project/role>` (who could take it), `--option-detail id="<what it does>"`.
 - `--cause <item>`: another sign of an open item's cause. It becomes a signal of that item.
+- `--acts you|agent`: who acts on it. `you` puts it in the person's To do even while a conversation
+  of its project runs; written only as prose («Who acts: …»), it stays in Waiting.
 
 A title is at most ten words. `lampd item new --help` has an example per kind. What an item
 lacks is said when it is written, and `itemFormat: enforce` in `config.json` refuses it.
