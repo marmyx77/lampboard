@@ -40,6 +40,8 @@ extension TaskExecutor {
     /// The step that goes on with a task: `lampd task resume`, as a card's button runs it.
     static func resumeStep(_ task: String) -> String { "lampd task resume --id \(task)" }
 
+    /// The card of a start lampd refused (its folder was not there, say).
+    static func startKey(_ record: TaskRecord) -> String { "\(project(record)):start:\(record.id)" }
     static func setupKey(_ record: TaskRecord) -> String { "executor:setup:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id) }
 
     /// Another adapter says a category: a quota with no reset is the person's (E-F8).
@@ -62,7 +64,8 @@ extension TaskExecutor {
             let keys = Set(open.compactMap(\.item.identityKey))
             // The role's card of this piece of work, and the role's own of no piece (A-A16).
             return Array(Set([account, own, Self.failedKey(record, role: true)])).sorted().filter { keys.contains($0) }.map { RegistroEvent(at: now, .probe(identityKey: $0, ok: true)) }
-                + open.filter { $0.item.identityKey == Self.setupKey(record) }.map { RegistroEvent(at: now, .resolved(item: $0.item.id, by: "lampd", result: "It ran")) }
+                // And the card that said it cannot start, once a Try again let it run (row 51).
+                + open.filter { [Self.setupKey(record), Self.startKey(record)].contains($0.item.identityKey) }.map { RegistroEvent(at: now, .resolved(item: $0.item.id, by: "lampd", result: "It ran")) }
         }
         guard failed, let failure = result.failure else { return [] }
         let unnamed = failure.code == .unclassified
