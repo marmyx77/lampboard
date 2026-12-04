@@ -51,8 +51,10 @@ public enum InterviewRound {
         // The person's words in a project's chat with its top role (J4): written as the waker writes
         // them for a team it runs, once each by their key, whoever looks first.
         let state = RegistroStore(paths: paths).state()
-        if !WakeRound.chatWords(state, teams: teams, enabled: enabled, now: now).isEmpty {
-            _ = try? TaskLedger(paths: paths).transact(now: now) { tx in try WakeRound.chats(tx, state, teams: teams, enabled: enabled) }
+        // The pictures sent with the words, by where they are kept here: the role opens them (row 47).
+        let pictures = WakeRound.kept(paths)
+        if !WakeRound.chatWords(state, teams: teams, enabled: enabled, now: now, pictures: pictures).isEmpty {
+            _ = try? TaskLedger(paths: paths).transact(now: now) { tx in try WakeRound.chats(tx, state, teams: teams, enabled: enabled, pictures: pictures) }
         }
         guard (try? store.read { try !$0.query("SELECT 1 FROM work WHERE role IS NOT NULL LIMIT 1").isEmpty }) == true else { return }
         let automatic = executor.retriesOn(store)
@@ -67,7 +69,7 @@ public enum InterviewRound {
         _ = try? TaskLedger(paths: paths).transact(now: now) { tx in
             try WakeRound.dependencies(tx, enabled: enabled, automatic: automatic) { theirs(tx, $0) }
             try WakeRound.parents(tx, enabled: enabled, automatic: automatic) { theirs(tx, $0) }
-            try WakeRound.comments(tx, state, enabled: enabled) { theirs(tx, $0) }
+            try WakeRound.comments(tx, state, enabled: enabled, pictures: pictures) { theirs(tx, $0) }
         }
     }
 

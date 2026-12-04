@@ -69,7 +69,7 @@ extension WakeDesk {
             return "- " + text
         }
         if !why.isEmpty { parts.append(why.joined(separator: "\n")) }
-        let words = wakes.compactMap { wake in Self.words(wake).map { WakeWords.Message(id: wake.id, by: wake.actor, at: wake.requestedAt, text: $0) } }
+        let words = wakes.compactMap { wake in Self.said(wake).map { WakeWords.Message(id: wake.id, by: wake.actor, at: wake.requestedAt, text: $0) } }
         if !words.isEmpty { parts.append("Said to you:\n" + WakeWords.render(words, more: read).joined(separator: "\n")) }
         if !lines.isEmpty { parts.append(Untrusted.quoted(WakeWords.cut(lines.joined(separator: "\n"), WakeWords.descriptionChars, more: read))) }
         // A manager with what its reports passed up to it (T-C15): its word on each, as the director gives it.

@@ -20,14 +20,15 @@ extension TeamWaker {
         let state = RegistroStore(paths: paths).state()
         // Nothing of it is asked of a store with no work and no clock.
         let gifts = WakeRound.gifts(paths, state, enabled: enabled)
-        let chats = WakeRound.chatWords(state, teams: teams, enabled: enabled, now: now)
+        let pictures = WakeRound.kept(paths)
+        let chats = WakeRound.chatWords(state, teams: teams, enabled: enabled, now: now, pictures: pictures)
         let due = (try? store.read { try !gifts.isEmpty || !chats.isEmpty || WakeRound.isNeeded($0, state, automatic: automatic, now: now) }) ?? false
         if due {
             // What a role's clock carries in: its standing checks (T-R18), read before the write.
             let standing = WakeRound.standing(paths, store)
             _ = try? TaskLedger(paths: paths).transact(now: now) { tx in
                 try WakeRound.given(tx, gifts, state, automatic: automatic)
-                try WakeRound.causes(tx, state, teams: teams, enabled: enabled, automatic: automatic, standing: standing)
+                try WakeRound.causes(tx, state, teams: teams, enabled: enabled, automatic: automatic, standing: standing, pictures: pictures)
             }
         }
         let scopes = (try? store.read { try WakeRound.waiting($0) }) ?? []
@@ -102,14 +103,14 @@ enum WakeRound {
     }
 
     static func causes(_ tx: StoreTransaction, _ state: RegistroState, teams: TeamsConfig, enabled: Set<String>, automatic: Bool,
-                       standing: [String: String] = [:]) throws {
+                       standing: [String: String] = [:], pictures: (String, ItemMessage) -> [String] = { _, _ in [] }) throws {
         try CheckoutDesk.follow(tx, state)
         try letGo(tx, all: automatic)
         try dependencies(tx, enabled: enabled, automatic: automatic)
         try parents(tx, enabled: enabled, automatic: automatic)
         try stalls(tx, enabled: enabled, automatic: automatic)
-        try comments(tx, state, enabled: enabled)
-        try chats(tx, state, teams: teams, enabled: enabled)
+        try comments(tx, state, enabled: enabled, pictures: pictures)
+        try chats(tx, state, teams: teams, enabled: enabled, pictures: pictures)
         try timers(tx, teams: teams, enabled: enabled, standing: standing)
     }
 
@@ -169,7 +170,8 @@ enum WakeRound {
     /// The person's words on a piece of work a role has: its role woken for them, once each,
     /// with them (theirs: an issue comment wakes its assignee).
     // theirs: server/src/services/issue-assignment-wakeup.ts at dadbc495
-    static func comments(_ tx: StoreTransaction, _ state: RegistroState, enabled: Set<String>, only: (Engine.Work) -> Bool = { _ in true }) throws {
+    static func comments(_ tx: StoreTransaction, _ state: RegistroState, enabled: Set<String>,
+                         pictures: (String, ItemMessage) -> [String] = { _, _ in [] }, only: (Engine.Work) -> Bool = { _ in true }) throws {
         let rows = try tx.all(Engine.Work.self, where: "role IS NOT NULL AND state NOT IN ('done', 'cancelled', 'backlog')", order: "item")
         for row in rows where enabled.contains(row.project) && only(row) {
             guard let role = row.role, let entry = state[row.item] else { continue }
@@ -179,9 +181,10 @@ enum WakeRound {
                 let given = Date(timeIntervalSince1970: (row.createdAt.timeIntervalSince1970).rounded(.down))
                 guard tx.at.timeIntervalSince(word.message.at) <= RegistroState.answerWindow, word.message.at >= given else { continue }
                 let text = word.message.text.trimmed
-                guard !text.isEmpty else { continue }
+                let shown = pictures(row.item, word.message)
+                guard !text.isEmpty || !shown.isEmpty else { continue }
                 let wake = WakeDesk.make(.init(project: row.project, role: role), .commented, source: .onDemand, item: row.item,
-                                         payload: .object(["text": .string(text), "message": .string(word.message.id)]),
+                                         payload: payload(text, message: word.message.id, pictures: shown),
                                          by: .person, "you", key: "commented:\(row.item):\(word.message.id)", at: tx.at)
                 _ = try WakeDesk.request(tx, wake)
             }
@@ -193,20 +196,38 @@ enum WakeRound {
     /// and never work, so no work row brings them (theirs: the chat is an issue of its own, and a
     /// comment on it wakes its assignee).
     // theirs: server/src/services/issue-assignment-wakeup.ts at dadbc495
-    static func chats(_ tx: StoreTransaction, _ state: RegistroState, teams: TeamsConfig, enabled: Set<String>) throws {
-        for word in chatWords(state, teams: teams, enabled: enabled, now: tx.at) {
+    static func chats(_ tx: StoreTransaction, _ state: RegistroState, teams: TeamsConfig, enabled: Set<String>,
+                      pictures: (String, ItemMessage) -> [String] = { _, _ in [] }) throws {
+        for word in chatWords(state, teams: teams, enabled: enabled, now: tx.at, pictures: pictures) {
             let wake = WakeDesk.make(.init(project: word.project, role: word.role), .commented, source: .onDemand, item: word.item,
-                                     payload: .object(["text": .string(word.text), "message": .string(word.message)]),
+                                     payload: payload(word.text, message: word.message, pictures: word.pictures),
                                      by: .person, "you", key: "commented:\(word.item):\(word.message)", at: tx.at)
             _ = try WakeDesk.request(tx, wake)
         }
     }
 
-    struct ChatWord: Equatable { var project, role, item, message, text: String }
+    struct ChatWord: Equatable {
+        var project, role, item, message, text: String
+        var pictures: [String] = []
+    }
+
+    /// The pictures sent with a message, by where they are kept on this machine (row 47).
+    static func kept(_ paths: LampDPaths) -> (String, ItemMessage) -> [String] {
+        let files = ItemFiles(paths: paths)
+        return { item, message in (message.files ?? []).compactMap { files.path(item: item, file: $0.id) } }
+    }
+
+    /// A comment's wake payload: the words, the message, and the paths of the pictures sent with it (row 47).
+    static func payload(_ text: String, message: String, pictures: [String]) -> Engine.JSON {
+        var fields: [String: Engine.JSON] = ["text": .string(text), "message": .string(message)]
+        if !pictures.isEmpty { fields["pictures"] = .array(pictures.map(Engine.JSON.string)) }
+        return .object(fields)
+    }
 
     /// The person's words in the chats of the teams on the round that nothing has carried yet, each
     /// to the role the chat's item answers to now: the one its page names.
-    static func chatWords(_ state: RegistroState, teams: TeamsConfig, enabled: Set<String>, now: Date) -> [ChatWord] {
+    static func chatWords(_ state: RegistroState, teams: TeamsConfig, enabled: Set<String>, now: Date,
+                          pictures: (String, ItemMessage) -> [String] = { _, _ in [] }) -> [ChatWord] {
         enabled.sorted().flatMap { project -> [ChatWord] in
             let item = ChatDesk.item(project)
             guard let entry = state[item], entry.item.owner.project == project, let team = teams.projects[project],
@@ -215,7 +236,9 @@ enum WakeRound {
                 guard word.message.by == "you", word.message.what == nil, !word.way.delivered, !word.way.unknown,
                       now.timeIntervalSince(word.message.at) <= RegistroState.answerWindow else { return nil }
                 let text = word.message.text.trimmed
-                return text.isEmpty ? nil : ChatWord(project: project, role: role, item: item, message: word.message.id, text: text)
+                let shown = pictures(item, word.message)
+                return text.isEmpty && shown.isEmpty ? nil
+                    : ChatWord(project: project, role: role, item: item, message: word.message.id, text: text, pictures: shown)
             }
         }
     }

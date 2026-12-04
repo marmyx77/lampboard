@@ -116,7 +116,21 @@ public struct WakeDesk {
     /// The words a wake brings, when somebody wrote them.
     static func words(_ wake: Engine.Wake) -> String? {
         guard case .object(let fields)? = wake.payload, case .string(let text)? = fields["text"] else { return nil }
-        return text.trimmed.nilIfEmpty
+        return text.trimmed.nilIfEmpty ?? (pictures(wake).isEmpty ? nil : "(pictures, no words)")
+    }
+
+    /// What a run reads of a wake's words: the words, and where the pictures sent with them are
+    /// (row 47: a picture sent in a chat was kept and said delivered, and the role read only the words).
+    static func said(_ wake: Engine.Wake) -> String? {
+        let pictures = Self.pictures(wake)
+        guard !pictures.isEmpty else { return words(wake) }
+        return (words(wake).map { $0 + "\n" } ?? "") + "Pictures the person sent with it (open each file to see it): " + pictures.joined(separator: ", ")
+    }
+
+    /// The pictures a wake carries, by their paths on this machine.
+    static func pictures(_ wake: Engine.Wake) -> [String] {
+        guard case .object(let fields)? = wake.payload, case .array(let list)? = fields["pictures"] else { return [] }
+        return list.compactMap { if case .string(let path) = $0 { return path } else { return nil } }
     }
 
     static func pending(_ wake: Engine.Wake) -> WakeBrake.Pending {
