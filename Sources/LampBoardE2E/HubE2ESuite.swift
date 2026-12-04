@@ -263,6 +263,26 @@ enum HubE2ESuite {
                 a.expect(wait(30) { row() == nil }, "closed: its tmux session gone, its row goes")
             },
 
+            TestCase("a past conversation found in the field is taken up in the Hub, in its folder: no command to paste") { a in
+                guard ready() else { return a.fail("no instance") }
+                let closed = "d1e2f3a4-3333-4aaa-8bbb-000000000003"
+                let lines = [
+                    #"{"type":"user","uuid":"c1","sessionId":"\#(closed)","timestamp":"2026-10-10T08:00:00.000Z","cwd":"\#(project)","origin":{"kind":"human"},"message":{"role":"user","content":"Write the carbonara recipe card."}}"#,
+                    #"{"type":"custom-title","customTitle":"Carbonara card"}"#,
+                ]
+                try? (lines.joined(separator: "\n") + "\n").write(to: transcript(closed), atomically: true, encoding: .utf8)
+                func entries() -> [String] { report()["askEntries"] as? [String] ?? [] }
+                // The index reads the transcripts every thirty seconds.
+                a.expect(wait(75) {
+                    _ = files(#"{"ask":{"text":"carbonara"}}"#)
+                    return entries().contains { $0.hasPrefix("Carbonara card") }
+                }, "found: \(entries())")
+                a.expectEqual(files(#"{"ask":{"text":"carbonara","choose":"found:\#(closed)"}}"#), 204)
+                a.expect(wait(10) { tmuxCalls().contains("--resume \(closed)") }, "taken up in tmux: \(tmuxCalls().suffix(400))")
+                a.expect(!((report()["answer"] as? String) ?? "").contains("paste in a terminal"), "no command to paste: \(report()["answer"] ?? "")")
+                a.expectEqual(entries(), [], "the field closed")
+            },
+
             TestCase("a conversation a process holds is not taken up again: one writer") { a in
                 guard ready() else { return a.fail("no instance") }
                 a.expectEqual(files(#"{"resume":{"id":"\#(working)","folder":"\#(project)"}}"#), 204)

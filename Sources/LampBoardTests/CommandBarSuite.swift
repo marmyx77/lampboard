@@ -161,6 +161,17 @@ enum CommandBarSuite {
             t.expectEqual(CommandBar.results(for: CommandBar.parse("zzz"), rows: rows, now: t0, lampMasterEnabled: true, projects: projects), [])
         },
 
+        TestCase("A past conversation found in the field is taken up in the Hub, in its folder; a command to paste only when no folder is known") { t in
+            let id = "bae41ee6-1dcb-4484-b530-aea5aec7b980"
+            t.expectEqual(CommandBar.reach(sessionId: id, open: true, cwd: "/home/dev/prova-squadra"), .open, "a row: opened")
+            t.expectEqual(CommandBar.reach(sessionId: id, open: false, cwd: "/home/dev/prova-squadra"), .resume(folder: "/home/dev/prova-squadra"))
+            t.expectEqual(CommandBar.reach(sessionId: id, open: false, cwd: nil), .command, "nowhere to start it")
+            t.expectEqual(CommandBar.reach(sessionId: id, open: false, cwd: ""), .command)
+            t.expectEqual(CommandBar.reach(sessionId: id, open: false, cwd: "prova-squadra"), .command, "not a folder's whole path")
+            t.expectEqual(CommandBar.reach(sessionId: id, open: false, cwd: "/home/dev/a\nb"), .command, "a line break in a folder is nobody's")
+            t.expectEqual(CommandBar.reach(sessionId: "x; rm -rf ~", open: false, cwd: "/home/dev/p"), .command, "an id of no session's shape is not started")
+        },
+
         TestCase("? goes to LampMaster, or says it is off") { t in
             let on = CommandBar.results(for: .ask("who renamed slots"), rows: rows, now: t0, lampMasterEnabled: true)
             t.expectEqual(on.first?.kind, .ask)

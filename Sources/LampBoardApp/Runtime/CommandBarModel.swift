@@ -165,7 +165,10 @@ final class CommandBarModel: ObservableObject {
         case .conversation:
             guard let id = result.sessionId else { return }
             let hit = found.first { $0.sessionId == id }
-            answer = onConversation(id, hit?.cwd, hit?.host)
+            let said = onConversation(id, hit?.cwd, hit?.host)
+            // Nothing to say: it was taken up where it shows, and the bar closes as for a session.
+            guard !said.isEmpty else { return clear() }
+            answer = said
             onLayoutChange()
         case .askSession:
             guard sendingEnabled, let id = result.sessionId, !asking,

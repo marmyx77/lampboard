@@ -26,9 +26,19 @@ final class HubAskModel: ObservableObject {
         bar.onOpenSession = { [weak model] id in model?.openConversation(id) }
         let elsewhere = bar.onConversation
         bar.onConversation = { [weak model] id, cwd, host in
-            guard let model, model.deps.store.state.session(named: id) != nil else { return elsewhere(id, cwd, host) }
-            model.openConversation(id)
-            return "Opened."
+            guard let model else { return elsewhere(id, cwd, host) }
+            switch CommandBar.reach(sessionId: id, open: model.deps.store.state.session(named: id) != nil, cwd: cwd) {
+            case .open:
+                model.openConversation(id)
+                return "Opened."
+            case .resume(let folder):
+                // Taken up here, as «Resume a past conversation» does: no command to paste. The
+                // bar closes, and the conversation comes up at the centre.
+                model.resumeSession(id, folder: folder, host: host)
+                return ""
+            case .command:
+                return elsewhere(id, cwd, host)
+            }
         }
         // A project found by its name opens its page, a new one with no session too.
         bar.onOpenProject = { [weak model] p in model?.openProject(HubProjectRef(root: p.root, host: p.host)) }

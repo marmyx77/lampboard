@@ -174,6 +174,23 @@ public enum CommandBar {
         }
     }
 
+    /// How a conversation found by the field is reached in the Hub: opened, when it has a row; else
+    /// taken up again in its folder, as «Resume a past conversation» does; else, with no folder
+    /// known, the command a person pastes.
+    public enum Reach: Equatable, Sendable {
+        case open
+        case resume(folder: String)
+        case command
+    }
+
+    public static func reach(sessionId: String, open: Bool, cwd: String?) -> Reach {
+        if open { return .open }
+        // Started as a command: an id of a session's shape, a whole path with no control character.
+        guard ModReport.isSessionId(sessionId), let cwd, cwd.hasPrefix("/"),
+              cwd.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }) else { return .command }
+        return .resume(folder: cwd)
+    }
+
     static let askNeedsMod = "Its session needs the LampBoard helper 1.5.0: restart it after the update"
 
     /// `@name ?question`: each session found, asked without disturbing it
