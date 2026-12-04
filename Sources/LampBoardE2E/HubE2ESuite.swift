@@ -272,10 +272,12 @@ enum HubE2ESuite {
                 ]
                 try? (lines.joined(separator: "\n") + "\n").write(to: transcript(closed), atomically: true, encoding: .utf8)
                 func entries() -> [String] { report()["askEntries"] as? [String] ?? [] }
-                // The index reads the transcripts every thirty seconds.
-                a.expect(wait(75) {
+                // Indexed now, as `lampboard search` does, not at the next thirty-second pass; the words
+                // typed once and left to settle: typed again they restart the search they wait for.
+                _ = app.runCommand(["search", "carbonara"])
+                a.expect(wait(60) {
                     _ = files(#"{"ask":{"text":"carbonara"}}"#)
-                    return entries().contains { $0.hasPrefix("Carbonara card") }
+                    return wait(3) { entries().contains { $0.hasPrefix("Carbonara card") } }
                 }, "found: \(entries())")
                 a.expectEqual(files(#"{"ask":{"text":"carbonara","choose":"found:\#(closed)"}}"#), 204)
                 a.expect(wait(10) { tmuxCalls().contains("--resume \(closed)") }, "taken up in tmux: \(tmuxCalls().suffix(400))")
