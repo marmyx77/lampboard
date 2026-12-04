@@ -131,6 +131,8 @@ struct HubAskRow: View {
                         .onKeyPress(.downArrow) { ask.move(1); return .handled }
                         .onKeyPress(.upArrow) { ask.move(-1); return .handled }
                         .onKeyPress(.escape) { bar.clear(); focused = false; return .handled }
+                        // The field editor takes Escape as «cancel» before a key press is seen.
+                        .onExitCommand { bar.clear(); focused = false }
                         .accessibilityIdentifier("hub.ask")
                     // `kbd`: 10.5 points, a frame one point wide and two at the bottom.
                     Text("⌘K").css(10.5).foregroundStyle(HubPalette.muted)
@@ -159,7 +161,12 @@ struct HubAskRow: View {
             .padding(10)
             // ⌘K: into the field, from anywhere in the Hub.
             Button("") { model.revealSidebar?(); focused = true }.keyboardShortcut("k", modifiers: .command).opacity(0).frame(width: 0, height: 0)
-            if !ask.entries.isEmpty { results }
+            if !ask.entries.isEmpty {
+                results
+                // Escape closes the list wherever the keys are: the field, the column, the centre (item 63).
+                Button("") { bar.clear(); focused = false }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            }
         }
         .onChange(of: focused) { _, on in if on { bar.focus() } else { bar.blurred() } }
     }
