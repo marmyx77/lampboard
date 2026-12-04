@@ -303,7 +303,10 @@ public struct RegistroInbox: Sendable {
         }
         if let closed = entry.closed {
             if entry.isPending { return }
-            let person = entry.settledBy == "you" || entry.closedBy == "you" || [.answered, .undone, .archived].contains(closed.reason)
+            // Settled by the person from a device (`item approve` from the Mac writes its name) is theirs too, as the
+            // card's «settled by» reads it: left in To do it was a «Nobody is on it» the header never counted.
+            let device = entry.closedBy.map { if case .person = ItemActor($0) { return true } else { return false } } ?? false
+            let person = entry.settledBy == "you" || entry.closedBy == "you" || entry.settledOnWord || device || [.answered, .undone, .archived].contains(closed.reason)
             let ended = [.resolved, .done, .verified, .acceptedUnverified].contains(closed.reason)
             // Said done by its own role: theirs to look at until they have seen it; then done, as done.
             if ended, !person, entry.resultSeenAt == nil, entry.archive == nil { return toDo() }

@@ -12,13 +12,14 @@ enum FromYourYesSuite {
 
     /// The price list of the journey: made by the chief under the first task, and what it made.
     static func rows(origin: String? = "first-bakery-1", review: ItemReview? = ItemReview(work: "done", role: "chief", products: [C.product("p1", .active, title: "price-list.pdf")]),
-                     resolvedBy: String? = "chief", seen: Bool = false) -> [RegistroInboxJSON.RowPayload] {
+                     resolvedBy: String? = "chief", seen: Bool = false, approvedOn: String? = nil) -> [RegistroInboxJSON.RowPayload] {
         var item = R.item("price-list", .decided, project: "bakery", role: "chief", author: "chief")
         item.title = "Make the printable price list PDF"
         item.origin = origin
         var events = [RegistroEvent(at: R.at(0), .created(item))]
         if let resolvedBy { events.append(RegistroEvent(at: R.at(5), .resolved(item: "price-list", by: resolvedBy, result: "price-list.pdf is in the folder"))) }
         if seen { events.append(RegistroEvent(at: R.at(10), .seen(item: "price-list", device: "mac"))) }
+        if let approvedOn { events.append(RegistroEvent(at: R.at(12), .settled(item: "price-list", by: approvedOn))) }
         let inbox = RegistroInbox(state: RegistroState(events: events),
                                   context: { var c = RegistroInbox.Context(now: R.at(30), heartbeat: R.at(30), route: { _ in InboxModelSuite.live }); c.review = { _ in review }; return c }())
         return InboxList.rows(RegistroInboxJSON.payload(inbox))
@@ -58,6 +59,13 @@ enum FromYourYesSuite {
 
         TestCase("J4: settled by the person themselves, it is theirs already: nothing to look at again") { t in
             t.expectEqual(row(rows(resolvedBy: "you"))?.place?.view, "done")
+        },
+
+        TestCase("J4: approved by the person from a device (`item approve`, closed by «mac»), it leaves To do: no «Nobody is on it» left behind") { t in
+            // Real use, 4 December 2026: after Approve the item stayed in To do as «know», the badge one over the header's count.
+            let row = row(rows(resolvedBy: nil, approvedOn: "mac"))
+            t.expectEqual(row?.place?.view, "done", "the person's own yes is theirs already: \(String(describing: row?.place))")
+            t.expect(row?.place?.group != "know", "never «Nobody is on it»")
         },
 
         TestCase("J4: what its machine traces to the person's yes through the work it is part of comes back the same") { t in
