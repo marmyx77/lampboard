@@ -41,6 +41,14 @@ public enum PersonsYes {
         }
     }
 
+    /// Whether a wake is about work that comes of the person's yes, read from lampd's own records
+    /// (the origin written on the item, the work it is part of), never from a name. Such work is
+    /// not held by «roles do not start by themselves»: the person started it (J2, J4).
+    static func wakes(_ tx: StoreTransaction, _ wake: Engine.Wake, state: RegistroState? = nil) -> Bool {
+        guard let item = wake.item else { return false }
+        return origin(tx, item, state: state ?? RegistroStore(paths: tx.paths).state()) != nil
+    }
+
     public static func origin(_ item: String, paths: LampDPaths) -> String? {
         let state = RegistroStore(paths: paths).state()
         guard Store.exists(paths), let store = try? Store.open(paths) else { return origin(item, state: state) { _ in nil } }

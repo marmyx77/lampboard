@@ -23,6 +23,14 @@ extension WakeDesk {
         var record: (StoreTransaction) throws -> TaskRecord
         /// A task takes its wakes up at once.
         var gathers = true
+        /// Only these of its wakes are looked at: what comes of the person's yes, for a role lampd
+        /// does not run by itself (J4). The others stay as they are.
+        var only: ((Engine.Wake) -> Bool)?
+    }
+
+    /// The wakes of a role that a pass looks at.
+    private static func mine(_ tx: StoreTransaction, _ role: Role, _ states: [WakeState] = waiting) throws -> [Engine.Wake] {
+        try wakes(tx, role.scope, states).filter { role.only?($0) ?? true }
     }
 
     /// - Parameter asked: wakes asked for now, written first.
@@ -72,7 +80,7 @@ extension WakeDesk {
     private static func hasNews(_ tx: StoreTransaction, _ role: Role) throws -> Bool {
         // A role with standing checks has them to do at each wake of its clock (R18).
         var standing: Bool?
-        return try wakes(tx, role.scope, waiting + [.queued, .claimed]).contains { wake in
+        return try mine(tx, role, waiting + [.queued, .claimed]).contains { wake in
             guard hold(wake)?.waitsForAnother != true else { return false }
             if reason(wake) == .timer {
                 if standing == nil { standing = try !RoutineDesk.standing(tx, project: role.scope.project, role: role.scope.role).isEmpty }
@@ -92,7 +100,7 @@ extension WakeDesk {
 
     /// A wake whose cause is settled asks for nothing any more.
     private static func letGo(_ tx: StoreTransaction, _ role: Role) throws {
-        guard role.scope.task == nil else { return }
+        guard role.scope.task == nil, role.only == nil else { return }
         let standing = Set(role.entries.map(\.key))
         for wake in try wakes(tx, role.scope, waiting) where reason(wake).isDerived {
             guard let key = wake.idempotencyKey, !standing.contains(key) else { continue }
@@ -102,7 +110,7 @@ extension WakeDesk {
 
     /// The gates, for each wake that waits (E-W4).
     private static func gate(_ tx: StoreTransaction, _ role: Role) throws {
-        for wake in try wakes(tx, role.scope, waiting) {
+        for wake in try mine(tx, role) {
             var facts = role.facts
             if try taskKey(tx, wake) != nil { facts.noWork = false }
             if wake.state != .returned, let wait = try CheckoutDesk.waits(tx, wake) {
@@ -125,7 +133,7 @@ extension WakeDesk {
         let lifted = try runs.contains { run in try Self.wakes(tx, of: run.id, [.queued]).contains { isPersons($0) } }
         let targets = runs.map { WakeJoin.Target(id: $0.id, state: $0.state) }
         let about = try runs.map { try tx.get(Engine.Execution.self, $0.execution)?.item }
-        for wake in try wakes(tx, role.scope, waiting) {
+        for wake in try mine(tx, role) {
             if hold(wake) == .stoppedByPerson, !lifted { continue }
             // A run is about one piece of work, or about none: another's waits for its own.
             let key = try taskKey(tx, wake)
@@ -151,7 +159,7 @@ extension WakeDesk {
 
     /// With no run there: whether one is due, and the wakes it takes.
     private static func start(_ tx: StoreTransaction, _ role: Role, besides: Set<String> = []) throws -> Pass {
-        let all = try wakes(tx, role.scope, waiting).filter { wake in try besides.isEmpty || taskKey(tx, wake).map { !besides.contains($0) } == true }
+        let all = try mine(tx, role).filter { wake in try besides.isEmpty || taskKey(tx, wake).map { !besides.contains($0) } == true }
         let lifted = all.contains { isPersons($0) && hold($0) != .stoppedByPerson }
         let open = all.filter { (lifted || hold($0) != .stoppedByPerson) && ![.dependency, .itemHeld].contains(hold($0)) }
         guard !open.isEmpty else { return Pass(line: "skip no_work") }

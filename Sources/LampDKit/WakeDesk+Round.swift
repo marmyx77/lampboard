@@ -131,19 +131,21 @@ enum WakeRound {
         }
     }
 
-    /// Kept while lampd runs no role.
+    /// Kept while lampd runs no role; what comes of the person's yes is theirs, and goes (J4).
     static func keep(_ tx: StoreTransaction, _ scope: WakeDesk.Scope) throws {
         try WakeDesk.release(tx, scope)
-        for wake in try WakeDesk.wakes(tx, scope, [.requested]) { try WakeDesk.hold(tx, wake, .rolesOff) }
+        let state = RegistroStore(paths: tx.paths).state()
+        for wake in try WakeDesk.wakes(tx, scope, [.requested]) where !PersonsYes.wakes(tx, wake, state: state) { try WakeDesk.hold(tx, wake, .rolesOff) }
     }
 
     /// The wakes lampd makes by itself are born kept while nothing starts by itself (D242):
     /// what stands ready stays written, and goes when the word is on.
     /// - Parameter automatic: retries are on. A team whose roles the person let run lets its
-    ///   own go too (D404): what follows from its work is not a retry.
+    ///   own go too (D404): what follows from its work is not a retry. What comes of the person's
+    ///   yes goes too (J4): they started it, and every other brake still holds it.
     static func ask(_ tx: StoreTransaction, _ wake: Engine.Wake, automatic: Bool) throws -> Bool {
         let (known, made) = try WakeDesk.request(tx, wake)
-        let goes = try automatic || tx.runsRoles(wake.project)
+        let goes = try automatic || tx.runsRoles(wake.project) || PersonsYes.wakes(tx, wake)
         if made, !goes, known.state == .requested { try WakeDesk.hold(tx, known, .automaticOff) }
         return made
     }
