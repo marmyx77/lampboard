@@ -33,6 +33,8 @@ extension TaskExecutor {
         record.rotatedFrom = nil
         record.at = now
         let scope = WakeDesk.Scope.of(record)
+        // Held on quota and going on, on another account or at the reset: its card says what is no longer true (J2).
+        defer { if known.status == .suspended, TeamAccount.onQuota(known.reason) { settleQuotaCards(now: now) } }
         return launch(record, now: now, attaching: { tx, run in
             for wake in try WakeDesk.wakes(tx, scope, WakeDesk.waiting) where byPerson || WakeDesk.hold(wake) != .stoppedByPerson {
                 // Another piece of work's waits for a run of its own.

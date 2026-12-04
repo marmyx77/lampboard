@@ -1,7 +1,7 @@
 // A text adapted from Paperclip (github.com/paperclipai/paperclip),
 // server/src/onboarding-assets/first-task/skills/first-task/SKILL.md, at dadbc495.
 // MIT, Copyright (c) 2025 Paperclip AI.
-// Changed: LampBoard's name and its commands. See Ported/PAPERCLIP.md.
+// Changed: LampBoard's name and its commands, and the shape of the questions with an example (J2). See Ported/PAPERCLIP.md.
 import Foundation
 
 /// How a project's first task goes: the path the person picked, a proposal, their yes,
@@ -30,6 +30,11 @@ public enum FirstTaskSkill {
     1. Take the path the person picked.
 
        - `interview` → ask 3–4 questions in one go (`lampd interview ask --task <task> --questions -`, each with its options) that pin down what the project is, what they want first, any constraints, and what "done" looks like. Don't guess; ask.
+         The questions go on standard input as a JSON array: `[{"id": string, "text": string, "options": [string, …]}]`, one to six questions, each with an id of its own and two to six options, for example:
+
+             printf '%s' '[{"id":"goal","text":"What should the project do first?","options":["A landing page","A shop","Not sure yet"]}]' | lampd interview ask --task <task> --questions -
+
+         The person picks one option of each on the screen, and their answers come back to you as a message.
        - `task` → the text they typed is the task. If it is not clear enough to propose on, ask 2–3 questions specific to it.
        - A message instead of an answer is the `task` path.
        - Decide the requested outcome before choosing an approval boundary: the interview path and requests to build, improve or deliver are execution requests. Treat a request as plan-only only when the person limits it to planning.

@@ -28,8 +28,12 @@ public struct ChatDesk {
         let project = try SkillCommand.need(g, "project")
         // The first conversation with the chief still open is where talking to it goes (J4): no
         // chat beside it, no welcome, nothing started; once it is over, the chat is the way.
+        let json = g.options["json"] != nil
         if g.one("task") == nil, asker.isPerson, let first = try? InterviewDesk(paths: paths, now: now).openInterview(project: project) {
-            return .init(text: "chat \(first.task) with \(first.role): item \(first.task)\nyour first conversation with \(first.role) is open: it goes on there, and nothing new was started", code: 0)
+            let said = "your first conversation with \(first.role) is open: it goes on there, and nothing new was started"
+            // The Mac opens that conversation's page from its task, never from these words (J2).
+            if json { return .init(text: ChatOpened(chat: first.task, role: first.role, item: first.task, interview: first.task, text: said).json, code: 0) }
+            return .init(text: "chat \(first.task) with \(first.role): item \(first.task)\n\(said)", code: 0)
         }
         let (chat, id) = try open(project)
         var lines = ["chat \(chat.id) with \(chat.role): item \(id)"]
@@ -41,6 +45,7 @@ public struct ChatDesk {
             guard asker.isPerson else { throw Problem("only the person makes a suggestion a task") }
             lines.append(try accept(project, suggestion: suggestion))
         }
+        if json { return .init(text: ChatOpened(chat: chat.id, role: chat.role, item: id, interview: nil, text: lines.dropFirst().joined(separator: "\n")).json, code: 0) }
         if g.options["welcome"] == nil, g.one("task") == nil { lines += ["", chat.prompt] }
         return .init(text: lines.joined(separator: "\n"), code: 0)
     }

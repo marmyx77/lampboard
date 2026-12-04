@@ -19,7 +19,8 @@ public struct InterviewHold: Codable, Sendable, Equatable {
     }
 
     /// What the person can do about it, one click from the words.
-    public enum Step: String, Codable, Sendable { case pickAccount, raiseCap, resume, liftStop }
+    /// `openTeam`: the team's page, where its roles' switch is, when that switch is what holds it.
+    public enum Step: String, Codable, Sendable { case pickAccount, raiseCap, resume, liftStop, openTeam }
 
     public var kind: Kind
     /// lampd's own words for it.
@@ -71,15 +72,42 @@ public struct InterviewHold: Codable, Sendable, Equatable {
                 : "\(whose) \(what) is used up.\(back) or pick another account."
             return Words(title: "\(role) is waiting: no credit left", text: text, step: .pickAccount, button: "Pick another account")
         case .budget:
-            return Words(title: "\(role) is held by a cap", text: "It reached a cap you set (\(reason)). Raise the cap, and it goes on.",
+            return Words(title: "\(role) is held by a cap", text: "It reached a cap you set (\(Self.plain(reason))). Raise the cap, and it goes on.",
                          step: .raiseCap, button: "Open the caps")
         case .paused:
             return Words(title: "\(role) is paused", text: "Nothing runs it until you resume it.", step: .resume, button: "Resume it")
         case .stopped:
-            return Words(title: "STOP is on", text: "Nothing runs in this project until STOP is lifted (\(reason)).", step: .liftStop, button: nil)
+            return Words(title: "STOP is on", text: "Nothing runs in this project until STOP is lifted (\(Self.plain(reason))).", step: .liftStop, button: nil)
         case .other:
-            return Words(title: "\(role) is held", text: "lampd holds its run: \(reason).", step: nil, button: nil)
+            if reason.contains(Self.rolesOff) {
+                return Words(title: "\(role) is waiting for the team", text: "This team's roles do not start on their own, so \(role)'s next turn did not start. Let them start on their own on the team's page, or write again later.",
+                             step: .openTeam, button: "Open the team")
+            }
+            return Words(title: "\(role) is held", text: "Its run is held: \(Self.plain(reason)).", step: nil, button: nil)
         }
+    }
+
+    /// lampd's words that the team's roles are switched off (RecoveryDesk.notRun).
+    static let rolesOff = "roles do not start by themselves"
+
+    /// lampd's reason in the person's words (J2): no task or run ids, no lampd commands.
+    /// «queued first-x-1a2b#2 waits: …» is said as what it waits for; «(lampd team roles on)»,
+    /// «: lampd resume to go on» and «--project p» are left out.
+    public static func plain(_ reason: String) -> String {
+        var out = reason
+        func drop(_ pattern: String, with: String = "") {
+            guard let re = try? NSRegularExpression(pattern: pattern) else { return }
+            out = re.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: with)
+        }
+        drop(#"^(queued |run |task )?\S+ waits(:| for)?\s*"#)
+        let verb = #"\blampd (team|resume|stop|start|task|item|work|grant|interview|routine|role|roles|projects|places|answers|doctor|status|usage|devices)\b"#
+        drop(#"\s*\([^)]*"# + verb + #"[^)]*\)"#)
+        drop(#"[;:,]?\s*"# + verb + #"( [a-z-]+)*( --\S+( [^\s-]\S*)?)*"#)
+        drop(#"\S+#\d+"#, with: "its run")
+        drop(#"\bfirst-[a-z0-9-]+"#, with: "this conversation")
+        drop(#"\s{2,}"#, with: " ")
+        out = out.trimmingCharacters(in: CharacterSet(charactersIn: " ;:,."))
+        return out.isEmpty ? "for a reason of lampd's" : out
     }
 
     /// «at 03:00» today or within a day, else «on Monday at 09:00».

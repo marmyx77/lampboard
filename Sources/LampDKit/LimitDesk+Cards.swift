@@ -97,6 +97,25 @@ extension TaskExecutor {
         _ = try? Store.open(paths, now: { now }).write { tx in for entry in back { if let key = entry.item.identityKey { try Self.releaseQuotaCard(tx, key: key) } } }
     }
 
+    /// The quota cards of lampd's whose account holds nothing on quota any more, withdrawn (J2): a task held on
+    /// one went on, on another account or at the reset, and its card still said to start it.
+    func settleQuotaCards(now: Date) {
+        let open = RegistroStore(paths: paths).state().all.filter { $0.isOpen && $0.item.kind == .quotaExhausted && $0.item.source.via == ItemSource.executor }
+        guard !open.isEmpty, let store = try? Store.open(paths, now: { now }) else { return }
+        let gone = open.filter { entry in
+            (try? store.read { tx -> Bool in
+                let tasks = try tx.tasks().all
+                let account = entry.item.identityKey.flatMap(LimitCard.account(of:))
+                // Still holding a task of its account: it stays. A run of it going again at the reset is no hold.
+                return !tasks.contains { $0.status == .suspended && TeamAccount.onQuota($0.reason)
+                    && (TaskExecutor.accountKey($0.spec) == account || TaskRunner.account($0.spec) == entry.item.account) }
+            }) ?? false
+        }
+        guard !gone.isEmpty else { return }
+        try? RegistroStore(paths: paths).append(gone.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .recovered, by: "lampd")) })
+        _ = try? store.write { tx in for entry in gone { if let key = entry.item.identityKey { try Self.releaseQuotaCard(tx, key: key) } } }
+    }
+
     /// Nothing of an account waits for its limit: no run of it queued or counting down, no wake held by a limit.
     static func nothingWaits(_ tx: StoreTransaction, account: String) throws -> Bool {
         let runs = try tx.query("SELECT 1 FROM runs WHERE account = ? AND state IN ('queued', 'scheduled') LIMIT 1", [.text(account)])

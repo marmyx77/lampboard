@@ -1,0 +1,91 @@
+import Foundation
+
+/// The Inbox of several machines as one (Q9), and the Inbox that cannot check.
+extension RegistroInboxJSON {
+
+    /// An Inbox that says only that it cannot check: the machines that keep a
+    /// Registro did not answer. Never an empty green (second review, finding 10).
+    public static func cantCheck() -> Payload {
+        Payload(headline: "Can't check", needsYou: 0, broken: 0, cantCheck: true, heartbeat: nil, rows: [])
+    }
+
+    /// One Inbox from several machines' (the person sees everything, Q9): the
+    /// rows together, each id prefixed with its machine so two machines' items
+    /// never collide, the counts added, and the beat the oldest of them — one
+    /// machine that stopped checking makes the whole page say it can't.
+    public static func merge(_ inboxes: [String: Payload]) -> Payload? {
+        guard !inboxes.isEmpty else { return nil }
+        var rows: [RowPayload] = []
+        var needsYou = 0, broken = 0
+        var cantCheck = false
+        var beat: Date?
+        var checking = 0, pending = 0, stopped = false
+        func hosted(_ row: RowPayload, _ host: String) -> RowPayload {
+            var row = row
+            row.id = "\(host)/\(row.id)"
+            let related = row.facts?.related
+            row.facts?.related = related?.map { "\(host)/\($0)" }
+            let visit = row.facts?.visit
+            row.facts?.visit = visit.map { Dictionary($0.map { ("\(host)/\($0.key)", $0.value) }) { first, _ in first } }
+            // One obligation's ids are the machine's too (A-A22).
+            if var obligation = row.facts?.obligation {
+                obligation.lead = "\(host)/\(obligation.lead)"
+                obligation.evidence = obligation.evidence.map { var one = $0; one.id = "\(host)/\(one.id)"; return one }
+                row.facts?.obligation = obligation
+            }
+            return row
+        }
+        var more: [RowPayload] = []
+        var counts: Counts?
+        var cans: [Set<String>] = []
+        var languages: Set<String> = []
+        var tidies: [InboxTidy.Policy] = []
+        for host in inboxes.keys.sorted() {
+            let inbox = inboxes[host]!
+            needsYou += inbox.needsYou
+            broken += inbox.broken
+            cantCheck = cantCheck || inbox.cantCheck
+            checking += inbox.checking ?? 0
+            pending += inbox.pending ?? 0
+            stopped = stopped || inbox.stopped == true
+            more += (inbox.more ?? []).map { hosted($0, host) }
+            if let own = inbox.counts { counts = (counts ?? Counts()) + own }
+            cans.append(Set(inbox.can ?? []))
+            if let language = inbox.language { languages.insert(language) }
+            if let tidy = inbox.tidy, !tidies.contains(tidy) { tidies.append(tidy) }
+            if let at = inbox.heartbeat { beat = beat.map { min($0, at) } ?? at } else { cantCheck = true }
+            rows += inbox.rows.map { hosted($0, host) }
+        }
+        let order = ["broken", "needsYou", "fyi", "history"]
+        rows.sort { a, b in
+            let i = order.firstIndex(of: a.section) ?? 9, j = order.firstIndex(of: b.section) ?? 9
+            if i != j { return i < j }
+            if a.section == "broken" {
+                // Red, then can't tell, then back: as one machine's Inbox sorts.
+                let rank = ["broken": 0, "cant_tell": 1, "back": 2]
+                let x = rank[a.phase ?? ""] ?? 3, y = rank[b.phase ?? ""] ?? 3
+                if x != y { return x < y }
+            }
+            if a.section == "needsYou" {
+                switch (a.deadline, b.deadline) {
+                case let (x?, y?): return x < y
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: break
+                }
+            }
+            return a.section == "history" || a.section == "fyi" ? a.time > b.time : a.time < b.time
+        }
+        var parts: [String] = []
+        if needsYou > 0 { parts.append("\(needsYou) need\(needsYou == 1 ? "s" : "") you") }
+        if broken > 0 { parts.append("\(broken) broken") }
+        return Payload(headline: parts.isEmpty ? "Nothing waits for you" : parts.joined(separator: " · "),
+                       needsYou: needsYou, broken: broken, cantCheck: cantCheck, heartbeat: beat, rows: rows,
+                       checking: checking, pending: pending, stopped: stopped ? true : nil,
+                       more: more.isEmpty ? nil : more, counts: counts,
+                       // Only what every machine takes.
+                       can: cans.dropFirst().reduce(cans.first ?? []) { $0.intersection($1) }.sorted(),
+                       // Said only where the machines agree.
+                       language: languages.count == 1 ? languages.first : nil, tidy: tidies.count == 1 ? tidies.first : nil)
+    }
+}

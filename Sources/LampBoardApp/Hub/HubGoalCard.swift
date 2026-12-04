@@ -369,6 +369,8 @@ struct HubChatRow: View {
     let host: String
     /// What the chief suggested in the chat, still open: each can become a task, by the person.
     var suggestions: [RegistroInboxJSON.RowPayload] = []
+    /// The project's open first conversation, opened at the centre by its task (J2).
+    var openInterview: (String) -> Void = { _ in }
     @State private var said: String?
     @State private var asking = false
     @State private var made: [String: String] = [:]
@@ -418,6 +420,14 @@ struct HubChatRow: View {
     private func open() async {
         asking = true
         defer { asking = false }
+        // Where talking goes, as one object (J2): the open first conversation is opened, not said.
+        let asked = NewSession.posix("exec \"$HOME/.local/bin/lampd\" team chat --project \(NewSession.shellQuoted(ref.name)) --welcome --json 2>&1")
+        if let out = await ProjectSource.ssh(host, asked), let opened = ChatOpened.read(out) {
+            if let task = opened.interview { said = nil; openInterview(task); return }
+            said = "Its chat with \(opened.role) is in the Inbox. " + (opened.text.split(separator: "\n").last.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." } ?? "")
+            return
+        }
+        // A lampd that does not know --json: its words, as before.
         let script = NewSession.posix("exec \"$HOME/.local/bin/lampd\" team chat --project \(NewSession.shellQuoted(ref.name)) --welcome 2>&1")
         guard let out = await ProjectSource.ssh(host, script) else { said = "\(host) did not answer."; return }
         let lines = out.split(separator: "\n").map(String.init)

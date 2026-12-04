@@ -185,6 +185,59 @@ enum InterviewRoundSuite {
             t.expect(!FileManager.default.fileExists(atPath: p.configFile), "and nothing was switched on")
         },
 
+        TestCase("J2: a flat team, its chief the primary and no director, roles off, no config.json: the person's words start the chief's next run, once, and nothing turns the roles on") { t in
+            let p = TeamSuite.home(), env = overSSH(p)
+            try? FileManager.default.createDirectory(atPath: p.home + "/bakery", withIntermediateDirectories: true)
+            TeamSuite.teams(p, #"{"bakery":{"mode":"flat","primary":"chief","folder":"\#(p.home)/bakery","roles":["chief","baker"]}}"#)
+            t.expect(!FileManager.default.fileExists(atPath: p.configFile), "no config.json at all")
+            t.expectEqual(TeamWaker.runsRoles(p, project: "bakery"), false)
+            t.expect(!WakeDesk.isDirector(p, .init(project: "bakery", role: "chief")), "the chief is no director")
+            guard let task = act(p, env, InterviewAction(verb: .start, project: "bakery", way: .ask)).wire?.task else { return t.fail("not started") }
+            EngineClock.due(p, now: t0.addingTimeInterval(5), executor: RetryChild.executor(p))
+            t.expectEqual(RetryChild.launched(p).count, 1, "the first run goes")
+            guard let first = runs(p, task).first else { return t.fail("no run") }
+            ended(p, first, ok: true)
+            t.expectNil(act(p, env, InterviewAction(verb: .say, task: task, words: "A shop for three bakeries.")).why)
+            EngineClock.due(p, now: t0.addingTimeInterval(10), executor: RetryChild.executor(p))
+            let all = runs(p, task)
+            t.expectEqual(all.map(\.state), [.succeeded, .launched], "run #2 dispatched")
+            t.expectEqual(RetryChild.launched(p).count, 2, "and launched")
+            t.expect(InterviewLinkSuite.state(p, task)?.hold == nil, "nothing holds it: \(String(describing: InterviewLinkSuite.state(p, task)?.hold))")
+            EngineClock.due(p, now: t0.addingTimeInterval(15), executor: RetryChild.executor(p))
+            EngineClock.due(p, now: t0.addingTimeInterval(20), executor: RetryChild.executor(p))
+            t.expectEqual(RetryChild.launched(p).count, 2, "exactly once")
+            t.expectEqual(TeamWaker.runsRoles(p, project: "bakery"), false, "the team's roles still do not start by themselves")
+            t.expect(!FileManager.default.fileExists(atPath: p.configFile), "and nothing was switched on")
+        },
+
+        TestCase("J2: a quota card says when the account resets or to pick another, with no ids and no commands; it is withdrawn when what it held goes on, and not before") { t in
+            let p = InterviewLinkSuite.home(), task = "bakery-order-page"
+            let ex = RetryChild.executor(p), week = "the account's week is at 100%"
+            func hold(_ id: String) {
+                _ = try? Store.open(p).write { tx in
+                    var r = try tx.record(id) ?? TaskRecord(id: id, spec: TaskSpec(id: id, adapter: .claude, folder: p.home + "/bakery", instructions: "x"), origin: .person,
+                                                            team: .init(project: "bakery", role: "chief"), status: .suspended, reason: week, at: t0)
+                    r.status = .suspended
+                    r.reason = week
+                    try tx.put(r)
+                }
+            }
+            hold(task)
+            hold("bakery-other")
+            guard let record = ((try? Store.open(p).read { try $0.record(task) }) ?? nil),
+                  let id = try? ex.writePark(.init(kind: .quotaExhausted, reason: week, resumesAt: t0.addingTimeInterval(3 * 3600)), record: record, now: t0) else { return t.fail("no card") }
+            let card = RegistroStore(paths: p).state()[id]?.item
+            let said = (card?.title ?? "") + " " + (card?.detail ?? "")
+            for not in ["lampd ", "--id", task] { t.expect(!said.contains(not), "«\(said)» has \(not)") }
+            t.expect(said.contains("resets") && said.contains("pick another account"), said)
+            // One of the two goes on: the other is still held, the card stays.
+            _ = ex.resume(id: task, now: t0.addingTimeInterval(10))
+            t.expectEqual(RegistroStore(paths: p).state()[id]?.isOpen, true, "another task is still held on it")
+            // The other goes on too, at the reset: nothing is held on it any more, the card is withdrawn.
+            _ = ex.resume(id: "bakery-other", now: t0.addingTimeInterval(3 * 3600 + 10))
+            t.expectEqual(RegistroStore(paths: p).state()[id]?.isOpen, false, "withdrawn once nothing is held on it")
+        },
+
         TestCase("J2: a queued first run lampd does not start says lampd's reason, never «reading»; one no look came to says the service has not started it") { t in
             let p = InterviewLinkSuite.home(), env = overSSH(p)
             guard let task = act(p, env, InterviewAction(verb: .start, project: "bakery", way: .ask)).wire?.task else { return t.fail("not started") }

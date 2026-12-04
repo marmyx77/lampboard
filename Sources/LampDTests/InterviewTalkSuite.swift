@@ -63,7 +63,7 @@ enum InterviewTalkSuite {
             let p = home()
             guard let (d, task, _) = started(t, p) else { return }
             t.expectEqual(I.why { try d.ask(task, three, asker: .person) }, "only the role whose first task it is does this")
-            t.expectEqual(I.why { try d.ask(task, [InterviewWire.Question(id: "q", text: "x", options: ["only one"])], asker: ceo) }, "one to six questions, each with an id of its own, its words and two to six options")
+            t.expectEqual(I.why { try d.ask(task, [InterviewWire.Question(id: "q", text: "x", options: ["only one"])], asker: ceo) }?.components(separatedBy: "\n").first, "one to six questions, each with an id of its own, its words and two to six options")
             t.expectNil(I.why { try d.ask(task, three, asker: ceo) })
             t.expectEqual((try? d.wire(task))?.stage, .questions)
             t.expectEqual((try? d.wire(task))?.questions.map(\.id), ["q1", "q2"])

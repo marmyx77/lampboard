@@ -1,13 +1,13 @@
 # Code map
 
-~334,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~334,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  93,244 lines · 644 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    56,950 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  53,648 lines · 288 files   3587 cases, instantaneous
+  LampBoardCore/  93,341 lines · 646 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    56,981 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  53,713 lines · 289 files   3590 cases, instantaneous
   LampBoardE2E/    10,022 lines · 39 files   336 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         54,454 lines · 422 files   lampd: the Linux machine's service
+  LampDKit/         54,583 lines · 424 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         55,853 lines · 220 files   lampd's suite, on Linux
+  LampDTests/         56,094 lines · 223 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2439,6 +2439,11 @@ blocked item kept for the director, a step only the person can take shown after 
 director's window, or at once with a deadline when the director is down; what
 "Clear all" may take. `RegistroInboxJSON`: the same for the apps.
 
+### `RegistroInboxJSON+Merge.swift`
+The Inbox of several machines as one: «Can't check» when none answered, never an empty green;
+each row's id prefixed with its machine so two never collide, the counts added, the beat the
+oldest of them, and a language or a tidy said only when they all agree.
+
 ### `PersonsWords.swift`
 What a card of the person's own says (J4): a first task shows the words they typed or the
 way they chose, the chat's own item nothing its agent was told, never the brief lampd gave
@@ -3021,7 +3026,9 @@ person does to it over the Mac's link (D308). `InterviewAsk` and `InterviewAnswe
 
 ### `InterviewHold.swift`
 What holds a first task's run (J7): a spent week or window, a cap, a pause, STOP; and what the chat
-says in place of «reading» — why, when it goes on, and the step, the account picker for a spent week.
+says in place of «reading» — why, when it goes on, and the step, the account picker for a spent week;
+lampd's reason said in the person's words, with no task ids and no lampd commands, the team's page
+offered where its roles' switch holds it (J2).
 
 ### `InterviewRun.swift`
 Where a first task's run stands (J2): «reading» only while a run is queued or going; a hold said as
@@ -3041,6 +3048,11 @@ the skill it follows (O03–O07, D305).
 
 ### `StandingChat.swift`
 The one conversation with a project's chief: what it is told, and that it is talk, not work.
+
+### `ChatOpened.swift`
+What `lampd team chat --json` answers (J2): the open first conversation's task when talking to the
+chief goes there, so the Mac opens its page; and the Inbox's To do row of a first conversation that
+waits on the person, which opens it.
 
 ### `ChiefTemplates.swift`
 The chief's HEARTBEAT, SOUL and TOOLS beside its persona (T-O10), the checklist on lampd's verbs.
@@ -3798,7 +3810,7 @@ LampBoard quiet now, and *I'm away*.
 ### `HubSetup.swift` · 275
 Builds the Hub and wires it to the panel, the live view and the Dock.
 
-### `HubModel.swift` · 502
+### `HubModel.swift` · 569
 What the Hub needs from the rest of the app, handed in once (`HubDependencies`):
 the panel's view, where a transcript is read, the session's project and machine,
 the terminal that reaches a session and the live view that holds it, Move to
@@ -4415,7 +4427,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3587 cases
+## `LampBoardTests/` — 3590 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4473,6 +4485,7 @@ script, before it was split. The most important ones:
 | `TeamBringInSuite` | J7: a folder that has a team already is brought in as it is: registered, what lampd will not run of it said, its file changed only on the person's click, never written over |
 | `JourneyTeamSuite` | J3: the team pages as the journeys found them: the account a team added later runs on, what starts its roles, and why a role does not run |
 | `FromYourYesSuite` | J4: work made under the person's first task or a proposal they said yes to comes back to them to look at; their cards say their own words, never what their agent was told |
+| `ChatOpenedSuite` | J2: «Talk to the chief» and the Inbox lead to the open first conversation: lampd says where talking goes as one object, and its To do row opens its page |
 | `InterviewRunSuite` | J2: what a project's first chat says of its role's run: «reading» only while one is queued or going; a failed run says why, in the person's words, with «Try again» |
 | `RecoveryCoreSuite` · `WorkGraphSuite` | recovery's rules, each of Paperclip's cases that has one: the invariant and its waits, the pace of a refusal, the continuations, a process that is gone, the words; what blocks what |
 | `TeamWorkSuite` | the wake brake: the person's message at once, no work and the same digest skipped and written down, progress lines never a wake (P12), wakes gathered and folded, a run holding the next, the minimum interval, the cooldown and new input, STOP, a run's end and its floor, a run that never ends; the invariant: each path, the grace, the closed list, a review nobody wakes, two roles waiting on each other, an owner gone, STOP, the absence as one item |
@@ -4827,6 +4840,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `WorkCommand.swift` · `+Role` | `lampd work`: session, timer, show, take, release, review, block, assign, depends, part; who may say each |
 | `InterviewDesk.swift` · `+Talk` · `+Run` · `+Hold` · `InterviewCommand.swift` · `InterviewLink.swift` · `InterviewRound.swift` | a project's first task (O03–O07, T-O14): its plan, proposals and the person's word; started as its role's piece of work with no wake of its own, and a second start the one still open (J7); what holds its run, and the team moved to another registered account so it goes on (J7); which run serves it (its own, or one woken about it) and what that run may do of the accepted scope though it is no director; its runs written by the Mac's link and started by the service, the executor on or off, the person's word and «Try again» starting the next one under every brake, with the Registro off too; a queued run lampd does not start said with lampd's reason (J2) |
 | `PersonsYes.swift` | the person's word a piece of work comes from (J4): the first task they gave a role, or a task made of a proposal; what a role makes under it comes back to them to look at, and its role may not close it alone |
+| `InterviewInput.swift` · `InterviewDesk+Inbox.swift` | what `lampd interview ask` and `answer` read on standard input, the forms an agent writes taken and every refusal naming the shape with an example; the first conversations the Inbox puts in To do, waiting with no row that led to them (J2) |
 | `WakeDesk+Words.swift` · `+Round` | what a role reads when it is woken for its own work; the causes of a look — what waited, parents, stalls, comments, clocks — kept while its team's roles do not start (D335, D404), and the roles that are not directors |
 | `WakeDesk.swift` · `+Pass` · `+Read` · `+Shown` | the wakes of this machine: a cause written once, what holds it, the run that has it, what the run reads of it; the pass over a role's wakes; how they are shown, and `team-wakes.json` taken over |
 | `DeliveryDesk.swift` | the trip of each of the person's words (D246): the row, its lease and its fence, the proof that an agent has it, the wake that carries it. **Touching it** can say one answer twice to an agent at work, or lose it |
@@ -4853,6 +4867,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `NodeJourneysSuite` | what a new person meets on the machine that runs lampd (J2, J3, J6): the goal typed at New project reaches lampd's goals, the accounts a team may run on listed, a team's account moved |
 | `ReviewWantingSuite` | J4: work sent to the person for a review nothing put to them, and their Approve refused in the engine's words: a review the person must give is a way into review only once each thing it asks has a card |
 | `FromYourYesCircuitSuite` | J4, on lampd: work under the person's first task carries that word, its role may not close it alone, it comes back to them with what it made; «Talk to the chief» with the first conversation open starts nothing |
+| `ChatOpenedLinkSuite` · `InterviewInputSuite` · `CrewQuotaSuite` | J2, on lampd: where talking goes while the first conversation is open, and its To do row; the shapes `interview ask` takes and the refusals that name them; the role page's quota hold found under the account's full key |
 | `InterviewRoundSuite` | J2: the first conversation's runs, written by the Mac's link and started by the service, its executor on or off |
 | `RestartCircuitSuite` | red 3's third shape: the machine killed hard mid-run, lampd started again, the role's queued runs start; real processes |
 | `TaskExecutor+Start.swift` · `+Resume` · `+Exec` · `+Items` · `+Caps` · `+Reap` · `+Queries` · `+Live` | the executor's pieces, a file each: the start and the launch, the resume, what the unit runs, what a run's answer writes in the Registro, what a cap counts and the item a hold writes, runs given up, what is known of a role, this machine's executor |

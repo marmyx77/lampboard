@@ -226,6 +226,19 @@ final class HubInboxFeed: ObservableObject {
         set { choose(newValue) }
     }
 
+    /// Opens a first conversation's page, by its machine and task (J2); set by the Hub.
+    var openInterview: ((String, String) -> Void)?
+
+    /// A click on a row: a first conversation waiting on the person opens at the centre, where they
+    /// answer (J2); any other is chosen.
+    func press(_ id: String) {
+        if let row = find(id), let task = row.opensInterview, let host = Self.split(row.id)?.host, let open = openInterview {
+            open(host, task)
+            return
+        }
+        choose(id)
+    }
+
     func choose(_ id: String?) {
         attention.touched(now: Date())
         var next = looking
