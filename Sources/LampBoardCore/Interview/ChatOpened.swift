@@ -26,6 +26,15 @@ public struct ChatOpened: Codable, Sendable, Equatable {
         return try? JSONDecoder().decode(ChatOpened.self, from: Data(trimmed.utf8))
     }
 
+    /// The project page's button to the chat (J4): it names whom the chat is with, the team's top
+    /// role as its machine says it, «the chief» when that is its name. With no machine's word, a
+    /// director, or a team of one role, is that one; else «the chief», as before.
+    public static func talkLabel(_ team: TeamLive?) -> String {
+        let role = team?.primary ?? team?.director ?? (team?.roles.count == 1 ? team?.roles.first?.slug : nil)
+        guard let role, role != "chief" else { return "Talk to the chief" }
+        return "Talk to \(role)"
+    }
+
     /// The JSON line lampd prints.
     public var json: String {
         let encoder = JSONEncoder()

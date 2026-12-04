@@ -302,6 +302,8 @@ extension TeamCommand {
             // In the folder and not in teams.json, it is nobody's role.
             if let known = teams.projects[project]?.roles { live.roles.removeAll { !known.contains($0.slug) } }
             live.directorSession = teams.projects[project]?.directorSession
+            // Whom «Talk to …» opens the chat with: the one `lampd team chat` opens it with (J4).
+            live.primary = teams.projects[project]?.primaryRole
             live.roles = lives(live.roles, project: project, paths: paths)
             live.projectStopped = switches.projectStopped(project)
             // What starts its roles, as lampd runs them: the column reads it, never a guess (J3).

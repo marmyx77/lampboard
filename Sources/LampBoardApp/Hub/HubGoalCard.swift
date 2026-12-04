@@ -364,9 +364,12 @@ struct GoalButtonStyle: ButtonStyle {
 
 /// «Talk to the chief» (T-O08, T-O09): the project's one chat with its primary agent,
 /// opened on its machine and its welcome asked once; the chat is its item in the Inbox.
+/// The button names whom it is with: «Talk to front-desk» for a team with no chief (J4).
 struct HubChatRow: View {
     let ref: HubProjectRef
     let host: String
+    /// The button's words, from the team its machine sent (`ChatOpened.talkLabel`).
+    var label = "Talk to the chief"
     /// What the chief suggested in the chat, still open: each can become a task, by the person.
     var suggestions: [RegistroInboxJSON.RowPayload] = []
     /// The project's open first conversation, opened at the centre by its task (J2).
@@ -378,7 +381,7 @@ struct HubChatRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Button(asking ? "Opening…" : "Talk to the chief") { Task { await open() } }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
+                Button(asking ? "Opening…" : label) { Task { await open() } }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
                     .disabled(asking).accessibilityIdentifier("hub.project.talk")
                 if let said { Text(said).css(12).foregroundStyle(HubPalette.muted).lineLimit(2).accessibilityIdentifier("hub.project.talkSaid") }
             }

@@ -47,7 +47,15 @@ public enum PersonsYes {
     /// not start by themselves»: the person started it (J2, J4).
     static func wakes(_ tx: StoreTransaction, _ wake: Engine.Wake, state: RegistroState? = nil) -> Bool {
         guard let item = wake.item else { return false }
-        return isPersons(tx, item, state: state ?? RegistroStore(paths: tx.paths).state())
+        return chat(wake) || isPersons(tx, item, state: state ?? RegistroStore(paths: tx.paths).state())
+    }
+
+    /// The person talking to the team's top role in the project's chat (T-O08, J4): the welcome they
+    /// asked for and each thing they write there, by them, on the chat's own item. Talk, never work:
+    /// what is made of it is not theirs until they accept it (`isTheirs`); but their words go, as on
+    /// the first task, though the team's roles do not start by themselves.
+    static func chat(_ wake: Engine.Wake) -> Bool {
+        wake.item == ChatDesk.item(wake.project) && wake.actorKind == RewakeThrottle.Actor.person.rawValue
     }
 
     /// The person's own work: a project's first task, or what comes of their yes.

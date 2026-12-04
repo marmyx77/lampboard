@@ -26,6 +26,25 @@ enum ChatOpenedSuite {
             t.expectNil(ChatOpened.read(chat.json)?.interview)
             t.expectNil(ChatOpened.read("chat first-bakery-1a2b3c4d with chief: item first-bakery-1a2b3c4d\nyour first conversation with chief is open"), "an older lampd's words")
         },
+        TestCase("J4: the project's button names whom the chat is with: the machine's primary; «the chief» only when that is its name") { t in
+            func team(_ mode: RegistroRouting.Mode, director: String? = nil, roles: [String], primary: String? = nil) -> TeamLive {
+                var live = TeamLive(project: "p", folder: "/p", name: "p", mode: mode, director: director, account: "default",
+                                    roles: roles.map { TeamLive.Role(slug: $0, name: $0, agent: "claude", how: "") }, at: R.at(0))
+                live.primary = primary
+                return live
+            }
+            t.expectEqual(ChatOpened.talkLabel(team(.flat, roles: ["front-desk"], primary: "front-desk")), "Talk to front-desk", "Front Desk: no chief")
+            t.expectEqual(ChatOpened.talkLabel(team(.flat, roles: ["chief", "baker"], primary: "chief")), "Talk to the chief")
+            t.expectEqual(ChatOpened.talkLabel(team(.org, director: "cto", roles: ["cto", "qa"], primary: "cto")), "Talk to cto")
+            t.expectEqual(ChatOpened.talkLabel(team(.flat, roles: ["writer", "editor"], primary: "editor")), "Talk to editor", "the person's choice")
+            // A machine that does not say: its director, or its one role.
+            t.expectEqual(ChatOpened.talkLabel(team(.flat, roles: ["front-desk"])), "Talk to front-desk")
+            t.expectEqual(ChatOpened.talkLabel(team(.org, director: "ceo", roles: ["ceo", "coder"])), "Talk to ceo")
+            t.expectEqual(ChatOpened.talkLabel(nil), "Talk to the chief")
+            // From the wire: a machine's word kept, an older machine's absent.
+            let wire = try? JSONDecoder().decode(TeamLive.self, from: JSONEncoder().encode(team(.flat, roles: ["front-desk"], primary: "front-desk")))
+            t.expectEqual(wire?.primary, "front-desk")
+        },
         TestCase("J2: a first conversation waiting on the person is a To do row that opens it; one that does not wait opens nothing") { t in
             let waits = payload(["first-bakery-1a2b3c4d"]).rows.first { $0.id == "first-bakery-1a2b3c4d" }
             t.expectEqual(waits?.opensInterview, "first-bakery-1a2b3c4d")

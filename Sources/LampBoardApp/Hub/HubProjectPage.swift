@@ -147,7 +147,7 @@ struct HubProjectPage: View {
                         // One goal: lampd's on a machine (T-G05); this Mac keeps none, so its CLAUDE.md line.
                         HubGoalCard(ref: ref, host: host, line: page.goal, hasTeam: page.hasTeam, openClaudeMD: { model.revealFile?("CLAUDE.md") },
                                     work: goalWork(page)).padding(.bottom, 8)
-                        HubChatRow(ref: ref, host: host, suggestions: (page.open + page.fyi).filter { $0.via == StandingChat.via },
+                        HubChatRow(ref: ref, host: host, label: ChatOpened.talkLabel(teams.team(ref)?.live), suggestions: (page.open + page.fyi).filter { $0.via == StandingChat.via },
                                    openInterview: { model.openInterview(host, $0) }).padding(.bottom, 14)
                     } else {
                         goal(page.goal).padding(.bottom, 14)

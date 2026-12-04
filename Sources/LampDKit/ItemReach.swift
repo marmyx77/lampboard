@@ -45,6 +45,9 @@ public struct ItemReach: Sendable {
     let refused: [String: String]
     /// The role each piece of work is with now, by item: the person's words on it wake that role (E-W2).
     let workRoles: [String: String]
+    /// The projects' chats with their top role, by item: the person's words there wake that role,
+    /// its team's roles on or off, as on the first task (J4).
+    let chats: Set<String>
 
     public init(paths: LampDPaths, state: RegistroState, config: LampDConfig? = nil) {
         let config = config ?? LampDConfig.load(paths.configFile).config
@@ -58,6 +61,7 @@ public struct ItemReach: Sendable {
             for member in members { refused["\(project)/\(member.slug)"] = RoleEligibility.of(member.slug, among: members).assignmentRefusal() }
         }
         self.refused = refused
+        chats = Set(teams.projects.compactMap { project, team in team.primaryRole.map { _ in ChatDesk.item(project) } })
         // As `WakeRound.comments` reads them: with a role, and not ended nor put off.
         workRoles = Store.exists(paths) ? ((try? Store.open(paths).read { tx in
             try tx.all(Engine.Work.self, where: "role IS NOT NULL AND state NOT IN ('done', 'cancelled', 'backlog')", order: "item")
@@ -270,7 +274,7 @@ public struct ItemReach: Sendable {
             route.running = busy ? true : nil
             return route
         }
-        if awaited.contains(item) || key.map(woken.contains) == true { return marked(ItemRoute(.wake, name: name, session: session, folder: folder)) }
+        if awaited.contains(item) || chats.contains(item) || key.map(woken.contains) == true { return marked(ItemRoute(.wake, name: name, session: session, folder: folder)) }
         guard let session else { return ItemRoute(.none, name: name, why: "no conversation of \(name) is known here") }
         return marked(ItemRoute(.rest, name: name, session: session, folder: folder))
     }

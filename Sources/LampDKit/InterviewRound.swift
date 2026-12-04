@@ -40,14 +40,21 @@ public enum InterviewRound {
 
     /// What the person's own work asks of a role lampd does not run by itself, written as the
     /// waker writes it for a team it runs (J2, J4): the person's words on it (E-W2), all its parts
-    /// ended (E-W17), what it waited for ended (E-W16). Their own work is a project's first task and
-    /// what comes of their yes, read from lampd's records; nothing else is looked at here. Retries
-    /// off, a role whose last run on it failed is not woken by itself, as everywhere.
+    /// ended (E-W17), what it waited for ended (E-W16); and their words in the project's chat (J4).
+    /// Their own work is a project's first task and what comes of their yes, read from lampd's
+    /// records; nothing else is looked at here. Retries off, a role whose last run on it failed is
+    /// not woken by itself, as everywhere.
     static func causes(_ paths: LampDPaths, _ store: Store, executor: TaskExecutor, now: Date) {
         let teams = TeamsConfig.load(paths.teamsFile)
         let enabled = Set(teams.projects.keys)
-        guard !enabled.isEmpty, (try? store.read { try !$0.query("SELECT 1 FROM work WHERE role IS NOT NULL LIMIT 1").isEmpty }) == true else { return }
+        guard !enabled.isEmpty else { return }
+        // The person's words in a project's chat with its top role (J4): written as the waker writes
+        // them for a team it runs, once each by their key, whoever looks first.
         let state = RegistroStore(paths: paths).state()
+        if !WakeRound.chatWords(state, teams: teams, enabled: enabled, now: now).isEmpty {
+            _ = try? TaskLedger(paths: paths).transact(now: now) { tx in try WakeRound.chats(tx, state, teams: teams, enabled: enabled) }
+        }
+        guard (try? store.read { try !$0.query("SELECT 1 FROM work WHERE role IS NOT NULL LIMIT 1").isEmpty }) == true else { return }
         let automatic = executor.retriesOn(store)
         var served: [WakeDesk.Scope: Bool] = [:]
         func theirs(_ tx: StoreTransaction, _ row: Engine.Work) -> Bool {
@@ -74,28 +81,31 @@ public enum InterviewRound {
         let found = (try? store.read { tx -> [(WakeDesk.Scope, Set<String>)] in
             let asked = try tx.query("SELECT DISTINCT project, role FROM wakes WHERE state IN ('requested', 'held', 'returned') AND item IS NOT NULL AND role NOT LIKE 'task:%' ORDER BY project, role")
             let candidates = asked.compactMap { row in row["project"]?.text.flatMap { p in row["role"]?.text.map { WakeDesk.Scope(project: p, role: $0) } } }
-                .filter { !TeamCommand.executorRuns(paths, $0) && !WakeDesk.isDirector(paths, $0) }
+                .filter { !TeamCommand.executorRuns(paths, $0) }
             guard !candidates.isEmpty else { return [] }
             let state = RegistroStore(paths: paths).state()
             return try candidates.compactMap { scope in
                 guard try tx.openRuns(of: scope).isEmpty else { return nil }
-                let ids = Set(try WakeDesk.wakes(tx, scope, WakeDesk.waiting).filter { serves(tx, $0, state: state) }.map(\.id))
+                // A director lampd does not run hears the person's chat here, and only that.
+                let director = WakeDesk.isDirector(paths, scope)
+                let ids = Set(try WakeDesk.wakes(tx, scope, WakeDesk.waiting).filter { (!director || PersonsYes.chat($0)) && serves(tx, $0, state: state) }.map(\.id))
                 return ids.isEmpty ? nil : (scope, ids)
             }
         }) ?? []
         let waker = TeamWaker(paths: paths, executor: executor)
         return found.compactMap { scope, ids in
-            guard let team = teams.projects[scope.project], team.roles?.contains(scope.role) == true,
+            guard let team = teams.projects[scope.project], team.roles?.contains(scope.role) == true || team.director == scope.role,
                   case .started(let outcome) = waker.wake(project: scope.project, team: team, director: scope.role, only: { ids.contains($0.id) }, now: now) else { return nil }
             return (scope, outcome)
         }
     }
 
-    /// The wakes served here: what comes of the person's yes, and the first task's that no run
-    /// carried yet. One a run carried and gave back is that run's: the person's «Try again» is its road.
+    /// The wakes served here: what comes of the person's yes, and the first task's and the project
+    /// chat's that no run carried yet. One a run carried and gave back is that run's: the person's
+    /// «Try again» is its road.
     static func serves(_ tx: StoreTransaction, _ wake: Engine.Wake, state: RegistroState) -> Bool {
         guard let item = wake.item else { return false }
-        return PersonsYes.origin(tx, item, state: state) != nil || (wake.run == nil && PersonsYes.firstTask(tx, item))
+        return PersonsYes.origin(tx, item, state: state) != nil || (wake.run == nil && (PersonsYes.chat(wake) || PersonsYes.firstTask(tx, item)))
     }
 
     enum Look: Equatable { case dispatch(String), resume }
