@@ -162,6 +162,9 @@ public struct RequestCard: Sendable {
         public var at: String?
         public var moved: Bool
         public var link: URL?
+        /// A file, to open where it is on its machine (real use, 4 December 2026, item 61: the chip
+        /// «SALUTO.md as of 22:21» opened nothing).
+        public var opens: InboxItem.Opens?
     }
 
     var bound: RequestBound? { RequestBound(facts.bound) }
@@ -180,12 +183,13 @@ public struct RequestCard: Sendable {
         var at = time(row?.stamp)
         if at == nil, let revision = (row?.target ?? asked).revision { at = String(revision.prefix(asked.isLookedAt ? 8 : 40)) }
         let link = (asked.href ?? asked.url).flatMap { ItemLink($0)?.address }
-        guard moved else { return About(name: asked.name, at: at.map { "as of " + $0 }, moved: false, link: link) }
+        let opens = asked.kind == .file ? asked.folder.flatMap { folder in asked.path.map { InboxItem.Opens(folder: folder, path: $0) } } : nil
+        guard moved else { return About(name: asked.name, at: at.map { "as of " + $0 }, moved: false, link: link, opens: opens) }
         // What it is at now, as lampd read it (A-U01): its time, or that it is gone.
         let now = time(row?.nowStamp) ?? row?.now.map { String($0.prefix(8)) }
         let then = at.map { "was " + $0 } ?? "changed"
         let said = row?.now == nil && row?.nowStamp == nil ? (at.map { "was \($0), changed since" } ?? "changed since") : now.map { "\(then), now \($0)" } ?? "\(then), gone"
-        return About(name: asked.name, at: said, moved: true, link: link)
+        return About(name: asked.name, at: said, moved: true, link: link, opens: opens)
     }
 
     /// What it is about moved under it: no yes of it is taken any more (A-I10).

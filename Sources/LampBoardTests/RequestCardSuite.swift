@@ -218,6 +218,9 @@ enum RequestCardSuite {
             let got = card(facts(plan, bound: bound))
             t.expectEqual(got?.about?.name, "docs/split-payments.md")
             t.expectEqual(got?.about?.at?.hasPrefix("as of "), true)
+            // Item 61: a file the card is about opens where it is.
+            t.expectEqual(got?.about?.opens, InboxItem.Opens(folder: "/work/shop", path: "docs/split-payments.md"))
+            t.expectNil(card(facts(Q.confirm(#","prompt":"Go?","target":{"type":"commit","folder":"/work/shop","ref":"main"}"#)))?.about?.opens, "a commit is no file")
             t.expectEqual([got?.yesLabel, got?.changesLabel, got?.noLabel], ["Approve the plan", "Ask for changes", nil])
             t.expectEqual(got?.summary, "docs/split-payments.md, version 2")
             let bare = after(facts(plan), [.refuse(.changes), .sendNo])
