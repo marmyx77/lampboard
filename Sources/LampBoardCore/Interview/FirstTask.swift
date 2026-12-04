@@ -198,3 +198,18 @@ public enum FirstTaskBrief {
         return flat.isEmpty || flat == defaultName || roleNames.values.contains(flat) ? roleNames[role] ?? current : current
     }
 }
+
+/// Where a project's first conversation can be kept (New project): a machine's lampd keeps it,
+/// this Mac keeps none.
+public enum FirstTaskPlace {
+    /// Why «Talk it through» and «Give it one task» cannot be chosen here, and the machine one
+    /// click switches to; nil when they can.
+    public static func why(machine: String, hosts: [String]) -> (text: String, switchTo: String?)? {
+        guard machine.isEmpty else { return nil }
+        // Real use, 4 December 2026: grey, with no word of which machine to pick.
+        guard let host = hosts.first else {
+            return ("A machine's lampd keeps the first conversation; this Mac keeps none. Connect one in Settings › Other machines to start here.", nil)
+        }
+        return ("A machine's lampd keeps the first conversation; this Mac keeps none. Choose to run it on \(host).", host)
+    }
+}

@@ -14,11 +14,13 @@ struct HubStartPage: View {
         }
         var create: String { ["Create and talk", "Create and give the task", "Choose a team", "Create"][rawValue] }
         var icon: RecIcon { [.send, .tick, .team, .folder][rawValue] }
-        /// Why it is not here: a first conversation is kept by a machine's lampd, with a team's chief.
-        func why(machine: String) -> String? {
-            guard self == .talk || self == .task, machine.isEmpty else { return nil }
-            return "On a machine: its lampd keeps the first conversation. This Mac keeps none"
+        /// Why it is not here, and the machine one click switches to: a first conversation is kept by a
+        /// machine's lampd, with a team's chief.
+        func place(machine: String, hosts: [String]) -> (text: String, switchTo: String?)? {
+            guard self == .talk || self == .task else { return nil }
+            return FirstTaskPlace.why(machine: machine, hosts: hosts)
         }
+        func why(machine: String, hosts: [String]) -> String? { place(machine: machine, hosts: hosts)?.text }
     }
 
     @ObservedObject var teams: HubTeams
@@ -125,7 +127,7 @@ struct HubStartPage: View {
             if let result = teams.result, !teams.busy { Text(result).wraps(12).foregroundStyle(HubPalette.muted).padding(.top, 10) }
             HStack(spacing: 6) {
                 Button(door.create) { create() }.buttonStyle(RecButtonStyle(kind: .primary))
-                    .why(door.why(machine: machine) ?? (project.problems.first.map { p.name.isEmpty ? "It needs a name" : $0 })).disabled(teams.busy || interview.asking)
+                    .why(door.why(machine: machine, hosts: hosts) ?? (project.problems.first.map { p.name.isEmpty ? "It needs a name" : $0 })).disabled(teams.busy || interview.asking)
                     .accessibilityIdentifier("hub.np.create")
                 Button("Cancel") { teams.close() }.buttonStyle(RecButtonStyle(kind: .ghost)).keyboardShortcut(.cancelAction).accessibilityIdentifier("hub.page.cancel")
                 if teams.busy { ProgressView().controlSize(.small) }
@@ -133,7 +135,10 @@ struct HubStartPage: View {
             .padding(.top, 14)
         }
         .background(RecKeys { key in
-            guard let n = Int(key), let next = Door(rawValue: n - 1), next.why(machine: machine) == nil else { return false }
+            guard let n = Int(key), let next = Door(rawValue: n - 1) else { return false }
+            let place = next.place(machine: machine, hosts: hosts)
+            guard place == nil || place?.switchTo != nil else { return false }
+            if let host = place?.switchTo { machine = host }
             door = next
             return true
         })
@@ -243,12 +248,18 @@ struct HubStartPage: View {
     }
 
     private func doorRow(_ d: Door) -> some View {
-        Button { door = d } label: {
+        let place = d.place(machine: machine, hosts: hosts)
+        return Button {
+            // Grey on this Mac, it says which machine keeps it, and choosing it goes there.
+            if let host = place?.switchTo { machine = host }
+            door = d
+        } label: {
             HStack(alignment: .top, spacing: 11) {
                 RecIconView(d.icon).frame(width: 22, height: MockLine.box(13.5), alignment: .leading)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(d.title).css(13.5, .semibold)
-                    Text(d.why(machine: machine) ?? d.about).wraps(12.5).foregroundStyle(door == d ? Color(hub: 0xB4C9DD) : HubPalette.muted)
+                    Text(place?.text ?? d.about).wraps(12.5).foregroundStyle(place?.switchTo != nil ? RecInk.accentInk : door == d ? Color(hub: 0xB4C9DD) : HubPalette.muted)
+                        .accessibilityIdentifier("hub.np.door.\(d).why")
                 }
                 Spacer(minLength: 0)
             }
@@ -256,9 +267,9 @@ struct HubStartPage: View {
             .background(RoundedRectangle(cornerRadius: 10).fill(door == d ? HubPalette.accentSoft : HubPalette.panel))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(door == d ? RecInk.accentLine : HubPalette.line2, lineWidth: 1))
             .contentShape(Rectangle())
-            .opacity(d.why(machine: machine) == nil ? 1 : 0.45)
+            .opacity(place == nil || place?.switchTo != nil ? 1 : 0.45)
         }
-        .buttonStyle(.plain).disabled(d.why(machine: machine) != nil)
+        .buttonStyle(.plain).disabled(place != nil && place?.switchTo == nil)
         .accessibilityIdentifier("hub.np.door.\(d)").accessibilityAddTraits(door == d ? .isSelected : [])
     }
 

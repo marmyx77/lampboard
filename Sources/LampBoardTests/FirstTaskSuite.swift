@@ -23,6 +23,16 @@ enum FirstTaskSuite {
     static func said(_ id: String = "m", run: String = "t") -> P.Decision { P.Decision(.accepted, by: .agent(run: run, message: id)) }
 
     static let suite = TestSuite("First task", [
+        TestCase("New project on This Mac: the doors that need a machine's lampd name the machine to pick, one click away") { t in
+            // Real use, 4 December 2026: «Talk it through» and «Give it one task» were grey with no word of which machine.
+            let hint = FirstTaskPlace.why(machine: "", hosts: ["node"])
+            t.expectEqual(hint?.switchTo, "node")
+            t.expect(hint?.text.contains("node") == true, hint?.text ?? "")
+            t.expectNil(FirstTaskPlace.why(machine: "node", hosts: ["node"]), "on a machine it is open")
+            let none = FirstTaskPlace.why(machine: "", hosts: [])
+            t.expectNil(none?.switchTo)
+            t.expect(none?.text.contains("Other machines") == true, none?.text ?? "")
+        },
 
         TestCase("an interview's stage, from its last facts: one word, never written by anybody") { t in
             let at = Date(timeIntervalSince1970: 1_800_000_000)
