@@ -40,9 +40,12 @@ public enum MoveHere {
 
     /// Whether `--bg` will start in `folder`: the folder, or a folder above it,
     /// was trusted once (measured: a trusted parent covers every folder under
-    /// it). Checked before the editor's process is ended, because `--bg` does
+    /// it), up to the git repository it is in, which is its own (Claude Code
+    /// 2.1.336, measured 04/12: a repository under a trusted folder asks).
+    /// Checked before the editor's process is ended, because `--bg` does
     /// not ask and the conversation would be left with no process at all.
-    public static func isTrusted(folder: String, config: Data?) -> Bool {
+    public static func isTrusted(folder: String, config: Data?,
+                                 isRepository: (String) -> Bool = { FileManager.default.fileExists(atPath: $0 + "/.git") }) -> Bool {
         guard folder.hasPrefix("/"), let config,
               let object = try? JSONSerialization.jsonObject(with: config) as? [String: Any],
               let projects = object["projects"] as? [String: Any] else { return false }
@@ -53,7 +56,7 @@ public enum MoveHere {
             var path = spelling
             while true {
                 if let project = projects[path] as? [String: Any], project["hasTrustDialogAccepted"] as? Bool == true { return true }
-                guard path != "/", !path.isEmpty else { return false }
+                guard path != "/", !path.isEmpty, !isRepository(path) else { return false }
                 path = (path as NSString).deletingLastPathComponent
             }
         }

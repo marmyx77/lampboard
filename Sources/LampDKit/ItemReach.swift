@@ -122,6 +122,8 @@ public struct ItemReach: Sendable {
     static func context(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInbox.Context {
         let config = LampDConfig.load(paths.configFile).config
         let reach = ItemReach(paths: paths, state: state, config: config)
+        // What a start will meet in the Inbox's routes only: the courier's carry no settings read (row 41).
+        let questions = StartQuestion.Look(configFile: MoveHere.configPath(environment: ProcessInfo.processInfo.environment, home: paths.home))
         let forms = RequestDesk(paths: paths).forms()
         let preparing = RequestDesk(paths: paths).preparing()
         let changed = (try? DecisionDesk(paths: paths).changed()) ?? [:]
@@ -131,7 +133,7 @@ public struct ItemReach: Sendable {
         let reviews = ReviewFacts.read(paths)
         var context = RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
                                      stopped: RegistroSwitches(paths: paths).stopped, language: LanguageFile.chosen(paths),
-                                     route: { reach.route($0) }, targets: { reach.targets(project: $0) }, holds: { reach.holds[$0.item.id] ?? 0 },
+                                     route: { questions.annotate(reach.route($0)) }, targets: { reach.targets(project: $0) }, holds: { reach.holds[$0.item.id] ?? 0 },
                                      request: { entry in forms[entry.item.id].map { RequestFacts.whole(RequestDesk.settled($0, as: entry), preparing: preparing.contains(entry.item.id), changed: changed[entry.item.id], creator: entry.item.owner.role ?? entry.item.author) } },
                                      proven: { [proof = CardProof(paths: paths)] in proof.holds($0) },
                                      withAgent: { entry in forms[entry.item.id].flatMap { $0.state == .pending ? $0.addressee : nil }.map { awake.contains($0) } ?? false })

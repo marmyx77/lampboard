@@ -75,6 +75,7 @@ let suites: [TestSuite] = [
     NewSessionSuite.suite,
     MoveHereSuite.suite,
     MoveHereSuite.outcomes,
+    MoveHereSuite.repository,
     ProjectFilesSuite.suite,
     RemoteAdoptionSuite.suite,
     PermissionModeSuite.suite,
