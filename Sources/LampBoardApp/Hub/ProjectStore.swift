@@ -15,10 +15,11 @@ final class ProjectStore: ObservableObject {
         attached = (try? Data(contentsOf: file)).map(ProjectList.decode) ?? []
     }
 
-    /// Attaches a folder; `false` when it cannot be reached.
+    /// Attaches a folder; `false` when it cannot be reached. `made`: the Hub made it,
+    /// and the column lists it with no session in it.
     @discardableResult
-    func add(path: String, host: String?) -> Bool {
-        let project = AttachedProject(path: path, host: host, addedAt: Date())
+    func add(path: String, host: String?, made: Bool = false) -> Bool {
+        let project = AttachedProject(path: path, host: host, addedAt: Date(), made: made)
         guard let next = ProjectList.adding(project, to: attached) else { return false }
         save(next)
         return true

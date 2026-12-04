@@ -143,6 +143,24 @@ enum CommandBarSuite {
             t.expectEqual(results.first?.sessionId, "old-1")
         },
 
+        TestCase("A project is found by its name, with no session in it, and its result opens the project") { t in
+            let projects = [CommandBar.ProjectHit(name: "2026-12-04-libri-da-leggere", root: "/srv/esperimenti/2026-12-04-libri-da-leggere", host: "node"),
+                            CommandBar.ProjectHit(name: "ricette", root: "/Users/dev/ricette", host: nil)]
+            let found = CommandBar.results(for: CommandBar.parse("libri"), rows: rows, now: t0, lampMasterEnabled: true, projects: projects)
+            t.expectEqual(found.map(\.kind), [.project], "from a word of its name")
+            t.expectEqual(found.first?.title, "2026-12-04-libri-da-leggere")
+            t.expectEqual(found.first?.project, projects[0], "the result carries where the project is")
+            t.expectEqual(found.first?.detail, "Project on node")
+            t.expectEqual(CommandBar.results(for: CommandBar.parse("ricette"), rows: rows, now: t0, lampMasterEnabled: true, projects: projects)
+                .first?.detail, "Project on this Mac")
+            let api = CommandBar.results(for: CommandBar.parse("api"), rows: rows, now: t0, lampMasterEnabled: true,
+                                         projects: [CommandBar.ProjectHit(name: "api", root: "/home/dev/api", host: nil)])
+            t.expectEqual(api.map(\.kind).prefix(3), [.session, .session, .project], "the open conversations first, then the project")
+            t.expectEqual(CommandBar.results(for: CommandBar.parse("@libri hi"), rows: rows, now: t0, lampMasterEnabled: true, projects: projects)
+                .filter { $0.kind == .project }, [], "a mention names sessions only")
+            t.expectEqual(CommandBar.results(for: CommandBar.parse("zzz"), rows: rows, now: t0, lampMasterEnabled: true, projects: projects), [])
+        },
+
         TestCase("? goes to LampMaster, or says it is off") { t in
             let on = CommandBar.results(for: .ask("who renamed slots"), rows: rows, now: t0, lampMasterEnabled: true)
             t.expectEqual(on.first?.kind, .ask)

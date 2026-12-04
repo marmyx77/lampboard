@@ -98,6 +98,11 @@ struct HubColumnList: View {
                     .hubFrame("g:" + group.id, board.carrying)
                     .padding(.bottom, 3)
             }
+            // Made here, or with a team: a heading of its own though nothing runs in it yet.
+            ForEach(list.standing) { entry in
+                HubHeading(ref: entry.ref, name: context.name(entry), group: nil, context: context, actions: actions, now: now).equatable()
+                    .padding(.bottom, 3)
+            }
             ForEach(list.unchecked) { entry in
                 HubHeading(ref: entry.ref, name: context.name(entry), group: nil, context: context, actions: actions, now: now).equatable()
                     .padding(.bottom, 3)

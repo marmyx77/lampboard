@@ -296,6 +296,15 @@ enum InboxPageSuite {
             t.expectEqual(named.actions.first?.title, "Give to…")
         },
 
+        TestCase("The header names the project where it says it, and that word is the one that opens the project") { t in
+            let nobody = item(problem(suggested: "exit/builder"), 35, "p", route: nobody)!
+            t.expectEqual(nobody.who.name, nobody.row.project)
+            t.expectEqual(nobody.projectInHeader, .name, "no conversation: the name is the project's")
+            let asked = item([question()], 5)!
+            t.expectEqual(asked.who.sub, asked.row.project, "\(asked.who)")
+            t.expectEqual(asked.projectInHeader, .sub, "a conversation's name, and its project beside it")
+        },
+
         TestCase("Where the words go is said before they are sent: running, at rest, nobody, no link") { t in
             t.expectEqual(item([question()], 5)!.goes.text, "Goes into director, running now.")
             let rest = item([question()], 5, route: resting)!.goes

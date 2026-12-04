@@ -75,6 +75,15 @@ public struct InboxItem: Sendable {
         return (facts.ownerName, facts.ownerName == row.project ? "" : row.project, true)
     }
 
+    /// Which word of the header is the project's, for a click that opens it.
+    public enum HeaderPart: Sendable, Equatable { case name, sub }
+
+    public var projectInHeader: HeaderPart? {
+        let who = who
+        if !who.sub.isEmpty, who.sub == row.project { return .sub }
+        return who.name == row.project ? .name : nil
+    }
+
     /// Who its words go to, by name.
     public var name: String { facts?.route?.name ?? facts?.ownerName ?? row.project }
 

@@ -282,6 +282,21 @@ enum InboxTalkE2ESuite {
                 a.expect(!order.contains(-1) && order == order.sorted(), "\(order) in \(heard)")
             },
 
+            TestCase("the project's name in the item's header opens the project's page") { a in
+                guard ready() else { return a.fail("no instance") }
+                machine.reset()
+                machine.add(InboxFixture.item("named", .question, "shop", "Which name?", "Two are free.") {
+                    $0.options = InboxFixture.options([("a", "The first", "")])
+                })
+                machine.say()
+                guard inbox() else { return a.fail("the Inbox never had the keys") }
+                machine.press(["choose": "test/named"])
+                guard AccessReader.allowed else { return a.fail("this machine lets nothing read accessibility: the header was not pressed") }
+                a.expect(click("hub.inbox.item.project"), "the project's name is a button")
+                func page() -> String? { (report()["teams"] as? [String: Any])?["page"] as? String }
+                a.expect(wait(6) { page() == "project:" + folder }, "\(page() ?? "-")")
+            },
+
             TestCase("closing the instance leaves nothing behind") { a in
                 app.stop()
                 sleeper?.terminate()

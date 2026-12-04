@@ -263,6 +263,17 @@ enum HubSetup {
             model.startSession(folder: known, host: host, reveal: false)
             return true
         }
+        hands.project = { [weak model] project, folder, host in
+            guard let model else { return false }
+            // The Hub's own list first, then the team, then the conversation's folder.
+            let attached = model.deps.projects.attached.first { $0.host == host && ($0.path as NSString).lastPathComponent == project }?.path
+            let team = host.flatMap { h in model.deps.teams?.nodes[h]?.teams.first { $0.project == project }?.folder }
+            let seen = host.flatMap { projectFolder(project, host: $0, model: model, store: store) }
+            guard let root = attached ?? team ?? seen ?? folder else { return false }
+            // The test machine's teams are drawn as this Mac's, as its proposals are.
+            model.openProject(HubProjectRef(root: root, host: host == "test" ? nil : host))
+            return true
+        }
         hands.status = { id in store.state.sessions[id]?.status }
         hands.proposal = { [weak model] host, item, add in
             guard let teams = model?.deps.teams else { return false }

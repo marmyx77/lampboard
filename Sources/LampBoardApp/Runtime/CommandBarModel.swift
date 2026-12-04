@@ -48,6 +48,10 @@ final class CommandBarModel: ObservableObject {
     /// The week counted, or `nil` when the search index cannot be read.
     var onWeek: @Sendable () -> WeekSummary.Summary? = { nil }
     var onLayoutChange: () -> Void = {}
+    /// A project found by its name: its page (the Hub's).
+    var onOpenProject: (CommandBar.ProjectHit) -> Void = { _ in }
+    /// The projects the field finds by name; the Hub's list, empty in the panel.
+    var projects: [CommandBar.ProjectHit] = [] { didSet { if projects != oldValue { refresh() } } }
 
     private var rows: [ColumnRow] = []
     private(set) var lampMasterEnabled = false
@@ -131,6 +135,9 @@ final class CommandBarModel: ObservableObject {
             }
         case .action:
             if let action = result.action { onAction(action) }
+            clear()
+        case .project:
+            if let project = result.project { onOpenProject(project) }
             clear()
         case .send:
             // Switched off, the result says how to switch it on, and stays.
@@ -253,7 +260,7 @@ final class CommandBarModel: ObservableObject {
     private func refresh() {
         let next = CommandBar.results(for: CommandBar.parse(text), rows: rows, now: Date(),
                                       lampMasterEnabled: lampMasterEnabled, sendingEnabled: sendingEnabled, askable: askable,
-                                      found: found)
+                                      found: found, projects: projects)
         guard next != results else { return }
         // The selection stays on the result it was on, not on its place: a
         // list reordered by a status change must not turn `⏎` into a send to
