@@ -125,6 +125,10 @@ enum InboxE2ESuite {
                 a.expect(box().hasPrefix("Your answer did not arrive"), box())
                 a.expect(box().contains("Send to director, Say it there, Put it away"), box())
                 a.expect(machine.list("thread").first?.contains("not delivered") == true, "\(machine.list("thread"))")
+                // «Say it there»: what did not arrive goes with the person, copied, and the page says so.
+                press("open", a)
+                a.expect((machine.page["went"] as? [String])?.contains("copy We dropped it long ago, why is it still here?") == true, "\(machine.page["went"] ?? "-")")
+                a.expect((machine.page["sent"] as? String)?.contains("Copied what did not arrive: paste it in the conversation") == true, "\(machine.page["sent"] ?? "-")")
                 press("retry", a)
                 a.expectEqual(machine.receive().first?.verb, .retry)
                 machine.deliver("feed", picked: true)

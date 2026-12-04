@@ -135,13 +135,27 @@ extension HubInboxFeed {
     func conversation(_ row: RegistroInboxJSON.RowPayload) {
         guard let session = row.facts?.session, let (host, _) = Self.split(row.id) else { return }
         went.append("open " + session.id)
-        if hands.show(row, session.id) { return }
+        // What did not arrive goes with the person, to be pasted there: copied, and said so. Not
+        // typed into the conversation: a line the app put there is not theirs (D199).
+        let copied = item(row).sayThere.map { words -> String in
+            hands.copy(words)
+            went.append("copy " + words)
+            return Self.copiedThere
+        }
+        if hands.show(row, session.id) {
+            if let copied { tell(copied) }
+            return
+        }
         guard !session.live, let folder = session.folder else {
-            return tell("This Mac does not see that conversation now: it runs on \(host).", bad: true)
+            return tell("This Mac does not see that conversation now: it runs on \(host)." + (copied.map { " " + $0 } ?? ""), bad: true)
         }
         went.append("resume \(session.id) in \(folder)")
         hands.resume(session.id, folder, host, row)
+        if let copied { tell(copied) }
     }
+
+    /// Said when «Say it there» put what did not arrive on the pasteboard.
+    static let copiedThere = "Copied what did not arrive: paste it in the conversation (⌘V) and send it there."
 
     func resume(_ row: RegistroInboxJSON.RowPayload) {
         guard let session = row.facts?.session, let folder = session.folder else { return }

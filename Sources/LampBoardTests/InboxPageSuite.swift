@@ -195,6 +195,11 @@ enum InboxPageSuite {
             t.expectEqual(page.boxes[0].title, "Your answer did not arrive")
             t.expectEqual(page.boxes[0].buttons.map(\.title), ["Send to director", "Say it there", "Put it away"])
             t.expectEqual(page.boxes[0].rail.map(\.text), ["Answered 08:01", "Not delivered", "Picked up", "Done"])
+            t.expectEqual(page.sayThere, "Drop it", "what did not arrive goes with «Say it there»")
+            let words = item([question(), M.you("w", 1, "Ship it on Monday")], 20)!
+            t.expectEqual(words.boxes.first?.buttons.map(\.title).contains("Say it there"), true, "\(words.boxes)")
+            t.expectEqual(words.sayThere, "Ship it on Monday", "words that did not arrive, as written")
+            t.expectNil(item([question(), M.answered(1)] + M.delivered(2), 3)!.sayThere, "arrived: nothing to say again")
             page = item(events, 70, route: resting)!
             t.expectEqual(page.boxes[0].buttons.first?.title, "Start director")
             page = item(events, 20, route: nobody)!

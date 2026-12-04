@@ -21,6 +21,13 @@ extension InboxItem {
         return out
     }
 
+    /// What did not arrive, when the page offers to say it in the conversation: the app puts it
+    /// where the person pastes it there, and says so. Nil when nothing waits to be said again.
+    public var sayThere: String? {
+        guard boxes.contains(where: { $0.buttons.contains { $0.act == .conversation } }) else { return nil }
+        return facts?.thread?.last { $0.message.by == "you" }?.message.text
+    }
+
     /// A question the person's newer words overtook, or that they set aside: nobody has been told
     /// anything on it, and nobody is late (A-I17, A-I18).
     private var isOvertaken: Bool { row.stand.folded == true && facts?.trip == nil && facts?.request?.state == RequestState.pending.rawValue }
