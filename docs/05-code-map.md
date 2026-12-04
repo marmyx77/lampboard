@@ -1,23 +1,23 @@
 # Code map
 
-~336,000 lines of Swift across fourteen targets. For each file: what it contains, why
+~336,800 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  93,561 lines · 646 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,193 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  53,941 lines · 289 files   3604 cases, instantaneous
-  LampBoardE2E/    10,085 lines · 39 files   339 cases, the real binary
+  LampBoardCore/  93,650 lines · 647 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,255 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  54,065 lines · 291 files   3610 cases, instantaneous
+  LampBoardE2E/    10,121 lines · 39 files   341 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         54,835 lines · 424 files   lampd: the Linux machine's service
+  LampDKit/         54,980 lines · 425 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         56,714 lines · 227 files   lampd's suite, on Linux
+  LampDTests/         56,938 lines · 229 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -1385,7 +1385,7 @@ and the versioned wire the mod reads.
 
 ## `Bar/`
 
-### `CommandBar.swift` · 303
+### `CommandBar.swift` · 352
 The bar at the top of the wide panel (UX §2, D77), as logic: what was typed — text,
 `@name message`, `?question`, `/command` — and what it finds. Sessions by name first
 (exact, from the start, from a word, anywhere), then by what they say or are titled,
@@ -1730,11 +1730,18 @@ forward (D140): the most urgent member with one.
 ### `MoveHere.swift` · 91
 «Move to LampBoard» (D135): which sessions may move (this Mac's, in the editor
 extension), when (between turns), whether `--bg` will start in their folder (a
-trusted folder or parent in Claude Code's settings file), and the line to type
-when it did not.
+trusted folder or parent in Claude Code's settings file, up to the git repository
+it is in, which is its own: measured on 2.1.336), and the line to type when it did
+not.
 
 > **Touching here** decides when a person's editor process is ended: every check
 > must hold before it is.
+
+### `FolderCheck.swift` · 32
+Which folders are not there, on this Mac or another machine, asked in one `sh`
+that ends on a line of its own, so that a machine that said nothing is never
+read as «all there»: the kept projects whose folder went away (drawn nowhere in
+the column) and the machine a conversation found by the search was born on.
 
 ### `FixedPitch.swift` · 16
 Whether a font is fixed-width, measured on four characters rather than taken
@@ -3914,7 +3921,7 @@ the text view draws itself (AppKit's ruler floats over the content since macOS
 14), code kept whole and wrapped past 2,000 characters, the place kept when the
 file is read again. What is drawn is reported for the tests.
 
-### `HubProjects.swift` · 300
+### `HubProjects.swift` · 341
 The label of the Hub's first column and its fold, which lights up if one asks; the
 column's data as the views and the tests' report ask for it (`HubColumnData`: the list,
 what is known of a project, its name); what a conversation's line says. The sheet that
@@ -4427,7 +4434,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3604 cases
+## `LampBoardTests/` — 3610 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4717,7 +4724,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 339 cases
+## `LampBoardE2E/` — 341 cases
 
 | Suite | Covers |
 |---|---|
@@ -4946,6 +4953,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `ItemPickup.swift` | whether an agent took the person's words up, and what its turn ended on, read from the transcript: our own message and work after it, or nothing |
 | `LanguageFile.swift` | the language agents write to the person in, as this machine knows it |
 | `ItemReach.swift` | who can be reached about an item from this machine: `route`, the one answer to where the person's words go, which the page, `item show`, the courier and the push use (D196); `filer`, the conversation an item is filed from; the owner's conversation, running or at rest with its folder, and the agents of the project to give it to — the team's roles with a known conversation, the director the executor wakes, the project chat's top role its words wake (J4), the conversations running there, a worktree's under its repository; `SessionBoxes.running` |
+| `StartQuestion.swift` | Claude Code's «Do you trust this folder?» before a start (row 41): on the Inbox's routes at rest or woken, whether a start in the folder will meet it (`MoveHere.isTrusted` on the settings file, read once an Inbox) and the tmux session whose pane sits on it now (`list-panes`, `capture-pane`, two seconds each); never answered, nothing written |
 | `GiveWatched.swift` | a task given with its watchdog in one ask (A-M15): the words made an item of the role's, assigned to it and watched by another role of the team |
 | `ActRunner.swift` | the minimal executor (P9): a frozen act's commands, part by part in their folder, stopped at the first failure; a precondition held only when its own command exits 0, never when it has none; off unless `executor` is on and the project is named in `deadlines` |
 
