@@ -238,9 +238,14 @@ public struct ItemReach: Sendable {
     /// folder is named to start in (Mac round, 04/12).
     public func route(_ entry: RegistroState.Entry) -> ItemRoute {
         var route = routed(entry)
-        guard route.kind == .none, let folder = folder(project: entry.item.owner.project, chain: entry.item.owner.chain) else { return route }
+        // At rest or woken, a conversation known does not make a folder that went away come back (row 50):
+        // the words would wait «sent» for a start that cannot happen there.
+        let resting = route.kind == .rest || route.kind == .wake
+        guard route.kind == .none || resting,
+              let folder = folder(project: entry.item.owner.project, chain: entry.item.owner.chain) ?? (resting ? route.folder : nil) else { return route }
         var directory: ObjCBool = false
         guard !FileManager.default.fileExists(atPath: folder, isDirectory: &directory) || !directory.boolValue else { return route }
+        if resting { route = ItemRoute(.none, name: route.name) }
         route.gone = true
         route.folder = nil
         route.why = "its folder \(folder) is no longer there"
