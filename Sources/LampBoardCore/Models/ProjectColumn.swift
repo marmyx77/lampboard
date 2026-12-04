@@ -119,16 +119,19 @@ public enum ProjectColumn {
     ///   - stands: which projects with no session are headings all the same (`List.standing`).
     ///   - apart: `Workspace.key`s that are no project of the column (LampMaster's own folder,
     ///     which has its row elsewhere): neither drawn nor counted among the hidden ones.
+    ///   - gone: the projects with no session whose folder its machine says is not there: kept in
+    ///     the list, drawn nowhere (row 44: a «invoices» whose folder was taken away beside the one that is).
     public static func list(_ state: TrafficLightState, options: ColumnOptions, entries: [ProjectList.Entry],
                             expanded: Set<String>, directors: Set<String> = [], sight: (String) -> Sight = { _ in .answers },
-                            stands: (ProjectList.Entry) -> Bool = { _ in false }, apart: Set<String> = []) -> List {
+                            stands: (ProjectList.Entry) -> Bool = { _ in false }, apart: Set<String> = [],
+                            gone: (ProjectList.Entry) -> Bool = { _ in false }) -> List {
         let state = apart.isEmpty ? state
             : TrafficLightState(sessions: state.sessions.filter { !apart.contains($0.value.workspace.key) }, dismissed: state.dismissed)
         let everything = ColumnLayout.render(state, options: options.everything).rows
         let hidden = options.hidden.isEmpty ? nil : ColumnLayout.render(state, options: options).hidden
         let drawn = everything.filter { !options.hidden.contains($0.workspace.key) }
         let groups = drawn.map { group($0, isOpen: expanded.contains($0.id), directors: directors, onlyWaiting: options.onlyWaiting) }
-        let empty = entries.filter { $0.sessionIds.isEmpty && !apart.contains($0.workspaceKey) }
+        let empty = entries.filter { $0.sessionIds.isEmpty && !apart.contains($0.workspaceKey) && !gone($0) }
         let (put, shown) = (empty.filter { options.hidden.contains($0.workspaceKey) }, empty.filter { !options.hidden.contains($0.workspaceKey) })
         let checked = shown.filter { entry in entry.host.map { sight($0) == .answers } ?? true }
         let asking = shown.filter { entry in entry.host.map { sight($0) == .unknown } ?? false }

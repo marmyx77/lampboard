@@ -156,6 +156,41 @@ enum ProjectColumnSuite {
             t.expect(ProjectColumn.stands(made: false, team: team(roles: ["chief"], problems: ["a skill is missing"])), "a team with a problem still runs")
         },
 
+        TestCase("Row 44: a kept project whose folder its machine says is gone is drawn nowhere; the one of the same name that is there stays") { t in
+            // Real use, 4 December 2026: «invoices» twice under «No session», both on box: /home/dev/invoices,
+            // and /home/dev/Contents/work/invoices/invoices, kept in the list and no longer on the machine.
+            let there = entry("/home/dev/invoices", host: "box")
+            let taken = entry("/home/dev/Contents/work/invoices/invoices", host: "box")
+            let list = ProjectColumn.list(state([]), options: ColumnOptions(), entries: [there, taken], expanded: [],
+                                          gone: { $0.workspaceKey == taken.workspaceKey })
+            t.expectEqual(list.noSession.map(\.path), ["/home/dev/invoices"])
+            let silent = ProjectColumn.list(state([]), options: ColumnOptions(), entries: [there, taken], expanded: [], sight: { _ in .silent },
+                                            gone: { $0.workspaceKey == taken.workspaceKey })
+            t.expectEqual(silent.unchecked.map(\.path), ["/home/dev/invoices"], "nor under a machine that does not answer")
+            let made = ProjectColumn.list(state([]), options: ColumnOptions(), entries: [there, taken], expanded: [], stands: { _ in true },
+                                          gone: { $0.workspaceKey == taken.workspaceKey })
+            t.expectEqual(made.standing.map(\.path), ["/home/dev/invoices"], "nor as a heading")
+            t.expectEqual(ProjectColumn.list(state([]), options: ColumnOptions(), entries: [there, taken], expanded: []).noSession.count, 2,
+                          "not known gone: both, as before")
+        },
+
+        TestCase("Row 44: which kept folders are gone, asked of the machine in one shell") { t in
+            let root = NSTemporaryDirectory() + "gone-\(UUID().uuidString)"
+            try? FileManager.default.createDirectory(atPath: root + "/invoices", withIntermediateDirectories: true)
+            _ = FileManager.default.createFile(atPath: root + "/file", contents: Data())
+            defer { try? FileManager.default.removeItem(atPath: root) }
+            let asked = [root + "/invoices", root + "/work/invoices/invoices", root + "/file", root + "/it's here?"]
+            guard let script = FolderCheck.script(asked) else { return t.fail("no script") }
+            let out = (try? Command.run("/bin/sh", ["-c", script], deadline: 10))?.output ?? ""
+            t.expectEqual(FolderCheck.missing(out, asked: asked), [root + "/work/invoices/invoices", root + "/file", root + "/it's here?"])
+            t.expect(FolderCheck.answered(out), "a whole answer: \(out)")
+            t.expect(!FolderCheck.answered(""), "a machine that said nothing was not asked")
+            t.expect(!FolderCheck.answered(nil))
+            t.expectNil(FolderCheck.script(["relative"]), "a path that is not whole")
+            t.expectNil(FolderCheck.script(["/a\nb"]), "a line break")
+            t.expectEqual(FolderCheck.missing("/elsewhere\n", asked: [root]), [], "only what was asked")
+        },
+
         TestCase("A folder kept apart (LampMaster's) is no hidden project: nothing says «1 hidden project» for it") { t in
             let lights = state([session("lm", .idle, path: "/lm"), session("a", .working, path: "/p/a")])
             let options = ColumnOptions(hidden: ["/lm"])

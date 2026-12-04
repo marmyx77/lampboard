@@ -151,15 +151,20 @@ enum HubColumnData {
     static func list(model: HubModel, state: TrafficLightState? = nil, options: ColumnOptions? = nil, expanded: Set<String>? = nil) -> ProjectColumn.List? {
         guard let panel = model.deps.panel() else { return nil }
         let teams = model.deps.teams
+        let entries = HubProjectsSection.entries(model: model)
+        // Which kept folders are gone is asked of their machines out of the drawing (row 44).
+        Task { @MainActor [weak model] in model?.checkFolders(entries) }
+        let gone = model.goneFolders
         return ProjectColumn.list(state ?? model.deps.store.state, options: options ?? panel.columnOptions,
-                                  entries: HubProjectsSection.entries(model: model), expanded: expanded ?? panel.preferences.expandedRows,
+                                  entries: entries, expanded: expanded ?? panel.preferences.expandedRows,
                                   directors: shared(model).directors,
                                   sight: { host in model.deps.store.remoteSight[host].map { $0.reachable ? .answers : .silent } ?? .unknown },
                                   // Made here, or with a team on its machine: a project, session or not.
                                   stands: { ProjectColumn.stands(made: $0.made, team: teams?.team($0.ref)?.live) },
                                   // LampMaster's folder has its own row: it is no hidden project.
-                                  apart: [Workspace(path: LampMasterConductor.folder.path).key])
-            .with(loose: ProjectColumn.loose(teams?.nodes ?? [:], entries: HubProjectsSection.entries(model: model), anyHost: AppConfig.isUsingHomeOverride ? ["test"] : []))
+                                  apart: [Workspace(path: LampMasterConductor.folder.path).key],
+                                  gone: { gone.contains($0.workspaceKey) })
+            .with(loose: ProjectColumn.loose(teams?.nodes ?? [:], entries: entries, anyHost: AppConfig.isUsingHomeOverride ? ["test"] : []))
     }
 
     /// What is the same for every project of one drawing, read once: the preferences and the

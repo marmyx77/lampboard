@@ -522,7 +522,22 @@ public struct InboxItem: Sendable {
                         tone: .no, sends: false, writes: false)
         case .live: return Goes(text: route.sentence, tone: .plain, sends: true, writes: true)
         case .rest, .wake:
+            // A start sits on Claude Code's trust question in tmux (row 41): said, with where to answer it, and no
+            // second start beside it; one that will meet the question is started in sight.
+            let folder = route.folder ?? facts?.session?.folder ?? row.project
+            if let held = route.heldIn {
+                let plain = held.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) || "._-".unicodeScalars.contains($0) }
+                let name = plain && !held.isEmpty ? held : NewSession.shellQuoted(held)
+                return Goes(text: "\(route.name) has not started: Claude Code is asking whether to trust \(folder), in tmux session «\(held)» on its machine. "
+                                + "Open it there (tmux attach -t \(name)) and choose «Yes, I trust this folder»: what you write goes once it is up.",
+                            tone: .no, sends: true, writes: true)
+            }
             let starts = facts?.session?.folder != nil && here.startable
+            if route.asksTrust == true {
+                let said = (answered(route) ?? route.sentence) + " Claude Code will first ask whether to trust \(folder): "
+                return Goes(text: said + (starts ? "«Start it now» shows its terminal, to answer it." : "answer it in its terminal when it starts."),
+                            tone: .wait, sends: true, writes: true, button: starts ? ItemButton(.resume, "Start it now") : nil)
+            }
             return Goes(text: answered(route) ?? route.sentence, tone: .wait, sends: true, writes: true, button: starts ? ItemButton(.resume, "Start it now") : nil)
         case .none:
             let why = route.why ?? "\(row.project) has no conversation"

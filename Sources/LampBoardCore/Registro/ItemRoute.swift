@@ -32,6 +32,12 @@ public struct ItemRoute: Codable, Sendable, Hashable {
     /// For `none`: the project's folder is no longer on its machine (a project taken away):
     /// nothing can be started there, and the item says so rather than offer «Start one».
     public var gone: Bool?
+    /// For `rest` and `wake`: Claude Code will ask whether to trust `folder` before it starts there
+    /// (a repository nobody trusted yet, whatever is trusted above it): a start must be in sight to
+    /// be answered (Mac round, 04/12).
+    public var asksTrust: Bool?
+    /// The tmux session on the item's machine where a start of it sits on that question now.
+    public var heldIn: String?
 
     public init(_ state: State, name: String, session: String? = nil, folder: String? = nil, why: String? = nil) {
         self.state = state.rawValue

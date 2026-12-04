@@ -34,7 +34,7 @@ final class HubAskModel: ObservableObject {
             case .resume(let folder):
                 // Taken up here, as «Resume a past conversation» does: no command to paste. The
                 // bar closes, and the conversation comes up at the centre.
-                model.resumeSession(id, folder: folder, host: host)
+                model.resumeFound(id, folder: folder, host: host)
                 return ""
             case .command:
                 return elsewhere(id, cwd, host)

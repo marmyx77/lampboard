@@ -357,6 +357,29 @@ enum InboxPageSuite {
             t.expectEqual(ids(item([question()], 6, route: nobody, local: kept)!.thread.last!.buttons), ["discard"])
         },
 
+        TestCase("A start Claude Code holds on «Do you trust this folder?» is said, with the way on; one it will hold is said before") { t in
+            // Real use, 4 December 2026 (row 41): «Start it now» left «Starting content-lead…» for ever, the question unseen.
+            var asks = resting
+            asks.asksTrust = true
+            let before = item([question()], 5, route: asks)!.goes
+            t.expectEqual(before.text, "director is not running: it gets this when it starts. Claude Code will first ask whether to trust /work/exit: «Start it now» shows its terminal, to answer it.")
+            t.expectEqual(before.button?.act, .resume, "it can still be started, in sight")
+            var held = asks
+            held.heldIn = "exit"
+            let stuck = item([question()], 5, route: held)!.goes
+            t.expectEqual(stuck.text, "director has not started: Claude Code is asking whether to trust /work/exit, in tmux session «exit» on its machine. Open it there (tmux attach -t exit) and choose «Yes, I trust this folder»: what you write goes once it is up.")
+            t.expectEqual(stuck.tone, .no)
+            t.expectNil(stuck.button, "no second start beside the one that waits")
+            t.expect(stuck.sends && stuck.writes, "the words are kept for it")
+            // From the wire: an older machine's route says nothing of either.
+            let wire = try? JSONDecoder().decode(ItemRoute.self, from: JSONEncoder().encode(held))
+            t.expectEqual(wire?.asksTrust, true)
+            t.expectEqual(wire?.heldIn, "exit")
+            let old = try? JSONDecoder().decode(ItemRoute.self, from: Data(#"{"state":"rest","name":"d"}"#.utf8))
+            t.expectNil(old?.asksTrust)
+            t.expectNil(old?.heldIn)
+        },
+
         TestCase("After its answer, the words under the field say it answered and where the next ones go, never «not running» alone") { t in
             // The person wrote, the role answered at 08:03 and ended its run: at rest, or woken for the next words.
             let events = [question(), M.you("w", 2), M.agent("r", 3)]

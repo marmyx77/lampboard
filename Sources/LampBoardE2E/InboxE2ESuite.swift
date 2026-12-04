@@ -363,6 +363,25 @@ enum InboxE2ESuite {
                 a.expect(wait(4) { title().hasPrefix("Done at") }, box())
             },
 
+            TestCase("row 41: a start Claude Code will hold on its trust question is made in sight; one held is said, with no second start") { a in
+                guard fresh(a) else { return }
+                var asks = ItemRoute(.rest, name: "blog", session: "d1e2f3a4-2222-4aaa-8bbb-000000000008", folder: "/work/blog")
+                asks.asksTrust = true
+                machine.routes["blog"] = asks
+                machine.say()
+                choose("prs")
+                a.expect(wait(4) { machine.text("goes").contains("Claude Code will first ask whether to trust /work/blog") }, machine.text("goes"))
+                a.expect(machine.text("goes").hasSuffix("[Start it now]"), machine.text("goes"))
+                press("resume", a)
+                a.expect((machine.page["went"] as? [String])?.last?.hasSuffix(", in sight") == true, "\(machine.page["went"] ?? "-")")
+                var held = asks
+                held.heldIn = "blog"
+                machine.routes["blog"] = held
+                machine.say()
+                a.expect(wait(4) { machine.text("goes").contains("in tmux session «blog»") }, machine.text("goes"))
+                a.expect(!machine.text("goes").contains("[Start it now]"), "no second start: \(machine.text("goes"))")
+            },
+
             TestCase("Done: searched by its words, by whom, opened again; told, undone") { a in
                 guard fresh(a) else { return }
                 machine.press(["view": "done", "search": "kept BORDERS"])
