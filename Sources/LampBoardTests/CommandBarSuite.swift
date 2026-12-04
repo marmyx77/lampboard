@@ -185,6 +185,33 @@ enum CommandBarSuite {
             }
         },
 
+        TestCase("While the same words are typed, a row stays where it was drawn: one that comes, goes, or changes shape moves nothing under the pointer") { t in
+            func hit(_ id: String) -> CommandBar.Found { CommandBar.Found(sessionId: id, title: "Talk \(id)", cwd: "/home/dev/\(id)", snippet: "squadra", host: nil) }
+            let projects = [CommandBar.ProjectHit(name: "prova-squadra", root: "/home/dev/prova-squadra", host: "node")]
+            let live = row("squadra-live")
+            func ranked(_ rows: [ColumnRow], _ found: [CommandBar.Found]) -> [CommandBar.Result] {
+                CommandBar.results(for: .text("squadra"), rows: rows, now: t0, lampMasterEnabled: true, found: found, projects: projects)
+            }
+            let first = ranked([live], [hit("old-1"), hit("old-2")])
+            t.expectEqual(first.map(\.id), ["session:row-squadra-live", "project:node:/home/dev/prova-squadra", "found:old-1", "found:old-2"])
+            // The live session ends: ranked alone, its past conversation goes to the end and everything below it moves up.
+            let ended = ranked([], [hit("id-squadra-live"), hit("old-1"), hit("old-2")])
+            t.expectEqual(ended.first?.kind, .project, "ranked afresh, the rows move")
+            let kept = CommandBar.steady(first, ended)
+            t.expectEqual(kept.map(\.sessionId), [live.sessions[0].id, nil, "old-1", "old-2"], "its place kept by its session")
+            t.expectEqual(kept.first?.kind, .conversation, "drawn as what it is now")
+            // A row that comes goes at the end; one that went stays until the words change.
+            let came = CommandBar.steady(kept, ranked([live], [hit("old-1"), hit("old-2")]))
+            t.expectEqual(came.map(\.sessionId), kept.map(\.sessionId), "the session, back, takes the place its conversation had")
+            t.expectEqual(came.first?.kind, .session)
+            let gone = CommandBar.steady(first, ranked([live], [hit("old-1")]))
+            t.expectEqual(gone.map(\.id), first.map(\.id), "old-2 left the index's answer: still under the pointer")
+            let new = CommandBar.steady(first, ranked([live, row("squadra-two")], [hit("old-1"), hit("old-2")]))
+            t.expectEqual(Array(new.map(\.id).prefix(4)), first.map(\.id), "nothing above moves")
+            t.expectEqual(new.last?.id, "session:row-squadra-two", "the newcomer at the end")
+            t.expectEqual(CommandBar.steady([], first), first, "nothing shown: as ranked")
+        },
+
         TestCase("The selection moves within the results and stops at the ends") { t in
             t.expectEqual(CommandBar.move(0, by: -1, count: 3), 0)
             t.expectEqual(CommandBar.move(0, by: 1, count: 3), 1)

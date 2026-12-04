@@ -58,6 +58,8 @@ final class CommandBarModel: ObservableObject {
     private var sendingEnabled = false
     private var askable: Set<String> = []
     private var found: [CommandBar.Found] = []
+    /// The words the results were last ranked for: while they stay, the rows keep their places.
+    private var rankedFor: CommandBar.Query?
     private var searching: Task<Void, Never>?
     private var question: Task<Void, Never>?
 
@@ -258,9 +260,14 @@ final class CommandBarModel: ObservableObject {
     }
 
     private func refresh() {
-        let next = CommandBar.results(for: CommandBar.parse(text), rows: rows, now: Date(),
-                                      lampMasterEnabled: lampMasterEnabled, sendingEnabled: sendingEnabled, askable: askable,
-                                      found: found, projects: projects)
+        let query = CommandBar.parse(text)
+        let ranked = CommandBar.results(for: query, rows: rows, now: Date(),
+                                        lampMasterEnabled: lampMasterEnabled, sendingEnabled: sendingEnabled, askable: askable,
+                                        found: found, projects: projects)
+        // The same words: what is drawn stays where it is, so a click lands on the row under the
+        // pointer while sessions come and go (Mac round, 04/12).
+        let next = rankedFor == query ? CommandBar.steady(results, ranked) : ranked
+        rankedFor = query
         guard next != results else { return }
         // The selection stays on the result it was on, not on its place: a
         // list reordered by a status change must not turn `⏎` into a send to

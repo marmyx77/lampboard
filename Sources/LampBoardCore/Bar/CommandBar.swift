@@ -229,6 +229,21 @@ public enum CommandBar {
 
     static let sendingOff = "Turn on \"Send messages to sessions\" in Settings › \(SettingsCatalog.actingOnSessions) first"
 
+    /// The results while the same words stay typed, each in the place it was drawn in: one that
+    /// comes back in another shape (a session that ended, found as a past conversation) keeps its
+    /// place by its session; one that went stays until the words change; a new one goes at the
+    /// end. A click lands on the row under the pointer (Mac round, 04/12).
+    public static func steady(_ shown: [Result], _ next: [Result]) -> [Result] {
+        var rest = next, out: [Result] = []
+        let conversations: Set<Result.Kind> = [.session, .conversation]
+        for old in shown {
+            let same = rest.firstIndex { $0.id == old.id }
+                ?? rest.firstIndex { old.sessionId != nil && $0.sessionId == old.sessionId && conversations.contains($0.kind) && conversations.contains(old.kind) }
+            out.append(same.map { rest.remove(at: $0) } ?? old)
+        }
+        return Array((out + rest).prefix(max(shownAtOnce, shown.count)))
+    }
+
     /// The selection after a move, kept inside the list.
     public static func move(_ index: Int, by step: Int, count: Int) -> Int {
         guard count > 0 else { return 0 }
