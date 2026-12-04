@@ -46,7 +46,7 @@ enum AttentionDeskSuite {
                 let at = t0 + TaskExecutor.lostLimit(TaskRunner.defaultDeadline) + 20
                 m.executor.dispatchDue(now: at, enabled: [])
                 let card = cards(m, AttentionDesk.failedPrefix)
-                t.expectEqual(card.count, 1); t.expect(card.first?.item.detail?.contains("lampd task resume --id t1") == true, card.first?.item.detail ?? "")
+                t.expectEqual(card.count, 1); t.expect(card.first?.item.detail?.contains("«Go on from there» does") == true, card.first?.item.detail ?? "")
                 t.expectEqual(card.first?.item.step, "lampd task resume --id t1", "«Go on from there» runs it")
                 m.executor.dispatchDue(now: at + 3600, enabled: [])
                 t.expectEqual(cards(m, AttentionDesk.failedPrefix).count, 1, "nothing done, it stays")

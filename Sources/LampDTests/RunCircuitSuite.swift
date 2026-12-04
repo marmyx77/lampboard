@@ -283,7 +283,8 @@ enum RunCircuitSuite {
             t.expectEqual(item?.kind, .problem)
             t.expectEqual(item?.title, "Task half ended and said nothing")
             let detail = item?.detail ?? "no item"
-            t.expect(detail.contains("1130 tokens") && detail.contains("lampd task resume --id half"), detail)
+            t.expect(detail.contains("1130 tokens") && detail.contains("«Go on from there» does"), detail)
+            t.expectEqual(item?.step, "lampd task resume --id half", "«Go on from there» runs it")
             t.expectEqual((try? FileManager.default.contentsOfDirectory(atPath: m.paths.stateDirectory + "/task-usage")) ?? [], [], "nothing of it is left behind")
             t.expectEqual(ex.reap(now: Date()), [], "said once")
             t.expect(!m.call(["task", "resume", "--id", "half"]).out.contains("running"), "and it can be gone on from")
