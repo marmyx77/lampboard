@@ -104,7 +104,8 @@ public enum ItemAsk: String, Codable, Sendable, CaseIterable {
     public static func of(_ item: RegistroItem) -> ItemAsk {
         let acts = !(item.steps ?? []).isEmpty || !(item.slots ?? []).isEmpty
         switch item.kind {
-        case .question: return acts && item.options.isEmpty ? .do : .decide
+        // A team's chat asks a reply, nothing to decide (row 53).
+        case .question: return (acts || item.id.hasPrefix(PersonsWords.chatItem)) && item.options.isEmpty ? .do : .decide
         case .roleProposal: return .decide
         case .onlyYou, .blocked: return item.options.isEmpty ? .do : .decide
         case .problem, .quotaExhausted: return item.asksAHand || acts ? .do : .know

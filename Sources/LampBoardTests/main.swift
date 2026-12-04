@@ -260,6 +260,7 @@ let suites: [TestSuite] = [
     SessionStatusSuite.suite,
     ColumnLayoutSuite.suite,
     ProjectColumnSuite.suite,
+    ChatAskSuite.suite,
     MenuBarSuite.suite,
     RowOrderSuite.suite,
     ColumnSlotSuite.suite,
