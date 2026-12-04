@@ -211,6 +211,9 @@ public struct ItemFacts: Codable, Sendable, Hashable {
     public var pictureCount: Int?
     /// The task that waits on it, by id (A-U11).
     public var task: String?
+    /// The person's word it comes from, by id (J4): their first task, or a proposal they made a
+    /// task; what it made comes back to them to look at.
+    public var fromYou: String?
     /// Its work's state and role, and what it made (A-A18, A-W02, A-W13): docs/10.
     public var review: ItemReview?
 
@@ -324,7 +327,7 @@ extension ItemFacts {
         facts.notBetween = item.notBetween
         facts.signals = entry.signals.isEmpty ? nil : entry.signals
         let filed = SecretRedaction.diagnostic(item.source.text.trimmed)
-        if !filed.isEmpty, filed != item.title, filed != item.detail { facts.filed = filed.count > filedKept ? filed.prefix(filedKept) + "…" : filed }
+        if !filed.isEmpty, filed != item.title, filed != item.detail, filed != PersonsWords.body(item) { facts.filed = filed.count > filedKept ? filed.prefix(filedKept) + "…" : filed }
         facts.settled = settled(entry, route: route)
         // What its agent said came of it; else what its turn ended on; else its last words.
         // Withdrawn by the person: what its agent said before is not what came of it.

@@ -1,13 +1,13 @@
 # Code map
 
-~332,600 lines of Swift across fourteen targets. For each file: what it contains, why
+~333,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  92,934 lines · 641 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    56,903 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  53,330 lines · 285 files   3567 cases, instantaneous
+  LampBoardCore/  93,046 lines · 642 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    56,921 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  53,489 lines · 287 files   3578 cases, instantaneous
   LampBoardE2E/    10,022 lines · 39 files   336 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         54,156 lines · 420 files   lampd: the Linux machine's service
-  LampD/              1,077 lines · 6 files   lampd's command line
-  LampDTests/         55,477 lines · 218 files   lampd's suite, on Linux
+  LampDKit/         54,296 lines · 421 files   lampd: the Linux machine's service
+  LampD/              1,078 lines · 6 files   lampd's command line
+  LampDTests/         55,632 lines · 219 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -2439,6 +2439,11 @@ blocked item kept for the director, a step only the person can take shown after 
 director's window, or at once with a deadline when the director is down; what
 "Clear all" may take. `RegistroInboxJSON`: the same for the apps.
 
+### `PersonsWords.swift`
+What a card of the person's own says (J4): a first task shows the words they typed or the
+way they chose, the chat's own item nothing its agent was told, never the brief lampd gave
+the agent. `RegistroInbox`, the excerpt and the attention lines read it.
+
 ### `ItemFacts.swift`
 What an item's page draws and what can be done to it, worked out on the machine that
 keeps it and sent beside the row, optional for either side to predate: the owner's
@@ -4399,7 +4404,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3567 cases
+## `LampBoardTests/` — 3578 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

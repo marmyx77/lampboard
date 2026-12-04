@@ -215,9 +215,10 @@ public final class MacLinkClient: @unchecked Sendable {
     /// The Registro's Inbox when its file changed, or a minute has passed.
     func inboxDue(at now: Date) -> RegistroInboxJSON.Payload? {
         let store = RegistroStore(paths: paths)
+        // A machine no team ever wrote to has an Inbox too, with nothing in it: without one the Mac
+        // waits for it for ever, and draws a list still loading (J1).
         let attributes = try? FileManager.default.attributesOfItem(atPath: store.path)
-        guard let attributes else { return nil }
-        let signature = "\((attributes[.size] as? NSNumber)?.intValue ?? 0):\((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+        let signature = attributes.map { "\(($0[.size] as? NSNumber)?.intValue ?? 0):\(($0[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)" } ?? "none"
         let due = lock.withLock { () -> Bool in
             guard let last = lastInbox else { return true }
             return last.signature != signature || now.timeIntervalSince(last.at) >= Self.inboxEvery

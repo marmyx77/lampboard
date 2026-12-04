@@ -12,6 +12,17 @@ public struct CrewRead {
         self.now = now
     }
 
+    /// lampd's engine runs this project: it looks at the Registro, runs, and names it.
+    static func engineOn(_ paths: LampDPaths, _ project: String) -> Bool {
+        let config = LampDConfig.load(paths.configFile).config
+        return config.registro && config.executor && config.teams.contains(project)
+    }
+
+    /// Its roles start by themselves (D404): the person's switch on, and the engine that runs them (J3).
+    public static func startsByItself(_ paths: LampDPaths, _ project: String) -> Bool {
+        engineOn(paths, project) && TeamWaker.runsRoles(paths, project: project)
+    }
+
     static let pastRuns = 8
     static let skipsShown = 8
 
@@ -44,8 +55,7 @@ public struct CrewRead {
             let drafts = try RoleDrafts(paths: paths).all(project).filter { $0.state == .open }
                 .map { CrewDraft(id: $0.id, revision: $0.revision, fields: $0.draft, savedAt: $0.updatedAt) }
             var out = CrewTeam(project: project, at: now, roles: roles, stopped: files.stopped, projectStopped: files.projectStopped(project), drafts: drafts)
-            let config = LampDConfig.load(paths.configFile).config
-            out.engineOn = config.registro && config.executor && config.teams.contains(project)
+            out.engineOn = Self.engineOn(paths, project)
             out.rolesRun = TeamWaker.runsRoles(paths, project: project)
             return out
         } catch {
@@ -69,6 +79,11 @@ public struct CrewRead {
                 out.inLine = try WakeDesk.wakes(tx, scope, WakeDesk.waiting).count
                     + tx.openRuns(project: s.project, role: s.role).filter { $0.state == .queued || $0.state == .scheduled }.count
                 out.tested = try tx.get(RoleProof.self, s.id)?.at
+                // Its account at its quota holds every run of it, though nothing of its own does (J3).
+                if let held = try LimitDesk.held(tx, account: team.account ?? "default", model: nil, now: now), held.until > now {
+                    out.quota = held.words
+                    out.quotaUntil = held.until
+                }
             }
         }
         return out

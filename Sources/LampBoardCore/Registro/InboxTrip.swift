@@ -174,7 +174,7 @@ extension InboxItem {
         var buttons: [ItemButton] = []
         if told, let link = facts?.link.flatMap(Self.link) { buttons.append(link) }
         // A decision of the agents' is undone; the rest is opened again.
-        if has(.undo) { buttons.append(ItemButton(.undo, row.kind == ItemKind.decided.rawValue ? "Undo" : "Reopen")) }
+        if has(.undo) { buttons.append(ItemButton(.undo, row.kind == ItemKind.decided.rawValue && facts?.fromYou == nil ? "Undo" : "Reopen")) }
         else if new(.reopen) { buttons.append(ItemButton(.reopen, "Reopen")) }
         if has(.clear) { buttons.append(ItemButton(.clear, "Clear", style: .ghost)) }
         buttons.append(nextButton)

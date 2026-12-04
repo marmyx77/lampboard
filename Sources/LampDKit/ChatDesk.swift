@@ -26,6 +26,11 @@ public struct ChatDesk {
 
     func run(_ g: SkillCommand.Given, asker: RoutineAsker) throws -> TeamCommand.Output {
         let project = try SkillCommand.need(g, "project")
+        // The first conversation with the chief still open is where talking to it goes (J4): no
+        // chat beside it, no welcome, nothing started; once it is over, the chat is the way.
+        if g.one("task") == nil, asker.isPerson, let first = try? InterviewDesk(paths: paths, now: now).openInterview(project: project) {
+            return .init(text: "chat \(first.task) with \(first.role): item \(first.task)\nyour first conversation with \(first.role) is open: it goes on there, and nothing new was started", code: 0)
+        }
         let (chat, id) = try open(project)
         var lines = ["chat \(chat.id) with \(chat.role): item \(id)"]
         if g.options["welcome"] != nil {

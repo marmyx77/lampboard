@@ -14,7 +14,7 @@ enum RunEndedSuite {
     /// lampd started with no TMPDIR has (on macOS the two are never the same).
     static func scratches(_ p: LampDPaths) -> [String] {
         let mine = (p.stateDirectory as NSString).standardizingPath
-        let roots = Set([NSTemporaryDirectory(), "/tmp"].map { ($0 as NSString).standardizingPath })
+        let roots = Set([NSTemporaryDirectory(), "/tmp", RunScratch.root(p)].map { ($0 as NSString).standardizingPath })
         return roots.sorted().flatMap { root in
             ((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? []).filter { $0.hasPrefix("lampboard-run-") }.filter {
                 ((try? String(contentsOfFile: root + "/" + $0 + "/.lampboard-run-scratch.json", encoding: .utf8)) ?? "").contains(mine)
@@ -323,8 +323,14 @@ enum RunEndedSuite {
             t.expectEqual([env["TMPDIR"], env["TEMP"], env["TMP"]], [scratch, scratch, scratch])
             t.expectEqual(try? String(contentsOfFile: p.home + "/ls", encoding: .utf8), "cache\n", "it wrote there")
             t.expect(!FileManager.default.fileExists(atPath: scratch), "and it is gone")
-            ex.environment = ["TMPDIR": p.home + "/chosen"]
-            t.expect(told("e2", .person)["TMPDIR"] != env["TMPDIR"], "its own")
+            // In lampd's own folder of runs, never where its caller keeps temporary files (J4: they piled up there).
+            t.expect(scratch.hasPrefix(RunScratch.root(p) + "/lampboard-run-e1-1-"), "\(scratch) is in \(RunScratch.root(p))")
+            // What lampd was started with is its caller's, not a folder somebody chose for the run.
+            ex.environment = ["TMPDIR": p.home + "/chosen", "TEMP": p.home + "/chosen"]
+            let second = told("e2", .person)
+            t.expectEqual([second["TMPDIR"], second["TEMP"]], [second["LAMPBOARD_RUN_SCRATCH"], second["LAMPBOARD_RUN_SCRATCH"]], "its own, not the caller's")
+            t.expect(second["LAMPBOARD_RUN_SCRATCH"]?.hasPrefix(RunScratch.root(p) + "/") == true, "in its run folder")
+            t.expect(((try? FileManager.default.contentsOfDirectory(atPath: p.home + "/chosen")) ?? []).isEmpty, "nothing left where the caller keeps its own")
             t.expectEqual(scratches(p).count, 0)
         },
 

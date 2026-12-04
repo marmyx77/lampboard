@@ -169,7 +169,7 @@ extension RegistroInbox {
         let item = entry.item
         var row = Row(id: item.id, section: .history, mark: .grey, title: PlainText.line(item.title), project: item.owner.project, account: item.account,
                       count: entry.count, phase: nil, deadline: item.deadline, directorUnseen: false, directorNote: entry.directorNote,
-                      ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil, detail: item.detail, options: [], actClass: nil, actParts: [],
+                      ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil, detail: PersonsWords.body(item), options: [], actClass: nil, actParts: [],
                       via: item.source.via, kind: item.kind, verified: false)
         // Dressed as a card in To do is: its words, its pictures, who has it now (A-A26).
         dress(&row, entry, context, route: route)

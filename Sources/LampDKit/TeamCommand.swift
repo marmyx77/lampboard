@@ -304,6 +304,8 @@ extension TeamCommand {
             live.directorSession = teams.projects[project]?.directorSession
             live.roles = lives(live.roles, project: project, paths: paths)
             live.projectStopped = switches.projectStopped(project)
+            // What starts its roles, as lampd runs them: the column reads it, never a guess (J3).
+            live.startsByItself = CrewRead.startsByItself(paths, project)
             live.filesLookedAt = TeamEdits.lookedAt(paths, project)
             // What each role spent, where this machine can count it, and where it ran.
             if let team = teams.projects[project] {

@@ -100,6 +100,10 @@ public struct CrewRole: Codable, Equatable, Sendable {
     public var cap: CrewCap?
     /// Whether lampd itself runs this role when woken.
     public var runsHere: Bool
+    /// The account it runs on is at its quota, in lampd's words, and until when (J3): a wake of it
+    /// waits for that, though nothing of the role's own holds it.
+    public var quota: String?
+    public var quotaUntil: Date?
 
     public init(slug: String, state: RoleState = .ready, holds: [RoleHold] = [], version: Int = 1, error: String? = nil, parked: Bool = false, retryAt: Date? = nil,
                 pendingReason: String? = nil, busy: Bool = false, tested: Date? = nil, run: CrewRun? = nil, inLine: Int = 0, chain: String? = nil, pausedBosses: [String] = [],

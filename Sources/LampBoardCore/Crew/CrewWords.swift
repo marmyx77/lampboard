@@ -88,6 +88,17 @@ public enum CrewWords {
         return "Held: \(held.joined(separator: ", ")). A wake that comes now waits until that ends; none was skipped."
     }
 
+    /// Why it does not run now, each in the person's words (J3): its cap, its account's quota,
+    /// STOP, its project stopped, or paused, whoever paused it. Empty: nothing holds it.
+    public static func held(_ role: CrewRole, now: Date = Date(), clock: Clock = Clock()) -> [String] {
+        var out = holds(role).map(\.text)
+        if let quota = role.quota {
+            out.append("Its account's quota is used up: \(quota)" + (role.quotaUntil.map { ", until \(clock.next($0, now: now))" } ?? ""))
+        }
+        if out.isEmpty, role.state == .paused || role.state == .pausing, role.run?.state.isLive != true { out.append("Paused") }
+        return out
+    }
+
     /// Under several holds.
     public static let severalHolds = "It runs again when none of these is left. Resume takes away only yours."
 
@@ -111,8 +122,8 @@ public enum CrewWords {
         case .ready, .paused, .pausing: break
         }
         if let run = role.run, run.stopAskedAt != nil, run.state.isLive { return State(.waiting, "stopping…", .held) }
-        let holds = CrewWords.holds(role)
-        if !holds.isEmpty { return State(.paused, holds.map(\.text).joined(separator: " + "), .held) }
+        let held = CrewWords.held(role, clock: clock)
+        if !held.isEmpty { return State(.paused, held.joined(separator: " + "), .held) }
         if let run = role.run, run.state.isLive {
             guard let quiet = CrewWords.quiet(run) else { return State(.working, "working · " + run.title, .working) }
             return State(quiet.red ? .stopped : .working, "quiet for \(quiet.minutes) min · \(run.title)", quiet.red ? .failed : .plain)

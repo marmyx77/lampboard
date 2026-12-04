@@ -34,6 +34,7 @@ enum ReviewFacts {
     /// By item; empty when the store is not there or cannot be read, which says nothing of any item.
     static func read(_ paths: LampDPaths, now: Date = Date()) -> [String: ItemReview] {
         guard Store.exists(paths), let store = try? Store.open(paths) else { return [:] }
+        let state = RegistroStore(paths: paths).state()
         let read = try? store.read { tx -> [String: ItemReview] in
             var work: [String: Engine.Work] = [:]
             for row in try tx.all(Engine.Work.self) { work[row.item] = row }
@@ -53,6 +54,8 @@ enum ReviewFacts {
                 let runs = Dictionary((made[item] ?? []).map { ($0.id, $0.run) }, uniquingKeysWith: { a, _ in a })
                 for i in review.products.indices { review.products[i].by = runs[review.products[i].id].flatMap { $0 }.flatMap { roles[$0] } }
                 review.starredAt = stars[item]
+                // The person's word it comes from, through the work it is part of (J4).
+                review.fromYou = PersonsYes.origin(tx, item, state: state)
                 for i in review.products.indices { review.products[i].starredAt = cards[review.products[i].id] }
                 out[item] = review
             }

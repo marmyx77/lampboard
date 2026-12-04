@@ -57,7 +57,11 @@ whose answer changes nothing you would do next, or one whose answer is in the fo
   agent settles an item (`lampd item resolve`) only when the person's word is the last on it,
   or when it is the run that has it as its work: that run says it is done with
   `lampd item resolve --item <id> --by <role> --result "<what came of it>"`, and the work is
-  done. Another role's run, and a run about other work, are refused. A question or a step
+  done. Another role's run, and a run about other work, are refused. Work that comes from
+  what the person said yes to (the first task they gave, or work part of it) is done when
+  they have looked at what it made, not on your word: put what it made on it
+  (`lampd item deliver`), then `lampd work review --item <id>`, or ask them on a card;
+  `item resolve` and `item close` as done are refused on it. A question or a step
   only the person takes stays theirs even as work, unless they handed it over: their answer
   settles it.
   The one exception is a request that says agents may answer it (*Another agent's request*).

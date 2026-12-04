@@ -96,7 +96,7 @@ extension TaskExecutor {
                               mailbox: spec.steer == true ? RunMailbox(paths: paths, task: id, run: n) : nil, history: history,
                               agents: agents, run: name.text, role: record.team.map { "\($0.project)/\($0.role)" }, origins: origins, now: now)
         // Nothing of it lives: its supervision saw to it, or says what it left.
-        scratch?.clean()
+        scratch?.clean(root: scratchRoot)
         // Its services stopped and its ports given back, proven, before its end is written (D411).
         let (red, homeSaid) = undo(surround, folder: spec.folder, now: now)
         // Closed before anything says the run ended: its last words are in it.

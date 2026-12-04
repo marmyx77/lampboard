@@ -152,6 +152,9 @@ public struct TeamLive: Codable, Sendable, Equatable {
     public var directorSession: String?
     /// This team alone is stopped (`lampd stop --project`): nothing new starts in it.
     public var projectStopped: Bool?
+    /// Its roles start by themselves on its machine (D404): the person's switch is on and lampd's
+    /// engine runs the project. Nil from a machine that does not say, or a team no lampd holds.
+    public var startsByItself: Bool?
     /// Since when the roles' `measure` counts: seven days before `at`. Nil when
     /// nobody measures (a team read from a Mac's disk, a lampd before this).
     public var measuredSince: Date?

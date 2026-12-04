@@ -94,8 +94,22 @@ struct HubRoleNow: View {
 
     @ViewBuilder private var holds: some View {
         let holds = CrewWords.holds(role)
-        if !holds.isEmpty {
+        // What holds it besides its own holds (J3): its account's quota, or a pause nobody named.
+        let more = Array(CrewWords.held(role, now: HubClock.now()).dropFirst(holds.count))
+        if !holds.isEmpty || !more.isEmpty {
             HubFlow(spacing: 6, lineSpacing: 6) {
+                ForEach(more, id: \.self) { text in
+                    HStack(spacing: 6) {
+                        CrewGlyph(icon: .pause, size: 12)
+                        Text(text).css(12)
+                    }
+                    .foregroundStyle(HubPalette.amberInk)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(CrewInk.amberSoft))
+                    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(CrewInk.amberLine, lineWidth: 1))
+                    .fixedSize()
+                    .accessibilityElement(children: .combine).accessibilityIdentifier("hub.role.held")
+                }
                 ForEach(holds, id: \.hold) { hold in
                     let amber = hold.hold == .budget || hold.hold == .stop
                     HStack(spacing: 6) {

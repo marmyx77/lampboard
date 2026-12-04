@@ -59,6 +59,9 @@ public struct ItemReview: Codable, Sendable, Hashable {
     public var stalled: Bool?
     /// When the person starred what it made on «Made» (A-W11); absent, not starred.
     public var starredAt: Date?
+    /// The person's word the work comes from, by id, as its machine traces it through the work it is
+    /// part of (J4): their first task, or a task they made of a proposal.
+    public var fromYou: String?
 
     public init(work: String? = nil, role: String? = nil, products: [Product] = [], path: String? = nil, pathItem: String? = nil, stalled: Bool? = nil,
                 starredAt: Date? = nil) {

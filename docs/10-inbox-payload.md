@@ -113,6 +113,7 @@ from its conversation is not `lampd item say`: it does not stop the clock.
 | `closesWhen` | «It closes when: …» |
 | `ifNothing`, `why`, `link`, `check`, `options` | as in 2.6; an option may have a `detail` |
 | `version`, `askedAt` | the version of what it asks, and when that was asked (D200) |
+| `fromYou` | the item of the person's own yes this work comes from (J4): the first task they gave, or work it is part of. Said done or with what it made, its row is in To do (`know`, section `needsYou`) for them to look at, never «Decided for you»; looked at, it is done. Absent, it comes from no word of theirs |
 | `result` | what came of it: `--result`, else the closing words of its agent's turn |
 | `settled` | what made it done: `by` is `check`, `agent` (only its word: draw «says `name`»), `person` or `rule`; `name`, `at`. Never drawn alike |
 | `format` | what the item lacks of its kind's format, in warn mode |
@@ -192,6 +193,7 @@ absent, its machine did not say; an app that does not know it draws the row as e
 | `pathItem` | the request it waits on, when `path` is `request` |
 | `products` | what it made, oldest first: `id`, `title`, `type` (`preview_url`, `runtime_service`, `pull_request`, `branch`, `commit`, `artifact`, `document`), `status` (`draft`, `active`, `ready_for_review`, `approved`, `changes_requested`, `merged`, `closed`, `failed`, `archived`), `reviewState` read from it (`none`, `needs_review`, `approved`, `changes_requested`), `url` (a web address, else absent), the card's `kind` and `label` (`ProductArt`), `file`, `updatedAt`, `by` (the role whose run made it, when a run did), `starredAt` (when the person starred that card alone, m3; absent, not) |
 | `starredAt` | when the person starred what it made on «Made», an addition (A-W11); absent, not starred |
+| `fromYou` | the person's yes this work comes from, traced by its machine through the work it is part of (J4); `facts.fromYou` takes it when the item does not say it |
 
 While its work is `in_review` and not looked after elsewhere (`stalled` is not `false`), or, with
 no work, something it made is `ready_for_review`, an open row not put off is in To do, group

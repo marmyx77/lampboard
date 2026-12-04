@@ -233,6 +233,10 @@ public struct RegistroItem: Codable, Sendable, Hashable {
     /// That `lampd` wrote `step`, for this card, its project and role: a seal made with a key only
     /// `lampd` holds, and no road an agent writes on sets it (D346). Only a sealed step is pressed.
     public var stepProof: String?
+    /// The person's word it comes from (J4): the first task they gave, or a task they made of a
+    /// proposal, by its id. Set by `lampd` from the run that wrote it, never by an agent's words:
+    /// what it makes comes back to the person to look at, and is never news decided for them.
+    public var origin: String?
 
     public init(id: String, kind: ItemKind, title: String, detail: String? = nil, owner: ItemOwner,
                 account: String, author: String, source: ItemSource, createdAt: Date,

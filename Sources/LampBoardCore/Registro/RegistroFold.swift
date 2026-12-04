@@ -15,6 +15,8 @@ public struct RegistroState: Sendable {
         public var snoozedUntil: Date?
         public var givenTo: String?
         public var seenAt: Date?
+        /// The person saw it after it ended: what came of their own word, looked at (J4).
+        public var resultSeenAt: Date?
         public var deadlineOutcome: DeadlineOutcome?
         public var ownerGoneTo: String?
         public var directorNote: String?
@@ -82,7 +84,7 @@ public struct RegistroState: Sendable {
         public static func == (a: Entry, b: Entry) -> Bool {
             a.item == b.item && a.count == b.count && a.closed?.reason == b.closed?.reason && a.closed?.at == b.closed?.at
                 && a.ran == b.ran && a.snoozedUntil == b.snoozedUntil && a.givenTo == b.givenTo
-                && a.seenAt == b.seenAt && a.deadlineOutcome == b.deadlineOutcome && a.ownerGoneTo == b.ownerGoneTo
+                && a.seenAt == b.seenAt && a.resultSeenAt == b.resultSeenAt && a.deadlineOutcome == b.deadlineOutcome && a.ownerGoneTo == b.ownerGoneTo
                 && a.directorNote == b.directorNote && a.answer == b.answer && a.delivery == b.delivery && a.probe == b.probe
                 && a.openedAt == b.openedAt && a.givenAt == b.givenAt && a.gift == b.gift && a.messageAt == b.messageAt
                 && a.checkAskedAt == b.checkAskedAt && a.notYet == b.notYet && a.checkNote == b.checkNote
@@ -390,6 +392,7 @@ public struct RegistroState: Sendable {
         case .seen(let item, _):
             update(item) { entry in
                 if entry.seenAt == nil { entry.seenAt = at }
+                if !entry.isOpen, entry.resultSeenAt == nil { entry.resultSeenAt = at }
                 entry.markedUnread = false
             }
         case .deadline(let item, let outcome):
@@ -725,7 +728,7 @@ public struct RegistroState: Sendable {
                 entry.ticks = [:]
                 entry.redirect = nil
                 entry.deadlineOutcome = nil
-                entry.seenAt = nil
+                (entry.seenAt, entry.resultSeenAt) = (nil, nil)
                 entry.askedFresh()
                 entry.answer = nil
                 entry.delivery = AnswerDelivery()

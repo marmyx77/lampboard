@@ -28,8 +28,10 @@ extension TaskExecutor {
         let woke = wakesClaimed(by: id)
         var variables = RunVariables(run: id, task: record.id, project: Self.project(record), role: record.team?.role, origin: record.origin.rawValue,
                                      reason: woke.reason, items: ([record.item].compactMap { $0 } + woke.items).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }).values
-        let scratch = try? RunScratch.prepare(instance: scratchInstance, run: id, now: now)
-        if let scratch { variables.merge(scratch.variables(over: environment)) { $1 } }
+        // In lampd's folder of runs: the temporary folder lampd inherited is its caller's, and what a run
+        // leaves there is nobody's to take away (J4). Only one its role's settings chose stays theirs.
+        let scratch = (try? LampDPaths.makeDirectory(scratchRoot)).flatMap { try? RunScratch.prepare(instance: scratchInstance, run: id, root: scratchRoot, now: now) }
+        if let scratch { variables.merge(scratch.variables(over: Self.chosen(record.spec))) { $1 } }
         return (ToldProcess(inner: process, variables: variables), scratch)
     }
 
@@ -91,15 +93,27 @@ extension TaskExecutor {
 
     /// Whose temporary folders these are: another `lampd`'s are another's.
     var scratchInstance: String { (paths.stateDirectory as NSString).standardizingPath }
+    /// Where they are made.
+    var scratchRoot: String { RunScratch.root(paths) }
+
+    /// The variables its role's settings give its run (`env`): what somebody chose for it.
+    static func chosen(_ spec: TaskSpec) -> [String: String] {
+        guard case .object(let env)? = spec.settings?["env"] else { return [:] }
+        return env.compactMapValues { if case .string(let text) = $0 { return text } else { return nil } }
+    }
 
     /// The folders that runs killed outright left behind. `from` goes round by the
     /// minute: a sweep is bounded, and a full folder of kept ones hides nothing.
     func sweepScratch(now: Date) {
         let runs = ledger.snapshot().runs
-        var from = Int(now.timeIntervalSince1970 / 60) % 10_000 * RunScratch.maxScan
-        _ = RunScratch.sweep(instance: scratchInstance, from: &from) { id in
-            guard let at = id.lastIndex(of: "#"), let n = Int(id[id.index(after: at)...]), let run = runs[String(id[..<at])]?.first(where: { $0.run == n }) else { return .unknown }
-            return run.phase.isLive ? .active : .ended
+        let from = Int(now.timeIntervalSince1970 / 60) % 10_000 * RunScratch.maxScan
+        // Its own folder of runs, and the one earlier runs were given before they had it.
+        for root in [scratchRoot, RunScratch.root] {
+            var start = from
+            _ = RunScratch.sweep(instance: scratchInstance, root: root, from: &start) { id in
+                guard let at = id.lastIndex(of: "#"), let n = Int(id[id.index(after: at)...]), let run = runs[String(id[..<at])]?.first(where: { $0.run == n }) else { return .unknown }
+                return run.phase.isLive ? .active : .ended
+            }
         }
     }
 

@@ -97,8 +97,10 @@ public enum ProjectPage {
 
     /// What starts it today, then whom it reports to; what its file says of when and
     /// how it runs is not repeated as if it were so (D220).
-    /// - Parameter starts: its machine says the team's roles start by themselves (D404).
-    public static func how(_ role: TeamLive.Role, in team: TeamLive, place: TeamStanding.Place = .lampd, starts: Bool = false) -> String {
+    /// - Parameter starts: its machine says the team's roles start by themselves (D404); not said,
+    ///   what the team's machine sent says it (J3), and a machine that sent nothing starts nothing.
+    public static func how(_ role: TeamLive.Role, in team: TeamLive, place: TeamStanding.Place = .lampd, starts: Bool? = nil) -> String {
+        let starts = starts ?? (team.startsByItself == true)
         let boss = role.reportsTo.flatMap { slug in team.roles.first { $0.slug == slug }?.name }
         let start = team.mode == .org && role.slug == team.director ? TeamStanding.manager(place)
             : starts ? TeamStanding.startsByItself : TeamStanding.notStarted

@@ -64,6 +64,10 @@ public struct RunScratch: Equatable, Sendable {
 
     public static var root: String { (NSTemporaryDirectory() as NSString).standardizingPath }
 
+    /// Where a run's own folder is made: in lampd's folder of runs, never in the folder of
+    /// temporary files lampd inherited from whoever started it.
+    public static func root(_ paths: LampDPaths) -> String { (paths.stateDirectory as NSString).standardizingPath + "/run-scratch" }
+
     // theirs: server/src/services/run-scratch.ts#prepareHeartbeatRunScratch at dadbc495
     public static func prepare(instance: String, run: String, root: String = root, now: Date) throws -> RunScratch {
         var template = Array("\(root)/\(prefix)\(segment(run))-XXXXXX".utf8CString)

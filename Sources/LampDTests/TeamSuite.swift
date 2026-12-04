@@ -191,6 +191,22 @@ enum TeamSuite {
             t.expectEqual(TeamCommand.check(folder: folder).code, 0, TeamCommand.check(folder: folder).text)
         },
 
+        TestCase("J3: team live says whether its roles start by themselves, as lampd runs them: the column reads it") { t in
+            let p = home()
+            let folder = p.home + "/projects/shop"
+            _ = TeamCommand.apply(paths: p, folder: folder, change: .init(files: TeamCatalog.template("core-exec-team")!.draft()!.files(slug: "shop")), now: t0)
+            ExecutorSuite.config(p, #"{"executor":true,"registro":true,"teams":["shop"]}"#)
+            _ = TeamCommand.roles(paths: p, project: "shop", word: RoleSwitch.on, by: "person", now: t0)
+            guard let on = TeamCommand.live(paths: p, now: t0).first else { return t.fail("no team") }
+            t.expectEqual(on.startsByItself, true, "switched on, and the engine runs it")
+            t.expect(ProjectPage.nodes(on).dropFirst().allSatisfy { $0.how.hasPrefix(TeamStanding.startsByItself) }, "\(ProjectPage.nodes(on).map(\.how))")
+            _ = TeamCommand.roles(paths: p, project: "shop", word: RoleSwitch.off, by: "person", now: t0)
+            t.expectEqual(TeamCommand.live(paths: p, now: t0).first?.startsByItself, false, "off")
+            _ = TeamCommand.roles(paths: p, project: "shop", word: RoleSwitch.on, by: "person", now: t0)
+            ExecutorSuite.config(p, #"{"executor":false,"registro":true,"teams":["shop"]}"#)
+            t.expectEqual(TeamCommand.live(paths: p, now: t0).first?.startsByItself, false, "on, with nothing that runs it: nothing starts it")
+        },
+
         TestCase("team live: each team with its folder, its proposals and its brake's log; the mac-link sends it when it changes") { t in
             let p = home()
             let folder = p.home + "/projects/shop"
