@@ -262,5 +262,35 @@ enum AcpRunSuite {
             }
             #endif
         },
+        TestCase("E-N8: a run on ACP started in its folder by its descriptor names that folder to the bridge, from where its process is") { t in
+            // A run masked by bubblewrap starts in its folder by `--chdir /proc/self/fd/3`: its folder is
+            // outside the new root's tree, glibc's getcwd refuses «(unreachable)/…», and Foundation says "".
+            // The bridge was then started in "" (ENOENT), and said node «could not be started».
+            let folder = "/home/someone/Development/books"
+            let here: (String) -> Bool = { $0 == folder }
+            t.expectEqual(AcpRun.folder(said: folder, link: folder, isHere: here), .success(folder), "what getcwd says, when it can")
+            t.expectEqual(AcpRun.folder(said: "", link: folder, isHere: here), .success(folder), "where /proc says it is, when getcwd cannot")
+            t.expectEqual(AcpRun.folder(said: "(unreachable)" + folder, link: folder, isHere: here), .success(folder), "never a name that is no path")
+            guard case .failure(let gone) = AcpRun.folder(said: "", link: folder + " (deleted)", isHere: { _ in false }) else { return t.fail("a folder gone was named") }
+            t.expect(gone.description.contains(folder) && gone.description.contains("no longer there"), gone.description)
+            guard case .failure(let other) = AcpRun.folder(said: "", link: "/elsewhere", isHere: { _ in false }) else { return t.fail("another folder was named") }
+            t.expect(other.description.contains("/elsewhere"), other.description)
+            guard case .failure = AcpRun.folder(said: "", link: nil, isHere: { _ in true }) else { return t.fail("nothing was named") }
+        },
+        TestCase("E-N8: a run on ACP whose folder its process cannot name says so, and starts no bridge") { t in
+            #if os(Linux)
+            let r = rig()
+            guard let lampd = AcpRun.here else { return t.fail("this program does not know where it is") }
+            let folder = NSTemporaryDirectory() + "acp-gone-\(UUID().uuidString)"
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            // Its folder taken away under it: getcwd cannot name it, as in bubblewrap.
+            let said = try? Command.run("/bin/sh", ["-c", "cd \"$1\" && rmdir \"$1\" && exec \"$2\" task acp --bridge \"$3\" --claude \"$4\" -- -p --output-format stream-json --input-format stream-json --verbose",
+                                                    "sh", folder, lampd, r.bridge + "/" + AcpBridge.program, r.claude], deadline: 20)
+            let reason = (said?.output ?? "").split(separator: "\n").lazy.compactMap { AcpRecord.startupFailure(in: String($0)) }.first ?? ""
+            t.expect(reason.contains(folder) && reason.contains("no longer there"), "the folder is the cause: \(said?.output ?? "nothing")")
+            t.expect(!reason.contains("could not be started"), "no program is blamed: \(reason)")
+            t.expect(FakeAcpBridge.sent(r.bridge).isEmpty, "the bridge was not started")
+            #endif
+        },
     ])
 }
