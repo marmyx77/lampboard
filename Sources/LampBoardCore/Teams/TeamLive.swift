@@ -152,6 +152,9 @@ public struct TeamLive: Codable, Sendable, Equatable {
     public var directorSession: String?
     /// This team alone is stopped (`lampd stop --project`): nothing new starts in it.
     public var projectStopped: Bool?
+    /// Whom the person talks to there (T-O12): teams.json's primary, else the director, else the
+    /// first role. Nil from a machine that does not say.
+    public var primary: String?
     /// Its roles start by themselves on its machine (D404): the person's switch is on and lampd's
     /// engine runs the project. Nil from a machine that does not say, or a team no lampd holds.
     public var startsByItself: Bool?
