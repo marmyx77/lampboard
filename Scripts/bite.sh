@@ -192,7 +192,16 @@ fingerprint() {
 # Whether a red run said the words: never on a passing line, a case's tick (✓), where a case's
 # name is printed too. A gate red for another reason, with the expected case passing, is no bite
 # (bite.sh --swift on aabfbd18 counted 119 such by their names while one case failed elsewhere).
-said() { LC_ALL=C tr -d '\033' < "$1" | LC_ALL=C grep -Ev '^[[:space:]]*(\[[0-9;]*m)?✓' | grep -Fq -- "$2"; }
+#
+# The last grep reads to the end, never -q: under pipefail a -q that stops at the first match
+# kills the grep before it (SIGPIPE, 141), and the words found are a miss. Every bite of the
+# domain suite whose case printed before the last few lines was «never said» that way (3.0.94).
+said() { LC_ALL=C tr -d '\033' < "$1" | LC_ALL=C grep -Ev '^[[:space:]]*(\[[0-9;]*m)?✓' | grep -F -- "$2" > /dev/null; }
+
+# The judge is judged before anything is attacked: words on the first line of a long log are
+# said. A said() that stops early fails here, at once, instead of turning every bite blunt.
+{ printf 'the words\n'; seq 1 200000; } > "$WORK/said.log"
+said "$WORK/said.log" "the words" || { printf 'bite.sh: said() does not find words at the top of a long log\n' >&2; exit 1; }
 
 # Applies the mutation on stdin, runs the gate, and demands it turns red for the
 # stated reason.
@@ -260,12 +269,22 @@ attack_mod() {
     fi
 }
 
-# The same, for a mutation to the Swift sources: builds, runs the domain suite,
+# The same, for a mutation to the Swift sources: builds the domain suite, runs it,
 # and demands a specific exit code.
-#   attack_swift <description> <expected fragment> <expected exit code>
+#   attack_swift <description> <expected fragment> <expected exit code> [filter…]
+# A red (1) runs only the cases that hold its words: by default a case or suite whose name
+# holds the expected fragment, else the suites named after it; `*` is the whole suite. The
+# whole suite for each of 158 mutations took hours (3600 s ran out a third of the way, 3.0.94).
+# A filter that selects nothing exits 66, and that is said as a blunt bite, never a pass.
+# The instrument's own attacks (70) need no filter: it proves itself before any case runs.
 attack_swift() {
     local description="$1" expected="$2" wanted="$3"
     local before after status log="$WORK/suite.log"
+    local filters=()
+    if [ "$wanted" -eq 1 ]; then
+        if [ $# -gt 3 ]; then filters=("${@:4}"); else filters=("$expected"); fi
+        [ "${filters[0]}" = "*" ] && filters=()
+    fi
     mine || return
 
     before="$(fingerprint)"
@@ -282,13 +301,13 @@ attack_swift() {
         return
     fi
 
-    if ! swift build > "$WORK/build.log" 2>&1; then
+    if ! swift build --product LampBoardTests > "$WORK/build.log" 2>&1; then
         blunt "$description" "the mutation does not compile, so it proves nothing"
         restore
         return
     fi
 
-    .build/debug/LampBoardTests > "$log" 2>&1
+    .build/debug/LampBoardTests ${filters[@]+"${filters[@]}"} > "$log" 2>&1
     status=$?
     restore
 
@@ -1003,7 +1022,7 @@ chapter "A real defect reaches the exit code"
 # process must exit 1 — not print a complaint and exit 0, which is how a suite
 # ends up running in CI for a year without ever being able to fail it.
 protect Sources/LampBoardCore/Update/ReleaseVersion.swift
-attack_swift "a broken comparison the suite catches" "0.10.0" 1 <<'PY'
+attack_swift "a broken comparison the suite catches" "0.10.0" 1 "*" <<'PY'
 p = "Sources/LampBoardCore/Update/ReleaseVersion.swift"
 s = open(p).read().replace(
     "        (lhs.major, lhs.minor, lhs.patch) < (rhs.major, rhs.minor, rhs.patch)",
@@ -1018,7 +1037,7 @@ chapter "One name per action"
 # The same action under a second name in one menu (D193), as *End this session…*
 # was beside *End session…*.
 protect Sources/LampBoardCore/Menus/ProjectMenus.swift
-attack_swift "an action under a second name in one menu" "a conversation's menu calls endSession something else" 1 <<'PY'
+attack_swift "an action under a second name in one menu" "a conversation's menu calls endSession something else" 1 "Action names" <<'PY'
 p = "Sources/LampBoardCore/Menus/ProjectMenus.swift"
 s = open(p).read()
 open(p, "w").write(s.replace(".item(.endSession, ActionName.endSession.label)", '.item(.endSession, "End this session…")', 1))
@@ -1027,7 +1046,7 @@ PY
 # A name changed in the table changes every surface at once: only words written
 # apart can notice.
 protect Sources/LampBoardCore/Menus/ActionNames.swift
-attack_swift "an action renamed in the table" "the name of removeRow" 1 <<'PY'
+attack_swift "an action renamed in the table" "the name of removeRow" 1 "Action names" <<'PY'
 p = "Sources/LampBoardCore/Menus/ActionNames.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('case removeRow = "Remove this row"', 'case removeRow = "Remove from the list"', 1))
@@ -1035,7 +1054,7 @@ PY
 
 # The menu bar's Project with entries of its own, as it had before the column's.
 protect Sources/LampBoardCore/App/SelectionMenus.swift
-attack_swift "the menu bar's Project not the column's menu" "the column's own" 1 <<'PY'
+attack_swift "the menu bar's Project not the column's menu" "the column's own" 1 "The menu bar" <<'PY'
 p = "Sources/LampBoardCore/App/SelectionMenus.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("let entries = Menus.project(state)", "let entries = Array(Menus.project(state).dropFirst())", 1))
@@ -1089,7 +1108,7 @@ PY
 
 # A title in the numbers.
 protect Sources/LampBoardCore/Registro/ItemAudit.swift
-attack_swift "an item's words in the audit" "Private title is in" 1 <<'PY'
+attack_swift "an item's words in the audit" "Private title is in" 1 "Item stats" <<'PY'
 p = "Sources/LampBoardCore/Registro/ItemAudit.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("role: entry.item.owner.role,", "role: entry.item.title,", 1))
@@ -1100,10 +1119,10 @@ chapter "A broken thing nobody is on"
 # The sentence that tells a person to look away, said of a problem no
 # conversation runs for and no agent was given.
 protect Sources/LampBoardCore/Registro/ItemPage.swift
-attack_swift "«Nothing for you to do» said where nobody is on it" "its conversation is at rest" 1 <<'PY'
+attack_swift "«Nothing for you to do» said where nobody is on it" "its conversation is at rest" 1 "ItemPage" <<'PY'
 p = "Sources/LampBoardCore/Registro/ItemPage.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("facts?.session?.live == true || facts?.givenTo != nil", "facts != nil", 1))
+open(p, "w").write(s.replace("return facts?.acts != ItemActs.person && facts?.session?.live == true", "return facts != nil", 1))
 PY
 
 chapter "The agents: what each takes, where each may be asked"
@@ -1144,7 +1163,7 @@ open(p, "w").write(s.replace('where isLinkLocal(address) ||', 'where (!open && i
 PY
 
 protect Sources/LampBoardCore/Agents/AgentAddress.swift
-attack_swift "only the first of a name's addresses looked at" "one private answer" 1 <<'PY'
+attack_swift "only the first of a name's addresses looked at" "one private answer" 1 "An agent's address" <<'PY'
 p = "Sources/LampBoardCore/Agents/AgentAddress.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('for address in addresses where', 'for address in addresses.prefix(1) where', 1))
@@ -1414,27 +1433,27 @@ suites "lampd: a run and what it is granted"
 attack_platform Scripts/test-lampd.sh "a role's skills left off the shelf" "expected Optional([\"audit\", \"notes\"])" <<'PY'
 p = "Sources/LampDKit/TaskExecutor+Live.swift"
 s = open(p).read()
-open(p, "w").write(s.replace('let given = SkillStore(paths: paths).runSkills(record), names', 'let given: [RunBundle.Skill] = [], names', 1))
+open(p, "w").write(s.replace('let given = SkillStore(paths: paths).runSkills(record) + [InterviewDesk.skill', 'let given = [RunBundle.Skill]() + [InterviewDesk.skill', 1))
 PY
 
 chapter "A role tested, a role held"
 
 protect Sources/LampBoardCore/Probe/ProbeEnvironment.swift
-attack_swift "a role's own PATH picking the program a test runs" "ignores the caller PATH" 1 <<'PY'
+attack_swift "a role's own PATH picking the program a test runs" "ignores the caller PATH" 1 "ProbeSafety" <<'PY'
 p = "Sources/LampBoardCore/Probe/ProbeEnvironment.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("        var out = trusted\n", "        var out = trusted.merging(role) { $1 }\n", 1))
 PY
 
 protect Sources/LampBoardCore/Probe/ClaudeEnvironmentTest.swift
-attack_swift "a passed hello taken from an answer that is an error" "an error is no hello" 1 <<'PY'
+attack_swift "a passed hello taken from an answer that is an error" "an error is no hello" 1 "ProbeTables" <<'PY'
 p = "Sources/LampBoardCore/Probe/ClaudeEnvironmentTest.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("default: return output.exitCode == 0 && !(stream.result?[\"is_error\"] as? Bool == true) ? .none : .other", "default: return output.exitCode == 0 ? .none : .other", 1))
 PY
 
 protect Sources/LampBoardCore/Lifecycle/RoleStanding.swift
-attack_swift "a role started while STOP is on" "STOP weakens nothing while it is a hold" 1 <<'PY'
+attack_swift "a role started while STOP is on" "STOP weakens nothing while it is a hold" 1 "RoleLifecycle" <<'PY'
 p = "Sources/LampBoardCore/Lifecycle/RoleStanding.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("state == .ready && holds(with: switches).isEmpty", "state == .ready && holds.isEmpty", 1))
@@ -2014,7 +2033,7 @@ PY
 
 # A value over lines in a project's .env, and a line inside it.
 protect Sources/LampBoardCore/Teams/DotEnv.swift
-attack_swift "a value over lines edited inside" "› .env: no byte there is written again, what is new goes at its end" 1 <<'PY'
+attack_swift "a value over lines edited inside" "› .env: no byte there is written again, what is new goes at its end" 1 "Team travel" <<'PY'
 p = "Sources/LampBoardCore/Teams/DotEnv.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("close >= end {", "close >= end, false {", 1))
@@ -2032,7 +2051,7 @@ PY
 # A hidden folder where a shape takes any name (agents/.x/AGENTS.md): the shapes let it, only this
 # says no; every other hidden path is none of a team's shapes either.
 protect Sources/LampBoardCore/Catalog/TeamPackageFiles.swift
-attack_swift "a hidden folder brought by a team from outside" "agents/.x/AGENTS.md: []" 1 <<'PY'
+attack_swift "a hidden folder brought by a team from outside" "agents/.x/AGENTS.md: []" 1 "Catalog" <<'PY'
 p = "Sources/LampBoardCore/Catalog/TeamPackageFiles.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if parts.contains(where: { $0.hasPrefix(\".\") }) { return \"is hidden, and a team from outside brings nothing hidden\" }", "", 1))
@@ -2119,7 +2138,7 @@ chapter "Claude Code's word against its own transcript"
 # compaction's end must rest a row only the file lit: without the rule the
 # recorded morning stays yellow and the suite must turn red.
 protect Sources/LampBoardCore/Reducer/StateReducer.swift
-attack_swift "an idle compaction that leaves its row working" "an idle compaction leaves the row at rest" 1 <<'PY'
+attack_swift "an idle compaction that leaves its row working" "an idle compaction leaves the row at rest" 1 "A conversation compacted while idle" <<'PY'
 p = "Sources/LampBoardCore/Reducer/StateReducer.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("existing.baseStatus == .working, existing.litByFile {", "existing.baseStatus == .working, existing.litByFile, false {", 1))
@@ -2128,7 +2147,7 @@ PY
 # And the way back when no hook comes at all: Claude Code's own `idle`, held a
 # minute. With the threshold removed, the file's rest never outweighs a yellow.
 protect Sources/LampBoardCore/Config/AppConfig.swift
-attack_swift "a yellow the file's idle never rests" "outweighs a yellow nothing renews" 1 <<'PY'
+attack_swift "a yellow the file's idle never rests" "outweighs a yellow nothing renews" 1 "A conversation compacted while idle" <<'PY'
 p = "Sources/LampBoardCore/Config/AppConfig.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("fileRestOutweighsWorkingAfter: TimeInterval = 60", "fileRestOutweighsWorkingAfter: TimeInterval = .infinity", 1))
@@ -2136,7 +2155,7 @@ PY
 
 # Nor at once: a reading taken between a prompt and its `busy` must not rest it.
 protect Sources/LampBoardCore/Config/AppConfig.swift
-attack_swift "a yellow the file's first idle rests at once" "is not yet a rest" 1 <<'PY'
+attack_swift "a yellow the file's first idle rests at once" "is not yet a rest" 1 "A conversation compacted while idle" <<'PY'
 p = "Sources/LampBoardCore/Config/AppConfig.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("fileRestOutweighsWorkingAfter: TimeInterval = 60", "fileRestOutweighsWorkingAfter: TimeInterval = 0", 1))
@@ -2149,7 +2168,7 @@ chapter "When a session on another machine last spoke"
 # session last spoke is the last timestamp in its own tail, read by the rule the
 # Mac applies to its own transcripts; dropping that rule must turn the suite red.
 protect Sources/LampBoardCore/Workspace/RemoteSessionsDecoder.swift
-attack_swift "a remote session dated by its files, not by when it last spoke" "the tail's last spoken moment wins" 1 <<'PY'
+attack_swift "a remote session dated by its files, not by when it last spoke" "the tail's last spoken moment wins" 1 "When a session on another machine last spoke" "Lights read over ssh" <<'PY'
 p = "Sources/LampBoardCore/Workspace/RemoteSessionsDecoder.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("modifiedAt: spoken ?? Date(", "modifiedAt: Date(", 1))
@@ -2171,7 +2190,7 @@ PY
 # turn ended: blue on the Mac, it was yellow on the phone. A decoder that trusts
 # the file alone again, never reading the turn, must turn the suite red.
 protect Sources/LampBoardCore/Workspace/RemoteSessionsDecoder.swift
-attack_swift "a remote session working on its file's word alone" "is not yellow, whatever its file says" 1 <<'PY'
+attack_swift "a remote session working on its file's word alone" "is not yellow, whatever its file says" 1 "Lights read over ssh" "Remote sessions" <<'PY'
 p = "Sources/LampBoardCore/Workspace/RemoteSessionsDecoder.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('turnIsOpen: (record["contextTail"] as? String).flatMap {',
@@ -2181,7 +2200,7 @@ PY
 # And that same session is blue, not resting: build 2 collapsed busy with the
 # turn ended into idle, and the phone showed neutral what the Mac showed blue.
 protect Sources/LampBoardCore/Workspace/LiveSession.swift
-attack_swift "a remote session paused on background work drawn resting" "blue, as on the Mac" 1 <<'PY'
+attack_swift "a remote session paused on background work drawn resting" "blue, as on the Mac" 1 "Adopting live sessions" "Lights read over ssh" <<'PY'
 p = "Sources/LampBoardCore/Workspace/LiveSession.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("return turnIsOpen == false ? .waiting : .working",
@@ -2192,7 +2211,7 @@ PY
 # runs (measured with build 3: five minutes of it, blue on the Mac, resting on
 # the phone, which knew only `busy`). Reading it as idle again must turn red.
 protect Sources/LampBoardCore/Workspace/LiveSession.swift
-attack_swift "a remote session paused on a background shell drawn resting" "a background shell after the turn" 1 <<'PY'
+attack_swift "a remote session paused on a background shell drawn resting" "a background shell after the turn" 1 "Lights read over ssh" <<'PY'
 p = "Sources/LampBoardCore/Workspace/LiveSession.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("case .shell: return .waiting", "case .shell: return .idle", 1))
@@ -2202,7 +2221,7 @@ PY
 # look, and never on the Mac's rows: their hooks carry the question and its way
 # back, and a dialog closed fires no hook. Amber from the file there must turn red.
 protect Sources/LampBoardCore/Workspace/LiveSession.swift
-attack_swift "amber from the file lit on a row its hooks keep" "amber is the hooks'" 1 <<'PY'
+attack_swift "amber from the file lit on a row its hooks keep" "amber is the hooks'" 1 "Adopting live sessions" <<'PY'
 p = "Sources/LampBoardCore/Workspace/LiveSession.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("statusFromFile == .awaiting ? .idle : statusFromFile", "statusFromFile", 1))
@@ -2212,7 +2231,7 @@ PY
 # Claude Code's binary, and the table the panel divides by. One copy corrected
 # alone (Claude Code 2.1.302 and claude-haiku-5-5, 17/10/2026) must turn red.
 protect Sources/LampBoardCore/Transcript/ContextReading.swift
-attack_swift "a context window corrected in one copy of the table only" "the contract says" 1 <<'PY'
+attack_swift "a context window corrected in one copy of the table only" "the contract says" 1 "Context saturation" <<'PY'
 p = "Sources/LampBoardCore/Transcript/ContextReading.swift"
 s = open(p).read()
 open(p, "w").write(s.replace('"claude-haiku-5-5": 1_000_000,\n', "", 1))
@@ -2224,7 +2243,7 @@ chapter "A device's actions on another machine"
 # pid reused since the file was written is another program. Without the start
 # check the script ends whatever now has that pid, and the suite must say so.
 protect Sources/LampBoardCore/Live/RemoteEnd.swift
-attack_swift "End that signals a reused pid" "a reused pid: not it" 1 <<'PY'
+attack_swift "End that signals a reused pid" "a reused pid: not it" 1 "A device's actions on a machine" <<'PY'
 p = "Sources/LampBoardCore/Live/RemoteEnd.swift"
 s = open(p).read()
 open(p, "w").write(s.replace(" and started_at(pid) == start:", ":", 1))
@@ -2337,7 +2356,7 @@ PY
 # Resume only what no process holds (H1.4-7, R5-3): a second writer forks the
 # conversation. A check that always finds it free must turn the suite red.
 protect Sources/LampBoardCore/Live/NodeActions.swift
-attack_swift "a Resume of a conversation a live process holds" "held: refused before tmux is touched" 1 <<'PY'
+attack_swift "a Resume of a conversation a live process holds" "held: refused before tmux is touched" 1 "A device's actions on a machine" <<'PY'
 p = "Sources/LampBoardCore/Live/NodeActions.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("                sys.exit(4)\n", "                sys.exit(0)\n", 1))
@@ -2513,7 +2532,7 @@ PY
 # The person, 28 November 2026: «no call to action to resolve, only one to
 # postpone». A broken item that asks a gesture must offer it.
 protect Sources/LampBoardCore/Registro/ItemFacts.swift
-attack_swift "a broken item that asks a hand and offers only to put it off" "offers only to put it off" 1 <<'PY'
+attack_swift "a broken item that asks a hand and offers only to put it off" "offers only to put it off" 1 "ItemPage" <<'PY'
 p = "Sources/LampBoardCore/Registro/ItemFacts.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("{ out += [.did, .snooze] }", "{ out += [.snooze] }", 1))
@@ -2636,14 +2655,14 @@ PY
 
 # D223: Change team writing a skill's script over with the nothing it read of it.
 protect Sources/LampBoardCore/Teams/TeamWriter.swift
-attack_swift "a team's script written empty" "· Team merge › A Mac of before this sends a script" 1 <<'PY'
+attack_swift "a team's script written empty" "· Team merge › A Mac of before this sends a script" 1 "Team merge" <<'PY'
 p = "Sources/LampBoardCore/Teams/TeamWriter.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if bytes.isEmpty, !isText(path), there != nil { continue }", "", 1))
 PY
 
 protect Sources/LampBoardCore/Teams/TeamDraft.swift
-attack_swift "a team's files written from nothing, the person's own keys lost" "· Team merge › Nothing edited: every file is as it was" 1 <<'PY'
+attack_swift "a team's files written from nothing, the person's own keys lost" "· Team merge › Nothing edited: every file is as it was" 1 "Team merge" <<'PY'
 p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("before = files.isEmpty ? nil : team", "before = nil", 1))
@@ -2651,42 +2670,42 @@ PY
 
 # D224: a blank line or a margin comment ending a role's block, which then went to the role above.
 protect Sources/LampBoardCore/Teams/TeamMerge.swift
-attack_swift "a leaving role's rights given to the role above it" "· Team merge › A role that leaves gives its rights to nobody" 1 <<'PY'
+attack_swift "a leaving role's rights given to the role above it" "· Team merge › A role that leaves gives its rights to nobody" 1 "Team merge" <<'PY'
 p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("loose(line) ? goesOn[i] : inside(line) {", "loose(line) ? goesOn[i] && false : inside(line) {", 1))
 PY
 
 protect Sources/LampBoardCore/Teams/TeamMerge.swift
-attack_swift "a save that reads back as another team let through" "· Team merge › The second wall" 1 <<'PY'
+attack_swift "a save that reads back as another team let through" "· Team merge › The second wall" 1 "Team merge" <<'PY'
 p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("        let check = TeamFormat.check(files: files, folder: folder)\n", "        if !files.isEmpty { return nil }\n        let check = TeamFormat.check(files: files, folder: folder)\n", 1))
 PY
 
 protect Sources/LampBoardCore/Teams/TeamMerge.swift
-attack_swift "the old manager left out of the includes" "· Team merge › TEAM.md's own keys keep their blocks" 1 <<'PY'
+attack_swift "the old manager left out of the includes" "· Team merge › TEAM.md's own keys keep their blocks" 1 "Team merge" <<'PY'
 p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("team.role(old.manager) != nil { new.insert(old.manager) }", "team.role(old.manager) == nil { new.insert(old.manager) }", 1))
 PY
 
 protect Sources/LampBoardCore/Teams/TeamDraft.swift
-attack_swift "a draft over files that never asks the wall" "· Team merge › The wall runs for a draft over files" 1 <<'PY'
+attack_swift "a draft over files that never asks the wall" "· Team merge › The wall runs for a draft over files" 1 "Team merge" <<'PY'
 p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("guard before != nil else { return nil }", "guard before == nil else { return nil }", 1))
 PY
 
 protect Sources/LampBoardCore/Teams/TeamDraft.swift
-attack_swift "a sheet whose problems leave the wall out" "· Team merge › The wall runs for a draft over files" 1 <<'PY'
+attack_swift "a sheet whose problems leave the wall out" "· Team merge › The wall runs for a draft over files" 1 "Team merge" <<'PY'
 p = "Sources/LampBoardCore/Teams/TeamDraft.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if out.isEmpty, let before, let why = refusal(slug: before.slug) { out.append(why) }", "", 1))
 PY
 
 protect Sources/LampBoardCore/Teams/TeamMerge.swift
-attack_swift "a wall that counts roles instead of naming them" "· Team merge › The second wall: what would read otherwise" 1 <<'PY'
+attack_swift "a wall that counts roles instead of naming them" "· Team merge › The second wall: what would read otherwise" 1 "Team merge" <<'PY'
 p = "Sources/LampBoardCore/Teams/TeamMerge.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if !lost.isEmpty || !gained.isEmpty {", "if team.roles.count != read.roles.count {", 1))
@@ -2716,7 +2735,7 @@ open(p, "w").write(s.replace("        case .person:\n            return LaunchPl
 PY
 
 protect Sources/LampBoardCore/App/AppLaunch.swift
-attack_swift "lights that stay away while the Hub is on another Space" "on another Space" 1 <<'PY'
+attack_swift "lights that stay away while the Hub is on another Space" "on another Space" 1 "The app" <<'PY'
 p = "Sources/LampBoardCore/App/AppLaunch.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("!appIsHidden && isOnThisSpace }", "!appIsHidden }", 1))
