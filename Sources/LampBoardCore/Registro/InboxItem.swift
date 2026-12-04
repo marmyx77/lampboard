@@ -520,12 +520,23 @@ public struct InboxItem: Sendable {
         case .live: return Goes(text: route.sentence, tone: .plain, sends: true, writes: true)
         case .rest, .wake:
             let starts = facts?.session?.folder != nil && here.startable
-            return Goes(text: route.sentence, tone: .wait, sends: true, writes: true, button: starts ? ItemButton(.resume, "Start it now") : nil)
+            return Goes(text: answered(route) ?? route.sentence, tone: .wait, sends: true, writes: true, button: starts ? ItemButton(.resume, "Start it now") : nil)
         case .none:
             let why = route.why ?? "\(row.project) has no conversation"
             return Goes(text: "Nobody to write to yet: \(why)" + (why.hasSuffix(".") ? "" : "."), tone: .no, sends: false, writes: true,
                         button: openHere ?? (here.startable ? ItemButton(.start, "Start one") : nil))
         }
+    }
+
+    /// The agent answered last, after the person's words, and its run is over: said with its answer,
+    /// so that the line under the field does not read as if nothing had happened (a chat after its
+    /// reply, Mac round 04/12). A run going now is said as it is.
+    private func answered(_ route: ItemRoute) -> String? {
+        guard route.running != true, let last = facts?.thread?.last?.message, last.by == "agent" else { return nil }
+        let at = words.when(last.at)
+        return route.kind == .rest
+            ? "\(route.name) answered at \(at) and is not running now: it gets your next message when it starts again."
+            : "\(route.name) answered at \(at): your next message goes to it when it is next started."
     }
 
     /// Words on a done item open it again.

@@ -337,6 +337,23 @@ enum InboxPageSuite {
             t.expectEqual(ids(item([question()], 6, route: nobody, local: kept)!.thread.last!.buttons), ["discard"])
         },
 
+        TestCase("After its answer, the words under the field say it answered and where the next ones go, never «not running» alone") { t in
+            // The person wrote, the role answered at 08:03 and ended its run: at rest, or woken for the next words.
+            let events = [question(), M.you("w", 2), M.agent("r", 3)]
+            let rest = item(events, 5, route: resting)!.goes
+            t.expectEqual(rest.text, "director answered at 08:03 and is not running now: it gets your next message when it starts again.")
+            t.expectEqual(rest.button?.title, "Start it now", "it can still be started")
+            let woken = item(events, 5, route: ItemRoute(.wake, name: "director", session: "s1", folder: "/work/exit"))!.goes
+            t.expectEqual(woken.text, "director answered at 08:03: your next message goes to it when it is next started.")
+            // The person wrote after the answer: what was said before stands.
+            let after = item(events + [M.you("w2", 4)], 5, route: resting)!.goes
+            t.expectEqual(after.text, "director is not running: it gets this when it starts.")
+            // A run going now: as before.
+            var busy = resting
+            busy.running = true
+            t.expectEqual(item(events, 5, route: busy)!.goes.text, "director is running a task now: it gets this when it next starts.")
+        },
+
         TestCase("A crash: what was held never left; words are back in the field, a choice is kept, what was sent is its machine's") { t in
             var drafts = InboxDrafts()
             drafts.text["m/a"] = "and more"
