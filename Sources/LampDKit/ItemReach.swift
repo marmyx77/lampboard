@@ -43,6 +43,8 @@ public struct ItemReach: Sendable {
     let claude: String
     /// The roles that may not be given work, by `project/role`, and why.
     let refused: [String: String]
+    /// The folders of the projects the person keeps in the list here.
+    let attached: [String]
     /// The role each piece of work is with now, by item: the person's words on it wake that role (E-W2).
     let workRoles: [String: String]
 
@@ -52,6 +54,7 @@ public struct ItemReach: Sendable {
         running = SessionBoxes(directory: paths.claudeDirectory + "/sessions").running()
         teams = TeamsConfig.load(paths.teamsFile)
         claude = paths.claudeDirectory
+        attached = ProjectsStore(paths: paths).list().map(\.path)
         var refused: [String: String] = [:]
         for (project, team) in teams.projects where team.roles != nil {
             let members = RoleMembers.live(project, paths: paths)
@@ -245,12 +248,39 @@ public struct ItemReach: Sendable {
             return reaching(own, key: owner.role.map { "\(project)/\($0)" }, name: owner.role ?? project, item: entry.item.id)
         }
         if let role = owner.role {
-            return reaching(conversation(project: project, role: role), key: "\(project)/\(role)", name: role, item: entry.item.id)
+            let route = reaching(conversation(project: project, role: role), key: "\(project)/\(role)", name: role, item: entry.item.id)
+            guard route.kind == .none, teams.projects[project] == nil else { return route }
+            return opened(project) ?? placed(route, entry)
         }
         if let director = teams.projects[project]?.director {
             return reaching(conversation(project: project, role: director), key: "\(project)/\(director)", name: director, item: entry.item.id)
         }
-        return ItemRoute(.none, name: entry.item.author, why: "\(project) has no conversation")
+        // With no team, a conversation running in the project is its own, as «Give to…» offers it.
+        if teams.projects[project] == nil, let open = opened(project) { return open }
+        return placed(ItemRoute(.none, name: entry.item.author, why: "\(project) has no conversation"), entry)
+    }
+
+    /// The conversation running in a project's folder now, the latest started: the same that
+    /// `targets` offers.
+    func opened(_ project: String) -> ItemRoute? {
+        guard let open = running.last(where: { ProjectName.of($0.cwd) == project }) else { return nil }
+        return ItemRoute(.live, name: open.name ?? "conversation \(open.id.prefix(8))", session: open.id, folder: open.cwd)
+    }
+
+    /// Nobody to write to, with where one would start: «Start one» starts in the project's own
+    /// folder, not in the last one used.
+    private func placed(_ route: ItemRoute, _ entry: RegistroState.Entry) -> ItemRoute {
+        var route = route
+        route.folder = route.folder ?? folder(project: entry.item.owner.project, chain: entry.item.owner.chain)
+        return route
+    }
+
+    /// Where a project is here: its team's folder, the one the person keeps in the list, or the
+    /// one its item's conversation started in.
+    func folder(project: String, chain: [String]) -> String? {
+        if let folder = teams.projects[project]?.folder { return folder }
+        if let kept = attached.first(where: { ProjectName.of($0) == project }) { return kept }
+        return chain.reversed().lazy.compactMap { Self.folder(of: $0, claude: self.claude) }.first { ProjectName.of($0) == project }
     }
 
     /// Whether an item's words go to this role of its project.

@@ -85,6 +85,12 @@ final class HubInboxFeed: ObservableObject {
     /// For the tests' report.
     var pressed: [RegistroAction] = []
     var went: [String] = []
+    /// The conversations started from a card, by `host/project`, and when: one at a time, so
+    /// that pressing again while it starts makes no second one.
+    var starting: [String: Date] = [:]
+    /// The cards a conversation was started from, by id, with their `host/project`: what was
+    /// kept on them goes once their machine names somebody to write to.
+    var startedFrom: [String: String] = [:]
 
     init(link: HubInboxLink, store kept: HubInboxStore? = nil) {
         let store = kept ?? HubInboxStore()
@@ -129,6 +135,7 @@ final class HubInboxFeed: ObservableObject {
         machines = inboxes
         inbox = RegistroInboxJSON.merge(inboxes)
         for row in rows { heardOf(row) }
+        deliverStarted()
         settleCards()
         hides.heard(rows, now: Date())
         // What its machine is done with lets go at its time, whether or not another payload comes.

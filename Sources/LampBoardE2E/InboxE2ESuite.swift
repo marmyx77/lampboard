@@ -214,10 +214,16 @@ enum InboxE2ESuite {
                 a.expect(machine.press(["press": "resend"]) != 204, "not while there is nobody")
                 press("start", a)
                 a.expectEqual((machine.page["went"] as? [String])?.last, "start mail")
+                // Pressed again while it starts: no second one.
+                press("start", a)
+                func starts() -> [String]? { (machine.page["went"] as? [String])?.filter { $0 == "start mail" || $0 == "already starting mail" } }
+                a.expect(wait(4) { starts() == ["start mail", "already starting mail"] }, "\(String(describing: starts()))")
                 machine.routes["mail"] = ItemRoute(.live, name: "mail", session: "m", folder: "/work/mail")
                 machine.say()
                 a.expect(wait(4) { machine.text("goes") == "Goes into mail, running now." }, machine.text("goes"))
-                press("resend", a)
+                // What was kept goes by itself once the conversation is up, as anything said does.
+                a.expect(wait(4) { (machine.page["went"] as? [String])?.contains("deliver mail") == true }, "\(String(describing: machine.page["went"]))")
+                a.expect(machine.list("thread").last?.contains("kept here") == false, "\(machine.list("thread"))")
                 press("sendNow", a)
                 a.expectEqual(machine.receive().first?.text, "come faccio?")
                 machine.deliver("gmail", picked: true)

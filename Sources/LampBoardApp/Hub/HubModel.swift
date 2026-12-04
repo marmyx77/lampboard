@@ -476,14 +476,16 @@ final class HubModel: ObservableObject {
     /// `agent`: another agent than Claude Code (r5.3 §21), in tmux.
     func startSession(folder: String, host: String?, name: String? = nil, keepsRunning: Bool = true,
                       permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil,
-                      agent: SessionAgent? = nil, reveal: Bool = true) {
+                      agent: SessionAgent? = nil, reveal: Bool = true, failed told: (@MainActor (String) -> Void)? = nil) {
         failure = nil
         let id = SessionLauncher.newSessionId()
         launcher?.launch(folder: folder, host: host,
                          start: agent.map { .agent($0, sessionId: id) } ?? .new(sessionId: id, account: account),
                          name: name, reveal: reveal,
                          keepsRunning: keepsRunning, permissions: permissions) { [weak self] reason in
-            if let reason { self?.failed("The session did not start", reason) }
+            guard let reason else { return }
+            self?.failed("The session did not start", reason)
+            told?(reason)
         }
     }
 

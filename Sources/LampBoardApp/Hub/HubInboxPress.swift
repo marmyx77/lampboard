@@ -49,10 +49,7 @@ extension HubInboxFeed {
             }
             looking.sticky = nil
         case .sendNow: leave(id)
-        case .resend:
-            guard let local = drafts.local[id], local.stage == .kept else { return }
-            change { $0.local[id] = nil }
-            say(row, local.say.kind, local.say.text, choice: local.say.choice, files: local.say.files, response: local.say.response)
+        case .resend: resend(row)
         case .discard: forget(id)
         case .again(let words):
             change { $0.text[id] = words }
@@ -153,10 +150,62 @@ extension HubInboxFeed {
         tell("Starting \(item(row).name)…")
     }
 
+    /// What was kept here on an item, said again: it leaves as anything said does.
+    func resend(_ row: RegistroInboxJSON.RowPayload) {
+        guard let local = drafts.local[row.id], local.stage == .kept else { return }
+        change { $0.local[row.id] = nil }
+        say(row, local.say.kind, local.say.text, choice: local.say.choice, files: local.say.files, response: local.say.response)
+    }
+
+    /// How long a conversation started from a card is waited for before another may be started.
+    static let startPatience: TimeInterval = 120
+
+    /// A conversation of the card's project, started in its folder: once, however often it is
+    /// pressed while it starts; what is kept on the card goes to it once it is up.
     func start(_ row: RegistroInboxJSON.RowPayload) {
-        let host = Self.split(row.id)?.host
+        guard let host = Self.split(row.id)?.host else { return }
+        let key = "\(host)/\(row.project)"
+        if let since = starting[key], Date().timeIntervalSince(since) < Self.startPatience {
+            startedFrom[row.id] = key
+            went.append("already starting \(row.project)")
+            return tell("A conversation of \(row.project) is already starting: what you wrote goes to it once it is up.")
+        }
         went.append("start \(row.project)")
-        if hands.start(row.project, row.facts?.route?.folder ?? row.facts?.session?.folder, host) { tell("Starting a conversation of \(row.project)…") }
+        let started = hands.start(row.project, row.facts?.route?.folder ?? row.facts?.session?.folder, host) { [weak self] reason in
+            guard let self else { return }
+            self.starting[key] = nil
+            self.startedFrom = self.startedFrom.filter { $0.value != key }
+            self.tell("The conversation of \(row.project) did not start: \(reason)", bad: true)
+        }
+        guard started else { return }
+        starting[key] = Date()
+        startedFrom[row.id] = key
+        tell("Starting a conversation of \(row.project)…" + (drafts.local[row.id]?.stage == .kept ? " What you wrote goes to it once it is up." : ""))
+    }
+
+    /// The cards a conversation was started from whose machine now names somebody to write to:
+    /// what was kept on them is said again, and its trip shows as any other's.
+    func deliverStarted() {
+        let now = Date()
+        for (id, key) in startedFrom {
+            guard let row = find(id) else {
+                startedFrom[id] = nil
+                continue
+            }
+            guard let route = row.facts?.route, route.kind != .none else {
+                // Never up: the card may start one again.
+                if starting[key].map({ now.timeIntervalSince($0) >= Self.startPatience }) ?? true {
+                    startedFrom[id] = nil
+                    starting[key] = nil
+                }
+                continue
+            }
+            startedFrom[id] = nil
+            starting[key] = nil
+            guard drafts.local[id]?.stage == .kept, item(row).goes.sends else { continue }
+            went.append("deliver \(row.project)")
+            resend(row)
+        }
     }
 
     /// The keys: j k move, 1–9 choose, r write, d done, o open, n next, Esc.

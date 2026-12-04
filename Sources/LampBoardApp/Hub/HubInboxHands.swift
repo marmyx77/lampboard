@@ -15,7 +15,8 @@ struct HubInboxHands {
     /// Taken up again in its folder; shown when it was asked from an item to be read.
     var resume: (_ session: String, _ folder: String, _ host: String?, _ from: RegistroInboxJSON.RowPayload?) -> Void = { _, _, _, _ in }
     /// A conversation of a project started; false when the person is asked where first.
-    var start: (_ project: String, _ folder: String?, _ host: String?) -> Bool = { _, _, _ in false }
+    /// `failed` says why one that was started did not come up.
+    var start: (_ project: String, _ folder: String?, _ host: String?, _ failed: @escaping @MainActor (String) -> Void) -> Bool = { _, _, _, _ in false }
     /// A conversation's state in the column, when it has a row there.
     var status: (_ session: String) -> SessionStatus? = { _ in nil }
     var copy: (String) -> Void = { text in
