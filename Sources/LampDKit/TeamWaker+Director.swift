@@ -6,7 +6,8 @@ extension TeamWaker {
 
     // MARK: the director
 
-    public func wake(project: String, team: TeamsConfig.Team, director: String, asked: [Engine.Wake] = [], now: Date) -> Wake {
+    /// - Parameter only: the wakes this look is for, and no other (J4: what comes of the person's yes).
+    public func wake(project: String, team: TeamsConfig.Team, director: String, asked: [Engine.Wake] = [], only: ((Engine.Wake) -> Bool)? = nil, now: Date) -> Wake {
         guard team.folder != nil else { return .none("\(project) names no folder in teams.json") }
         let scope = WakeDesk.Scope(project: project, role: director)
         if (try? Store.open(paths).read { try $0.unproven(scope) }) ?? false {
@@ -25,7 +26,8 @@ extension TeamWaker {
             return .none(why)
         }
         do {
-            let role = Self.role(paths, scope, team: team, agent: agent, now: now)
+            var role = Self.role(paths, scope, team: team, agent: agent, now: now)
+            if let only { (role.only, role.entries) = (only, []) }
             let pass = try WakeDesk(paths: paths).pass(role, asked: asked, now: now)
             guard let run = pass.run else { return pass.line == "skip no_work" ? .none("no digest") : .verdict(pass.line) }
             return .started(executor.dispatch(run, now: now))

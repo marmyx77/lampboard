@@ -33,7 +33,35 @@ public enum InterviewRound {
                 out[task] = executor.resume(id: task, now: now)
             }
         }
+        for (scope, outcome) in yes(paths, executor: executor, now: now) { out["\(scope.project)/\(scope.role)"] = outcome }
         return out
+    }
+
+    /// The work that comes of the person's yes (J4), given to a role lampd does not run by itself:
+    /// its wake was admitted as theirs, and its role is woken for it here, as lampd wakes a role
+    /// whose team runs, through the same pass, caps and brakes, for those wakes alone. Nothing
+    /// else of the role goes: what is not of their yes stays held.
+    static func yes(_ paths: LampDPaths, executor: TaskExecutor, now: Date) -> [(WakeDesk.Scope, TaskExecutor.Outcome)] {
+        guard let store = try? Store.open(paths) else { return [] }
+        let teams = TeamsConfig.load(paths.teamsFile)
+        let found = (try? store.read { tx -> [(WakeDesk.Scope, Set<String>)] in
+            let asked = try tx.query("SELECT DISTINCT project, role FROM wakes WHERE state IN ('requested', 'held', 'returned') AND item IS NOT NULL AND role NOT LIKE 'task:%' ORDER BY project, role")
+            let candidates = asked.compactMap { row in row["project"]?.text.flatMap { p in row["role"]?.text.map { WakeDesk.Scope(project: p, role: $0) } } }
+                .filter { !TeamCommand.executorRuns(paths, $0) && !WakeDesk.isDirector(paths, $0) }
+            guard !candidates.isEmpty else { return [] }
+            let state = RegistroStore(paths: paths).state()
+            return try candidates.compactMap { scope in
+                guard try tx.openRuns(of: scope).isEmpty else { return nil }
+                let ids = Set(try WakeDesk.wakes(tx, scope, WakeDesk.waiting).filter { PersonsYes.wakes(tx, $0, state: state) }.map(\.id))
+                return ids.isEmpty ? nil : (scope, ids)
+            }
+        }) ?? []
+        let waker = TeamWaker(paths: paths, executor: executor)
+        return found.compactMap { scope, ids in
+            guard let team = teams.projects[scope.project], team.roles?.contains(scope.role) == true,
+                  case .started(let outcome) = waker.wake(project: scope.project, team: team, director: scope.role, only: { ids.contains($0.id) }, now: now) else { return nil }
+            return (scope, outcome)
+        }
     }
 
     enum Look: Equatable { case dispatch(String), resume }

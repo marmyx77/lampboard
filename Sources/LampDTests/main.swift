@@ -187,6 +187,7 @@ let suites: [TestSuite] = [
     RunProcessSuite.suite,
     RunScratchSuite.suite,
     FromYourYesCircuitSuite.suite,
+    PersonsYesRunSuite.suite,
     RunEndedSuite.suite,
     RunGrantedSuite.suite,
     MacStopSuite.suite,

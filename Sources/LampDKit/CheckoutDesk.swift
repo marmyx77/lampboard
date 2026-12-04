@@ -133,10 +133,12 @@ struct CheckoutDesk {
         // A role lampd does not run by itself (D333, D404): what somebody starts by hand is theirs.
         // The project's first conversation is the person's own, as its first run is (J2): their words
         // on it start its role's next run though the team's roles do not start by themselves. Every
-        // other brake (STOP, the project's stop, caps, quota) still holds it, elsewhere.
-        if try !tx.runsRoles(team.project), !WakeDesk.isDirector(paths, .init(project: team.project, role: team.role)), try !Self.firstConversation(tx, run, team),
-           try !WakeDesk.wakes(tx, of: run.id, [.queued]).isEmpty {
-            return RecoveryDesk.notRun
+        // other brake (STOP, the project's stop, caps, quota) still holds it, elsewhere. So is the work
+        // that comes of the person's yes (J4), by the origin lampd wrote on it: they started it.
+        if try !tx.runsRoles(team.project), !WakeDesk.isDirector(paths, .init(project: team.project, role: team.role)), try !Self.firstConversation(tx, run, team) {
+            let wakes = try WakeDesk.wakes(tx, of: run.id, [.queued])
+            let state = wakes.isEmpty ? nil : RegistroStore(paths: paths).state()
+            if !wakes.isEmpty, !wakes.contains(where: { PersonsYes.wakes(tx, $0, state: state) }) { return RecoveryDesk.notRun }
         }
         for (item, _) in try Self.about(tx, run) {
             guard let row = try tx.get(Engine.Work.self, item), case .live(let other) = try Self.holder(tx, row, asking: run.id) else { continue }
