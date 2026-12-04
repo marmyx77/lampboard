@@ -266,7 +266,7 @@ enum AcpRunSuite {
             // A run masked by bubblewrap starts in its folder by `--chdir /proc/self/fd/3`: its folder is
             // outside the new root's tree, glibc's getcwd refuses «(unreachable)/…», and Foundation says "".
             // The bridge was then started in "" (ENOENT), and said node «could not be started».
-            let folder = "/home/someone/Development/books"
+            let folder = "/srv/work/books"
             let here: (String) -> Bool = { $0 == folder }
             t.expectEqual(AcpRun.folder(said: folder, link: folder, isHere: here), .success(folder), "what getcwd says, when it can")
             t.expectEqual(AcpRun.folder(said: "", link: folder, isHere: here), .success(folder), "where /proc says it is, when getcwd cannot")
