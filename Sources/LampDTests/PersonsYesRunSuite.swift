@@ -32,15 +32,6 @@ enum PersonsYesRunSuite {
         return nil
     }
 
-    /// A run's process ends, and what it held is let go, as its end writes it.
-    static func ended(_ p: LampDPaths, _ run: Engine.Run, ok: Bool) {
-        R.ended(p, run, ok: ok)
-        _ = try? Store.open(p).write { tx in
-            guard let now = try tx.get(Engine.Run.self, run.id) else { return }
-            try CheckoutDesk(paths: p).ended(tx, now, well: ok)
-        }
-    }
-
     /// A run's process starts, and takes what it woke for, as its claim writes it.
     static func claim(_ p: LampDPaths, _ run: Engine.Run) {
         _ = try? Store.open(p).write { tx in
@@ -58,6 +49,23 @@ enum PersonsYesRunSuite {
             guard let now = try tx.get(Engine.Run.self, run.id) else { return }
             try CheckoutDesk(paths: p).ended(tx, now, well: true)
         }
+    }
+
+    /// A `claude` that does `during`, then says it is done, line by line as the real one does.
+    struct Claude: TaskProcess {
+        let during: () -> Void
+        func run(_ invocation: TaskInvocation, deadline: TimeInterval, line: @escaping (String) -> Bool) throws -> TaskProcessOutput {
+            during()
+            let lines = [FakeClaude.opening(), FakeClaude.result("Done.")]
+            for each in lines { _ = line(each) }
+            return TaskProcessOutput(status: 0, stdout: lines.joined(separator: "\n") + "\n", stderr: "")
+        }
+    }
+
+    /// A run as its exec runs it: claimed with what woke it, `during` while it works, ended well.
+    static func exec(_ p: LampDPaths, _ run: Engine.Run, at s: Double, during: @escaping () -> Void = {}) {
+        let process = Claude(during: during)
+        RetryChild.executor(p).exec(id: run.execution, run: run.n, process: process, claude: "/bin/true", home: p.home, now: { t0.addingTimeInterval(s) })
     }
 
     static func wakes(_ p: LampDPaths, key: String) -> [Engine.Wake] {
@@ -78,17 +86,21 @@ enum PersonsYesRunSuite {
         let desk = try? InterviewDesk(paths: p, now: { t0 })
         due(p, at: 5)
         guard let first = R.runs(p, task).first else { t.fail("no first run"); return nil }
-        t.expectNil(RoutineSuite.why { try desk?.ask(task, [InterviewWire.Question(id: "q1", text: "Who sells?", options: ["Shops", "Nobody"])], asker: InterviewLinkSuite.chief) })
-        R.ended(p, first, ok: true)
+        // Each run as its exec runs it: it takes what woke it, and ends well.
+        exec(p, first, at: 6) {
+            t.expectNil(RoutineSuite.why { try desk?.ask(task, [InterviewWire.Question(id: "q1", text: "Who sells?", options: ["Shops", "Nobody"])], asker: InterviewLinkSuite.chief) })
+        }
         t.expectNil(R.act(p, env, InterviewAction(verb: .answer, task: task, answers: ["q1": 0])).why)
         due(p, at: 10)
         guard R.runs(p, task).count == 2 else { t.fail("the answers started nothing: \(R.runs(p, task).map(\.state))"); return nil }
         let second = R.runs(p, task)[1]
-        t.expectNil(RoutineSuite.why { _ = try desk?.plan(task, "Step 1: the price list.\nDone when the shops have it.", asker: InterviewLinkSuite.chief) })
-        let proposed = try? desk?.propose(task, .init(kind: .checkbox, title: "Price list", text: "Approve this plan and start the described work.",
+        var proposed: FirstTaskProposal?
+        exec(p, second, at: 11) {
+            t.expectNil(RoutineSuite.why { _ = try desk?.plan(task, "Step 1: the price list.\nDone when the shops have it.", asker: InterviewLinkSuite.chief) })
+            proposed = try? desk?.propose(task, .init(kind: .checkbox, title: "Price list", text: "Approve this plan and start the described work.",
                                                       options: [.init(id: "t1", label: "Price list", kind: "task")], key: "k"), asker: InterviewLinkSuite.chief, run: task)
+        }
         guard let n = proposed?.n else { t.fail("no proposal"); return nil }
-        R.ended(p, second, ok: true)
         // «Yes, create these».
         t.expectNil(R.act(p, env, InterviewAction(verb: .choose, task: task, version: n, rows: ["t1"])).why)
         due(p, at: 15)
@@ -104,14 +116,15 @@ enum PersonsYesRunSuite {
             t.expect(!FileManager.default.fileExists(atPath: p.configFile), "no config.json at all")
             guard let (task, third) = toTheYes(t, p, env) else { return }
             // Run #3 makes the work it names, as the yes told it, and gives it to itself.
-            t.expectEqual(made(p, "price-list", run: third.id, at: 16), task, "the person's yes is written on it, from lampd's record of the run")
-            for words in [["part", "--item", "price-list", "--of", task], ["assign", "--item", "price-list", "--to", "chief"], ["depends", "--item", task, "--on", "price-list"]] {
-                let out = WorkCommand.run(words, paths: p, caller: chief(third.id), now: t0.addingTimeInterval(17))
-                t.expectEqual(out.code, 0, out.text)
+            exec(p, third, at: 16) {
+                t.expectEqual(made(p, "price-list", run: third.id, at: 16), task, "the person's yes is written on it, from lampd's record of the run")
+                for words in [["part", "--item", "price-list", "--of", task], ["assign", "--item", "price-list", "--to", "chief"], ["depends", "--item", task, "--on", "price-list"]] {
+                    let out = WorkCommand.run(words, paths: p, caller: chief(third.id), now: t0.addingTimeInterval(17))
+                    t.expectEqual(out.code, 0, out.text)
+                }
+                let wake = wakes(p, key: "created-child:price-list")
+                t.expectEqual(wake.map { "\($0.role) \($0.source) \($0.state.rawValue) \($0.holdReason ?? "-")" }, ["chief assignment requested -"], "admitted, never held automatic_off")
             }
-            let wake = wakes(p, key: "created-child:price-list")
-            t.expectEqual(wake.map { "\($0.role) \($0.source) \($0.state.rawValue) \($0.holdReason ?? "-")" }, ["chief assignment requested -"], "admitted, never held automatic_off")
-            ended(p, third, ok: true)
             // Its role's gathering and spacing of wakes, as for any role's: then it goes.
             due(p, at: 20)
             due(p, at: 90)
@@ -149,7 +162,7 @@ enum PersonsYesRunSuite {
                 _ = try InterviewDesk.childWoken(tx, row, by: "bakery/chief")
             }
             t.expectEqual(wakes(p, key: "created-child:chores").map { "\($0.state.rawValue) \($0.holdReason ?? "-")" }, ["held automatic_off"])
-            R.ended(p, third, ok: true)
+            exec(p, third, at: 17)
             due(p, at: 20)
             due(p, at: 90)
             due(p, at: 200)

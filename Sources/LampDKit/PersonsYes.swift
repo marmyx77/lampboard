@@ -41,12 +41,25 @@ public enum PersonsYes {
         }
     }
 
-    /// Whether a wake is about work that comes of the person's yes, read from lampd's own records
-    /// (the origin written on the item, the work it is part of), never from a name. Such work is
-    /// not held by «roles do not start by themselves»: the person started it (J2, J4).
+    /// Whether a wake is about the person's own work: a project's first task, or work that comes
+    /// of their yes, read from lampd's own records (the interview's task, the origin written on
+    /// the item, the work it is part of), never from a name. Such work is not held by «roles do
+    /// not start by themselves»: the person started it (J2, J4).
     static func wakes(_ tx: StoreTransaction, _ wake: Engine.Wake, state: RegistroState? = nil) -> Bool {
         guard let item = wake.item else { return false }
-        return origin(tx, item, state: state ?? RegistroStore(paths: tx.paths).state()) != nil
+        return isPersons(tx, item, state: state ?? RegistroStore(paths: tx.paths).state())
+    }
+
+    /// The person's own work: a project's first task, or what comes of their yes.
+    static func isPersons(_ tx: StoreTransaction, _ item: String, state: RegistroState) -> Bool {
+        firstTask(tx, item) || origin(tx, item, state: state) != nil
+    }
+
+    /// A project's first task: the item of the execution lampd recorded as its interview, of
+    /// that interview's project and role (J2).
+    static func firstTask(_ tx: StoreTransaction, _ item: String) -> Bool {
+        let sql = "SELECT 1 FROM interviews i JOIN executions e ON e.id = i.task AND e.project = i.project AND e.role = i.role WHERE e.item = ? LIMIT 1"
+        return (try? tx.query(sql, [.text(item)]).isEmpty == false) ?? false
     }
 
     public static func origin(_ item: String, paths: LampDPaths) -> String? {
