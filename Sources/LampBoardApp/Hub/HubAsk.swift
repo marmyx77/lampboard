@@ -30,7 +30,16 @@ final class HubAskModel: ObservableObject {
             model.openConversation(id)
             return "Opened."
         }
+        // A project found by its name opens its page, a new one with no session too.
+        bar.onOpenProject = { [weak model] p in model?.openProject(HubProjectRef(root: p.root, host: p.host)) }
         watch = bar.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.barChanged() }
+    }
+
+    /// The column's projects, by the names it shows them with.
+    static func projects(_ model: HubModel) -> [CommandBar.ProjectHit] {
+        HubProjectsSection.entries(model: model).map {
+            CommandBar.ProjectHit(name: HubColumnData.name($0, model: model), root: $0.path, host: $0.host)
+        }
     }
 
     /// Nothing while an answer is shown: the band over the centre says it.
@@ -39,6 +48,8 @@ final class HubAskModel: ObservableObject {
     }
 
     private func barChanged() {
+        // Read as the field opens or the words change: a project made a moment ago is found.
+        if bar.isEditing, bar.text != typed, let model { bar.projects = Self.projects(model) }
         if bar.text != typed { typed = bar.text; selected = 0 }
         selected = min(selected, max(0, entries.count - 1))
         objectWillChange.send()

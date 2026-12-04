@@ -197,6 +197,22 @@ enum HubColumnE2ESuite {
                 a.expect(drawn().contains { $0.hasPrefix("empty\n") }, "the list is still open")
             },
 
+            TestCase("a project made in the Hub is a heading at once with no session, the field finds it by name, and its result opens it") { a in
+                guard ready() else { return a.fail("no instance") }
+                let root = folder("libri-da-leggere")
+                func row() -> [String: Any]? { (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "libri-da-leggere" } }
+                // «Start empty»: no team, nothing running in it.
+                a.expectEqual(wish(["createProject": ["name": "Libri da leggere", "parent": base]]), 204)
+                a.expect(wait(8) { row()?["standing"] as? Bool == true }, "\(row() ?? [:]): \(log())")
+                a.expect(row()?["none"] as? Bool != true, "not folded under «No session»")
+                a.expect(wait(5) { drawn().contains { $0.hasPrefix("libri-da-leggere\n") } }, "drawn as a heading: \(drawn())")
+                _ = wish(["ask": ["text": "libri"]])
+                func entries() -> [String] { report()["askEntries"] as? [String] ?? [] }
+                a.expect(wait(5) { entries().contains("libri-da-leggere") }, "\(entries())")
+                _ = wish(["ask": ["text": "libri", "choose": "project::" + root]])
+                a.expect(wait(5) { page() == "project:" + root }, "\(page() ?? "-"): \(log())")
+            },
+
             TestCase("a project of two conversations, dragged onto another, takes its place, and the order is stored") { a in
                 guard ready() else { return a.fail("no instance") }
                 func order() -> [String] { (report()["projectRows"] as? [[String: Any]] ?? []).filter { $0["none"] == nil }.compactMap { $0["name"] as? String } }

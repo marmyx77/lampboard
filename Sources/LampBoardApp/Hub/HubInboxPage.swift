@@ -36,12 +36,16 @@ struct HubInboxItemView: View {
     private var header: some View {
         HStack(spacing: 0) {
             let who = item.who
+            let place = item.projectInHeader
             HStack(spacing: 7) {
                 if who.conversation { InboxLamp(status: feed.lamp(item.row)) }
-                Text(who.name).ink(12.5, .semibold).foregroundStyle(HubPalette.ink).fixedSize()
-                if !who.sub.isEmpty { Text(who.sub).ink(12.5).foregroundStyle(HubPalette.muted).truncationMode(.tail) }
+                projectWord(Text(who.name).ink(12.5, .semibold).foregroundStyle(HubPalette.ink).fixedSize(), opens: place == .name)
+                if !who.sub.isEmpty {
+                    projectWord(Text(who.sub).ink(12.5).foregroundStyle(HubPalette.muted).truncationMode(.tail), opens: place == .sub)
+                }
             }
-            .accessibilityElement(children: .combine).accessibilityIdentifier("hub.inbox.item.who")
+            // Its own elements, so that the project's name is a button VoiceOver presses too.
+            .accessibilityElement(children: .contain).accessibilityIdentifier("hub.inbox.item.who")
             Spacer(minLength: 8)
             if let button = item.conversation {
                 Button { feed.press(button) } label: {
@@ -55,6 +59,17 @@ struct HubInboxItemView: View {
         }
         .padding(.horizontal, 22).padding(.vertical, 12)
         .frame(minHeight: 52)
+    }
+
+    /// The project's name in the header opens the project's page.
+    @ViewBuilder private func projectWord(_ word: some View, opens: Bool) -> some View {
+        if opens {
+            Button { feed.openProject(item.row) } label: { word }.buttonStyle(.plain)
+                .tooltip("Open the project \(item.row.project)")
+                .accessibilityIdentifier("hub.inbox.item.project")
+        } else {
+            word
+        }
     }
 
     @ViewBuilder private var content: some View {

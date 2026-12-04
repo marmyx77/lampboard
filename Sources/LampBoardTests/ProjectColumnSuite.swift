@@ -92,6 +92,41 @@ enum ProjectColumnSuite {
             t.expect(gained.noSession.isEmpty, "no longer at the foot")
         },
 
+        TestCase("A project made in the Hub, or with a team, is a heading with no session; the rest wait under «No session»") { t in
+            let made = ProjectList.entries(attached: [AttachedProject(path: "/srv/libri", host: "node", addedAt: t0, made: true)], sessions: [])[0]
+            let entries = [entry("/p/old"), made, entry("/srv/crew", host: "node"), entry("/srv/far", host: "mac2"), entry("/p/away")]
+            let sight: (String) -> ProjectColumn.Sight = { ["node": .answers, "mac2": .silent][$0] ?? .unknown }
+            let teams: Set<String> = ["/srv/crew", "/srv/far", "/p/away"]
+            let list = ProjectColumn.list(state([]), options: ColumnOptions(hidden: ["/p/away"]), entries: entries, expanded: [], sight: sight,
+                                          stands: { $0.made || teams.contains($0.path) })
+            t.expectEqual(list.standing.map(\.path), ["/srv/libri", "/srv/crew"], "made here, or a team's: listed at once, in their order")
+            t.expectEqual(list.noSession.map(\.path), ["/p/old"], "only the others fold under «No session»")
+            t.expectEqual(list.unchecked.map(\.path), ["/srv/far"], "a machine that does not answer is still «cannot check»")
+            t.expectEqual(list.hiddenEmpty.map(\.path), ["/p/away"], "hidden by the person stays hidden")
+            // It gains a conversation: a group like any other, and no longer standing alone.
+            let gained = ProjectColumn.list(state([session("c", .working, path: "/srv/libri", host: "node")]), options: ColumnOptions(),
+                                            entries: [ProjectList.entries(attached: [AttachedProject(path: "/srv/libri", host: "node", addedAt: t0, made: true)],
+                                                                          sessions: [.init(id: "c", path: "/srv/libri", host: "node", updatedAt: t0)])[0]],
+                                            expanded: [], stands: { $0.made })
+            t.expectEqual(gained.groups.map(\.row.workspace.path), ["/srv/libri"])
+            t.expect(gained.standing.isEmpty, "with a session it is a group, drawn once")
+        },
+
+        TestCase("A folder kept apart (LampMaster's) is no hidden project: nothing says «1 hidden project» for it") { t in
+            let lights = state([session("lm", .idle, path: "/lm"), session("a", .working, path: "/p/a")])
+            let options = ColumnOptions(hidden: ["/lm"])
+            let before = ProjectColumn.list(lights, options: options, entries: [], expanded: [])
+            t.expectEqual(before.hiddenCount, 1, "without the folder named apart, it counts as hidden")
+            let list = ProjectColumn.list(lights, options: options, entries: [], expanded: [], apart: ["/lm"])
+            t.expectEqual(list.hiddenCount, 0)
+            t.expectNil(list.hidden, "no hidden line at all")
+            t.expectEqual(list.groups.map(\.row.workspace.path), ["/p/a"])
+            let both = ProjectColumn.list(state([session("lm", .awaiting, path: "/lm"), session("h", .idle, path: "/p/h")]),
+                                          options: ColumnOptions(hidden: ["/lm", "/p/h"]), entries: [], expanded: [], apart: ["/lm"])
+            t.expectEqual(both.hiddenRows.map(\.workspace.path), ["/p/h"], "a project the person hid is still counted")
+            t.expectEqual(both.hidden?.needsAttention, false, "and LampMaster asking does not light the hidden line")
+        },
+
         TestCase("A heading says the project's facts, in their order, and nothing of one conversation") { t in
             let all = [session("a", .working, path: "/srv/shop", host: "node"), session("b", .idle, path: "/srv/shop", host: "node")]
             var project = ProjectColumn.Project()

@@ -139,7 +139,8 @@ struct HubProjectsSection: View {
         func empty(_ entry: ProjectList.Entry, none: Bool) -> [String: Any] {
             heading(entry.ref, HubColumnData.name(entry, model: model), nil).merging(["none": none, "unchecked": !none]) { $1 }
         }
-        return groups + list.unchecked.map { empty($0, none: false) } + list.noSession.map { empty($0, none: true) }
+        return groups + list.standing.map { empty($0, none: false).merging(["standing": true]) { $1 } }
+            + list.unchecked.map { empty($0, none: false) } + list.noSession.map { empty($0, none: true) }
     }
 }
 
@@ -148,10 +149,15 @@ struct HubProjectsSection: View {
 enum HubColumnData {
     static func list(model: HubModel, state: TrafficLightState? = nil, options: ColumnOptions? = nil, expanded: Set<String>? = nil) -> ProjectColumn.List? {
         guard let panel = model.deps.panel() else { return nil }
+        let teams = model.deps.teams
         return ProjectColumn.list(state ?? model.deps.store.state, options: options ?? panel.columnOptions,
                                   entries: HubProjectsSection.entries(model: model), expanded: expanded ?? panel.preferences.expandedRows,
                                   directors: shared(model).directors,
-                                  sight: { host in model.deps.store.remoteSight[host].map { $0.reachable ? .answers : .silent } ?? .unknown })
+                                  sight: { host in model.deps.store.remoteSight[host].map { $0.reachable ? .answers : .silent } ?? .unknown },
+                                  // Made here, or with a team on its machine: a project, session or not.
+                                  stands: { $0.made || teams?.team($0.ref) != nil },
+                                  // LampMaster's folder has its own row: it is no hidden project.
+                                  apart: [Workspace(path: LampMasterConductor.folder.path).key])
     }
 
     /// What is the same for every project of one drawing, read once: the preferences and the

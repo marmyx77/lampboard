@@ -106,6 +106,7 @@ struct CommandBarView: View {
                 case .askSession: Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 9))
                 case .conversation: Image(systemName: "clock.arrow.circlepath").font(.system(size: 9))
                 case .handoff: Image(systemName: "arrow.right.doc.on.clipboard").font(.system(size: 9))
+                case .project: Image(systemName: "folder").font(.system(size: 9))
                 }
             }
             .frame(width: Layout.dotSize)

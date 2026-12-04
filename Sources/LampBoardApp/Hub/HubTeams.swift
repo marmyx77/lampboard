@@ -280,7 +280,8 @@ final class HubTeams: ObservableObject {
             // One goal: on a machine its lampd keeps it, beside the CLAUDE.md line agents read (T-G05).
             if let host = p.host { unkept = await HubGoal.keep(p.goal, project: p.folderName, host: host) }
         }
-        projects.add(path: p.folder, host: p.host)
+        // Made here: in Projects at once, and kept there with no session in it.
+        projects.add(path: p.folder, host: p.host, made: true)
         result = "Created \(p.folder)\(p.host.map { " on \($0)" } ?? "")." + (unkept.map { " Its goal is in CLAUDE.md only: \($0)" } ?? "")
         returnTo = nil
         page = nil

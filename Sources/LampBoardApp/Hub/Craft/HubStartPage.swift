@@ -280,7 +280,7 @@ struct HubStartPage: View {
                 // A second try on the same name: the project there is taken up, never made again,
                 // and lampd gives back its first conversation still open (J7).
                 let there = await teams.package(HubProjectRef(root: made.folder, host: made.host)) != nil
-                if !there { guard await teams.create(made) else { return } }
+                if !there { guard await teams.create(made) else { return } } else { teams.projects.add(path: made.folder, host: made.host, made: true) }
                 interview.start(host, project: made.folderName, way: door == .task ? .task : .ask, words: door == .task ? words : nil) { task in talk(host, task) }
             }
         }

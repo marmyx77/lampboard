@@ -159,6 +159,14 @@ extension HubInboxFeed {
         if hands.start(row.project, row.facts?.route?.folder ?? row.facts?.session?.folder, host) { tell("Starting a conversation of \(row.project)…") }
     }
 
+    /// The project named in the header: its page.
+    func openProject(_ row: RegistroInboxJSON.RowPayload) {
+        went.append("project \(row.project)")
+        guard hands.project(row.project, row.facts?.route?.folder ?? row.facts?.session?.folder, Self.split(row.id)?.host) else {
+            return tell("This Mac does not know where \(row.project) is.", bad: true)
+        }
+    }
+
     /// The keys: j k move, 1–9 choose, r write, d done, o open, n next, Esc.
     func key(_ key: String) -> Bool {
         let down = ["j", "\u{F701}"], up = ["k", "\u{F700}"]

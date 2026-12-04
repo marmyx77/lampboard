@@ -146,7 +146,7 @@ struct TrafficLightColumn: View {
     private func hubList(_ hub: HubMockContext) -> some View {
         let list = hub.list(store.state.adding(samples.sessions()), options, expandedRows)
         return VStack(spacing: 0) {
-            if list.groups.isEmpty, list.hidden == nil { emptyState(filteredOut: 0) }
+            if list.groups.isEmpty, list.standing.isEmpty, list.hidden == nil { emptyState(filteredOut: 0) }
             HubColumnList(list: list, actions: actions, queue: queue, context: hub, now: now,
                           flags: { flags(for: $0, expanded: expandedRows.contains($0.id)) },
                           conflict: conflictLine(for:), focusedSession: focusedSession, reveal: onRevealHidden,

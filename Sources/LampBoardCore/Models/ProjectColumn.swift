@@ -65,6 +65,9 @@ public enum ProjectColumn {
         /// Attached projects on a machine that does not answer, or was not asked yet:
         /// «cannot check» is not «no session».
         public let unchecked: [ProjectList.Entry]
+        /// Projects with no living session that are headings all the same: one made
+        /// from the Hub, or one with a team, is not folded away for lack of a session.
+        public var standing: [ProjectList.Entry] = []
         /// The projects with no living session, for the line at the foot.
         public let noSession: [ProjectList.Entry]
         public let hidden: HiddenSummary?
@@ -77,19 +80,28 @@ public enum ProjectColumn {
         public var hiddenCount: Int { hiddenRows.count + hiddenEmpty.count }
     }
 
+    /// - Parameters:
+    ///   - stands: which projects with no session are headings all the same (`List.standing`).
+    ///   - apart: `Workspace.key`s that are no project of the column (LampMaster's own folder,
+    ///     which has its row elsewhere): neither drawn nor counted among the hidden ones.
     public static func list(_ state: TrafficLightState, options: ColumnOptions, entries: [ProjectList.Entry],
-                            expanded: Set<String>, directors: Set<String> = [], sight: (String) -> Sight = { _ in .answers }) -> List {
+                            expanded: Set<String>, directors: Set<String> = [], sight: (String) -> Sight = { _ in .answers },
+                            stands: (ProjectList.Entry) -> Bool = { _ in false }, apart: Set<String> = []) -> List {
+        let state = apart.isEmpty ? state
+            : TrafficLightState(sessions: state.sessions.filter { !apart.contains($0.value.workspace.key) }, dismissed: state.dismissed)
         let everything = ColumnLayout.render(state, options: options.everything).rows
         let hidden = options.hidden.isEmpty ? nil : ColumnLayout.render(state, options: options).hidden
         let drawn = everything.filter { !options.hidden.contains($0.workspace.key) }
         let groups = drawn.map { group($0, isOpen: expanded.contains($0.id), directors: directors, onlyWaiting: options.onlyWaiting) }
-        let empty = entries.filter { $0.sessionIds.isEmpty }
+        let empty = entries.filter { $0.sessionIds.isEmpty && !apart.contains($0.workspaceKey) }
         let (put, shown) = (empty.filter { options.hidden.contains($0.workspaceKey) }, empty.filter { !options.hidden.contains($0.workspaceKey) })
         let checked = shown.filter { entry in entry.host.map { sight($0) == .answers } ?? true }
-        return List(groups: groups, unchecked: shown.filter { !checked.contains($0) }, noSession: checked, hidden: hidden,
-                    hiddenRows: everything.filter { options.hidden.contains($0.workspace.key) }, hiddenEmpty: put,
-                    filteredOut: options.onlyWaiting
-                        ? groups.flatMap(\.folded).filter { !isSilent($0.session) }.count : 0)
+        var list = List(groups: groups, unchecked: shown.filter { !checked.contains($0) }, noSession: checked.filter { !stands($0) }, hidden: hidden,
+                        hiddenRows: everything.filter { options.hidden.contains($0.workspace.key) }, hiddenEmpty: put,
+                        filteredOut: options.onlyWaiting
+                            ? groups.flatMap(\.folded).filter { !isSilent($0.session) }.count : 0)
+        list.standing = checked.filter(stands)
+        return list
     }
 
     // MARK: - What a heading says

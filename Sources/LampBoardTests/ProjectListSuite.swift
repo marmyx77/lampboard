@@ -44,6 +44,23 @@ enum ProjectListSuite {
             t.expectEqual(entries[3].host, "box", "the same folder on another machine is its own")
         },
 
+        TestCase("A project made in the Hub says so, through the file and a second attach, and an old file reads as not made") { t in
+            let made = AttachedProject(path: "/home/dev/libri", host: "box", addedAt: t0, made: true)
+            t.expect(made.made)
+            t.expectEqual(ProjectList.decode(ProjectList.encode([made])).first?.made, true)
+            let old = #"[{"path":"/ok","host":"box","addedAt":"2026-10-11T10:00:00Z"}]"#
+            t.expectEqual(ProjectList.decode(Data(old.utf8)).first?.made, false)
+            t.expect(!String(decoding: ProjectList.encode([AttachedProject(path: "/ok", host: nil, addedAt: t0)]), as: UTF8.self).contains("made"),
+                     "a project attached by hand writes the file as before")
+            let attachedFirst = [AttachedProject(path: "/home/dev/libri", host: "box", addedAt: t0)]
+            let again = ProjectList.adding(made, to: attachedFirst)
+            t.expectEqual(again?.count, 1, "the same folder is still one project")
+            t.expectEqual(again?.first?.made, true, "made in the Hub after it was attached: it says so now")
+            t.expectEqual(ProjectList.adding(AttachedProject(path: "/home/dev/libri", host: "box", addedAt: t0), to: [made])?.first?.made, true,
+                          "attached again by hand, it stays made")
+            t.expectEqual(ProjectList.entries(attached: [made], sessions: []).first?.made, true, "the list's entry carries it")
+        },
+
         TestCase("The file survives a round trip, and keeps only what can be reached") { t in
             let list = [AttachedProject(path: "/Users/dev/web", host: nil, addedAt: t0),
                         AttachedProject(path: "/home/dev/api", host: "box", addedAt: t0)]

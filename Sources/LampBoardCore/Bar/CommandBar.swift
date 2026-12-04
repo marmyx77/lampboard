@@ -57,7 +57,7 @@ public enum CommandBar {
     }
 
     public struct Result: Sendable, Equatable, Identifiable {
-        public enum Kind: Sendable, Equatable { case session, action, ask, send, askSession, conversation, handoff }
+        public enum Kind: Sendable, Equatable { case session, action, ask, send, askSession, conversation, handoff, project }
         public let id: String
         public let kind: Kind
         public let title: String
@@ -67,6 +67,22 @@ public enum CommandBar {
         public let status: SessionStatus?
         /// The session a handoff goes to (5.4).
         public var targetId: String? = nil
+        /// The project a `.project` result opens.
+        public var project: ProjectHit? = nil
+    }
+
+    /// A project the Hub lists, with or without a session in it: found by its name.
+    public struct ProjectHit: Sendable, Equatable {
+        public let name: String
+        public let root: String
+        /// Its machine; `nil` is this Mac.
+        public let host: String?
+
+        public init(name: String, root: String, host: String?) {
+            self.name = name
+            self.root = root
+            self.host = host
+        }
     }
 
     /// A conversation the search index found (0.7): which session, what it is
@@ -105,7 +121,8 @@ public enum CommandBar {
     }
 
     public static func results(for query: Query, rows: [ColumnRow], now: Date, lampMasterEnabled: Bool,
-                               sendingEnabled: Bool = false, askable: Set<String> = [], found: [Found] = []) -> [Result] {
+                               sendingEnabled: Bool = false, askable: Set<String> = [], found: [Found] = [],
+                               projects: [ProjectHit] = []) -> [Result] {
         switch query {
         case .empty:
             return Array(rows.filter { $0.status.clearsOnFocus }
@@ -120,7 +137,8 @@ public enum CommandBar {
                 Result(id: "found:" + hit.sessionId, kind: .conversation, title: RowActivity.flat(hit.title),
                        detail: RowActivity.flat(hit.snippet), sessionId: hit.sessionId, action: nil, status: nil)
             }
-            return Array((live + actions(matching: words) + said).prefix(shownAtOnce))
+            // The projects by their name, a new one with no session too, after the open conversations.
+            return Array((live + self.projects(matching: words, in: projects) + actions(matching: words) + said).prefix(shownAtOnce))
         case .mention(let name, let message):
             let found = Array(sessions(matching: name.lowercased(), rows: rows, now: now, namesOnly: true).prefix(shownAtOnce))
             guard !message.isEmpty else { return found }
@@ -229,6 +247,28 @@ public enum CommandBar {
         // character, as the row's own second line is.
         Result(id: "session:" + row.id, kind: .session, title: RowActivity.flat(row.displayName),
                detail: RowActivity.line(for: row, now: now), sessionId: row.primary.id, action: nil, status: row.status)
+    }
+
+    /// How well a name answers what was typed: exact, from the start, from a word, anywhere.
+    private static func nameScore(_ name: String, _ query: String) -> Int? {
+        let name = name.lowercased()
+        if name == query { return 100 }
+        if name.hasPrefix(query) { return 80 }
+        if name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(query) }) { return 60 }
+        if name.contains(query) { return 40 }
+        return nil
+    }
+
+    private static func projects(matching query: String, in projects: [ProjectHit]) -> [Result] {
+        guard !query.isEmpty else { return [] }
+        return projects.compactMap { p in nameScore(p.name, query).map { ($0, p) } }
+            .sorted { ($1.0, $0.1.name) < ($0.0, $1.1.name) }
+            .map { _, p in
+                var r = Result(id: "project:" + (p.host ?? "") + ":" + p.root, kind: .project, title: RowActivity.flat(p.name),
+                               detail: "Project on " + (p.host ?? "this Mac"), sessionId: nil, action: nil, status: nil)
+                r.project = p
+                return r
+            }
     }
 
     /// Names first — exact, from the start, from a word, anywhere — and then
