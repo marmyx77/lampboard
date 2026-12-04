@@ -245,7 +245,12 @@ public struct ItemReach: Sendable {
               let folder = folder(project: entry.item.owner.project, chain: entry.item.owner.chain) ?? (resting ? route.folder : nil) else { return route }
         var directory: ObjCBool = false
         guard !FileManager.default.fileExists(atPath: folder, isDirectory: &directory) || !directory.boolValue else { return route }
-        if resting { route = ItemRoute(.none, name: route.name) }
+        if resting {
+            // Taken away, not a path of somewhere else: the folder it was in is still here.
+            var parent: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: (folder as NSString).deletingLastPathComponent, isDirectory: &parent), parent.boolValue else { return route }
+            route = ItemRoute(.none, name: route.name)
+        }
         route.gone = true
         route.folder = nil
         route.why = "its folder \(folder) is no longer there"
