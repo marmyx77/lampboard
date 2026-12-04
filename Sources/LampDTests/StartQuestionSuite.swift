@@ -36,6 +36,22 @@ enum StartQuestionSuite {
         ["/usr/bin/tmux", "/usr/local/bin/tmux", "/opt/homebrew/bin/tmux"].first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
+    /// A tmux that starts its server, run with no pipe: the server keeps every descriptor it is
+    /// given, so a pipe read to its end (`Command.run`) would wait for the server, not the client.
+    static func started(_ tool: String, _ arguments: [String]) -> Int32? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
+        guard (try? process.run()) != nil else { return nil }
+        guard exited.wait(timeout: .now() + 10) == .success else { process.terminate(); return nil }
+        return process.terminationStatus
+    }
+
     static let suite = TestSuite("lampd: a start held on «Do you trust this folder?» is said", [
 
         TestCase("The question is read off a pane's screen, and a pane is found by the folder it works in") { t in
@@ -66,10 +82,10 @@ enum StartQuestionSuite {
             let socket = NSTemporaryDirectory() + "tmux-\(UUID().uuidString.prefix(8))"
             let file = repo + "/screen.txt"
             _ = FileManager.default.createFile(atPath: file, contents: Data(screen.utf8))
-            let made = try? Command.run(tmux, ["-S", socket, "new-session", "-d", "-s", "squad", "-x", "150", "-y", "40", "-c", repo,
-                                               "cat screen.txt; sleep 60"], deadline: 10)
-            defer { _ = try? Command.run(tmux, ["-S", socket, "kill-server"], deadline: 10) }
-            t.expectEqual(made?.status, 0, made?.output ?? "tmux did not run")
+            let made = started(tmux, ["-S", socket, "new-session", "-d", "-s", "squad", "-x", "150", "-y", "40", "-c", repo,
+                                      "cat screen.txt; sleep 60"])
+            defer { _ = started(tmux, ["-S", socket, "kill-server"]) }
+            t.expectEqual(made, 0, "tmux did not run")
             var held: String?
             for _ in 0..<40 where held == nil {
                 held = StartQuestion.Look(configFile: config, socket: socket).held(repo)
