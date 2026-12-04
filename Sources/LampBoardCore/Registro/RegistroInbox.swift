@@ -242,7 +242,7 @@ public struct RegistroInbox: Sendable {
         let audience = ItemAudience.of(entry, in: state ?? RegistroState(), addressee: context.request(entry)?.addressee, director: director)
         row.facts?.whyYou = audience.reason == .none ? nil : audience.reason.rawValue
         if case .role(let key) = audience.who { row.facts?.audience = key }
-        row.facts?.excerpt = AttentionExcerpt.of(entry.item.detail)
+        row.facts?.excerpt = AttentionExcerpt.of(entry.item.source.via == "lampd" ? entry.item.detail : PersonsWords.body(entry.item))
         row.facts?.task = context.task(entry)
         if let place = context.escalation(entry) {
             row.facts?.passedUp = EscalationLine.words(place, from: entry.item.owner.role)
@@ -254,12 +254,17 @@ public struct RegistroInbox: Sendable {
         row.facts?.pictures = drawn.isEmpty ? nil : drawn
         row.facts?.images = drawn.isEmpty ? nil : drawn.map(\.name)
         row.facts?.pictureCount = pictures.count > drawn.count ? pictures.count : nil
+        // What comes of the person's own word says so (J4): its machine's word, or the work's own.
+        let fromYou = Self.fromYourYes(entry, review: row.facts?.review)
+        if let fromYou { row.facts?.fromYou = fromYou }
         // Work handed over for a look waits on the one person who looks: To do, at once (A-A18).
         if entry.isOpen, entry.archive == nil, entry.snoozedUntil.map({ $0 <= context.now }) ?? true, row.facts?.review?.awaitsVerdict == true {
             row.place = ItemPlace(.decide, .todo, .decide)
             // And in its section too, where the text Inbox and the Mac read it: what waits for the
             // person, not news (Paperclip's stalled review is with what waits for the board).
             if row.section == .fyi { row.section = .needsYou; row.mark = .amber }
+        } else if fromYou != nil {
+            fileFromYourYes(&row, entry, context)
         } else if entry.isOpen, entry.item.kind == .decided, row.place?.group == ItemPlace.Group.told.rawValue, let review = row.facts?.review {
             // A decision of the agents' that is work given to a role is no news (J4): while a role has it, it is with
             // its agent; done, or what it made there to look at, it waits on the person, never filed as decided for them.
@@ -272,6 +277,42 @@ public struct RegistroInbox: Sendable {
                 if row.section == .fyi { row.section = .needsYou; row.mark = .amber }
             }
         }
+    }
+
+    /// The person's word an item of the agents' comes from, by id (J4): written on it by `lampd`, or
+    /// traced by its machine through the work it is part of. Only what the agents tell: a question
+    /// or a step of theirs asks the person anyway.
+    static func fromYourYes(_ entry: RegistroState.Entry, review: ItemReview?) -> String? {
+        guard entry.item.author != "you", [.decided, .delivered, .readyToTry].contains(entry.item.kind) else { return nil }
+        return entry.item.origin ?? review?.fromYou
+    }
+
+    /// What the person said yes to comes back to them to look at (J4), never as news decided for them.
+    /// Upstream the onboarding child's own run marks it done and the first task, woken by its
+    /// completion, reports the result in the person's conversation; here the result itself is theirs
+    /// to look at: while its role has it, it is with its agent; done, or with what it made, it is in To do.
+    static func fileFromYourYes(_ row: inout Row, _ entry: RegistroState.Entry, _ context: Context) {
+        let review = row.facts?.review
+        let made = review?.products.contains { [ProductState.active, .readyForReview].map(\.rawValue).contains($0.status) } == true || !entry.item.products.isEmpty
+        func toDo() {
+            row.place = ItemPlace(.know, .todo, .know)
+            if row.section == .fyi || row.section == .history { row.section = .needsYou; row.mark = .amber }
+        }
+        if let closed = entry.closed {
+            if entry.isPending { return }
+            let person = entry.settledBy == "you" || entry.closedBy == "you" || [.answered, .undone, .archived].contains(closed.reason)
+            let ended = [.resolved, .done, .verified, .acceptedUnverified].contains(closed.reason)
+            // Said done by its own role: theirs to look at until they have seen it; then done, as done.
+            if ended, !person, entry.resultSeenAt == nil, entry.archive == nil { return toDo() }
+            if row.place?.group == ItemPlace.Group.told.rawValue { row.place = ItemPlace(.know, .done, .closed) }
+            return
+        }
+        guard entry.archive == nil, entry.snoozedUntil.map({ $0 <= context.now }) ?? true else { return }
+        let going = Set([WorkState.backlog, .todo, .inProgress, .blocked].map(\.rawValue))
+        if let work = review?.work, going.contains(work) { row.place = ItemPlace(.know, .waiting, .agent); return }
+        if review?.work == WorkState.done.rawValue || made { return toDo() }
+        if review?.work == WorkState.cancelled.rawValue { return }
+        row.place = ItemPlace(.know, .waiting, .agent)
     }
 
     // theirs: server/src/services/attention.ts#issueImageMap at dadbc495
@@ -306,7 +347,7 @@ public struct RegistroInbox: Sendable {
                       directorUnseen: false, directorNote: entry.directorNote,
                       ownerGoneTo: entry.ownerGoneTo, time: entry.openedAt, closeReason: nil,
                       // What a machine wrote of a failure may hold a key of it (A-A35).
-                      detail: item.source.via == "lampd" ? item.detail.map(SecretRedaction.diagnostic) : item.detail,
+                      detail: item.source.via == "lampd" ? item.detail.map(SecretRedaction.diagnostic) : PersonsWords.body(item),
                       options: item.options.map { option in var option = option; option.id = entry.rowId(option); return option }, actClass: item.act?.actClass,
                       // What silence would approve, as it would run: the command
                       // and its folder, not only the agent's words (finding 6).

@@ -109,7 +109,15 @@ extension ProductCommand {
             }
         case "require": return RequiredReviewCommand.run(rest, paths: paths, asker: asker(environment, paths), now: now)
         case "resolve":
-            guard let why = RequiredReviewCommand.settleRefusal(Options(rest).value("item"), paths: paths, asker: asker(environment, paths)) else { return nil }
+            let item = Options(rest).value("item"), asker = asker(environment, paths)
+            // What comes of the person's yes is done when they have looked at it (J4), whatever its role says.
+            guard let why = item.flatMap({ PersonsYes.refusal($0, paths: paths, asker: asker) }) ?? RequiredReviewCommand.settleRefusal(item, paths: paths, asker: asker) else { return nil }
+            return (Data(), why)
+        case "close":
+            // Nor closed as done by another verb.
+            let o = Options(rest)
+            guard let item = o.value("item"), let reason = o.value("reason").flatMap(CloseReason.init(rawValue:)), [.done, .resolved, .answered, .verified].contains(reason),
+                  let why = PersonsYes.refusal(item, paths: paths, asker: asker(environment, paths)) else { return nil }
             return (Data(), why)
         case "review": return review(rest, paths: paths, caller: Caller.current(environment: environment), now: now)
         case "withdraw":

@@ -38,12 +38,14 @@ public enum RegistroCommand {
     /// - Parameter inSession: written from inside a conversation: an agent's word.
     /// - Parameter hold: the piece of work the run that writes has, proved (`WorkCloser`).
     /// - Parameter byPerson: the person writes, at their own terminal: they settle what they like.
+    /// - Parameter origin: the person's word the run that writes works under (`PersonsYes`): written on
+    ///   what it makes, from lampd's record of the run and never from its words (J4).
     /// The verbs whose `--by` says who said it: from a run, its role (red 13, E-M3).
     public static let signed: Set<String> = ["say", "resolve", "withdraw", "close"]
 
     public static func voce(_ args: [String], now: Date, teams: TeamsConfig = .init(), inSession: Bool = false,
                             state: RegistroState = .init(), format: ItemFormat.Mode = .warn, language: String? = nil,
-                            hold: WorkCloser.Hold? = nil, byPerson: Bool = false, filer: (String, String?) -> String? = { _, _ in nil }) -> Outcome {
+                            hold: WorkCloser.Hold? = nil, byPerson: Bool = false, origin: String? = nil, filer: (String, String?) -> String? = { _, _ in nil }) -> Outcome {
         var list = args
         let verb = list.first.map { $0.hasPrefix("--") ? "new" : $0 } ?? "new"
         if list.first == verb { list.removeFirst() }
@@ -53,7 +55,7 @@ public enum RegistroCommand {
 
         switch verb {
         case "new":
-            return written(o, now: now, teams: teams, state: state, format: format, language: language, filer: filer)
+            return written(o, now: now, teams: teams, state: state, format: format, language: language, origin: origin, filer: filer)
 
         case "probe":
             guard let identity = need("identity"), let project = need("project") else {

@@ -6,7 +6,7 @@ extension RegistroCommand {
 
     /// `lampd item new`: the item written, or why not.
     static func written(_ o: Options, now: Date, teams: TeamsConfig, state: RegistroState, format: ItemFormat.Mode,
-                        language: String?, filer: (String, String?) -> String?) -> Outcome {
+                        language: String?, origin: String? = nil, filer: (String, String?) -> String?) -> Outcome {
         func need(_ name: String) -> String? { o.value(name) }
         func at(_ text: String?) -> Date? { text.flatMap { parseDate($0, now: now) } }
         guard let kindName = need("kind"), let kind = ItemKind(rawValue: kindName) else {
@@ -75,6 +75,7 @@ extension RegistroCommand {
             probeEvery: need("every").flatMap(TimeInterval.init), gesture: o.flag("gesture"), verified: o.flag("verified"),
             why: need("why"), step: need("step")?.trimmed.nilIfEmpty, check: need("check"), link: links.first, ifNothing: need("if-nothing"))
         item.links = links.count > 1 ? Array(links.dropFirst()) : nil
+        item.origin = origin
         if let why = ItemReserved.refusal(item) { return .failed(why) }
         if let why = shape(&item, o, state: state) { return .failed(why) }
         if kind == .question, item.recommended != nil, item.deadline == nil {

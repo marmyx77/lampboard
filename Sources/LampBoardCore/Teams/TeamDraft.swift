@@ -85,6 +85,15 @@ public struct TeamDraft: Sendable, Equatable {
     }
 
     /// Blank: one lead role, for the person to add to.
+    /// A team added to a project that has none (J3): it runs on the account the project was made
+    /// with, as its CLAUDE.md says it, never on the machine's default.
+    public func taking(_ charter: ProjectPage.Charter) -> TeamDraft {
+        guard account == "default", let theirs = charter.account, !theirs.isEmpty else { return self }
+        var out = self
+        out.account = theirs
+        return out
+    }
+
     public static func blank(name: String) -> TeamDraft {
         TeamDraft(name: name, description: "The team of \(name).", mode: .flat,
                   roles: [Role(slug: "lead", name: "Lead", instructions: "You lead the work of \(name): you take each task, do it, and say what you did.")])

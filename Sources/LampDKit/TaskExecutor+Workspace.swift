@@ -48,7 +48,7 @@ extension TaskExecutor {
             let wrap: (TaskInvocation) throws -> TaskInvocation = { [self] invocation in
                 let capture = CapturedProcess()
                 let (process, scratch) = told(capture, record: record, run: n, home: home, bundle: bundle, now: now())
-                defer { scratch?.clean() }
+                defer { scratch?.clean(root: scratchRoot) }
                 _ = try process.run(invocation, deadline: 0) { _ in false }
                 guard let seen = capture.seen else { throw WorkspaceSetup.Refusal("the run's wrappers gave nothing to start") }
                 return seen

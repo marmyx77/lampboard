@@ -129,6 +129,22 @@ enum MacLinkSuite {
             t.expectEqual(MacStateFile(path: paths.macStateFile).load().presence, .away, "kept for the service's next start")
         },
 
+        TestCase("J1: a machine no team ever wrote to sends its Inbox all the same, empty, so the Mac stops waiting for one") { t in
+            let paths = F.home("empty-inbox")
+            defer { F.remove(paths) }
+            try? LampDPaths.makeDirectory(paths.stateDirectory)
+            t.expect(!FileManager.default.fileExists(atPath: RegistroStore(paths: paths).path), "nothing written yet")
+            var written: [String] = []
+            let client = MacLinkClient(paths: paths) { written.append($0); return true }
+            client.beat(at: F.t0)
+            let inbox = written.compactMap { MacNodeLink.decode(NodeToMac.self, $0) }.compactMap(\.inbox).first
+            t.expectNotNil(inbox, "an Inbox, with nothing in it: \(written)")
+            t.expectEqual(inbox?.rows.count, 0)
+            written = []
+            client.beat(at: F.t0 + 0.3)
+            t.expectNil(written.compactMap { MacNodeLink.decode(NodeToMac.self, $0) }.compactMap(\.inbox).first, "and not again at every beat")
+        },
+
         TestCase("LAMPD_HOOK_PORT is taken in a check's home only (the fake node isolated)") { t in
             let real = LampDPaths(home: "/srv/elsewhere", stateDirectory: "/tmp/x", configDirectory: "/tmp/x", runtimeDirectory: "/tmp/x")
             if case .success = HookPortOverride.port(environment: ["LAMPD_HOOK_PORT": "31000", "HOME": "/srv/elsewhere"], paths: real) {

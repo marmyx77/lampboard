@@ -183,6 +183,7 @@ let suites: [TestSuite] = [
     EngineContractSuite.suite,
     RunProcessSuite.suite,
     RunScratchSuite.suite,
+    FromYourYesCircuitSuite.suite,
     RunEndedSuite.suite,
     RunGrantedSuite.suite,
     MacStopSuite.suite,

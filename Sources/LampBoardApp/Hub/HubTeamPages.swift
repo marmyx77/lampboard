@@ -272,6 +272,8 @@ struct HubTeamChangePage: View {
     @State private var start: HubTeamStart = .blank
     @State private var reviewing = false
     @State private var managerFrom: String = ""
+    /// What the project's CLAUDE.md says of it: the account it was made with (J3).
+    @State private var charter = ProjectPage.Charter()
     @State private var loaded = false
     /// Add a team… on a folder that has one already: its files, never written over (J7).
     @State private var existing: [String: String]?
@@ -376,6 +378,7 @@ struct HubTeamChangePage: View {
             }
         } else {
             if let found = await teams.files(ref), found[TeamFormat.entry] != nil { existing = found }
+            charter = await HubProjectPage.charter(ref)
             start = .blank
             pick(.blank)
             managerFrom = conversations.first { $0.name.lowercased().contains("director") || $0.name.lowercased().contains("manager") }?.id ?? ""
@@ -385,8 +388,9 @@ struct HubTeamChangePage: View {
     private func pick(_ start: HubTeamStart) {
         guard !change else { return }
         switch start {
-        case .blank: draft = TeamDraft.blank(name: ref.name)
-        case .template(let slug): draft = TeamCatalog.template(slug)?.draft()
+        // On the account the project was made with, as «Start empty» wrote it (J3).
+        case .blank: draft = TeamDraft.blank(name: ref.name).taking(charter)
+        case .template(let slug): draft = TeamCatalog.template(slug)?.draft()?.taking(charter)
         case .none, .current: draft = nil
         }
     }

@@ -102,6 +102,8 @@ let suites: [TestSuite] = [
     RequestSuite.suite,
     RequestCardSuite.suite,
     ReviewCardSuite.suite,
+    FromYourYesSuite.suite,
+    JourneyTeamSuite.suite,
     MadePageSuite.suite,
     ProductPreviewSuite.suite,
     CardStepPageSuite.suite,

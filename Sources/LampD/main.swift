@@ -336,10 +336,11 @@ case "item", "voce":
         case .unknown: break
         }
     }
+    let origin = PersonsYes.origin(of: words, environment: environment, paths: paths)
     func made(_ words: [String]) -> RegistroCommand.Outcome {
         RegistroCommand.voce(words, now: Date(), teams: teams, inSession: inSession, state: store.state(),
                              format: LampDConfig.load(paths.configFile).config.itemFormat, language: LanguageFile.sentence(paths), hold: hold,
-                             byPerson: !inSession && Caller.current(environment: environment) == .person, filer: filer)
+                             byPerson: !inSession && Caller.current(environment: environment) == .person, origin: origin, filer: filer)
     }
     if arguments.dropFirst().first == "new", option("bundle") != nil {
         switch BundleCommand.run(words, desk: RequestDesk(paths: paths), asker: asker, now: Date(), input: { FileHandle.standardInput.readDataToEndOfFile() }, item: made) {
