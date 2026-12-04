@@ -295,7 +295,7 @@ extension TaskExecutor {
 
     func rejectedItem(_ record: TaskRecord, why: String, now: Date) -> RegistroItem {
         RegistroItem(id: "start-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .blocked, title: "\(record.id) cannot start",
-                     detail: "\(why). lampd task resume --id \(record.id) to try it again.", owner: ItemOwner(project: Self.project(record), role: record.team?.role),
+                     detail: "\(why). \(Self.noAgain)", owner: ItemOwner(project: Self.project(record), role: record.team?.role),
                      account: TaskRunner.account(record.spec), author: record.team?.role ?? "lampd", source: ItemSource(text: why, via: ItemSource.executor), createdAt: now,
                      identityKey: "\(Self.project(record)):start:\(record.id)", waiting: .dependency, gesture: record.team == nil)
     }

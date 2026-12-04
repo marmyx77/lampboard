@@ -21,6 +21,7 @@ struct AttentionDesk {
         events += superseded(store, state, now: now)
         events += roleErrors(store, state, now: now)
         events += blockers(store, state, now: now)
+        events += orphaned(state, now: now)
         guard !events.isEmpty else { return }
         try? registro.append(events)
     }
@@ -52,6 +53,18 @@ struct AttentionDesk {
         let rest = parts[1].split(separator: ":", maxSplits: 1).map(String.init)
         guard rest.count == 2 else { return ("project = ? AND role = ?", [.text(parts[0]), .text(parts[1])]) }
         return ("project = ? AND role = ? AND execution IN (SELECT id FROM executions WHERE item = ?)", [.text(parts[0]), .text(rest[0]), .text(rest[1])])
+    }
+
+    /// The cards lampd wrote of a team's work, once that team is out of teams.json (its project
+    /// forgotten, or removed before Remove forgot it): no role is left to start or answer them, and
+    /// they leave. Real use, 4 December 2026 (item 56): a deleted project's ~100 «cannot start»
+    /// rows stayed under Waiting. A teams.json that cannot be read closes nothing.
+    func orphaned(_ state: RegistroState, now: Date) -> [RegistroEvent] {
+        guard let data = FileManager.default.contents(atPath: paths.teamsFile),
+              let teams = try? JSONDecoder().decode([String: TeamsConfig.Team].self, from: data) else { return [] }
+        return state.all.filter { entry in
+            entry.isOpen && entry.item.source.via == ItemSource.executor && entry.item.owner.role != nil && teams[entry.item.owner.project] == nil
+        }.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .archived, by: "lampd")) }
     }
 
     /// The step of a role's error card: Paperclip's clear-error, the person's word that puts it back to

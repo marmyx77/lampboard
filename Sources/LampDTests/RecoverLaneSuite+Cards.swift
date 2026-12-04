@@ -575,7 +575,12 @@ extension RecoverLaneSuite {
                     for _ in 0..<60 { s.look(60); _ = s.runAll(failure: broke) }
                 }
                 let cards = s.m.registro().all.filter { $0.isOpen && $0.item.identityKey?.hasPrefix("executor:failed:shop/qa") == true }
-                let resumed = cards.compactMap { card in card.item.detail?.range(of: #"task resume --id \S+"#, options: .regularExpression).map { String(card.item.detail![$0].dropFirst("task resume --id ".count)) } }
+                // Its task is in its id, `failed-<task>-<second>`: its words name no command (item 56).
+                let resumed = cards.compactMap { card -> String? in
+                    guard card.item.id.hasPrefix("failed-"), let dash = card.item.id.lastIndex(of: "-") else { return nil }
+                    return String(card.item.id[card.item.id.index(card.item.id.startIndex, offsetBy: "failed-".count)..<dash])
+                }
+                t.expect(cards.allSatisfy { !($0.item.detail ?? "").contains("lampd ") }, "no command for the person to type")
                 let items = try Store.open(s.p).read { tx in try resumed.map { try tx.record($0)?.item ?? "-" } }
                 t.expectEqual(Set(items), ["a", "b"], "a card for each, each its own: \(cards.map { "\($0.item.identityKey ?? "-") \($0.item.detail ?? "-")" })")
             }

@@ -40,6 +40,10 @@ extension TaskExecutor {
     /// The step that goes on with a task: `lampd task resume`, as a card's button runs it.
     static func resumeStep(_ task: String) -> String { "lampd task resume --id \(task)" }
 
+    /// What a card says of going on: never a command (real use, 4 December 2026, item 56). The
+    /// card's own step, where it has one, is its button.
+    static let noAgain = "Nothing starts it again by itself."
+
     static func setupKey(_ record: TaskRecord) -> String { "executor:setup:" + (record.team.map { "\($0.project)/\($0.role)" } ?? record.id) }
 
     /// Another adapter says a category: a quota with no reset is the person's (E-F8).
@@ -75,7 +79,7 @@ extension TaskExecutor {
         let cause = failure.cause.map { "; cause \($0)" } ?? ""
         return [RegistroEvent(at: now, .created(Self.edited(RegistroItem(
             id: "failed-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .problem, title: title,
-            detail: "\(failure.detail). Task \(record.id)\(cause). Nothing starts it again by itself: lampd task resume --id \(record.id).",
+            detail: "\(failure.detail). Task \(record.id)\(cause). \(Self.noAgain)",
             owner: ItemOwner(project: Self.project(record), role: record.team?.role), account: name, author: "lampd",
             source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now, identityKey: unnamed ? account : own))))]
     }
@@ -121,7 +125,7 @@ extension TaskExecutor {
         let account = TaskRunner.account(record.spec)
         var item = RegistroItem(
             id: "signin-\(Self.slug(Self.accountKey(record.spec)))-\(Int(now.timeIntervalSince1970))", kind: .onlyYou,
-            title: "Sign in to \(account) again: its tasks are held", detail: "\(failure.detail). lampd task resume --id \(record.id) to go on.",
+            title: "Sign in to \(account) again: its tasks are held", detail: "\(failure.detail). Its tasks are held until then.",
             owner: ItemOwner(project: Self.project(record)), account: account, author: "lampd",
             source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now,
             identityKey: "executor:signin:\(Self.accountKey(record.spec))", gesture: true)
@@ -153,7 +157,7 @@ extension TaskExecutor {
         }
         var item = RegistroItem(
             id: "account-\(Self.slug(Self.accountKey(record.spec)))-\(Int(now.timeIntervalSince1970))", kind: .onlyYou,
-            title: what, detail: "\(failure.detail). Its tasks are held and nothing tries them again: lampd task resume --id \(record.id) to go on.",
+            title: what, detail: "\(failure.detail). Its tasks are held and nothing tries them again.",
             owner: ItemOwner(project: Self.project(record)), account: account, author: "lampd",
             source: ItemSource(text: failure.detail, via: ItemSource.executor), createdAt: now,
             identityKey: "executor:account:\(Self.accountKey(record.spec))", gesture: true)
