@@ -74,5 +74,27 @@ enum InboxViewsSuite {
             let listed = list.sections.flatMap(\.rows).count
             t.expectEqual(list.tabs.first { $0.view == .waiting }?.count, listed, "the tab says what it lists: \(list.sections.map { "\($0.title) \($0.rows.count)" })")
         },
+        TestCase("a first task whose start was refused is in To do, though the person's words on it wait on its role («prova-cartella-sparita» sat in Waiting)") { t in
+            // Mac round, 04/12 (item 55): the folder gone, the person asked «Did you write NOTE.md?», and the item
+            // went to «With its agent», where nobody would ever read it; lampd listed it under NEEDS YOU.
+            let item = RegistroItem(id: "first-cafe-1", kind: .question, title: "First task of cafe", owner: ItemOwner(project: "cafe", role: "chief"),
+                                    account: "default", author: "you", source: ItemSource(text: "Write NOTE.md", via: "lampd interview start"), createdAt: R.at(0))
+            let word = ItemMessage(id: "m-1", by: "you", text: "Did you write NOTE.md?", at: R.at(2))
+            let state = RegistroState(events: [R.ev(0, .created(item)), R.ev(2, .said(item: "first-cafe-1", message: word, back: nil))])
+            func row(held: String?) -> RegistroInboxJSON.RowPayload? {
+                var context = RegistroInbox.Context(now: R.at(5), heartbeat: R.at(5),
+                                                    route: { _ in ItemRoute(.rest, name: "chief", session: "s-chief", folder: "/srv/cafe") })
+                context.held = { $0.item.id == "first-cafe-1" ? held : nil }
+                return RegistroInboxJSON.payload(RegistroInbox(state: state, context: context)).rows.first { $0.id == "first-cafe-1" }
+            }
+            t.expectEqual(row(held: nil)?.place.map { "\($0.view) \($0.group)" }, "waiting agent", "its role can start: the words wait on it")
+            let held = row(held: "/srv/cafe is not a folder here")
+            t.expectEqual(held?.place.map { "\($0.view) \($0.group)" }, "todo do", "its start refused: nobody reads the words, the person acts")
+            t.expectEqual(held?.section, "needsYou", "where lampd lists it, the Mac's To do too")
+            var looking = InboxList.Looking()
+            looking.view = .todo
+            let list = InboxList(rows: [held].compactMap { $0 }, looking: looking, now: R.at(5))
+            t.expectEqual(list.sections.flatMap(\.rows).map(\.id), ["first-cafe-1"], "listed in To do")
+        },
     ])
 }

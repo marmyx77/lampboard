@@ -201,7 +201,10 @@ public struct ItemPlace: Codable, Sendable, Hashable {
     ///   - inHand: somebody is on it: its conversation runs.
     ///   - historical: a question overtaken by a newer word of the person's (A-I18).
     ///   - withAgent: a request another agent answers first (A-I21).
-    public static func of(_ entry: RegistroState.Entry, trip: ItemTrip?, inHand: Bool, withAgent: Bool = false, historical: Bool = false, now: Date) -> ItemPlace {
+    /// - Parameter held: the work on it was refused at its start (its folder gone, say): the
+    ///   person's words wait on nobody who can read them, and it is theirs to do (item 55).
+    public static func of(_ entry: RegistroState.Entry, trip: ItemTrip?, inHand: Bool, withAgent: Bool = false, historical: Bool = false, held: Bool = false,
+                          now: Date) -> ItemPlace {
         let ask = ItemAsk.of(entry.item)
         let folded = trip?.state == ItemTrip.noWord ? true : nil
         if trip?.kind == .stuck { return ItemPlace(ask, .waiting, .stuck) }
@@ -221,7 +224,11 @@ public struct ItemPlace: Codable, Sendable, Hashable {
         case .decided, .delivered, .readyToTry: return ItemPlace(ask, .done, .told)
         default: break
         }
-        if entry.isWithAgent || withAgent { return ItemPlace(ask, .waiting, .agent, folded: folded) }
+        if entry.isWithAgent || withAgent {
+            // Nobody can take it while its work cannot start: the person's, to start it again or to fix what stops it.
+            if held { return ItemPlace(.do, .todo, .do) }
+            return ItemPlace(ask, .waiting, .agent, folded: folded)
+        }
         // Its writer says the person acts: theirs to do, whatever conversation of its project runs.
         if entry.item.acts == ItemActs.person { return ItemPlace(.do, .todo, .do) }
         // Its agent answered the newer word, and asked nothing again.

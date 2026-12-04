@@ -410,6 +410,38 @@ enum RunSuite {
             }
         },
 
+        TestCase("Item 55: an item whose own work cannot start is the person's to do, though their words on it wait on its role; one that starts again is not") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = Machine(p)
+                let item = RegistroItem(id: "first-a", kind: .question, title: "First task of gone", owner: ItemOwner(project: "gone"), account: "default",
+                                        author: "you", source: ItemSource(text: "Write NOTE.md", via: "lampd interview start"), createdAt: t0)
+                let word = ItemMessage(id: "m-1", by: "you", text: "Did you write NOTE.md?", at: t0)
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0, .created(item)), RegistroEvent(at: t0, .said(item: "first-a", message: word, back: nil))])
+                var one = spec(p, "a")
+                one.folder = p.home + "/gone"
+                try m.executor.ledger.transact(now: t0) { tx in
+                    let record = TaskRecord(id: "a", spec: one, origin: .person, status: .ready, item: "first-a", at: t0)
+                    try tx.put(record)
+                    _ = try TaskExecutor.queue(tx, record, by: "t")
+                }
+                func place() -> String? {
+                    ItemReach.payload(paths: p, state: m.registro(), now: t0 + 3, heartbeat: t0 + 3).rows.first { $0.id == "first-a" }?.place.map { "\($0.view) \($0.group)" }
+                }
+                t.expectEqual(place(), "waiting agent", "queued: its words wait on the run about to start")
+                t.expectEqual(m.executor.dispatchDue(now: t0 + 1, enabled: [])["a#1"], .refused("\(p.home)/gone is not a folder here"))
+                t.expectEqual(place(), "todo do", "its start refused: in To do, where lampd lists it")
+                // The folder back and the task started again: its words wait on its run once more.
+                try m.executor.ledger.transact(now: t0 + 4) { tx in
+                    var record = try tx.record("a")!
+                    record.status = .ready
+                    record.reason = nil
+                    try tx.put(record)
+                }
+                t.expectEqual(place(), "waiting agent", "a hold that no longer stands holds nothing")
+            }
+        },
+
         TestCase("E-Q10, E-Q11: at the claim the caps are asked again, and nothing starts behind a run that may be there") { t in
             WorkF.with(t) { p in
                 WorkF.shop(p)
