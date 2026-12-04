@@ -70,9 +70,12 @@ enum HubInboxText {
         return inbox.cantCheck ? "Can't check since \(clock)" : "Checked \(clock)"
     }
 
+    /// Said while a machine's link connects: at launch, or back from a moment of quiet (item 45).
+    static let connecting = "Connecting to lampd…"
+
     /// Under «Inbox» in the column: can't check first, then the Core's line.
     @MainActor static func columnLine(_ feed: HubInboxFeed) -> (text: String, bad: Bool) {
-        guard let inbox = feed.inbox else { return ("Nothing comes here yet", false) }
+        guard let inbox = feed.inbox else { return (feed.connecting ? connecting : "Nothing comes here yet", false) }
         return inbox.cantCheck ? (beat(inbox), true) : feed.list.column
     }
 

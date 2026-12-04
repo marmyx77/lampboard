@@ -14,6 +14,9 @@ struct HubInboxLink {
     var isConnected: (String) -> Bool = { _ in true }
     /// A machine that sends an Inbox is being reached, and none has come yet.
     var expects: () -> Bool = { false }
+    /// The machines whose link has not spoken yet since launch, or went quiet a moment ago
+    /// (`LinkHearing`): connecting, not «can't check» (item 45).
+    var connecting: () -> Set<String> = { [] }
 }
 
 /// The machine «test» under a fake home (D191): what it sends is what the tests say
@@ -30,6 +33,8 @@ final class HubInboxTestMachine {
     var isOnline = true
     /// Reached, and its first Inbox not come.
     var isReading = false
+    /// Its link connecting: launched, or quiet a moment ago.
+    var isConnecting = false
     /// Rows no Inbox carries: put away, expired, stopped.
     var kept: [RegistroInboxJSON.RowPayload] = []
     /// The system's own panel opens: only on an instance that may come in front.

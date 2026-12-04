@@ -96,10 +96,14 @@ struct HubInboxList: View {
         .padding(.bottom, 1)
     }
 
-    /// Nothing can be checked: never a green, whatever the view.
+    /// Nothing can be checked: never a green, whatever the view. A link connecting says so, quietly (item 45).
     @ViewBuilder private func beat(_ inbox: RegistroInboxJSON.Payload) -> some View {
         if inbox.cantCheck {
             Text(words.beat(inbox, sessions: sessions)).words(12, .semibold).foregroundStyle(InboxInk.redInk)
+                .padding(EdgeInsets(top: 10, leading: 16, bottom: 0, trailing: 16))
+                .accessibilityIdentifier("hub.inbox.beat")
+        } else if feed.connecting {
+            Text(HubInboxText.connecting).words(12).foregroundStyle(HubPalette.muted)
                 .padding(EdgeInsets(top: 10, leading: 16, bottom: 0, trailing: 16))
                 .accessibilityIdentifier("hub.inbox.beat")
         }

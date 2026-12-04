@@ -310,6 +310,26 @@ enum RegistroSuite {
             t.expectNil(RegistroInboxJSON.merge([:]))
         },
 
+        TestCase("A link that has not spoken since launch, or went quiet a moment ago, is connecting: only a minute of quiet says it can't check") { t in
+            // Mac round, 04/12 (item 45): for under a minute after launch the Inbox said «lampd has not answered since 19:25».
+            let launch = t0
+            var link = LinkHearing(startedAt: launch)
+            t.expectEqual(link.state(now: launch.addingTimeInterval(5)), .connecting, "launched, nothing heard yet")
+            link.heard(true, at: launch.addingTimeInterval(8))
+            t.expectEqual(link.state(now: launch.addingTimeInterval(9)), .heard)
+            // The tunnel moves to its port: a few seconds of quiet.
+            link.heard(false, at: launch.addingTimeInterval(20))
+            t.expectEqual(link.state(now: launch.addingTimeInterval(21)), .connecting, "a moment of quiet is no «can't check»")
+            link.heard(false, at: launch.addingTimeInterval(40))
+            t.expectEqual(link.silentAt, launch.addingTimeInterval(80), "quiet since it first went quiet")
+            t.expectEqual(link.state(now: launch.addingTimeInterval(79)), .connecting)
+            t.expectEqual(link.state(now: launch.addingTimeInterval(81)), .silent, "past the minute: it can't check, and says since when")
+            link.heard(true, at: launch.addingTimeInterval(90))
+            t.expectEqual(link.state(now: launch.addingTimeInterval(91)), .heard)
+            t.expectNil(link.silentAt)
+            t.expectEqual(LinkHearing(startedAt: launch).state(now: launch.addingTimeInterval(LinkHearing.grace)), .silent, "never heard at all: silent after the minute")
+        },
+
         TestCase("The Inbox travels on the Mac's link: an old Mac's line without it still reads") { t in
             let payload = RegistroInboxJSON.payload(inbox([ev(0, .created(item("q", .question)))], now: 1))
             let line = MacNodeLink.encode(NodeToMac(inbox: payload, at: t0)) ?? ""

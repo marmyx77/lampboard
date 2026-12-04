@@ -62,9 +62,11 @@ public enum ProjectColumn {
     public struct List: Equatable, Sendable {
         /// The projects with a living session, in the person's order.
         public let groups: [Group]
-        /// Attached projects on a machine that does not answer, or was not asked yet:
-        /// «cannot check» is not «no session».
+        /// Attached projects on a machine that does not answer: «cannot check» is not «no session».
         public let unchecked: [ProjectList.Entry]
+        /// Attached projects on a machine not asked yet, as at launch: neither headings nor «No
+        /// session» while the first answer comes, one line that says it is being checked (item 45).
+        public var checking: [ProjectList.Entry] = []
         /// Projects with no living session that are headings all the same: one made
         /// from the Hub, or one with a team, is not folded away for lack of a session.
         public var standing: [ProjectList.Entry] = []
@@ -105,11 +107,13 @@ public enum ProjectColumn {
         let empty = entries.filter { $0.sessionIds.isEmpty && !apart.contains($0.workspaceKey) }
         let (put, shown) = (empty.filter { options.hidden.contains($0.workspaceKey) }, empty.filter { !options.hidden.contains($0.workspaceKey) })
         let checked = shown.filter { entry in entry.host.map { sight($0) == .answers } ?? true }
-        var list = List(groups: groups, unchecked: shown.filter { !checked.contains($0) }, noSession: checked.filter { !stands($0) }, hidden: hidden,
+        let asking = shown.filter { entry in entry.host.map { sight($0) == .unknown } ?? false }
+        var list = List(groups: groups, unchecked: shown.filter { !checked.contains($0) && !asking.contains($0) }, noSession: checked.filter { !stands($0) }, hidden: hidden,
                         hiddenRows: everything.filter { options.hidden.contains($0.workspace.key) }, hiddenEmpty: put,
                         filteredOut: options.onlyWaiting
                             ? groups.flatMap(\.folded).filter { !isSilent($0.session) }.count : 0)
         list.standing = checked.filter(stands)
+        list.checking = asking
         return list
     }
 

@@ -107,6 +107,8 @@ struct HubColumnList: View {
                 HubHeading(ref: entry.ref, name: context.name(entry), group: nil, context: context, actions: actions, now: now).equatable()
                     .padding(.bottom, 3)
             }
+            // A machine not asked yet, as at launch: one line, not a heading for each of its folders (item 45).
+            if !list.checking.isEmpty { HubCheckingRow(entries: list.checking) }
             if let filterNote { filterNote }
             if list.hiddenCount > 0 {
                 HubMockHiddenRow(list: list, context: context, actions: actions, reveal: reveal)
@@ -269,6 +271,30 @@ struct HubListDrop: DropDelegate {
             return HubLanding(gap: gap, y: gap < boxes.count ? boxes[gap].minY : last.maxY, indent: 21)
         case nil: return nil
         }
+    }
+}
+
+/// The projects of machines not asked yet: being checked, then each where it belongs (item 45).
+struct HubCheckingRow: View {
+    let entries: [ProjectList.Entry]
+
+    static func text(_ entries: [ProjectList.Entry]) -> String {
+        var hosts: [String] = []
+        for entry in entries { if let host = entry.host, !hosts.contains(host) { hosts.append(host) } }
+        return "Checking \(hosts.joined(separator: " and "))… · \(entries.count)"
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.mini).scaleEffect(0.8).frame(width: 11, height: 11)
+            Text(Self.text(entries)).css(11.5)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(HubPalette.faint)
+        .padding(.leading, 4).padding(.trailing, 8).padding(.vertical, 6)
+        .tooltip("Their machine has not answered yet since LampBoard started: each project takes its place once it does.")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.text(entries)).accessibilityIdentifier("hub.column.checking")
     }
 }
 

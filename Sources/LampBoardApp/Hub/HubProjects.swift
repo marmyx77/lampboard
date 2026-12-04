@@ -141,6 +141,7 @@ struct HubProjectsSection: View {
         }
         return groups + list.standing.map { empty($0, none: false).merging(["standing": true]) { $1 } }
             + list.unchecked.map { empty($0, none: false) } + list.noSession.map { empty($0, none: true) }
+            + list.checking.map { empty($0, none: false).merging(["unchecked": false, "checking": true]) { $1 } }
     }
 }
 

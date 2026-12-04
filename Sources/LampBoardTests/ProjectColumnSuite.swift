@@ -82,7 +82,8 @@ enum ProjectColumnSuite {
             let none = ProjectColumn.list(state([session("l", .idle, path: "/p/live")]), options: options, entries: entries, expanded: [], sight: sight)
             t.expectEqual(none.groups.map(\.row.workspace.path), ["/p/live"], "silent is alive: not under «No session»")
             t.expectEqual(none.noSession.map(\.path), ["/p/none", "/srv/far"])
-            t.expectEqual(none.unchecked.map(\.path), ["/srv/dark", "/srv/new"], "silent, or never asked: kept in the list")
+            t.expectEqual(none.unchecked.map(\.path), ["/srv/dark"], "silent: kept in the list")
+            t.expectEqual(none.checking.map(\.path), ["/srv/new"], "never asked: being checked")
             t.expectEqual(none.hiddenEmpty.map(\.path), ["/p/away"])
             t.expectEqual(none.hiddenCount, 1)
             // A project gains a session and moves up; its last one ends and it goes back.
@@ -90,6 +91,21 @@ enum ProjectColumnSuite {
                                             entries: [entry("/p/none", sessions: ["n"])], expanded: [])
             t.expectEqual(gained.groups.map(\.row.workspace.path), ["/p/none"])
             t.expect(gained.noSession.isEmpty, "no longer at the foot")
+        },
+
+        TestCase("Right after launch, a machine not asked yet draws no heading of its folders: they are being checked, then settle") { t in
+            // Mac round, 04/12 (item 45): every folder of the node was a heading for under a minute.
+            let entries = [entry("/p/here"), entry("/srv/a", host: "node"), entry("/srv/b", host: "node"), entry("/srv/c", host: "mac2")]
+            let launch = ProjectColumn.list(state([]), options: ColumnOptions(), entries: entries, expanded: [], sight: { _ in .unknown })
+            t.expectEqual(launch.unchecked.map(\.path), [], "no heading for what nobody has looked at yet")
+            t.expectEqual(launch.standing.map(\.path), [])
+            t.expectEqual(launch.noSession.map(\.path), ["/p/here"], "this Mac's own are known at once")
+            t.expectEqual(launch.checking.map(\.path), ["/srv/a", "/srv/b", "/srv/c"], "one line says they are being checked")
+            let settled = ProjectColumn.list(state([]), options: ColumnOptions(), entries: entries, expanded: [],
+                                             sight: { ["node": .answers, "mac2": .silent][$0] ?? .unknown })
+            t.expectEqual(settled.noSession.map(\.path), ["/p/here", "/srv/a", "/srv/b"], "answered: under «No session», as before")
+            t.expectEqual(settled.unchecked.map(\.path), ["/srv/c"], "silent: still «cannot check»")
+            t.expectEqual(settled.checking.map(\.path), [])
         },
 
         TestCase("A project made in the Hub, or with a team, is a heading with no session; the rest wait under «No session»") { t in
