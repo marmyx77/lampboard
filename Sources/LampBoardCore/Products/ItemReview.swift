@@ -30,6 +30,10 @@ public struct ItemReview: Codable, Sendable, Hashable {
         public var by: String?
         /// When the person starred this card on «Made» (A-W11, m3); absent, not starred.
         public var starredAt: Date?
+        /// Where a file an agent delivered is on its machine: its folder and its path in it. The name alone could
+        /// not be opened from another machine (real use, 4 December 2026).
+        public var folder: String?
+        public var path: String?
 
         public init(id: String, title: String, type: String, status: String, reviewState: String, url: String? = nil, kind: String, label: String,
                     file: String? = nil, updatedAt: Date, by: String? = nil, starredAt: Date? = nil) {
@@ -43,6 +47,8 @@ public struct ItemReview: Codable, Sendable, Hashable {
             let art = ProductArt(row)
             self.init(id: row.id, title: row.title, type: row.type.rawValue, status: row.state.rawValue, reviewState: row.state.review,
                       url: ProductWords.link(row), kind: art.kind.rawValue, label: art.label, file: art.filename, updatedAt: row.updatedAt)
+            let file = MarkdownProduct.file(row)
+            (folder, path) = (file?.folder, file?.path)
         }
     }
 

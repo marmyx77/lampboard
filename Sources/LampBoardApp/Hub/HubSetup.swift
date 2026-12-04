@@ -274,6 +274,8 @@ enum HubSetup {
             model.openProject(HubProjectRef(root: root, host: host == "test" ? nil : host))
             return true
         }
+        // The test machine's files are this Mac's, as its teams are.
+        hands.openMade = { [weak model] host, folder, path in model?.openMade(folder: folder, path: path, host: host == "test" ? nil : host) }
         hands.status = { id in store.state.sessions[id]?.status }
         hands.proposal = { [weak model] host, item, add in
             guard let teams = model?.deps.teams else { return false }

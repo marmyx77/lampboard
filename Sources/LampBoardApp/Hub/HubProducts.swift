@@ -24,7 +24,9 @@ struct HubInboxProducts: View {
                 .accessibilityIdentifier("hub.inbox.products.fold")
                 if feed.productsOpen {
                     ForEach(made) { product in
-                        HubProductCard(product: InboxItem.line(product), preview: previews.preview(product, row: row.id)) { feed.hands.open($0) }
+                        let line = InboxItem.line(product)
+                        HubProductCard(product: line, preview: previews.preview(product, row: row.id), open: { feed.hands.open($0) },
+                                       openFile: line.opens.map { opens in { feed.hands.openMade(HubInboxFeed.split(row.id)?.host, opens.folder, opens.path) } })
                     }
                 }
             }
@@ -38,6 +40,8 @@ struct HubProductCard: View {
     let product: InboxItem.ProductLine
     var preview: HubProductPreviews.Shown?
     let open: (URL) -> Void
+    /// A file an agent delivered, opened where it is: a double click on its name does the same.
+    var openFile: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -61,8 +65,13 @@ struct HubProductCard: View {
         HStack(spacing: 10) {
             thumbnail
             VStack(alignment: .leading, spacing: 2) {
-                Text(product.title).ink(13, .semibold).foregroundStyle(HubPalette.ink).lineLimit(1).truncationMode(.middle)
-                    .textSelection(.enabled)
+                if let openFile {
+                    Text(product.title).ink(13, .semibold).foregroundStyle(HubPalette.ink).lineLimit(1).truncationMode(.middle)
+                        .onTapGesture(count: 2) { openFile() }
+                } else {
+                    Text(product.title).ink(13, .semibold).foregroundStyle(HubPalette.ink).lineLimit(1).truncationMode(.middle)
+                        .textSelection(.enabled)
+                }
                 HStack(spacing: 6) {
                     Text(product.status).ink(11.5, .medium).foregroundStyle(Self.ink(product.tone))
                     if let by = product.by { Text("by \(by)").ink(11.5).foregroundStyle(HubPalette.muted).lineLimit(1) }
@@ -72,6 +81,9 @@ struct HubProductCard: View {
             Spacer(minLength: 8)
             if let link = product.link {
                 Button("Open") { open(link) }.buttonStyle(InboxButtonStyle(kind: .ghost)).help(link.absoluteString)
+                    .accessibilityIdentifier("hub.product.open.\(product.id)")
+            } else if let openFile, let opens = product.opens {
+                Button("Open") { openFile() }.buttonStyle(InboxButtonStyle(kind: .ghost)).help(opens.path)
                     .accessibilityIdentifier("hub.product.open.\(product.id)")
             }
         }

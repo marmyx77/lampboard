@@ -424,6 +424,36 @@ final class HubModel: ObservableObject {
         if selected != nil { selected = nil }
     }
 
+    /// A file a run made, opened from a card of the Inbox or a first conversation, where a click once only
+    /// selected its name (real use, 4 December 2026): read where it is, over ssh as the files column reads a
+    /// machine's file, kept in this Mac's caches and opened in its own app. The Inbox keeps the files column
+    /// aside (D191), so it is not opened there.
+    @Published private(set) var madeOpened: (path: String, bytes: Int?)?
+    func openMade(folder: String, path: String, host: String?) {
+        let inside = path.hasPrefix(folder + "/") ? String(path.dropFirst(folder.count + 1)) : path
+        let (root, relative) = inside.hasPrefix("/") ? ((inside as NSString).deletingLastPathComponent, (inside as NSString).lastPathComponent) : (folder, inside)
+        Task {
+            let data = await ProjectSource(root: root, host: host).read(relative)
+            madeOpened = (relative, data?.count)
+            guard let data else {
+                Diagnostics.log("made: \(relative) could not be read on \(host ?? "this Mac")")
+                return
+            }
+            guard !AppConfig.isUsingHomeOverride else { return }
+            if host == nil { NSWorkspace.shared.open(URL(fileURLWithPath: root).appendingPathComponent(relative)); return }
+            let kept = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("LampBoard/made/\(host ?? "")/\(UUID().uuidString.prefix(8))", isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
+                let file = kept.appendingPathComponent((relative as NSString).lastPathComponent)
+                try data.write(to: file)
+                NSWorkspace.shared.open(file)
+            } catch {
+                Diagnostics.log("made: \(relative) could not be kept: \(error.localizedDescription)")
+            }
+        }
+    }
+
     /// Points the files and the team column at a project.
     func showProject(_ ref: HubProjectRef) {
         files.show(session: nil, root: ref.root, host: ref.host)

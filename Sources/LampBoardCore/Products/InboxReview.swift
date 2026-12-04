@@ -22,6 +22,14 @@ extension InboxItem {
         public var file: String?
         /// The role whose run made it, said on the card (A-W11).
         public var by: String?
+        /// The file to open where it is, when it is one an agent delivered.
+        public var opens: Opens?
+    }
+
+    public struct Opens: Sendable, Equatable {
+        public var folder: String
+        public var path: String
+        public init(folder: String, path: String) { (self.folder, self.path) = (folder, path) }
     }
 
     // theirs: ui/src/components/task-chat/RichWorkProductCard.tsx#RichWorkProductCard at dadbc495
@@ -32,7 +40,8 @@ extension InboxItem {
     public static func line(_ product: ItemReview.Product) -> ProductLine {
         ProductLine(id: product.id, title: product.title, label: product.label, kind: product.kind,
                     status: ProductStatusWords.of(product.status), tone: ProductStatusWords.tone(product.status),
-                    link: product.url.flatMap { ItemLink($0)?.address }, file: product.file, by: product.by)
+                    link: product.url.flatMap { ItemLink($0)?.address }, file: product.file, by: product.by,
+                    opens: product.folder.flatMap { folder in product.path.map { Opens(folder: folder, path: $0) } })
     }
 
     /// The verdict is the person's to give now: its machine says so, and takes the three verbs.
