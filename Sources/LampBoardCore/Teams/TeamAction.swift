@@ -11,6 +11,9 @@ public struct TeamAction: Codable, Equatable, Sendable {
         case rolePause = "role_pause", roleResume = "role_resume", roleRetry = "role_retry", roleEnd = "role_end"
         /// Every role of the team the person paused, at once: a team added paused. An older `lampd` refuses the line.
         case rolesResume = "roles_resume"
+        /// The project removed from the person's projects: its team stopped and forgotten, its open items closed, its
+        /// folder kept. An older `lampd` refuses the line.
+        case forget
         var isOfARole: Bool { [.rolePause, .roleResume, .roleRetry, .roleEnd].contains(self) }
     }
     public var verb: Verb

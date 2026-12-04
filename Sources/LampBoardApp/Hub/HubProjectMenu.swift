@@ -100,11 +100,14 @@ struct ProjectMenuContext {
         }
     }
 
-    /// The mock's `removeAsk` (§4.7): nothing of the project ends with it, and it says so.
+    /// The mock's `removeAsk` (§4.7), one gesture: a project of a machine also has its team stopped and forgotten
+    /// there and its open items closed; its folder stays, and the question says so.
     private func removeAsked() {
+        let host = teams.team(ref)?.host ?? ref.host
         guard AppConfig.isUsingHomeOverride || Alerts.confirm(
-            title: RemoveProjectQuestion.title(ref.name), message: RemoveProjectQuestion.message(hasTeam: teams.team(ref)?.host != nil),
+            title: RemoveProjectQuestion.title(ref.name), message: host.map(RemoveProjectQuestion.message(host:)) ?? RemoveProjectQuestion.message(hasTeam: false),
             confirmTitle: RemoveProjectQuestion.confirm) else { return }
+        if let host { teams.act(TeamAction(verb: .forget, project: ref.name), host: host) }
         teams.projects.remove(ProjectList.key(path: ref.root, host: ref.host))
     }
 }

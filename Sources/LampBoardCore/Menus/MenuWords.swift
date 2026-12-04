@@ -55,6 +55,13 @@ public enum RemoveProjectQuestion {
             + (hasTeam ? " Its team stays as it is: to hold it, \(ActionName.stopTeam.label) first." : "")
     }
 
+    /// The Mac's question for a project of a machine with lampd: one gesture, and what goes and what stays
+    /// said once (real use, 4 December 2026). Never «Stop this team first»: removing it stops it.
+    public static func message(host: String) -> String {
+        "Its team on \(host) stops and is forgotten, and its open items leave the Inbox. Its conversations go on. "
+            + "Its folder stays on \(host): nothing in it is deleted."
+    }
+
     public static let confirm = "Remove"
     public static let cancel = "Cancel"
 }

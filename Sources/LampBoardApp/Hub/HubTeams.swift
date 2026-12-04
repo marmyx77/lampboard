@@ -369,6 +369,7 @@ final class HubTeams: ObservableObject {
         case .roleRetry: what = "try \(action.role ?? "the role") again"
         case .roleEnd: what = "end \(action.role ?? "the role")"
         case .rolesResume: what = "resume every role you paused"
+        case .forget: what = "remove the project"
         }
         result = went ? "Sent to \(host): \(what)." : "Not sent: \(host) is not connected. Nothing changed there; try again when it is."
         Diagnostics.log("teams: \(action.verb.rawValue) \(action.project)\(action.role.map { "/" + $0 } ?? "") → \(host): \(went ? "sent" : "not sent")")

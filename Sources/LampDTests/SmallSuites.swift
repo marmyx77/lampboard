@@ -63,6 +63,28 @@ enum SmallSuites {
             t.expectEqual((try? store.detach(folder))?.count, 0, "detached")
             t.expectEqual(store.list(), [], "and gone from the file")
         },
+
+        TestCase("a project removed by the person, in one gesture: its team stopped and forgotten, its open cards closed, its folder kept") { t in
+            // Real use, 4 December 2026: three gestures, and the folder, the stopped team and its card stayed.
+            let p = TeamSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            let folder = p.home + "/shop"
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            TeamSuite.teams(p, #"{"shop": {"mode": "org", "folder": "\#(folder)", "director": "ceo", "roles": ["ceo"]}, "cafe": {"mode": "flat", "folder": "\#(p.home)/cafe"}}"#)
+            _ = try? ProjectsStore(paths: p).attach(folder, at: F.t0)
+            TeamSuite.write(p, ["new", "--kind", "question", "--project", "shop", "--role", "ceo", "--title", "Which flavour?"], at: F.t0)
+            TeamSuite.write(p, ["new", "--kind", "question", "--project", "cafe", "--title", "Open on Sunday?"], at: F.t0)
+            let out = TeamCommand.act(paths: p, TeamAction(verb: .forget, project: "shop"), now: F.t0 + 60)
+            t.expectEqual(out.code, 0, out.text)
+            t.expect(RegistroSwitches(paths: p).stopped(project: "shop"), "stopped: nothing new starts there")
+            t.expectNil(TeamsConfig.load(p.teamsFile).projects["shop"], "forgotten in teams.json")
+            t.expect(TeamsConfig.load(p.teamsFile).projects["cafe"] != nil, "the other team stays")
+            let state = RegistroStore(paths: p).state()
+            t.expect(state.all.filter { $0.item.owner.project == "shop" }.allSatisfy { !$0.isOpen }, "its cards are closed")
+            t.expect(state.all.filter { $0.item.owner.project == "cafe" }.allSatisfy(\.isOpen), "another project's stay")
+            t.expectEqual(ProjectsStore(paths: p).list(), [], "out of the machine's list")
+            t.expect(FileManager.default.fileExists(atPath: folder), "the folder stays")
+        },
     ])
 
     static let moves = TestSuite("lampd: a session moved by the person (D184)", [
