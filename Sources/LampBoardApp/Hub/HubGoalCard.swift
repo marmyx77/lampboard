@@ -374,7 +374,13 @@ struct HubChatRow: View {
     var suggestions: [RegistroInboxJSON.RowPayload] = []
     /// The project's open first conversation, opened at the centre by its task (J2).
     var openInterview: (String) -> Void = { _ in }
+    /// The top role, when its machine says it is paused (`ChatOpened.pausedPrimary`), read as pressed.
+    var paused: () -> String? = { nil }
+    /// That role resumed on its machine, as the team page's «Resume» does; false when not sent.
+    var resume: (String) -> Bool = { _ in false }
     @State private var said: String?
+    /// The paused role «Talk» stopped at: «Resume» is offered beside the words.
+    @State private var held: String?
     @State private var asking = false
     @State private var made: [String: String] = [:]
 
@@ -383,6 +389,10 @@ struct HubChatRow: View {
             HStack(spacing: 8) {
                 Button(asking ? "Opening…" : label) { Task { await open() } }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
                     .disabled(asking).accessibilityIdentifier("hub.project.talk")
+                if let held {
+                    Button("Resume \(held)") { Task { await resumeAndTalk(held) } }.buttonStyle(RecButtonStyle(kind: .primary, size: .small))
+                        .disabled(asking).accessibilityIdentifier("hub.project.talkResume")
+                }
                 if let said { Text(said).css(12).foregroundStyle(HubPalette.muted).lineLimit(2).accessibilityIdentifier("hub.project.talkSaid") }
             }
             if !suggestions.isEmpty {
@@ -420,7 +430,31 @@ struct HubChatRow: View {
         said = made[id]
     }
 
+    /// The paused top role resumed, then the chat opened once its machine says it may run: a welcome
+    /// asked of a paused role is let go, so it is asked only after.
+    private func resumeAndTalk(_ role: String) async {
+        guard resume(role) else { said = "Not sent: \(host) is not connected. \(role) is still paused."; return }
+        asking = true
+        said = "Resuming \(role)…"
+        var waited = 0
+        while paused() == role, waited < 40 {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            waited += 1
+        }
+        asking = false
+        guard paused() != role else { said = "\(host) has not said \(role) is resumed yet: press \(label) again in a moment."; return }
+        held = nil
+        await open()
+    }
+
     private func open() async {
+        // A team added paused: nothing would read the chat, and the welcome would be let go. Said, with Resume.
+        if let role = paused() {
+            held = role
+            said = ChatOpened.pausedWords(role)
+            return
+        }
+        held = nil
         asking = true
         defer { asking = false }
         // Where talking goes, as one object (J2): the open first conversation is opened, not said.

@@ -148,7 +148,9 @@ struct HubProjectPage: View {
                         HubGoalCard(ref: ref, host: host, line: page.goal, hasTeam: page.hasTeam, openClaudeMD: { model.revealFile?("CLAUDE.md") },
                                     work: goalWork(page)).padding(.bottom, 8)
                         HubChatRow(ref: ref, host: host, label: ChatOpened.talkLabel(teams.team(ref)?.live), suggestions: (page.open + page.fyi).filter { $0.via == StandingChat.via },
-                                   openInterview: { model.openInterview(host, $0) }).padding(.bottom, 14)
+                                   openInterview: { model.openInterview(host, $0) },
+                                   paused: { ChatOpened.pausedPrimary(teams.team(ref)?.live) },
+                                   resume: { teams.act(TeamAction(verb: .roleResume, project: ref.name, role: $0), ref: ref) }).padding(.bottom, 14)
                     } else {
                         goal(page.goal).padding(.bottom, 14)
                     }

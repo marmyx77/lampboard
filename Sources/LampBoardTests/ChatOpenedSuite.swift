@@ -45,6 +45,22 @@ enum ChatOpenedSuite {
             let wire = try? JSONDecoder().decode(TeamLive.self, from: JSONEncoder().encode(team(.flat, roles: ["front-desk"], primary: "front-desk")))
             t.expectEqual(wire?.primary, "front-desk")
         },
+        TestCase("A team added paused: «Talk» knows its top role is paused, from the machine's word, and says so before any welcome is let go") { t in
+            func team(primary: String?, lives: [String: String?]) -> TeamLive {
+                var live = TeamLive(project: "p", folder: "/p", name: "p", mode: .flat, director: nil, account: "default",
+                                    roles: lives.keys.sorted().map { TeamLive.Role(slug: $0, name: $0, agent: "claude", how: "") }, at: R.at(0))
+                for index in live.roles.indices { live.roles[index].life = lives[live.roles[index].slug] ?? nil }
+                live.primary = primary
+                return live
+            }
+            t.expectEqual(ChatOpened.pausedPrimary(team(primary: "content-lead", lives: ["content-lead": "paused", "writer": "paused"])), "content-lead")
+            t.expectEqual(ChatOpened.pausedPrimary(team(primary: "content-lead", lives: ["content-lead": "pausing"])), "content-lead", "on its way to paused")
+            t.expectNil(ChatOpened.pausedPrimary(team(primary: "content-lead", lives: ["content-lead": "ready", "writer": "paused"])), "another role paused: the chat is read")
+            t.expectNil(ChatOpened.pausedPrimary(team(primary: "content-lead", lives: ["content-lead": nil])), "a machine that does not say")
+            t.expectNil(ChatOpened.pausedPrimary(nil))
+            t.expectEqual(ChatOpened.pausedPrimary(team(primary: nil, lives: ["front-desk": "paused"])), "front-desk", "a team of one role")
+            t.expect(ChatOpened.pausedWords("content-lead").hasPrefix("content-lead is paused"), ChatOpened.pausedWords("content-lead"))
+        },
         TestCase("J2: a first conversation waiting on the person is a To do row that opens it; one that does not wait opens nothing") { t in
             let waits = payload(["first-bakery-1a2b3c4d"]).rows.first { $0.id == "first-bakery-1a2b3c4d" }
             t.expectEqual(waits?.opensInterview, "first-bakery-1a2b3c4d")

@@ -30,9 +30,26 @@ public struct ChatOpened: Codable, Sendable, Equatable {
     /// role as its machine says it, «the chief» when that is its name. With no machine's word, a
     /// director, or a team of one role, is that one; else «the chief», as before.
     public static func talkLabel(_ team: TeamLive?) -> String {
-        let role = team?.primary ?? team?.director ?? (team?.roles.count == 1 ? team?.roles.first?.slug : nil)
-        guard let role, role != "chief" else { return "Talk to the chief" }
+        guard let role = primaryRole(team), role != "chief" else { return "Talk to the chief" }
         return "Talk to \(role)"
+    }
+
+    /// Whom the chat is with, as the machine sent it: its primary, a director, or a team's one role.
+    static func primaryRole(_ team: TeamLive?) -> String? {
+        team?.primary ?? team?.director ?? (team?.roles.count == 1 ? team?.roles.first?.slug : nil)
+    }
+
+    /// The top role when its machine says it is paused, or pausing: nothing runs it, so a welcome
+    /// asked of it is let go and the chat stays unread (a team added paused). Nil when it may run,
+    /// or when the machine does not say.
+    public static func pausedPrimary(_ team: TeamLive?) -> String? {
+        guard let role = primaryRole(team), let life = team?.roles.first(where: { $0.slug == role })?.life else { return nil }
+        return [RoleState.paused.rawValue, RoleState.pausing.rawValue].contains(life) ? role : nil
+    }
+
+    /// What «Talk» says in place of opening a chat nobody would read, with Resume beside it.
+    public static func pausedWords(_ role: String) -> String {
+        "\(role) is paused: nothing runs it, so it would not read the chat. Resume it, and it greets you there."
     }
 
     /// The JSON line lampd prints.
