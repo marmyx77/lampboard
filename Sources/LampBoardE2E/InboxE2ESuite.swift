@@ -205,12 +205,11 @@ enum InboxE2ESuite {
                 a.expect(wait(4) { title() == "Your message did not arrive" }, box())
                 a.expect(machine.list("sections").first?.hasPrefix("Did not arrive · 2") == true, "with the one the fixture has: \(machine.list("sections"))")
                 a.expect(box().contains("Say it there"), box())
-                NSPasteboard.general.clearContents()
                 press("open", a)
                 a.expect((machine.page["went"] as? [String])?.contains("copy " + words) == true, "\(machine.page["went"] ?? "-")")
                 a.expect((machine.page["sent"] as? String)?.contains("Copied what did not arrive: paste it in the conversation (⌘V) and send it there.") == true,
                          "\(machine.page["sent"] ?? "-")")
-                a.expectEqual(NSPasteboard.general.string(forType: .string), words, "on the pasteboard, word for word")
+                // Under the fake home the copy is recorded, not written: the person's own pasteboard is never touched by a test.
             },
 
             TestCase("steps: a tick, Copy, a check that says not yet, an agent that does one, a check that agrees") { a in

@@ -161,12 +161,8 @@ struct HubAskRow: View {
             .padding(10)
             // ⌘K: into the field, from anywhere in the Hub.
             Button("") { model.revealSidebar?(); focused = true }.keyboardShortcut("k", modifiers: .command).opacity(0).frame(width: 0, height: 0)
-            if !ask.entries.isEmpty {
-                results
-                // Escape closes the list wherever the keys are: the field, the column, the centre (item 63).
-                Button("") { bar.clear(); focused = false }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
-                    .accessibilityHidden(true)
-            }
+            // Escape elsewhere in the window: `HubWindowController`'s own watch on the keys (item 63).
+            if !ask.entries.isEmpty { results }
         }
         .onChange(of: focused) { _, on in if on { bar.focus() } else { bar.blurred() } }
     }
