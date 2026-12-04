@@ -541,6 +541,31 @@ final class HubModel: ObservableObject {
         }
     }
 
+    /// A past conversation the search found, taken up on the machine it was born on (row 43): the
+    /// search reads Claude Code's copies of another machine's conversations (`ssh-<id>`) as this
+    /// Mac's, so a folder that is not here is looked for on the machines LampBoard reaches.
+    func resumeFound(_ id: String, folder: String, host: String?) {
+        let here = host == nil && FileManager.default.fileExists(atPath: folder)
+        guard host == nil, !here, let script = FolderCheck.script([folder]) else { return resumeSession(id, folder: folder, host: host) }
+        let machines = Preferences().remoteHosts
+        Task { @MainActor [weak self] in
+            var has: [String] = []
+            for machine in machines {
+                let answer = await ProjectSource.ssh(machine, NewSession.posix(script))
+                if FolderCheck.answered(answer), FolderCheck.missing(answer ?? "", asked: [folder]).isEmpty { has.append(machine) }
+            }
+            guard let self else { return }
+            switch CommandBar.birthplace(host: nil, folderHere: false, machinesWithFolder: has) {
+            case .machine(let machine): self.resumeSession(id, folder: folder, host: machine)
+            case .here: self.resumeSession(id, folder: folder, host: nil)
+            case .unknown:
+                self.failed("The conversation was not taken up", has.isEmpty
+                    ? "There is no folder \(folder) on this Mac" + (machines.isEmpty ? ", and no other machine is set up." : ", nor on \(machines.joined(separator: ", "))." )
+                    : "The folder \(folder) is on \(has.joined(separator: " and ")): open the project on the machine it ran on and resume it there.")
+            }
+        }
+    }
+
     /// A conversation forked into a new one in tmux (D186): the original is not
     /// touched, and may go on running beside it.
     func forkSession(_ from: String, folder: String, host: String?, name: String?,

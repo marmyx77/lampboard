@@ -172,6 +172,18 @@ enum CommandBarSuite {
             t.expectEqual(CommandBar.reach(sessionId: "x; rm -rf ~", open: false, cwd: "/home/dev/p"), .command, "an id of no session's shape is not started")
         },
 
+        TestCase("Row 43: a past conversation found by the search is taken up on the machine it was born on") { t in
+            // Real use, 4 December 2026: «Lista partecipanti summit con profili», read from a copy Claude Code keeps on
+            // the Mac, said «There is no folder /home/dev/Contents/work/summit on this Mac»; it is on box.
+            t.expectEqual(CommandBar.birthplace(host: "box", folderHere: false, machinesWithFolder: []), .machine("box"),
+                          "read from its machine: there")
+            t.expectEqual(CommandBar.birthplace(host: nil, folderHere: true, machinesWithFolder: ["box"]), .here, "its folder is here")
+            t.expectEqual(CommandBar.birthplace(host: nil, folderHere: false, machinesWithFolder: ["box"]), .machine("box"),
+                          "the one machine that has the folder")
+            t.expectEqual(CommandBar.birthplace(host: nil, folderHere: false, machinesWithFolder: []), .unknown, "nowhere: said, never started here")
+            t.expectEqual(CommandBar.birthplace(host: nil, folderHere: false, machinesWithFolder: ["a", "b"]), .unknown, "two: not guessed")
+        },
+
         TestCase("? goes to LampMaster, or says it is off") { t in
             let on = CommandBar.results(for: .ask("who renamed slots"), rows: rows, now: t0, lampMasterEnabled: true)
             t.expectEqual(on.first?.kind, .ask)
