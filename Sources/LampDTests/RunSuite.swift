@@ -442,6 +442,63 @@ enum RunSuite {
             }
         },
 
+        TestCase("Item 56: a team's «cannot start» card names no command, and goes once its team is gone from teams.json; a session's question stays") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let m = Machine(p)
+                var one = spec(p, "c")
+                one.folder = p.home + "/gone"
+                try m.executor.ledger.transact(now: t0) { tx in
+                    let record = TaskRecord(id: "c", spec: one, origin: .auto, team: .init(project: "shop", role: "ceo"), status: .ready, at: t0)
+                    try tx.put(record)
+                    _ = try TaskExecutor.queue(tx, record, by: "t")
+                }
+                let question = RegistroItem(id: "q-shop", kind: .question, title: "Which colour?", owner: ItemOwner(project: "shop"), account: "default",
+                                            author: "agent", source: ItemSource(session: "s1", text: "Which colour?", via: "hook"), createdAt: t0)
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0, .created(question))])
+                _ = m.executor.dispatchDue(now: t0 + 1, enabled: ["shop"])
+                func card() -> RegistroState.Entry? { m.registro().all.first { $0.item.title == "c cannot start" } }
+                t.expectEqual(card()?.isOpen, true, "its start refused, said")
+                t.expect(!(card()?.item.detail ?? "lampd ").contains("lampd "), "no command for the person to type: \(card()?.item.detail ?? "-")")
+                AttentionDesk(paths: p).look(try Store.open(p), now: t0 + 2)
+                t.expectEqual(card()?.isOpen, true, "its team is there: it stays")
+                // The team gone, as the old Remove left it: its folder and its team, no forget.
+                try Data("{}".utf8).write(to: URL(fileURLWithPath: p.teamsFile))
+                AttentionDesk(paths: p).look(try Store.open(p), now: t0 + 3)
+                t.expectEqual(card()?.isOpen, false, "no team is left to start it: it goes")
+                t.expectEqual(card().flatMap { ItemActor($0.closedBy ?? "").by }, nil, "closed by a rule, not «by you»")
+                t.expectEqual(m.registro()["q-shop"]?.isOpen, true, "a session's question is not lampd's card")
+            }
+        },
+
+        TestCase("Item 59: Remove from the app closes a project's items as the person's, never «from the command line»") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let question = RegistroItem(id: "q-shop", kind: .question, title: "Which colour?", owner: ItemOwner(project: "shop"), account: "default",
+                                            author: "agent", source: ItemSource(session: "s1", text: "Which colour?", via: "hook"), createdAt: t0)
+                try RegistroStore(paths: p).append([RegistroEvent(at: t0, .created(question))])
+                t.expectEqual(TeamCommand.forget(paths: p, project: "shop", now: t0 + 1, tmux: ProjectTmux(list: { nil }, kill: { _ in })).code, 0)
+                let closed = RegistroStore(paths: p).state()["q-shop"]
+                t.expectEqual(closed?.isOpen, false)
+                t.expectEqual(closed.flatMap { ItemActor($0.closedBy ?? "").by }, "by you")
+            }
+        },
+
+        TestCase("Item 58: Remove closes the tmux sessions the app opened in the project's folder, and no other") { t in
+            WorkF.with(t) { p in
+                WorkF.shop(p)
+                let folder = ExecutorSuite.folder(p)
+                let other = (folder as NSString).deletingLastPathComponent + "/elsewhere"
+                let base = NewSession.tmuxName(for: folder, taken: [])
+                let listing = ["\(base)\t\(folder)", "\(base)-2\t\(folder)/sub", "\(base)-x\t\(folder)", "mine\t\(folder)", "\(base)\t\(other)", "elsewhere\t\(other)"].joined(separator: "\n")
+                var killed: [String] = []
+                let said = TeamCommand.forget(paths: p, project: "shop", now: t0 + 1, tmux: ProjectTmux(list: { listing }, kill: { killed.append($0) }))
+                t.expectEqual(said.code, 0, said.text)
+                t.expectEqual(killed, [base, "\(base)-2"], "its own, by the app's name, started in its folder")
+                t.expect(said.text.contains("2 sessions closed"), said.text)
+            }
+        },
+
         TestCase("E-Q10, E-Q11: at the claim the caps are asked again, and nothing starts behind a run that may be there") { t in
             WorkF.with(t) { p in
                 WorkF.shop(p)
