@@ -501,9 +501,9 @@ struct HubTeamPageSwitch<Content: View>: View {
             HubRecurringSwitch(model: model, teams: teams)
         case .interview(let host, let task)?:
             if let interview = model.deps.interview {
-                HubInterviewPage(interview: interview, host: host, task: task) { name in
+                HubInterviewPage(interview: interview, host: host, task: task, project: { name in
                     if let p = teams.projects.attached.first(where: { $0.host == host && ($0.path as NSString).lastPathComponent == name }) { model.openProject(HubProjectRef(root: p.path, host: host)) }
-                }
+                }, openFile: { host, folder, path in model.openMade(folder: folder, path: path, host: host == "test" ? nil : host) })
                 .id(task)
             }
         case .craft(let page)?:

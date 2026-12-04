@@ -161,13 +161,27 @@ extension InterviewDesk {
         guard let i = try interview(task) else { throw Problem("\(task) is no interview") }
         let extra = try store.read { try $0.query("SELECT way, words FROM interviews WHERE task = ?", [.text(task)]).first }
         let open = try asked(task), all = try proposals(task), latest = all.last
-        let stage = InterviewWire.stage(closed: i.closedAt != nil, asked: open != nil, answered: open.map { $0.answers != nil || $0.skipped } ?? false, latest: latest)
+        let registro = RegistroStore(paths: paths).state()
+        // Its first task done, by its role or the person: what was said yes to is made, closed or not.
+        let done = latest?.decision?.outcome == .accepted && registro[task].map { !$0.isOpen && !$0.isPending } == true
+        let stage = InterviewWire.stage(closed: i.closedAt != nil, asked: open != nil, answered: open.map { $0.answers != nil || $0.skipped } ?? false, latest: latest, done: done)
         var out = InterviewWire(task: task, project: i.project, role: i.role, way: extra?["way"]?.text.flatMap(InterviewWire.Way.init), words: extra?["words"]?.text, stage: stage,
                              questions: open?.questions ?? [], answers: open?.answers ?? [:], skipped: open?.skipped ?? false, version: latest?.n, title: latest?.title, text: latest?.text,
                              rows: latest?.options.map { InterviewWire.Row(id: $0.id, name: $0.label, about: $0.detail, kind: $0.kind) } ?? [], chosen: latest?.decision?.selected ?? [],
                              hold: i.closedAt == nil ? hold(i) : nil)
         if i.closedAt == nil { out.run = run(i, held: out.hold != nil) }
+        if stage == .made { (out.made, out.folder) = made(task, project: i.project, registro) }
         return out
+    }
+
+    /// What the first task and the work under it handed over as files, and the project's folder they are in.
+    private func made(_ task: String, project: String, _ registro: RegistroState) -> ([InterviewWire.Made], String?) {
+        let reviews = ReviewFacts.read(paths)
+        let ids = [task] + registro.all.filter { $0.item.id != task && ($0.item.origin == task || reviews[$0.item.id]?.fromYou == task) }.map(\.item.id)
+        let made = ids.flatMap { reviews[$0]?.products ?? [] }.map { product in
+            InterviewWire.Made(title: product.title, file: product.folder.flatMap { folder in product.path.map { (folder as NSString).appendingPathComponent($0) } } ?? product.file)
+        }
+        return (made, TeamsConfig.load(paths.teamsFile).projects[project]?.folder)
     }
 
     /// What a screen sent, done as the person's: lampd asks who sent it first (D307).

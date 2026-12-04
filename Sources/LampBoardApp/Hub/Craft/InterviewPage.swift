@@ -9,6 +9,10 @@ struct HubInterviewPage: View {
     let host: String
     let task: String
     let project: (String) -> Void
+    /// A file it made, opened where it is (machine, folder, path).
+    var openFile: (String, String, String) -> Void = { _, _, _ in }
+
+    private func openMade(_ path: String, _ w: InterviewWire) { openFile(host, w.folder ?? (path as NSString).deletingLastPathComponent, path) }
 
     var body: some View {
         let w = interview.wire
@@ -80,17 +84,28 @@ struct HubInterviewPage: View {
             if w.stage == .making, let hold = w.hold { held(hold, w) }
             // A run that failed while it made what was approved says so, with «Try again» (J2).
             if case .failed(let said) = w.card { failed(said, w) } else {
-                CraftTalkCard(title: w.stage == .made ? "Done" : "Creating what you approved") {
+                CraftTalkCard(title: w.madeCard.title) {
                     ForEach(w.rows.filter { w.chosen.isEmpty || w.chosen.contains($0.id) }, id: \.id) { row in
                         HStack(spacing: 10) {
-                            RecIconView(.wait).foregroundStyle(RecInk.faint).frame(width: 18)
+                            RecIconView(w.stage == .made ? .tick : .wait).foregroundStyle(RecInk.faint).frame(width: 18)
                             Text(row.name).css(13)
                             Spacer(minLength: 6)
                             RecHint(row.kind ?? "")
                         }
                         .padding(.vertical, 6)
                     }
-                    RecHint("\(w.role) makes them in its run; what it made is said in the project, not here yet.")
+                    RecHint(w.madeCard.hint).accessibilityIdentifier("hub.interview.madeHint")
+                    // What it made, each opened where it is (real use, 4 December 2026: never shown).
+                    ForEach(w.madeFiles, id: \.path) { file in
+                        HStack(spacing: 10) {
+                            RecIconView(.folder).foregroundStyle(RecInk.faint).frame(width: 18)
+                            Text(file.title).css(13, .semibold)
+                            Spacer(minLength: 6)
+                            Button("Open") { openMade(file.path, w) }.buttonStyle(RecButtonStyle(kind: .ghost, size: .small))
+                                .help(file.path).accessibilityIdentifier("hub.interview.made.open")
+                        }
+                        .padding(.vertical, 4)
+                    }
                     if w.stage == .made {
                         Button("Open the project") { project(w.project) }.buttonStyle(RecButtonStyle(kind: .primary)).padding(.top, 8)
                     }
