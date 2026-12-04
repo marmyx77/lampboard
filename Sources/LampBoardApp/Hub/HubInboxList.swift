@@ -74,6 +74,10 @@ struct HubInboxList: View {
                     .frame(maxHeight: .infinity)
                     // Moved with the keys, the row comes into view; clicked, the list stays still.
                     .onChange(of: feed.moved) { feed.rowId.map { scroll.scrollTo($0) } }
+                    // Under the pointer nothing moves: what arrives waits under «N new» (item 54). A tests'
+                    // instance is told where the pointer is: a mouse resting on the test Mac must not hold its lists.
+                    .onHover { on in if !AppConfig.isUsingHomeOverride { feed.pointer(onList: on) } }
+                    .overlay(alignment: .top) { arrived }
                 }
             } else if feed.isReading {
                 HubListSkeleton()
@@ -87,6 +91,21 @@ struct HubInboxList: View {
     }
 
     // MARK: - Over the rows
+
+    /// «2 new»: what came while the pointer was on the list, over the rows, moving none of them.
+    @ViewBuilder private var arrived: some View {
+        let count = feed.list.arrived.count
+        if count > 0 {
+            Button { feed.letIn() } label: {
+                Text("\(count) new").words(12, .semibold).foregroundStyle(HubPalette.window)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Capsule().fill(HubPalette.accent))
+            }
+            .buttonStyle(.plain).padding(.top, 6)
+            .tooltip("Came while the pointer was on the list: it takes its place when the pointer leaves, or now")
+            .accessibilityLabel("\(count) new in the list, show them").accessibilityIdentifier("hub.inbox.arrived")
+        }
+    }
 
     private var tabs: some View {
         HStack(spacing: 0) {
