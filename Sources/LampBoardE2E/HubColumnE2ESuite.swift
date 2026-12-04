@@ -197,6 +197,23 @@ enum HubColumnE2ESuite {
                 a.expect(drawn().contains { $0.hasPrefix("empty\n") }, "the list is still open")
             },
 
+            TestCase("row 44: of two kept projects of one name, the one whose folder went away is drawn nowhere") { a in
+                guard ready() else { return a.fail("no instance") }
+                func rows() -> [[String: Any]] { (report()["projectRows"] as? [[String: Any]])?.filter { $0["name"] as? String == "invoices" } ?? [] }
+                let kept = folder("invoices"), taken = folder("work/invoices/invoices")
+                for path in [kept, taken] {
+                    try? FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+                    a.expectEqual(wish(["addProject": ["path": path]]), 204)
+                }
+                a.expect(wait(5) { rows().count == 2 }, "both kept: \(rows())")
+                try? FileManager.default.removeItem(atPath: folder("work"))
+                // A list that changed is asked again at once: the next project kept makes the column ask.
+                try? FileManager.default.createDirectory(atPath: folder("invoices-2"), withIntermediateDirectories: true)
+                a.expectEqual(wish(["addProject": ["path": folder("invoices-2")]]), 204)
+                a.expect(wait(8) { rows().count == 1 }, "once: \(rows()): \(log())")
+                a.expectEqual(rows().first?["key"] as? String, Workspace(path: kept).key)
+            },
+
             TestCase("a project made in the Hub is a heading at once with no session, the field finds it by name, and its result opens it") { a in
                 guard ready() else { return a.fail("no instance") }
                 let root = folder("libri-da-leggere")
