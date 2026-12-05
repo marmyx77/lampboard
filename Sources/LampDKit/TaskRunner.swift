@@ -30,6 +30,8 @@ public enum TaskRunner {
         // theirs: packages/adapters/claude-local/src/server/execute.ts#buildClaudeArgs at dadbc495
         if resumed == nil, let prompt = spec.appendSystemPrompt { arguments += ["--append-system-prompt", prompt] }
         if let turns = spec.maxTurns { arguments += ["--max-turns", String(turns)] }
+        // Not the person's whole Claude Code on every call (row 37, `ClaudeSetup`).
+        if ClaudeSetup.of(spec) == .lean { arguments += ClaudeSetup.arguments }
         var environment: [String: String?] = [:]
         if let configDir = spec.configDir { environment["CLAUDE_CONFIG_DIR"] = configDir }
         var limits = limits

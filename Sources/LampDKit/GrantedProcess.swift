@@ -76,7 +76,7 @@ struct GrantedProcess: TaskProcess {
                 let config = (invocation.environment["CLAUDE_CONFIG_DIR"] ?? nil)
                 let (file, missing) = try RunMCP.write(names, account: config, home: home, folder: privateFolder)
                 mcpFile = file
-                granted.arguments += ["--strict-mcp-config", "--mcp-config", file]
+                granted.arguments += (granted.arguments.contains("--strict-mcp-config") ? [] : ["--strict-mcp-config"]) + ["--mcp-config", file]
                 notes += missing.map { "the MCP server «\($0)» is not one its account has: the run goes on without" }
             }
         }

@@ -28,6 +28,10 @@ public struct AcpPlan: Equatable, Sendable {
     public var effort: String?
     public var maxTurns: Int?
     public var appendSystemPrompt: String?
+    /// The settings Claude Code loads (`ClaudeSetup`); nil is all of them, as the bridge has it.
+    public var settingSources: [String]?
+    /// Tools taken away beside those the bridge takes.
+    public var disallowedTools: [String] = []
     /// Its words come as stream-json lines, and more may follow (`RunMail`).
     public var streamInput = false
 
@@ -79,6 +83,12 @@ public struct AcpPlan: Equatable, Sendable {
                 guard let turns = Int(try value()), turns > 0 else { throw Refusal(word: "--max-turns \(arguments[i])") }
                 plan.maxTurns = turns
             case "--append-system-prompt": plan.appendSystemPrompt = try value()
+            case "--setting-sources":
+                let said = try value().split(separator: ",", omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }
+                guard said.allSatisfy({ ["user", "project", "local"].contains($0) }) else { throw Refusal(word: "\(word) \(arguments[i])") }
+                plan.settingSources = said
+            case "--disallowedTools", "--disallowed-tools":
+                plan.disallowedTools += try value().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             default: throw Refusal(word: word)
             }
             i += 1
@@ -112,7 +122,8 @@ public struct AcpPlan: Equatable, Sendable {
         if !directories.isEmpty { options["additionalDirectories"] = directories }
         if let mcpServers { options["mcpServers"] = mcpServers }
         if strictMcp { options["strictMcpConfig"] = true }
-        options["disallowedTools"] = Self.notOnTheCommandLine
+        if let settingSources { options["settingSources"] = settingSources }
+        options["disallowedTools"] = Self.notOnTheCommandLine + disallowedTools.filter { !Self.notOnTheCommandLine.contains($0) }
         var meta: [String: Any] = ["claudeCode": ["options": options, "emitRawSDKMessages": Self.rawMessages]]
         if let appendSystemPrompt { meta["systemPrompt"] = ["append": appendSystemPrompt] }
         return meta

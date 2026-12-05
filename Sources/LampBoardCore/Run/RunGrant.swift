@@ -72,9 +72,12 @@ public struct RunGrant: Codable, Equatable, Sendable {
     /// made a list of tools on the way: Claude Code refuses it itself where it must.
     // theirs: packages/adapters/claude-local/src/server/permissions.ts#buildClaudeExecutionPermissionArgs at dadbc495
     public func applied(to arguments: [String]) -> [String] {
-        var out: [String] = [], i = 0, listed: [String] = []
+        var out: [String] = [], i = 0, listed: [String] = [], refused: [String]?
         while i < arguments.count {
             switch arguments[i] {
+            case "--disallowedTools" where i + 1 < arguments.count:
+                refused = (refused ?? []) + arguments[i + 1].split(separator: ",").map(String.init)
+                i += 2
             case "--permission-mode" where i + 1 < arguments.count: i += 2
             case "--allowedTools" where i + 1 < arguments.count:
                 listed = arguments[i + 1].split(separator: ",").map(String.init)
@@ -93,6 +96,9 @@ public struct RunGrant: Codable, Equatable, Sendable {
         case .list: out += ["--permission-mode", "dontAsk", "--allowedTools", tools.joined(separator: ",")]
         }
         for folder in folders { out += ["--add-dir", (folder as NSString).standardizingPath] }
+        // A tool it is granted is not taken away; with everything granted, nothing is (row 37).
+        let granted = Set(tools.map(Self.name))
+        if let left = refused?.filter({ !granted.contains($0) }), permissions != .skip, !left.isEmpty { out += ["--disallowedTools", left.joined(separator: ",")] }
         return out
     }
 
