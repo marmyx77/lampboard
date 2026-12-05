@@ -231,9 +231,10 @@ enum ExecutorSuite {
                     claude: nil, home: p.home, now: { t0 + 30 })
             t.expectEqual(task(p, "cheap")?.status, .done, "held by its dollars alone: 0.06 $ is under the cap")
             t.expectNil(task(p, "cheap")?.spec.tokenBudget, "no token budget imposed on a run that says its cost")
-            // The same tokens with no cost said: the tokens are the fallback.
+            // As many tokens with no cost said, none from the cache: the tokens are the fallback
+            // (the cache read is apart from the headline, row 37).
             _ = ex.start(spec(p, id: "silent"), origin: .person, now: t0)
-            ex.exec(id: "silent", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer("silent", cost: nil, tokens: 164_625, cacheRead: 2_344_704)]),
+            ex.exec(id: "silent", run: 1, process: TaskRunnerSuite.FakeProcess(lines: [answer("silent", cost: nil, tokens: 2_509_329)]),
                     claude: nil, home: p.home, now: { t0 + 30 })
             t.expectEqual(task(p, "silent")?.status, .suspended, "no cost known: past the tokens' share, suspended")
             t.expect(task(p, "silent")?.reason?.contains("said no cost") == true, task(p, "silent")?.reason ?? "")

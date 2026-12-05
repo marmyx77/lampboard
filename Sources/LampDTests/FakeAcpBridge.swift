@@ -73,7 +73,7 @@ enum FakeAcpBridge {
             if "SUBS" in text:
                 agents = os.environ.get("CLAUDE_CONFIG_DIR", "") + "/projects/-work/" + S + "/subagents"
                 os.makedirs(agents, exist_ok=True)
-                side = {"type": "assistant", "isSidechain": True, "message": {"id": "s1", "content": [], "usage": {"input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 5000, "output_tokens": 10}}}
+                side = {"type": "assistant", "isSidechain": True, "message": {"id": "s1", "content": [], "usage": {"input_tokens": 10, "cache_creation_input_tokens": 5000, "cache_read_input_tokens": 0, "output_tokens": 10}}}
                 open(agents + "/agent-1.jsonl", "w").write(json.dumps(side) + "\\n")
                 t["ev"].wait(60)
             if "QUOTA" in text:

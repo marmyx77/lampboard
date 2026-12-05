@@ -196,7 +196,8 @@ enum Verify4Pure {
                 let got = TranscriptCosts.messages(Data((lines.joined(separator: "\n") + "\n").utf8), session: "s")
                 let flat = Dictionary(uniqueKeysWithValues: got.map { ($0.id, [$0.tokens.input, $0.tokens.cacheWrite, $0.tokens.cacheRead, $0.tokens.output]) })
                 if flat != want { bad += 1 }
-                if meter.tokens.total != want.values.flatMap({ $0 }).reduce(0, +) { meterBad += 1 }
+                // The headline: the cache read apart (row 37, D423).
+                if meter.tokens.total != want.values.map({ $0[0] + $0[1] + $0[3] }).reduce(0, +) { meterBad += 1 }
             }
             t.expectEqual([bad, meterBad], [0, 0])
         },

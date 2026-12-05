@@ -357,9 +357,9 @@ enum RunHealSuite {
             }
             func row(_ id: String) -> Engine.Run? { try? Store.open(p).read { try $0.get(Engine.Run.self, "\(id)#1") } }
             let spends = FakeClaude.say(FakeClaude.assistant("a")) + "\n" + FakeClaude.say(FakeClaude.assistant("b", id: "m2")) + "\n"
-            let r = budgeted("s1", spends + "sleep 60", budget: 1500)
+            let r = budgeted("s1", spends + "sleep 60", budget: 150)
             t.expectEqual(r?.failure?.code, .overBudget)
-            t.expectEqual([row("s1")?.stopBy, row("s1")?.stopSource, row("s1")?.stopReason], ["budget", "exec", "token budget of 1500 exceeded: 2260 spent"])
+            t.expectEqual([row("s1")?.stopBy, row("s1")?.stopSource, row("s1")?.stopReason], ["budget", "exec", "token budget of 150 exceeded: 260 spent"])
             t.expect(row("s1")?.stopRequestedAt != nil && row("s1")?.stopRequestedAt == row("s1")?.endedAt, "in the write of its end")
             // A cap over it, with no budget of its own: whoever watches its lines stops it.
             struct Capped: TaskProcess {
@@ -367,7 +367,7 @@ enum RunHealSuite {
                     try LiveTaskProcess().run(invocation, deadline: deadline) { line($0) || $0.contains("m2") }
                 }
             }
-            t.expectEqual(budgeted("s2", spends + "sleep 60", budget: nil, process: Capped())?.failure?.detail, "its cap stopped it: 2260 spent")
+            t.expectEqual(budgeted("s2", spends + "sleep 60", budget: nil, process: Capped())?.failure?.detail, "its cap stopped it: 260 spent")
             t.expectEqual(row("s2")?.stopBy, "budget")
             let result = #"{"type":"result","subtype":"success","is_error":false,"result":"Done.","total_cost_usd":0.3,"modelUsage":{"a":{"inputTokens":10,"outputTokens":2,"costUSD":0.1},"b":{"inputTokens":5000,"outputTokens":3,"costUSD":0.2}}}"#
             t.expectEqual(budgeted("s3", FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(result), budget: 1500)?.failure?.code, .overBudget, "past it by itself")

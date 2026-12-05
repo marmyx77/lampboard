@@ -80,7 +80,7 @@ enum AcpChoiceSuite {
         TestCase("Row 37: a run is lean unless its team says full, on the command line and on ACP alike") { t in
             let lean = TaskSpec(id: "p", adapter: .claude, folder: "/w", instructions: "x")
             let words = TaskRunner.invocation(lean, claude: "/c").arguments
-            t.expectEqual(Array(words.suffix(5)), ["--setting-sources", "project,local", "--strict-mcp-config", "--disallowedTools", "Task,Agent,Workflow"])
+            t.expectEqual(Array(words[8..<13]), ["--setting-sources", "project,local", "--strict-mcp-config", "--disallowedTools", "Task,Agent,Workflow"])
             var full = lean
             full.settings = [ClaudeSetup.setting: .string("full")]
             let all = TaskRunner.invocation(full, claude: "/c").arguments

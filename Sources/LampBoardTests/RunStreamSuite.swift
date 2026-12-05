@@ -175,6 +175,23 @@ enum RunStreamSuite {
             t.expect(abs((smaller.costUsd ?? -1) - 0.01) < 1e-9)
         },
 
+        TestCase("Row 37, item 89: a one-line task and its one resume make a week of 59k, not 870k (prova97, 5 December 2026)") { t in
+            // The Hub said «870k tokens this week»: 297,530 + 573,113, each run charged the whole
+            // conversation so far, its cache read again among it. Its two `cost-state`s, as written.
+            let haiku: [String: Any] = ["inputTokens": 1657, "outputTokens": 19, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "costUSD": 0.0001]
+            let first: [String: Any] = ["claude-haiku-5-5": haiku,
+                                        "claude-opus-5-5": ["inputTokens": 10, "outputTokens": 997, "cacheReadInputTokens": 245_959, "cacheCreationInputTokens": 48888, "costUSD": 0.460351]]
+            let second: [String: Any] = ["claude-haiku-5-5": haiku,
+                                         "claude-opus-5-5": ["inputTokens": 18, "outputTokens": 1682, "cacheReadInputTokens": 513_762, "cacheCreationInputTokens": 55975, "costUSD": 0.5843396]]
+            let one = read([event(["modelUsage": first, "total_cost_usd": 0.460451])])
+            var two = read([event(["modelUsage": second, "total_cost_usd": 0.5844396])])
+            two.resumed = true
+            two.carry = SessionCarry.read(transcript: Data((RunErrorCorpus.json(["type": "cost-state", "sessionId": "s97", "totalCostUSD": 0.460451, "modelUsage": first]) + "\n").utf8), session: "s97")
+            t.expectEqual(one.tokens.total + two.tokens.total, 59_351, "the week: 51,571 and its resume's own 7,780")
+            t.expectEqual(one.tokens.cacheRead + two.tokens.cacheRead, 513_762, "read again from the cache, apart")
+            t.expect(abs((two.costUsd ?? -1) - 0.1239886) < 1e-6, "the resume's own dollars: \(String(describing: two.costUsd))")
+        },
+
         TestCase("E-E23: who the dollars are owed to (api-billing-type.test.ts:5-17; execute.ts, resolveClaudeBillingType)") { t in
             // theirs: packages/adapter-utils/src/api-billing-type.test.ts › verified API billing › classifies %s with its matching credential
             // theirs: packages/adapter-utils/src/api-billing-type.test.ts › verified API billing › does not infer billing for %s

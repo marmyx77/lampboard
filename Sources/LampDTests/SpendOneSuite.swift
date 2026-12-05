@@ -41,7 +41,7 @@ enum SpendOneSuite {
                     for row in report?["rows"] as? [[String: Any]] ?? [] {
                         guard let key = row["key"] as? String, let sums = row["totals"] as? [String: Any] else { continue }
                         func n(_ k: String) -> Int { (sums[k] as? NSNumber)?.intValue ?? 0 }
-                        let total = n("input") + n("cacheWrite") + n("cacheRead") + n("output")
+                        let total = n("input") + n("cacheWrite") + n("output")  // the headline, the cache read apart (row 37)
                         if n("events") > 0 { said[String(key.dropFirst("shop/".count))] = total }
                     }
                     t.expect(!said.isEmpty, "a report: \(out.text.prefix(120))")

@@ -335,7 +335,7 @@ enum CostLedgerSuite {
                 try seed(store, "old", tokens: TaskTokens(input: 5, cacheWrite: 6, cacheRead: 7, output: 8))
                 _ = try RunCosts(paths: p).settleAll()
                 let sum = try total(store, .init(project: "shop", role: "ceo"))
-                t.expectEqual([sum.input, sum.cacheWrite, sum.cacheRead, sum.output, sum.tokens], [5, 6, 7, 8, 26], "the four counters apart")
+                t.expectEqual([sum.input, sum.cacheWrite, sum.cacheRead, sum.output, sum.tokens], [5, 6, 7, 8, 19], "the four counters apart; the headline without the cache read (row 37)")
                 t.expectEqual(try standing(store, "old#1"), "settled")
             }
         },

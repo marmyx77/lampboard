@@ -72,7 +72,7 @@ enum AcpRunSuite {
             t.expectEqual(options?["allowedTools"] as? [String], TaskRunner.defaultTools)
             t.expectEqual(options?["allowDangerouslySkipPermissions"] as? Bool, false, "bypass is not one of its modes")
             t.expectEqual(options?["promptSuggestions"] as? Bool, false, "no call the CLI does not make")
-            t.expectEqual(options?["disallowedTools"] as? [String], AcpPlan.notOnTheCommandLine, "no tool the CLI has not")
+            t.expectEqual(options?["disallowedTools"] as? [String], AcpPlan.notOnTheCommandLine + ClaudeSetup.spawning, "no tool the CLI has not; a lean run no sub-agents (row 37)")
             t.expect(!FileManager.default.fileExists(atPath: r.p.home + "/cli-ran"), "the CLI was not run")
         },
         TestCase("T-S10 on ACP: the role's skills reach the session as the folder the CLI is given, and nothing else") { t in
