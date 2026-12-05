@@ -10,8 +10,9 @@ public struct TaskSpec: Codable, Sendable, Equatable {
     /// A session to resume, or nil for a fresh one.
     public var session: String?
     public var maxTurns: Int?
-    /// Tokens the run may spend: input, cache written, cache read and output
-    /// together, each message counted once. Past it the run is stopped.
+    /// Tokens the run may spend: input, cache written and output together, the
+    /// cache read apart (`TaskTokens.total`, D423), each message counted once.
+    /// Past it the run is stopped.
     public var tokenBudget: Int?
     /// The account's configuration folder (`CLAUDE_CONFIG_DIR` for Claude Code).
     public var configDir: String?

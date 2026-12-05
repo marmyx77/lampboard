@@ -32,7 +32,7 @@ public struct TeamLive: Codable, Sendable, Equatable {
         public var tokens: Int?
         /// It only checks (D380): no work is given to it, and it gives none.
         public var check: Bool?
-        /// Spent in the last seven days, the four counters together, when the
+        /// Spent in the last seven days, the headline (the cache read apart, D423), when the
         /// machine counted it (`measure`); nil when it has nothing to count.
         public var weekTokens: Int?
         /// What the machine counted of the role in those seven days.
@@ -74,7 +74,7 @@ public struct TeamLive: Codable, Sendable, Equatable {
     /// What a machine counted of a role over the seven days: from the runs it
     /// made, and from the transcripts of its conversations.
     public struct Measure: Codable, Sendable, Equatable {
-        /// The four counters together: input, cache written, cache read, output.
+        /// The headline: input, cache written and output; the cache read is `reRead` (row 37).
         public var tokens: Int
         /// Read again from the cache, of what went in (`tokens` without the output).
         public var reRead: Int

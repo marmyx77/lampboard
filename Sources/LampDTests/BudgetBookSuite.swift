@@ -47,9 +47,9 @@ enum BudgetBookSuite {
 
         /// A charge of so many tokens (or millionths), as a run's end makes one.
         func charge(_ id: String, _ tokens: Int, micro: Int? = 0, at: Date? = nil, project: String = "shop", role: String = "ceo", account: String = "claude:default",
-                    billing: Engine.BillingType = .meteredApi) throws {
+                    billing: Engine.BillingType = .meteredApi, reads: Int = 0) throws {
             try store.write { tx in
-                let receipt = CostReceipt(complete: true, billing: billing, model: "m", tokens: TaskTokens(input: tokens), microUsd: micro)
+                let receipt = CostReceipt(complete: true, billing: billing, model: "m", tokens: TaskTokens(input: tokens, cacheRead: reads), microUsd: micro)
                 let scope = CostLedger.Scope(project: project, role: role, account: account, source: "import")
                 _ = try CostLedger(tx: tx).insert(CostLedger.event(receipt.shares[0], of: receipt, scope: scope, key: id, supersedes: nil, occurredAt: at ?? clock.now, at: clock.now),
                                                   receipt: receipt, scope: scope)
@@ -131,6 +131,9 @@ enum BudgetBookSuite {
                 t.expectEqual(try sees(.machine, .worth), 31_000_000, "and is worth what it is")
                 t.expectEqual(try sees(.machine, .tokens, .lifetime), 311 + 10_000 + 2000 + 4000)
                 t.expectEqual(try sees(role, .tokens, .fiveHours), 250, "a week ahead is past five hours ahead: a clock that was far ahead holds nothing for long")
+                // Read again from the cache: kept, and held against no cap in tokens (row 37, D423).
+                try b.charge("reread", 5, micro: 1, project: "reads", reads: 900_000)
+                t.expectEqual(try sees(.project("reads")), 5)
             }
         },
         TestCase("a run that goes on counts as it spends, once by the larger of its hold and its spending, and its event takes the place of both (:89 :103 :166)") { t in

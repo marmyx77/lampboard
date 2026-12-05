@@ -547,8 +547,8 @@ lampd task run --spec task.json
   {"id": "t1", "adapter": "command", "command": "/usr/local/bin/my-agent",
    "folder": "/abs/path/to/project", "instructions": "Write the summary."}
   ```
-- `tokenBudget` counts the four counters together; the run is stopped at the
-  line that passes it, and fails.
+- `tokenBudget` counts input, cache written and output together, the cache
+  read apart (D423); the run is stopped at the line that passes it, and fails.
 - The blocks of the final text (`QUESTION FOR YOU`, `PROBLEM`, …) come back as
   `items`, as the net would make them; writing them to the Registro is the
   caller's.

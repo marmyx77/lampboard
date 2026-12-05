@@ -22,7 +22,8 @@ extension BudgetBook {
         let (scope, values) = Self.condition(policy.scope, "costEvents")
         let sum: String
         switch policy.metric {
-        case .tokens, .percent: sum = "sum(input) + sum(cacheWrite) + sum(cacheRead) + sum(output)"
+        // The headline, the cache read apart (`TaskTokens.total`, row 37).
+        case .tokens, .percent: sum = "sum(input) + sum(cacheWrite) + sum(output)"
         case .owed: sum = "sum(CASE WHEN billing IN (\(Self.owed)) THEN microUsd END)"
         case .worth: sum = "sum(microUsd)"
         }
@@ -73,7 +74,7 @@ extension BudgetBook {
     /// it (a run nothing says ended may have been, and spends on).
     private func exposure(_ policy: BudgetPolicy) throws -> (live: Int, held: Int, unpriced: Int) {
         let column = policy.metric == .tokens ? "l.tokens" : policy.metric == .owed ? "l.owed" : "l.worth"
-        let sum = policy.metric == .tokens ? "sum(e.input + e.cacheWrite + e.cacheRead + e.output)"
+        let sum = policy.metric == .tokens ? "sum(e.input + e.cacheWrite + e.output)"
             : policy.metric == .owed ? "sum(CASE WHEN e.billing IN (\(Self.owed)) THEN e.microUsd END)" : "sum(e.microUsd)"
         let (scope, values) = Self.condition(policy.scope, "r")
         let open = (RunState.live + [.queued, .scheduled, .unknown]).map { "'\($0.rawValue)'" }.joined(separator: ", ")

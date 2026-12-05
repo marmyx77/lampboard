@@ -44,7 +44,7 @@ extension RoutineDesk {
         try store.read { tx in
             let runs = try tx.query("SELECT count(*) AS n FROM runs WHERE project = ? AND role = ? AND startedAt >= ? AND state NOT IN ('queued', 'scheduled')",
                                     [.text(project), .text(role), .text(EngineRowCodec.stamp(since))]).first?["n"]?.int ?? 0
-            let tokens = try tx.query("SELECT coalesce(sum(input + cacheWrite + cacheRead + output), 0) AS n FROM costEvents WHERE project = ? AND role = ? AND occurredAt >= ? "
+            let tokens = try tx.query("SELECT coalesce(sum(input + cacheWrite + output), 0) AS n FROM costEvents WHERE project = ? AND role = ? AND occurredAt >= ? "
                                       + "AND id NOT IN (SELECT supersedes FROM costEvents WHERE supersedes IS NOT NULL)",
                                       [.text(project), .text(role), .text(EngineRowCodec.stamp(since))]).first?["n"]?.int ?? 0
             return RoleTimer.Today(runs: runs, tokens: tokens)

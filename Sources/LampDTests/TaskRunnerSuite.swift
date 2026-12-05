@@ -105,10 +105,12 @@ enum TaskRunnerSuite {
 
             // Past the budget the run is stopped at the line that crossed it.
             var tight = spec
-            tight.tokenBudget = 2000
+            // The headline: the 3,000 read again from the cache are not held against it (row 37, D423).
+            tight.tokenBudget = 200
             let stopped = TaskRunner.run(tight, process: FakeProcess(lines: stream), claude: "/usr/local/bin/claude", home: "/home/dev")
             t.expectEqual(stopped.outcome, .fail)
-            t.expectEqual(stopped.failure?.detail, "token budget of 2000 exceeded: 3260 spent")
+            t.expectEqual(stopped.failure?.detail, "token budget of 200 exceeded: 260 spent")
+            t.expectEqual(stopped.tokens.cacheRead, 3000, "kept, apart")
 
             // What cannot start is can't tell, and nothing is launched.
             let idle = FakeProcess(lines: stream)

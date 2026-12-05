@@ -30,7 +30,8 @@ public struct CostTotals: Codable, Sendable, Equatable {
 
     public init() {}
 
-    public var tokens: Int { input + cacheWrite + cacheRead + output }
+    /// The headline: the cache read apart (`TaskTokens.total`, row 37).
+    public var tokens: Int { input + cacheWrite + output }
     /// Every event it sums has a price, and says how it is billed.
     public var isPriced: Bool { unpriced == 0 && unknownBilling == 0 && unseen == 0 }
 

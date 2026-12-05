@@ -34,8 +34,16 @@ public struct TaskTokens: Codable, Sendable, Equatable {
         self.init(input: t.input, cacheWrite: t.cacheWrite, cacheRead: t.cacheRead, output: t.output, calls: t.calls)
     }
 
-    /// What a `tokenBudget` is held against.
-    public var total: Int { input + cacheWrite + cacheRead + output }
+    /// The headline, and what a `tokenBudget` and a cap in tokens are held against: what
+    /// was read new, written to the cache, and written out (row 37). The cache read is
+    /// apart: a conversation reads its whole context again on every call, so it grows
+    /// with the square of the turns, and it is billed at a tenth of the input. The
+    /// dollars weigh it at its price already; in tokens it was 84% of a first task's
+    /// 1.6 M shown, and said nothing of the work. A record keeps the four counters as
+    /// they were: an old one reads the same, its headline counted this way.
+    public var total: Int { input + cacheWrite + output }
+    /// Every counter, the cache read included: whether anything at all was spent.
+    public var all: Int { total + cacheRead }
 }
 
 /// Why a run did not pass.

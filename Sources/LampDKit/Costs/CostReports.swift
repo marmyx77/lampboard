@@ -86,7 +86,7 @@ public struct CostReports {
             let model = by == .roleModel ? "model" : "NULL"
             rows = try tx.query("""
             SELECT \(Self.key(by)) AS k, \(model) AS m, \(Self.sums) FROM costEvents LEFT JOIN costDetails d ON d.event = costEvents.id
-            WHERE \(condition) GROUP BY 1, 2 ORDER BY owed DESC, (sum(input) + sum(cacheWrite) + sum(cacheRead) + sum(output)) DESC, 1, 2
+            WHERE \(condition) GROUP BY 1, 2 ORDER BY owed DESC, (sum(input) + sum(cacheWrite) + sum(output)) DESC, 1, 2
             """, values).map { .init(key: $0["k"]?.text ?? "", model: $0["m"]?.text, totals: Self.totals($0)) }
             try addUnseen(&rows, by, range, filter)
         }
