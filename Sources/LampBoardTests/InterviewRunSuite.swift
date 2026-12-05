@@ -144,6 +144,12 @@ enum InterviewCardSuite {
             t.expectEqual(w.madeFiles.map(\.path), ["/home/you/shop/docs/proposta.md"], "each file it made, to open")
             t.expectEqual(wire(.making, nil).madeCard.title, "Creating what you approved")
             t.expect(!wire(.making, nil).madeCard.hint.contains("not here yet"), "it says where what it makes will be")
+            // Item 111 (3.0.101): handed over for review, the card still said «Creating what you approved».
+            var review = wire(.making, nil)
+            review.inReview = true
+            t.expectEqual(review.madeCard.title, "Ready for your review")
+            review.inReview = false
+            t.expectEqual(review.madeCard.title, "Creating what you approved", "not in review: still being made")
         },
         TestCase("J2: whatever lampd's reason, the held card says it in the person's words: no task ids, no lampd commands; the roles' switch is offered as a button") { t in
             let reasons = ["queued first-bakery-1a2b3c4d#2 waits: this team's roles do not start by themselves (lampd team roles on)",

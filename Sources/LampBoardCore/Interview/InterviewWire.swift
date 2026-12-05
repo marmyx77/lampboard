@@ -70,6 +70,8 @@ public struct InterviewWire: Codable, Sendable, Equatable {
     public var made: [Made]?
     /// The project's folder on its machine, where what it made is.
     public var folder: String?
+    /// While it is made: what it made waits for the person's look (item 111). Nil from a lampd that does not say it.
+    public var inReview: Bool?
 
     public struct Made: Codable, Sendable, Equatable {
         public var title: String
@@ -96,6 +98,7 @@ public struct InterviewWire: Codable, Sendable, Equatable {
 
     /// The card after the yes: its title and the line under it.
     public var madeCard: (title: String, hint: String) {
+        if stage == .making, inReview == true { return ("Ready for your review", "\(role) handed over what it made: it waits for your look in the Inbox.") }
         guard stage == .made else { return ("Creating what you approved", "\(role) makes them in its run. What it makes shows here when it is done.") }
         return ("Done", madeFiles.isEmpty ? "\(role) finished. It handed over no file: the project has what it did." : "\(role) finished. What it made:")
     }

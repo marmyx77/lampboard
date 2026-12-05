@@ -171,7 +171,15 @@ extension InterviewDesk {
                              hold: i.closedAt == nil ? hold(i) : nil)
         if i.closedAt == nil { out.run = run(i, held: out.hold != nil) }
         if stage == .made { (out.made, out.folder) = made(task, project: i.project, registro) }
+        if stage == .making { out.inReview = try inReview(task, registro) }
         return out
+    }
+
+    /// The first task, or work that comes from it, handed over for the person's look (item 111): the
+    /// card stops saying «Creating» once what it made waits for them.
+    private func inReview(_ task: String, _ registro: RegistroState) throws -> Bool {
+        let ids = Set([task] + registro.all.filter { $0.item.origin == task }.map(\.item.id))
+        return try store.read { tx in try ids.contains { try tx.get(Engine.Work.self, $0)?.state == .inReview } }
     }
 
     /// What the first task and the work under it handed over as files, and the project's folder they are in.

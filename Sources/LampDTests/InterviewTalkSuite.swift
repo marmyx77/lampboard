@@ -119,6 +119,13 @@ enum InterviewTalkSuite {
             _ = propose(d, task, key: "v1")
             t.expectNil(I.why { _ = try d.choose(task, version: 1, rows: ["t1"], asker: .person) })
             t.expectEqual((try? d.wire(task))?.stage, .making)
+            // Item 111: handed over for the person's look, the card says so, not «Creating».
+            t.expectEqual((try? d.wire(task))?.inReview, false)
+            try? Store.open(p).write { tx in
+                if var row = try tx.get(Engine.Work.self, task) { row.state = .inReview; try tx.save(row) }
+                else { try tx.insert(Engine.Work(item: task, project: "shop", role: "ceo", state: .inReview, at: I.t0)) }
+            }
+            t.expectEqual((try? d.wire(task))?.madeCard.title, "Ready for your review")
             let folder = p.home + "/shop"
             try? FileManager.default.createDirectory(atPath: folder + "/docs", withIntermediateDirectories: true)
             _ = FileManager.default.createFile(atPath: folder + "/docs/proposta.md", contents: Data("# Proposal\n".utf8))
