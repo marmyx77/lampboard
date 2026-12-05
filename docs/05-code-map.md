@@ -5,9 +5,9 @@ it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  94,055 lines · 649 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,630 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  54,484 lines · 294 files   3633 cases, instantaneous
+  LampBoardCore/  94,093 lines · 649 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,652 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  54,541 lines · 294 files   3636 cases, instantaneous
   LampBoardE2E/    10,244 lines · 39 files   346 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -1813,7 +1813,7 @@ citation `@path#La-b` as Claude Code's prompt reads it, the file the agent is
 on (a file tool's whole path inside the folder), the lines a selection covers,
 and what the preview shows of a file.
 
-### `NewSession.swift` · 369
+### `NewSession.swift` · 416
 Starting a session from LampBoard (D133, D163): the folders a machine's sessions
 worked in, a tmux name made from a folder's, and the commands that start Claude
 Code in a new tmux session, on this Mac or on another machine, picking a free
@@ -4452,7 +4452,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3633 cases
+## `LampBoardTests/` — 3636 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

@@ -20,6 +20,21 @@ public enum NewSession {
             .prefix(limit).map { $0 }
     }
 
+    /// Where «New session…» starts from the Hub (real use, 5 December 2026, item 90): the project
+    /// the centre is about, its page's or the one whose first conversation it shows, else the open
+    /// session's place, else nothing, and the form offers this Mac's recent folders.
+    public static func place(project: (host: String?, folder: String)?, interview: (host: String, project: String)?,
+                             attached: [AttachedProject], session: (host: String?, folder: String)?) -> (host: String?, folder: String?) {
+        if let project { return (project.host, project.folder) }
+        if let interview, let found = firstConversation(interview.host, interview.project, in: attached) { return (found.host, found.path) }
+        return (session?.host, session?.folder)
+    }
+
+    /// The listed project a first conversation is of: its machine, and its folder's name.
+    public static func firstConversation(_ host: String, _ project: String, in attached: [AttachedProject]) -> AttachedProject? {
+        attached.first { $0.host == host && ($0.path as NSString).lastPathComponent == project }
+    }
+
     /// A tmux session name from a folder: letters, digits, dashes and
     /// underscores, at most forty, and not one already `taken` there.
     public static func tmuxName(for folder: String, taken: Set<String>) -> String {

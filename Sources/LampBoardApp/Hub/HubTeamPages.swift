@@ -502,7 +502,7 @@ struct HubTeamPageSwitch<Content: View>: View {
         case .interview(let host, let task)?:
             if let interview = model.deps.interview {
                 HubInterviewPage(interview: interview, host: host, task: task, project: { name in
-                    if let p = teams.projects.attached.first(where: { $0.host == host && ($0.path as NSString).lastPathComponent == name }) { model.openProject(HubProjectRef(root: p.path, host: host)) }
+                    if let p = NewSession.firstConversation(host, name, in: teams.projects.attached) { model.openProject(HubProjectRef(root: p.path, host: host)) }
                 }, openFile: { host, folder, path in model.openMade(folder: folder, path: path, host: host == "test" ? nil : host) })
                 .id(task)
             }

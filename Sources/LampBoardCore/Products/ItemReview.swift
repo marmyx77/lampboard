@@ -47,8 +47,8 @@ public struct ItemReview: Codable, Sendable, Hashable {
             let art = ProductArt(row)
             self.init(id: row.id, title: row.title, type: row.type.rawValue, status: row.state.rawValue, reviewState: row.state.review,
                       url: ProductWords.link(row), kind: art.kind.rawValue, label: art.label, file: art.filename, updatedAt: row.updatedAt)
-            let file = MarkdownProduct.file(row)
-            (folder, path) = (file?.folder, file?.path)
+            let place = MarkdownProduct.place(row)
+            (folder, path) = (place?.folder, place?.path)
         }
     }
 
@@ -85,10 +85,11 @@ public struct ItemReview: Codable, Sendable, Hashable {
 
     /// What a card lists: one line a thing, its latest. A file written again by a later run is
     /// still one file (real use, 4 December 2026, item 60: SALUTO.md was listed Active, Draft,
-    /// Active). The same file is its folder and path, else its name; a page, its address.
+    /// Active), and so is a file the agent delivered that git or the folder saw too (item 86). The
+    /// same file is its folder and path, else its name; a page, its address.
     public static func shown(_ products: [Product]) -> [Product] {
         func key(_ p: Product) -> String {
-            if let path = p.path { return "path\u{1F}" + (p.folder ?? "") + "\u{1F}" + path }
+            if let path = p.path { return "path\u{1F}" + spot(p.folder, path) }
             if let url = p.url { return "url\u{1F}" + url }
             if let file = p.file { return "file\u{1F}" + file }
             return "title\u{1F}" + p.kind + "\u{1F}" + p.title
@@ -101,6 +102,11 @@ public struct ItemReview: Codable, Sendable, Hashable {
         }
         let kept = Set(latest.values)
         return products.enumerated().filter { kept.contains($0.offset) }.map(\.element)
+    }
+
+    /// A file's folder and path as one, without the `.` and the doubled `/` that say the same place.
+    static func spot(_ folder: String?, _ path: String) -> String {
+        ((folder ?? "") + "/" + path).split(separator: "/").filter { $0 != "." }.joined(separator: "/")
     }
 
     /// Nothing to say: no work and nothing made.
