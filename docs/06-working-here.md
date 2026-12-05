@@ -29,6 +29,7 @@ permission. It has already cost one wasted diagnosis.
 ./Scripts/run-remote.sh                 # the current branch, on the test Mac
 ./Scripts/run-remote.sh fix/x Allowance # a branch, with a filter for test.sh
 ./Scripts/run-remote.sh --clean fix/x   # remove that branch's worktree there
+LAMPBOARD_BITE=only ./Scripts/run-remote.sh fix/x   # bite.sh alone, its own three hours
 ```
 
 The machine you work on is not where the gate should run: a full run builds the

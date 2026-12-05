@@ -106,4 +106,10 @@ echo "▸ Documentation"
 # broken, silently, for weeks.
 echo
 echo "▸ The gates bite"
-"$ROOT/Scripts/bite.sh"
+# On the test Mac bite.sh has a run of its own (Scripts/run-remote.sh, LAMPBOARD_BITE=only):
+# it takes longer than everything above together.
+if [ "${LAMPBOARD_BITE:-with}" = "skip" ]; then
+    echo "  not here: Scripts/run-remote.sh with LAMPBOARD_BITE=only runs bite.sh on its own"
+else
+    "$ROOT/Scripts/bite.sh"
+fi

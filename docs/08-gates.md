@@ -113,7 +113,10 @@ Measured on an M-series Mac, 29 August 2026.
 
 `bite.sh` commits five hundred and eighty-nine violations and demands five hundred and eighty-nine catches. Alone on
 the test Mac it took 6235 seconds on 5 December 2026, most of it in the attacks that rebuild the app
-and run end to end; `--docs` alone takes a few minutes.
+and run end to end; `--docs` alone takes a few minutes. So on the test Mac it has a run of its own:
+`Scripts/run-remote.sh` runs `test.sh` without it within an hour (`LAMPBOARD_BITE=skip`, the
+default), and `LAMPBOARD_BITE=only` runs `bite.sh` alone within three (`LAMPBOARD_BITE_LIMIT`,
+10800 s); `with` runs both, within the two limits added. `test.sh` run by hand still ends with it.
 
 ## The two platform gates
 
