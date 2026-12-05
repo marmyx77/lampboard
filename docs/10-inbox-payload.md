@@ -324,10 +324,13 @@ task after it («<task> was dropped by the person»). Refused, the code is `inva
 another project's task, no task, a run on its way), `closed` or `not_found`. An app draws it as the
 card's second choice, «Drop it», key 2, the step then lampd's proposal; without the verb, the step alone.
 
-## Pictures
+## Pictures and documents
 
-PNG, JPEG, GIF, WebP and HEIC, told by their first bytes and not by their name; at most
-4 MB each and four to a message. They are kept in `registro-files/<item>/` in the state
+PNG, JPEG, GIF, WebP and HEIC pictures, and the documents a role attaches for review — PDF
+(`application/pdf`), ZIP and the Office files that are ZIPs (`application/zip`), UTF-8 text with
+no control character but tab, line feeds and form feed (`text/plain`) — told by their first bytes
+and not by their name, which is kept only as the name shown; anything else is refused. At most
+4 MB each and four to a message. A document is drawn as its name, never opened by the app. They are kept in `registro-files/<item>/` in the state
 folder, folder `0700` and file `0600`, and are named by what they hold. An agent gets the
 path. An upload that would leave the state folder's disk under 5 GB free is refused,
 saying so; so is one whose free space cannot be read. They are kept while the item is open

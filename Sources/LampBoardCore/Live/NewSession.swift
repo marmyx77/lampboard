@@ -65,7 +65,9 @@ public enum NewSession {
     /// nobody chose (D202), so that a start that forgets to say is not left without.
     public enum Start: Equatable, Hashable, Sendable {
         case new(sessionId: String, permissions: Permissions = .auto, account: Account? = nil)
-        case resume(sessionId: String, permissions: Permissions = .auto, account: Account? = nil)
+        /// `name`: what Claude Code shows it as (`--name`), for a role's conversation taken up from
+        /// its item (05/12, row 69: the row said Claude Code's «prova96-cc», not «front-desk»).
+        case resume(sessionId: String, permissions: Permissions = .auto, account: Account? = nil, name: String? = nil)
         /// A new conversation that starts as a copy of `from`, under an id
         /// LampBoard chose (D186): `from` stays as it was, and may still run.
         case fork(from: String, sessionId: String, permissions: Permissions = .auto, account: Account? = nil)
@@ -76,13 +78,13 @@ public enum NewSession {
 
         public var sessionId: String {
             switch self {
-            case .new(let id, _, _), .resume(let id, _, _), .fork(_, let id, _, _), .agent(_, let id): return id
+            case .new(let id, _, _), .resume(let id, _, _, _), .fork(_, let id, _, _), .agent(_, let id): return id
             }
         }
 
         public var permissions: Permissions {
             switch self {
-            case .new(_, let mode, _), .resume(_, let mode, _), .fork(_, _, let mode, _): return mode
+            case .new(_, let mode, _), .resume(_, let mode, _, _), .fork(_, _, let mode, _): return mode
             case .agent: return .ask
             }
         }
@@ -94,7 +96,7 @@ public enum NewSession {
         /// The account it signs in with; `nil` for Claude Code's default.
         public var account: Account? {
             switch self {
-            case .new(_, _, let account), .resume(_, _, let account), .fork(_, _, _, let account): return account
+            case .new(_, _, let account), .resume(_, _, let account, _), .fork(_, _, _, let account): return account
             case .agent: return nil
             }
         }
@@ -110,7 +112,7 @@ public enum NewSession {
             switch self {
             case .agent: return self
             case .new(let id, _, let account): return .new(sessionId: id, permissions: permissions, account: account)
-            case .resume(let id, _, let account): return .resume(sessionId: id, permissions: permissions, account: account)
+            case .resume(let id, _, let account, let name): return .resume(sessionId: id, permissions: permissions, account: account, name: name)
             case .fork(let from, let id, _, let account):
                 return .fork(from: from, sessionId: id, permissions: permissions, account: account)
             }
@@ -121,7 +123,7 @@ public enum NewSession {
             switch self {
             case .agent: return self
             case .new(let id, let mode, _): return .new(sessionId: id, permissions: mode, account: account)
-            case .resume(let id, let mode, _): return .resume(sessionId: id, permissions: mode, account: account)
+            case .resume(let id, let mode, _, let name): return .resume(sessionId: id, permissions: mode, account: account, name: name)
             case .fork(let from, let id, let mode, _):
                 return .fork(from: from, sessionId: id, permissions: mode, account: account)
             }
@@ -251,6 +253,15 @@ public enum NewSession {
         }
     }
 
+    /// A name Claude Code may be given with `--name` in a line no shell quotes: letters, digits,
+    /// `.`, `_` and `-`, not starting with a dash, at most 80; `nil` for any other.
+    public static func sessionName(_ name: String?) -> String? {
+        guard let name, (1...80).contains(name.count), !name.hasPrefix("-"), !name.hasPrefix("."),
+              name.unicodeScalars.allSatisfy({ $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "._-".unicodeScalars.contains($0)) })
+        else { return nil }
+        return name
+    }
+
     /// The `claude` line for `start`; `nil` for an id that is not one.
     /// `saysMode` off leaves out a mode Claude Code may not offer (D202); the
     /// bypass flags, older than any Claude Code LampBoard takes, stay.
@@ -263,7 +274,7 @@ public enum NewSession {
         let claude = start.account.map { "test -d \($0.shellPath) && env CLAUDE_CONFIG_DIR=\($0.shellPath) claude" } ?? "claude"
         switch start {
         case .new: return "\(claude) --session-id \(id)" + flag
-        case .resume: return "\(claude) --resume \(id)" + flag
+        case .resume(_, _, _, let name): return "\(claude) --resume \(id)" + (sessionName(name).map { " --name " + $0 } ?? "") + flag
         case .fork(let from, _, _, _):
             let from = from.lowercased()
             guard ModReport.isSessionId(from), from.count == 36, from != id else { return nil }

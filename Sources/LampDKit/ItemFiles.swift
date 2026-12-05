@@ -6,7 +6,7 @@ import CryptoKit
 import Crypto
 #endif
 
-/// The pictures of the items' conversations (docs/10), beside the Registro: a
+/// The pictures and documents of the items' conversations (docs/10), beside the Registro: a
 /// folder an item, `0700`, each file `0600` and named by what it holds. Told by
 /// their first bytes, never by a name; none taken that would leave the disk short.
 public struct ItemFiles: Sendable {
@@ -46,8 +46,10 @@ public struct ItemFiles: Sendable {
     /// Keeps a picture, once however many times it comes.
     public func store(_ data: Data, item: String, name: String) throws -> ItemFile {
         let folder = try folder(item)
-        guard data.count <= ItemFile.maxBytes else { throw Refusal(why: "a picture is at most \(ItemFile.maxBytes / 1024 / 1024) MB") }
-        guard let kind = ItemFile.kind(data) else { throw Refusal(why: "not a PNG, JPEG, GIF, WebP or HEIC picture") }
+        guard data.count <= ItemFile.maxBytes else { throw Refusal(why: "a file is at most \(ItemFile.maxBytes / 1024 / 1024) MB") }
+        guard let kind = ItemFile.file(data, complete: true) else {
+            throw Refusal(why: "not a picture (PNG, JPEG, GIF, WebP, HEIC), a PDF, a ZIP or Office document, or UTF-8 text")
+        }
         if let why = short(data.count) { throw Refusal(why: why) }
         let id = SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined() + "." + kind.ext
         try LampDPaths.makeDirectory(root)
@@ -77,7 +79,7 @@ public struct ItemFiles: Sendable {
                     try? FileManager.default.removeItem(atPath: path + ".\(upload.index - 1)")
                 }
                 taken.append(piece)
-                guard taken.count <= ItemFile.maxBytes else { return refused("a picture is at most \(ItemFile.maxBytes / 1024 / 1024) MB") }
+                guard taken.count <= ItemFile.maxBytes else { return refused("a file is at most \(ItemFile.maxBytes / 1024 / 1024) MB") }
                 guard upload.last else {
                     try AtomicFile.write(taken, to: path + ".\(upload.index)")
                     return ItemPiece(id: upload.id, item: upload.item)
@@ -113,8 +115,9 @@ public struct ItemFiles: Sendable {
             guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
             defer { try? handle.close() }
             let attributes = try? FileManager.default.attributesOfItem(atPath: path)
-            guard let kind = ItemFile.kind(handle.readData(ofLength: 16)) else { return nil }
-            return (ItemFile(id: id, name: id, type: kind.type, bytes: (attributes?[.size] as? NSNumber)?.intValue ?? 0),
+            let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
+            guard let kind = ItemFile.file(handle.readData(ofLength: ItemFile.headBytes), complete: size <= ItemFile.headBytes) else { return nil }
+            return (ItemFile(id: id, name: id, type: kind.type, bytes: size),
                     attributes?[.modificationDate] as? Date ?? .distantPast)
         }
         return found.sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0.id < $1.0.id }.map(\.0)
@@ -122,7 +125,7 @@ public struct ItemFiles: Sendable {
 
     /// A file as a message carries it, when it is here.
     func file(item: String, id: String) -> ItemFile? {
-        guard let data = read(item: item, file: id), let kind = ItemFile.kind(data) else { return nil }
+        guard let data = read(item: item, file: id), let kind = ItemFile.file(data, complete: true) else { return nil }
         return ItemFile(id: id, name: id, type: kind.type, bytes: data.count)
     }
 

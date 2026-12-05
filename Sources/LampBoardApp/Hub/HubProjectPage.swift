@@ -123,7 +123,7 @@ struct HubProjectPage: View {
             // The mock's `.stopbanner` and `.confirm`.
             if stopped { stopBanner }
             if teams.stopAsk == ref { stopConfirm }
-            if teams.addedPaused.contains(ref) {
+            if teams.addedPaused.contains(ref), ChatOpened.anyPaused(teams.team(ref)?.live) {
                 RecNote(tone: .plain, icon: .pause, title: "The new roles are paused", text: "They were added paused, with their recurring work. Recurring work is turned on in Recurring.") {
                     Button("Resume all") { teams.resumeAll(ref) }
                     .buttonStyle(RecButtonStyle(kind: .primary)).accessibilityIdentifier("hub.project.resumeAll")

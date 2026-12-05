@@ -47,6 +47,14 @@ public struct ChatOpened: Codable, Sendable, Equatable {
         return [RoleState.paused.rawValue, RoleState.pausing.rawValue].contains(life) ? role : nil
     }
 
+    /// Whether «The new roles are paused» still says something true of `team`: one of its roles is
+    /// paused, or pausing. A team not heard of yet keeps the note; one whose roles were all resumed,
+    /// one by one or at once, drops it (05/12, item 81: it stayed after «Resume front-desk»).
+    public static func anyPaused(_ team: TeamLive?) -> Bool {
+        guard let team else { return true }
+        return team.roles.contains { [RoleState.paused.rawValue, RoleState.pausing.rawValue].contains($0.life) }
+    }
+
     /// What «Talk» says in place of opening a chat nobody would read, with Resume beside it.
     public static func pausedWords(_ role: String) -> String {
         "\(role) is paused: nothing runs it, so it would not read the chat. Resume it, and it greets you there."

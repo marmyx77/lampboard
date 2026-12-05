@@ -360,6 +360,7 @@ let suites: [TestSuite] = [
     QuotaRowSuite.suite,
     ChatOpenedSuite.suite,
     LiveRoundSuite.suite,
+    Retest96Suite.suite,
 ] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites + SessionRulesSuite.suites + [DependencyWakeSuite.suite] + [TimerPolicySuite.suite] + [QueueOrderSuite.suite] + FolderRulesSuite.suites + FolderTurnSuite.suites
 
 exit(TestRunner.runAndReport(suites, filters: TestRunner.filters(in: Array(CommandLine.arguments.dropFirst()))))

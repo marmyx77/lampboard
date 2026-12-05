@@ -31,9 +31,33 @@ public struct ItemFile: Codable, Sendable, Hashable {
         return nil
     }
 
+    /// How many first bytes `file(_:complete:)` reads to tell a file.
+    public static let headBytes = 4096
+
+    /// What a file kept with an item is, by its first bytes: a picture, or a document a role attaches
+    /// for review — a PDF, a ZIP (Office documents are ZIPs), UTF-8 text (05/12, item 83: `item attach`
+    /// took only pictures, so a chat's review could show no document). A name is never believed;
+    /// `complete` says whether `head` is the whole file, so that text cut in a character still reads.
+    public static func file(_ head: Data, complete: Bool) -> (type: String, ext: String)? {
+        if let picture = kind(head) { return picture }
+        let b = [UInt8](head.prefix(headBytes))
+        if b.starts(with: Array("%PDF-".utf8)) { return ("application/pdf", "pdf") }
+        if b.starts(with: [0x50, 0x4B, 0x03, 0x04]) { return ("application/zip", "zip") }
+        return isText(b, complete: complete) ? ("text/plain", "txt") : nil
+    }
+
+    /// UTF-8 with no control character but tab, line feed, carriage return and form feed; not empty.
+    static func isText(_ b: [UInt8], complete: Bool) -> Bool {
+        guard !b.isEmpty, !b.contains(where: { $0 < 0x20 && ![0x09, 0x0A, 0x0C, 0x0D].contains($0) || $0 == 0x7F }) else { return false }
+        if String(validating: b, as: UTF8.self) != nil { return true }
+        // A head that ends inside a character: the last three bytes may be its start.
+        guard !complete else { return false }
+        return (1...3).contains { cut in b.count > cut && String(validating: b.dropLast(cut), as: UTF8.self) != nil }
+    }
+
     /// A file's id: what it holds, and its extension. Nothing else names a file.
     public static func isId(_ text: String) -> Bool {
-        text.range(of: #"^[0-9a-f]{32}\.(png|jpg|gif|webp|heic)$"#, options: .regularExpression) != nil
+        text.range(of: #"^[0-9a-f]{32}\.(png|jpg|gif|webp|heic|pdf|zip|txt)$"#, options: .regularExpression) != nil
     }
 }
 

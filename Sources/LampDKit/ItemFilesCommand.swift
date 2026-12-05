@@ -1,7 +1,7 @@
 import Foundation
 import LampBoardCore
 
-/// `lampd item attach` and `item file`: a picture put in an item's conversation, and one of its own.
+/// `lampd item attach` and `item file`: a picture or a document put in an item's conversation, and one of its own.
 public enum ItemFilesCommand {
 
     /// Nil when it is another verb.
@@ -16,7 +16,7 @@ public enum ItemFilesCommand {
             } catch { return (Data(), "\(error)") }
         case "file":
             guard let item = o.value("item"), let file = o.value("file"), let data = ItemFiles(paths: paths).read(item: item, file: file) else {
-                return (Data(), "that picture is not kept here")
+                return (Data(), "that file is not kept here")
             }
             return (data, nil)
         default: return nil
