@@ -42,7 +42,7 @@ struct PocketProjectView: View {
             team(project).padding(.bottom, 18)
             PocketHeading(title: "Usage").padding(.bottom, 7)
             usage(project).padding(.bottom, 16)
-            PocketHeading(title: "Recurring").padding(.bottom, 7)
+            PocketHeading(title: "Routines").padding(.bottom, 7)
             routines(project).padding(.bottom, 16)
         }
     }
@@ -57,7 +57,7 @@ struct PocketProjectView: View {
                 goal(project).padding(.bottom, 16)
                 PocketHeading(title: "Usage").padding(.bottom, 7)
                 usage(project).padding(.bottom, 16)
-                PocketHeading(title: "Recurring").padding(.bottom, 7)
+                PocketHeading(title: "Routines").padding(.bottom, 7)
                 routines(project)
             }
         }

@@ -1,13 +1,13 @@
 # Code map
 
-~337,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~337,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  93,776 lines · 647 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,334 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  54,213 lines · 292 files   3619 cases, instantaneous
+  LampBoardCore/  93,814 lines · 648 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,384 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  54,249 lines · 293 files   3622 cases, instantaneous
   LampBoardE2E/    10,123 lines · 39 files   341 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -99,6 +99,11 @@ conversation's menu; what is stored by folder or starts in it is the project's.
 ### `MenuWords.swift` · 80
 Why an entry cannot be chosen now, said in the entry; the questions before a project
 leaves Projects, or a machine or a device is let go.
+
+### `ColumnFootWords.swift` · 34
+The Hub column foot's words: Routines (once «Recurring»), Made and Usage, each with its
+SF Symbol and the identifier the UI tests find, and the away pill's two states.
+`ColumnFootSuite` pins them.
 
 ### `StartMenus.swift` · 67
 What a start menu offers, in one shape wherever a session starts from a menu
@@ -3810,9 +3815,11 @@ back, the first close explained once, and what the menu bar and the lights ask o
 Full screen is left before the Hub is put away: ordered out of its Space, the Space
 would stay, black.
 
-### `HubColumnFoot.swift` · 86
+### `HubColumnFoot.swift` · 136
 The column's foot (the mock's `.colfoot`): «⋯» with the panel's own menu, what keeps
-LampBoard quiet now, and *I'm away*.
+LampBoard quiet now, Routines, Made and Usage as icons named on hover (a soft rounded
+ground under the pointer, Usage red when a cap stopped something), and *I'm away* apart
+on the right as a pill with a moon, filled while away (decided 5/12/2026).
 
 ### `HubSetup.swift` · 317
 Builds the Hub and wires it to the panel, the live view and the Dock.
@@ -4434,7 +4441,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3619 cases
+## `LampBoardTests/` — 3622 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

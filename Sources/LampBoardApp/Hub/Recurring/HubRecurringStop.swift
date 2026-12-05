@@ -5,7 +5,7 @@ import LampBoardCore
 /// on the Mac's link as `MacToNode.stop`, and what the machine says became of
 /// it (`NodeToMac.stopped`). Nothing is drawn as stopped before the machine says so.
 extension HubRecurring {
-    static let stopReason = "Stopped from Recurring work"
+    static let stopReason = "Stopped from Routines"
 
     /// The task whose run goes now; none, and there is nothing to stop yet.
     func liveTask(_ ref: RecurringRef) -> String? { routine(ref)?.live?.item }
