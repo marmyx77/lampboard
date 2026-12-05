@@ -187,5 +187,22 @@ enum MadePageSuite {
             draft.status = ProductState.active.rawValue
             t.expect(arrival.look(item: "v", products: [made("a", minutes: 0), draft]), "made")
         },
+
+        TestCase("Everything made after Remove: what a project taken away made is no longer shown; a machine not heard from keeps all") { t in
+            func row(_ host: String, _ id: String, _ project: String) -> RegistroInboxJSON.RowPayload? {
+                var out = C.row(ItemReview(products: [made(id, minutes: 1)]), id: id, project: project)
+                out?.id = host + "/" + id
+                return out
+            }
+            let rows = [row("box", "a", "shop"), row("box", "b", "prova101b"), row("box", "c", "notes"), row("far", "d", "gone")].compactMap { $0 }
+            let team = TeamLive(project: "shop", folder: "/work/shop", name: "Shop", mode: .org, account: "a", roles: [], at: Date())
+            let projects = ProductGallery.projects(teams: ["box": TeamsWire([team])],
+                                                   kept: [AttachedProject(path: "/work/notes", host: "box", addedAt: Date()),
+                                                          AttachedProject(path: "/work/gone", host: "far", addedAt: Date())])
+            t.expectEqual(projects, ["box": ["shop", "notes"]], "a machine not heard from has no list")
+            t.expectEqual(ProductGallery.kept(rows, projects: projects).map(\.id), ["box/a", "box/c", "far/d"],
+                          "prova101b, taken away from box, made nothing «Made» shows")
+            t.expectEqual(ProductGallery.page(ProductGallery.kept(rows, projects: projects), query()).groups.count, 3)
+        },
     ])
 }

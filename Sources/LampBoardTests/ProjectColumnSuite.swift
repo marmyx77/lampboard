@@ -191,6 +191,16 @@ enum ProjectColumnSuite {
             t.expectEqual(FolderCheck.missing("/elsewhere\n", asked: [root]), [], "only what was asked")
         },
 
+        TestCase("Item 108: a found conversation's folder is asked again each time the search opens, not only every five minutes") { t in
+            let now = Date(), opened = now.addingTimeInterval(-20)
+            t.expect(FolderCheck.due(asked: nil, opened: opened, now: now, every: 300), "never asked")
+            t.expect(FolderCheck.due(asked: now.addingTimeInterval(-60), opened: opened, now: now, every: 300),
+                     "asked before this search opened: its project may have gone to the Trash since")
+            t.expect(!FolderCheck.due(asked: now.addingTimeInterval(-5), opened: opened, now: now, every: 300), "asked in this search: once is enough")
+            t.expect(FolderCheck.due(asked: now.addingTimeInterval(-301), opened: nil, now: now, every: 300), "older than the spacing")
+            t.expect(!FolderCheck.due(asked: now.addingTimeInterval(-60), opened: nil, now: now, every: 300), "not opened: the spacing alone")
+        },
+
         TestCase("A folder kept apart (LampMaster's) is no hidden project: nothing says «1 hidden project» for it") { t in
             let lights = state([session("lm", .idle, path: "/lm"), session("a", .working, path: "/p/a")])
             let options = ColumnOptions(hidden: ["/lm"])

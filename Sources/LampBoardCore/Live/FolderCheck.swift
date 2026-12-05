@@ -25,6 +25,14 @@ public enum FolderCheck {
         output?.split(separator: "\n").contains { $0 == done } == true
     }
 
+    /// Whether a found conversation's folder is asked about again (108): never asked, asked before the
+    /// search was last opened (its project may have gone to the Trash since), or longer ago than `every`.
+    public static func due(asked: Date?, opened: Date?, now: Date, every: TimeInterval) -> Bool {
+        guard let asked else { return true }
+        if let opened, asked < opened { return true }
+        return now.timeIntervalSince(asked) >= every
+    }
+
     /// Of what `script(paths)` printed: the paths that are not folders there.
     public static func missing(_ output: String, asked paths: [String]) -> Set<String> {
         Set(output.split(separator: "\n").map(String.init)).intersection(paths)

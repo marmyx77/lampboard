@@ -73,8 +73,11 @@ final class CommandBarModel: ObservableObject {
     /// The answer only in an open bar: one that arrives after it closed is dropped.
     var shownAnswer: String? { isEditing ? answer : nil }
 
+    /// When the field was last opened: a found conversation's folder is asked again from then (108).
+    private(set) var openedAt: Date?
+
     func focus() {
-        if isEditing { focusTick += 1 } else { isEditing = true }
+        if isEditing { focusTick += 1 } else { isEditing = true; openedAt = Date() }
         onLayoutChange()
     }
 

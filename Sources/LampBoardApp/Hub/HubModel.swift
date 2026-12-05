@@ -583,16 +583,16 @@ final class HubModel: ObservableObject {
     }
 
     /// Of the conversations the search found, the folders their machine says are not there (101): each
-    /// machine asked once for all its folders, a folder at most every `foldersEvery`; a machine that
-    /// does not answer takes nothing away.
-    func goneOf(_ hits: [CommandBar.Found]) async -> Set<String> {
+    /// machine asked once for all its folders, a folder again each time the search opens (108) and else at
+    /// most every `foldersEvery`; a machine that does not answer takes nothing away.
+    func goneOf(_ hits: [CommandBar.Found], opened: Date? = nil) async -> Set<String> {
         let now = Date()
         var byHost: [String: Set<String>] = [:]
         // Only a conversation read from its own machine: one read from the Mac's copy may be another machine's (row 43).
         for hit in hits {
             guard let cwd = hit.cwd, hit.host != nil else { continue }
             let key = ProjectList.key(path: cwd, host: hit.host)
-            if foundGone.contains(key) || foundAsked[key].map({ now.timeIntervalSince($0) < Self.foldersEvery }) == true { continue }
+            if foundGone.contains(key) || !FolderCheck.due(asked: foundAsked[key], opened: opened, now: now, every: Self.foldersEvery) { continue }
             foundAsked[key] = now
             byHost[hit.host!, default: []].insert(cwd)
         }

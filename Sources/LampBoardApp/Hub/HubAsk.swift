@@ -50,7 +50,7 @@ final class HubAskModel: ObservableObject {
         bar.onFound = { [weak model, weak bar] hits in
             guard let model else { return }
             Task { @MainActor in
-                let gone = await model.goneOf(hits)
+                let gone = await model.goneOf(hits, opened: bar?.openedAt)
                 if let bar, !gone.isSubset(of: bar.goneFolders) { bar.goneFolders.formUnion(gone) }
             }
         }
@@ -151,7 +151,7 @@ struct HubAskRow: View {
                     .applying(CGAffineTransform(scaleX: 14 / 16, y: 14 / 16))
                     .stroke(style: StrokeStyle(lineWidth: 1.6 * 14 / 16, lineCap: .round))
                     .frame(width: 14, height: 14)
-                    TextField("", text: Binding(get: { bar.text }, set: { bar.text = $0 }), prompt: Text("Search or ask…").foregroundColor(HubPalette.muted))
+                    TextField("", text: Binding(get: { bar.text }, set: { typed($0) }), prompt: Text("Search or ask…").foregroundColor(HubPalette.muted))
                         .textFieldStyle(.plain).css(12, box: 18.8).padding(.leading, 2).foregroundStyle(HubPalette.ink)
                         .focused($focused)
                         .onSubmit { ask.submit() }
@@ -199,6 +199,13 @@ struct HubAskRow: View {
                 .onChange(of: g.frame(in: .global)) { _, frame in ask.frame = frame }
         })
         .onChange(of: ask.closedOnMove) { _, _ in focused = false }
+    }
+
+    /// What is typed in the field: only the field sets it, so it has the keys. Typed after a message's
+    /// OK gave them back with no new focus, it opens the list again (109).
+    private func typed(_ text: String) {
+        if !bar.isEditing, !text.isEmpty { bar.focus() }
+        bar.text = text
     }
 
     private var results: some View {

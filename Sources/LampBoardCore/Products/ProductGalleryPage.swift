@@ -83,6 +83,26 @@ extension ProductGallery {
         return (page.map(\.group), next)
     }
 
+    /// Of «Made»'s rows (`<machine>/<item>`), those of a project its machine still has: a project taken
+    /// away with Remove leaves its closed items in the History, and «Made» no longer shows what they made
+    /// (decided 5 December 2026). A machine not heard from takes nothing away.
+    public static func kept(_ rows: [RegistroInboxJSON.RowPayload], projects: [String: Set<String>]) -> [RegistroInboxJSON.RowPayload] {
+        rows.filter { row in
+            guard let slash = row.id.firstIndex(of: "/"), let has = projects[String(row.id[..<slash])] else { return true }
+            return has.contains(row.project)
+        }
+    }
+
+    /// Each machine's projects, by the names its `lampd` gives them: its teams', and the folders kept of it.
+    public static func projects(teams: [String: TeamsWire], kept: [AttachedProject]) -> [String: Set<String>] {
+        var out = teams.mapValues { Set($0.teams.map(\.project)) }
+        for project in kept {
+            guard let host = project.host, out[host] != nil else { continue }
+            out[host]?.insert((project.path as NSString).lastPathComponent)
+        }
+        return out
+    }
+
     /// In the starred view, a group starred card by card shows those cards; one starred whole, all (m3).
     static func starredCards(_ group: Group) -> Group {
         let own = group.products.filter { $0.starredAt != nil }

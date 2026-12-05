@@ -37,11 +37,13 @@ struct HubMadeLook: Equatable {
 /// which their machine keeps.
 struct HubMadePage: View {
     @ObservedObject var inbox: HubInboxFeed
+    /// Each machine's projects: what a project taken away made is left out (`ProductGallery.kept`).
+    var projects: [String: Set<String>] = [:]
     var openInbox: () -> Void = {}
     let openItem: (String) -> Void
 
     var body: some View {
-        let rows = InboxList.rows(inbox.inbox)
+        let rows = ProductGallery.kept(InboxList.rows(inbox.inbox), projects: projects)
         let all = ProductGallery(rows)
         let look = inbox.made
         let shown = look.shown(rows)
