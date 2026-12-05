@@ -128,6 +128,23 @@ enum ProjectRemovalSuite {
                                                           at: t0, projects: projects).path, "/home/dev/other", "a move the person made wins")
         },
 
+        // Entry 112 (3.0.102): prova102/gone thrown in the Trash while its session ran stayed a project «gone» in the
+        // column; prova102 was a project there only because a session of its own ran in it, and nobody kept it.
+        TestCase("A subfolder thrown away while its session ran goes under the folder above it that the column shows") { t in
+            let record: [String: Any] = ["pid": 11, "sessionId": "s1", "cwd": "/home/dev/prova102/gone", "trashedFrom": "/home/dev/prova102/gone",
+                                         "activityEpoch": 1_760_000_000, "status": "busy", "kind": "interactive", "entrypoint": "cli"]
+            let data = (try? JSONSerialization.data(withJSONObject: ["sessions": [record]])) ?? Data()
+            guard let sessions = (try? RemoteSessionsDecoder.report(from: data, host: "node", at: t0))?.sessions else { return t.fail("not decoded") }
+            func resolve(projects: [String] = [], homes: [String]) -> String {
+                RemoteWorkspaceResolver.resolve(cwd: "/home/dev/prova102/gone", sessionId: "s1", host: "node", windows: [], sessions: sessions,
+                                                at: t0, projects: projects, homes: homes).path
+            }
+            t.expectEqual(resolve(projects: ["/home/dev"], homes: ["/home/dev/prova102", "/home/dev/prova102/gone", "/home/dev/other"]),
+                          "/home/dev/prova102", "the deepest folder above it, kept or only shown")
+            t.expectEqual(resolve(homes: ["/home/dev/prova102/gone"]), "/home/dev/prova102/gone", "its own folder is no home for it")
+            t.expectEqual(resolve(homes: ["/home/dev/prova1"]), "/home/dev/prova102/gone", "a folder whose name only begins the same is not above it")
+        },
+
         TestCase("The tmux panes a removed project leaves: Claude Code in its folder, below it, or in its copy in the Trash") { t in
             let listing = [
                 "notte\t%1\t/srv/prova-notte\tclaude",
