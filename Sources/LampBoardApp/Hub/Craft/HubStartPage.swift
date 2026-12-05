@@ -33,7 +33,7 @@ struct HubStartPage: View {
     let talk: (String, String) -> Void
 
     init(teams: HubTeams, hosts: [String], kept: NewProject?, interview: HubInterview, gallery: @escaping (NewProject) -> Void, talk: @escaping (String, String) -> Void,
-         done: @escaping (HubProjectRef) -> Void) {
+         done: @escaping (HubProjectRef, _ startConversation: Bool) -> Void) {
         self.teams = teams
         self.interview = interview
         self.talk = talk
