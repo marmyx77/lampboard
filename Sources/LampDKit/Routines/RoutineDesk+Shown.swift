@@ -7,7 +7,10 @@ extension RoutineDesk {
     static let next = 5
 
     public func shown(project: String? = nil, filter: RoutinePayload.Filter? = nil) throws -> RoutinePayload.List {
-        let rows = try list(project: project).map(row).filter { filter?.matches($0) ?? true }
+        // A routine put away with its project, Forget (item 106), leaves Routines: its history stays in the store.
+        let teams = TeamsConfig.load(paths.teamsFile).projects
+        let kept = try list(project: project).filter { $0.state != .archived || teams[$0.project] != nil }
+        let rows = try kept.map(row).filter { filter?.matches($0) ?? true }
         return RoutinePayload.List(isOn: try switchState().isOn, at: now(), routines: rows, offers: try offers(project: project))
     }
 
