@@ -86,8 +86,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     private var returnKey: Any?
-    private var escapeKey: Any?
-    var outsideClick: Any?
+    var escapeKey: Any?, outsideClick: Any?
     /// The files' and the last column's state before the Inbox took the window,
     /// put back exactly when it leaves.
     private var beforeInbox: (files: Bool, last: Bool)?
@@ -537,6 +536,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             model.rowActions?()?.terminateSession(member)
             Alerts.testAnswer = nil
         }
+        // «Remove from Projects…» on a project, and the answer to its question (rows 74–75).
+        if let o = wish["removeProject"] as? [String: Any] { ProjectMenuContext.testRemove(o, model: model) }
         // The panel, by what it draws.
         if let o = wish["panelClick"] as? [String: Any], let on = o["on"] as? String {
             model.deps.panel()?.testClick(on, keys: o["keys"] as? [String] ?? [], clicks: o["clicks"] as? Int ?? 1)

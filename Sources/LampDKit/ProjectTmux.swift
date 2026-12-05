@@ -9,9 +9,19 @@ struct ProjectTmux {
     /// `name<TAB>start folder`, one a line; nil when tmux is not there or has no server.
     var list: () -> String?
     var kill: (String) -> Void
+    /// tmux asked anything else, for the Claude Code left working in the folder (rows 74–75); nothing by default.
+    var run: ([String]) -> String? = { _ in nil }
 
-    static let live = ProjectTmux(list: { tmux(["list-sessions", "-F", "#{session_name}\t#{session_path}"]) },
-                                  kill: { _ = tmux(["kill-session", "-t", "=" + $0]) })
+    static let live = ProjectTmux.server([])
+
+    /// A tmux server of its own, for the checks.
+    static func on(socket: String) -> ProjectTmux { server(["-S", socket]) }
+
+    private static func server(_ socket: [String]) -> ProjectTmux {
+        ProjectTmux(list: { tmux(socket + ["list-sessions", "-F", "#{session_name}\t#{session_path}"]) },
+                    kill: { _ = tmux(socket + ["kill-session", "-t", "=" + $0]) },
+                    run: { tmux(socket + $0) })
+    }
 
     /// The sessions of `folder` in tmux's listing.
     static func of(_ listing: String, folder: String) -> [String] {
@@ -37,7 +47,8 @@ struct ProjectTmux {
     private static func tmux(_ arguments: [String]) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["tmux"] + arguments
+        // `-u`: with no UTF-8 locale (a service's) tmux writes a tab as «_», and no line would parse.
+        process.arguments = ["tmux", "-u"] + arguments
         let out = Pipe()
         process.standardOutput = out
         process.standardError = FileHandle.nullDevice
