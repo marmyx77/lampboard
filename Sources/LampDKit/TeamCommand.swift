@@ -379,16 +379,26 @@ extension TeamCommand {
     /// The project removed from the person's projects, from the Mac (real use, 4 December 2026: it took three gestures
     /// and left the stopped team and its cards): its team stopped and forgotten in teams.json, its open items closed as
     /// put away by the person, and it leaves this machine's list. Its folder and what is in it stay.
-    public static func forget(paths: LampDPaths, project: String, now: Date) -> Output {
+    public static func forget(paths: LampDPaths, project: String, now: Date) -> Output { forget(paths: paths, project: project, now: now, tmux: .live) }
+
+    static func forget(paths: LampDPaths, project: String, now: Date, tmux: ProjectTmux) -> Output {
         do {
             try RegistroSwitches(paths: paths).setStopped(project: project, true)
             let folder = try updateTeams(paths) { $0.projects.removeValue(forKey: project)?.folder }
             let store = RegistroStore(paths: paths)
             let open = store.state().all.filter { ($0.isOpen || $0.isPending) && $0.item.owner.project == project }
-            try store.append(open.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .archived, by: "you")) })
+            // The person's word, from the app: «cleared by you», never «from the command line» (item 59).
+            try store.append(open.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .archived, by: "you, removing \(project)")) })
             let projects = ProjectsStore(paths: paths)
-            for kept in projects.list() where kept.path == folder || (kept.path as NSString).lastPathComponent == project { _ = try projects.detach(kept.path) }
-            return Output(text: "\(project) removed: its team stopped and forgotten, \(open.count) open item\(open.count == 1 ? "" : "s") closed; its folder stays", code: 0)
+            var places = folder.map { [$0] } ?? []
+            for kept in projects.list() where kept.path == folder || (kept.path as NSString).lastPathComponent == project {
+                _ = try projects.detach(kept.path)
+                if !places.contains(kept.path) { places.append(kept.path) }
+            }
+            // Its sessions in tmux go with it (item 58): nothing of it stays alive, asking.
+            let closed = places.flatMap { tmux.close(folder: $0) }
+            let sessions = closed.isEmpty ? "" : ", \(closed.count) session\(closed.count == 1 ? "" : "s") closed"
+            return Output(text: "\(project) removed: its team stopped and forgotten, \(open.count) open item\(open.count == 1 ? "" : "s") closed\(sessions); its folder stays", code: 0)
         } catch {
             return Output(text: "\(error)", code: 1)
         }

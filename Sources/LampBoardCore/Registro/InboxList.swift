@@ -142,7 +142,7 @@ public struct InboxList: Sendable {
     public private(set) var sections: [Section] = []
 
     public init(rows: [Row], pages: [Row] = [], uncarried: Int = 0, blocked: Int = 0, local: [String: InboxLocal] = [:], hides: InboxHides = InboxHides(),
-                looking: Looking, now: Date, calendar: Calendar = .current, pin: OrderPin? = nil) {
+                looking: Looking, now: Date, calendar: Calendar = .current, pin: OrderPin? = nil, steady: Bool = false) {
         self.hides = hides
         // A card of what holds work whose work has a row of its own is drawn on that row (lane 8, D363).
         let ids = Set(rows.map(\.id))
@@ -174,11 +174,12 @@ public struct InboxList: Sendable {
         self.now = now
         self.calendar = calendar
         sections = worked()
-        let fresh = sections.map { OrderPin.Fresh(key: $0.id, rows: $0.rows.map(\.id)) }
+        var fresh = sections.map { OrderPin.Fresh(key: $0.id, rows: $0.rows.map(\.id)) }
         guard let pin else {
             self.pin = .capture(fresh)
             return
         }
+        if steady { (fresh, arrived) = Self.waiting(fresh, drawn: pin, chosen: looking.chosen) }
         // The list does not move under the hand (A-U09).
         let pinned = pin.reconcile(fresh, now: now)
         self.pin = pinned.pin
@@ -192,6 +193,29 @@ public struct InboxList: Sendable {
 
     /// The order drawn, to hold the next one to.
     public private(set) var pin = OrderPin(sections: [])
+
+    /// What came while the pointer was on the list, not drawn yet: «N new» says it, and it takes
+    /// its place once the pointer leaves or the person asks (Mac round, 04/12, item 54).
+    public private(set) var arrived: [String] = []
+
+    /// While the pointer is on the list, only the rows already drawn in their section are drawn:
+    /// one that comes, or comes into another section, waits, so that no row under the pointer
+    /// moves and a click lands on the row it was aimed at. The item shown is never held back.
+    static func waiting(_ fresh: [OrderPin.Fresh], drawn pin: OrderPin, chosen: String?) -> (fresh: [OrderPin.Fresh], arrived: [String]) {
+        var drawn: [String: Set<String>] = [:]
+        for section in pin.sections where section.missingSince == nil {
+            drawn[section.key] = Set(section.rows.filter { $0.missingSince == nil }.map(\.key))
+        }
+        var arrived: [String] = [], kept: [OrderPin.Fresh] = []
+        for section in fresh {
+            let known = drawn[section.key] ?? []
+            let rows = section.rows.filter { known.contains($0) || $0 == chosen }
+            for id in section.rows where !rows.contains(id) && !arrived.contains(id) { arrived.append(id) }
+            // A section all of whose rows wait is not drawn either: its heading would move the rest.
+            if !rows.isEmpty || drawn[section.key] != nil { kept.append(OrderPin.Fresh(key: section.key, rows: rows)) }
+        }
+        return (kept, arrived)
+    }
 
     /// Every row of an Inbox: its sections' and those no section holds.
     public static func rows(_ inbox: RegistroInboxJSON.Payload?) -> [Row] { (inbox?.rows ?? []) + (inbox?.more ?? []) }

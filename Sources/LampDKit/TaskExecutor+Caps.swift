@@ -45,7 +45,7 @@ extension TaskExecutor {
             let toPerson = record.team == nil || record.team?.role == director
             item = RegistroItem(
                 id: "cap-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .blocked,
-                title: "Task \(record.id) is suspended: past its cap", detail: "\(park.reason). lampd task resume --id \(record.id) to go on.",
+                title: "Task \(record.id) is suspended: past its cap", detail: "\(park.reason). \(Self.noAgain)",
                 owner: ItemOwner(project: project, role: record.team?.role), account: account,
                 author: record.team?.role ?? "lampd", source: ItemSource(text: park.reason, via: ItemSource.executor), createdAt: now,
                 identityKey: "\(project):task-cap:\(record.id)", waiting: .budget, gesture: toPerson)

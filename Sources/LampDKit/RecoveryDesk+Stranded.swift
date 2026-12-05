@@ -45,7 +45,7 @@ extension RecoveryDesk {
         guard try actions(tx, "project = ? AND item = ? AND fingerprint = ?", [.text(project), .text(item), .text(fingerprint)]).isEmpty else { return }
         let title = item
         var card = RegistroItem(id: "stranded-\(item)-\(Int(tx.at.timeIntervalSince1970))", kind: .problem, title: "\(role)'s work stopped: \(title)",
-                                detail: "\(item) has nobody to take it on: \(why). lampd will not take it up again by itself; lampd work assign, or lampd task resume, when it can go on.",
+                                detail: "\(item) has nobody to take it on: \(why). lampd will not take it up again by itself: give it to a role when it can go on.",
                                 owner: ItemOwner(project: project, role: role), account: "", author: "lampd",
                                 source: ItemSource(text: why, via: ItemSource.executor), createdAt: tx.at, identityKey: "executor:stranded:\(project)/\(item)")
         card.edition = 1

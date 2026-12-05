@@ -543,6 +543,35 @@ enum InboxDeskSuite {
             t.expectEqual(ids(held(rows.filter { $0.id != "lab/r2" })), ["r0", "r1", "r3", "r4", "r5"])
         },
 
+        TestCase("While the pointer is on the list, what arrives waits: no row under the pointer moves, «N new» counts it, and it comes once the pointer leaves") { t in
+            // Mac round, 04/12 (item 54): a new item came into Decide as the person clicked, and the click opened the row above the one aimed at.
+            let rows = [row("q0", born: 3), row("q1", born: 2)] + (0..<4).map { row("d\($0)", kind: .onlyYou, born: Double(4 + $0)) }
+            var looking = InboxList.Looking()
+            looking.chosen = "lab/q0"
+            let first = InboxList(rows: rows, looking: looking, now: now, calendar: utc, pin: nil)
+            let came = rows + [row("new", born: 0.5)]
+            let free = InboxList(rows: came, looking: looking, now: now, calendar: utc, pin: first.pin)
+            t.expect(ids(free) != ids(first) && ids(free).contains("new"), "with the pointer away it takes its place: \(ids(free))")
+            let hand = InboxList(rows: came, looking: looking, now: now, calendar: utc, pin: first.pin, steady: true)
+            t.expectEqual(ids(hand), ids(first), "under the pointer every row is where it was drawn")
+            t.expectEqual(hand.arrived, ["lab/new"], "and the list knows one is waiting")
+            // A section all of whose rows are new does not push the others down with its heading either.
+            let doing = Array(rows.dropFirst(2))
+            let only = InboxList(rows: doing, looking: InboxList.Looking(), now: now, calendar: utc, pin: nil)
+            let other = InboxList(rows: doing + [row("new", born: 0.5)], looking: InboxList.Looking(), now: now, calendar: utc, pin: only.pin, steady: true)
+            t.expectEqual(other.sections.map(\.id), only.sections.map(\.id), "no new heading under the pointer")
+            t.expectEqual(ids(other), ids(only))
+            // The item shown is never held back, wherever it comes from.
+            var shown = looking
+            shown.chosen = "lab/new"
+            t.expect(ids(InboxList(rows: came, looking: shown, now: now, calendar: utc, pin: first.pin, steady: true)).contains("new"), "the item shown is drawn")
+            // The pointer leaves: it comes, and the rows already drawn keep their order.
+            let after = InboxList(rows: came, looking: looking, now: now + 1, calendar: utc, pin: hand.pin)
+            t.expect(ids(after).contains("new"), "\(ids(after))")
+            t.expectEqual(ids(after).filter { $0 != "new" }, ids(first))
+            t.expectEqual(after.arrived, [])
+        },
+
         TestCase("Five hundred rows, looked at every way, inside a frame") { t in
             let rows = (0..<500).map { (i: Int) -> Row in
                 let kind: ItemKind = i % 3 == 0 ? .onlyYou : .question

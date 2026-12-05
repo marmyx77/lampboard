@@ -14,13 +14,16 @@ final class InboxMachine {
     /// The forms of its items, as it keeps them.
     var requests: [String: RequestFacts] = [:]
     var app: AppUnderTest
+    /// How far its clock is ahead of the wall's: time that passed for its courier, as a test says it.
+    var clock: TimeInterval = 0
+    var now: Date { Date().addingTimeInterval(clock) }
 
     init(_ app: AppUnderTest) { self.app = app }
 
     var state: RegistroState { RegistroState(events: events) }
 
     private var inbox: RegistroInbox {
-        RegistroInbox(state: state, context: .init(now: Date(), heartbeat: Date(), route: { [routes] in routes[$0.item.owner.project] },
+        RegistroInbox(state: state, context: .init(now: now, heartbeat: now, route: { [routes] in routes[$0.item.owner.project] },
                                                    targets: { [targets] in targets[$0] ?? [] }, request: { [requests] in requests[$0.item.id] },
                                                    // It stands for lampd, whose seal it does not keep: a step it is given is sealed.
                                                    proven: { _ in true }))
@@ -59,7 +62,7 @@ final class InboxMachine {
 
     /// What it keeps past its Inbox: put away, expired, stopped.
     var pages: [Any] {
-        let context = RegistroInbox.Context(now: Date(), heartbeat: Date(), route: { [routes] in routes[$0.item.owner.project] })
+        let context = RegistroInbox.Context(now: now, heartbeat: now, route: { [routes] in routes[$0.item.owner.project] })
         let rows = ["archived", "expired", "blocked"].flatMap { DonePage.of(DoneQuery(view: $0), state: state, context: context).rows }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -73,6 +76,7 @@ final class InboxMachine {
 
     func reset() {
         events = []
+        clock = 0
         taken = 0
         requests = [:]
         can = RegistroInboxJSON.can

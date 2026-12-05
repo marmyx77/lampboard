@@ -199,7 +199,7 @@ struct DecisionEffects {
         }
         guard !touched.isEmpty else { throw Refused(why: "nothing of \(effect.item) waits for \(effect.removes.joined(separator: ", "))") }
         var result: [String: Engine.JSON] = ["removed": .array(effect.removes.map(Engine.JSON.string)), "tasks": .array(touched.map(Engine.JSON.string))]
-        if !freed.isEmpty { result["note"] = .string("ready, and not started: lampd task resume --id \(freed.joined(separator: ", "))") }
+        if !freed.isEmpty { result["note"] = .string("ready, and not started: nothing starts \(freed.joined(separator: ", ")) by itself") }
         if !planned.isEmpty { result["note"] = .string("\(planned.joined(separator: ", ")) waits for nothing any more") }
         return .done(result)
     }

@@ -30,9 +30,12 @@ struct RecoveryDesk {
     static func runs(_ tx: StoreTransaction, _ paths: LampDPaths, _ scope: WakeDesk.Scope) throws -> Bool {
         try scope.task != nil || WakeDesk.isDirector(paths, scope) || tx.runsRoles(scope.project)
     }
-    static let notRun = "this team's roles do not start by themselves (lampd team roles on)"
-    /// The same, with the command whole.
-    static func notRun(_ project: String) -> String { "this team's roles do not start by themselves: lampd team roles on --project \(project)" }
+    /// The gesture that turns a team's roles on, named as the person finds it: product text names
+    /// no command (real use, 4 December 2026, item 64).
+    static let rolesSwitch = "«Roles start by themselves» on its team's page"
+    static let notRun = "this team's roles do not start by themselves (\(rolesSwitch) turns them on)"
+    /// The same, said of one project.
+    static func notRun(_ project: String) -> String { "this team's roles do not start by themselves: \(rolesSwitch) turns them on" }
 
     // MARK: actions
 

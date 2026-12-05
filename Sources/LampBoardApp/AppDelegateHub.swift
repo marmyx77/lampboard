@@ -19,7 +19,9 @@ extension AppDelegate {
                 return true
             },
             isConnected: { [weak fleet] host in HubTestNode.reachable(host, healthy: fleet?.lampdHealthy) },
-            expects: { [weak fleet] in fleet?.lampdHealthy.isEmpty == false })
+            // A link still connecting is expected too: the Inbox reads, it does not say nothing comes (item 45).
+            expects: { [weak fleet] in fleet?.lampdHealthy.isEmpty == false || fleet?.connecting.isEmpty == false },
+            connecting: { [weak fleet] in fleet?.connecting ?? [] })
         guard AppConfig.isUsingHomeOverride else { return link }
         let machine = HubInboxTestMachine.shared, host = HubInboxTestMachine.host
         let file = AppConfig.homeDirectory.appendingPathComponent(".lampboard/test-inbox.json")
@@ -36,8 +38,9 @@ extension AppDelegate {
         link.pages = link.pages.merge(with: machine.pages).eraseToAnyPublisher()
         link.pieces = link.pieces.merge(with: machine.pieces).eraseToAnyPublisher()
         link.send = { line, to in to == host ? machine.take(line) : send(line, to) }
-        let expects = link.expects
+        let expects = link.expects, connecting = link.connecting
         link.expects = { machine.isReading || expects() }
+        link.connecting = { machine.isConnecting ? connecting().union([host]) : connecting() }
         link.isConnected = { $0 == host ? machine.isOnline : isConnected($0) }
         return link
     }

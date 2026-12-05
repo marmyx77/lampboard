@@ -83,7 +83,7 @@ extension WorkCommand {
             if !caps.isEmpty { said += "; at most \(caps.joined(separator: " and ")) a UTC day, whatever wakes it" }
             // A role lampd does not run by itself has a clock that does not ring: said, so that it is no surprise.
             if try !tx.runsByItself(paths, scope) {
-                said += ", once its team's roles start by themselves (lampd team roles on --project \(scope.project)): they do not yet"
+                said += ", once its team's roles start by themselves (\(RecoveryDesk.rolesSwitch)): they do not yet"
             }
             return said
         }

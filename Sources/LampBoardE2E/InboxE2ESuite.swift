@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import LampBoardCore
 import TestKit
@@ -135,6 +136,80 @@ enum InboxE2ESuite {
                 machine.resolve("feed", "It was decided: the alarm is gone.")
                 a.expect(wait(4) { title().hasPrefix("Done at") }, box())
                 a.expectEqual(tabs()[1], "Waiting 2", "no red any more")
+            },
+
+            TestCase("item 54: with the pointer on the list a new item moves no row, «1 new» says it, and it comes when the pointer leaves") { a in
+                guard fresh(a) else { return }
+                let before = machine.list("list")
+                machine.press(["pointer": true])
+                machine.add(InboxFixture.item("late", .question, "shop", "A new question, as the person clicks", "It came in Decide.") {
+                    $0.options = InboxFixture.options([("y", "Yes", "")])
+                })
+                machine.say()
+                a.expect(wait(4) { (machine.page["arrived"] as? [String]) == ["test/late"] }, "\(machine.page["arrived"] ?? "-")")
+                a.expectEqual(machine.list("list"), before, "every row where it was drawn")
+                machine.press(["pointer": false])
+                a.expect(wait(4) { machine.list("list").contains("test/late") }, "\(machine.list("list"))")
+                a.expectEqual(machine.page["arrived"] as? [String], [])
+                a.expectEqual(machine.list("list").filter { $0 != "test/late" }, before, "the others keep their order")
+                // Pressed, «N new» lets it in with the pointer still there.
+                machine.press(["pointer": true])
+                machine.add(InboxFixture.item("later", .question, "shop", "Another one", "Also in Decide."))
+                machine.say()
+                a.expect(wait(4) { (machine.page["arrived"] as? [String]) == ["test/later"] }, "\(machine.page["arrived"] ?? "-")")
+                machine.press(["letIn": true])
+                a.expect(machine.list("list").contains("test/later"), "\(machine.list("list"))")
+                machine.press(["pointer": false])
+            },
+
+            TestCase("item 45: a link connecting says so, grey, never «has not answered»; the column keeps its count") { a in
+                guard fresh(a) else { return }
+                a.expect(machine.page["beat"] is NSNull, "\(machine.page["beat"] ?? "-")")
+                machine.press(["connecting": true])
+                a.expect(wait(4) { machine.text("beat") == "Connecting to lampd…" }, "\(machine.page["beat"] ?? "-")")
+                a.expectEqual(machine.page["connecting"] as? Bool, true)
+                a.expect(!machine.text("columnLine").hasPrefix("Can't check"), machine.text("columnLine"))
+                a.expectEqual(machine.text("columnLine"), machine.text("column"), "the column says what is there, not that it can't check")
+                // Not reached while it connects: not said «does not answer» either.
+                machine.press(["offline": true])
+                a.expectEqual(machine.list("silent"), [], "connecting is not silent")
+                machine.press(["connecting": false])
+                a.expect(wait(4) { machine.page["beat"] is NSNull }, "\(machine.page["beat"] ?? "-")")
+                a.expectEqual(machine.list("silent"), ["test"], "past it, a machine not reached does not answer")
+                machine.press(["offline": false])
+            },
+
+            TestCase("row 27: words to a question that found nobody to take them did not arrive; «Say it there» copies them, and says to paste them there") { a in
+                guard fresh(a) else { return }
+                choose("spend")
+                let words = "Cap it at 50 $, and tell me before the next cycle."
+                machine.press(["write": words, "send": true])
+                press("sendNow", a)
+                let sent = machine.receive()
+                a.expectEqual(sent.map(\.verb), [.say])
+                a.expectEqual(sent.first?.text, words)
+                // Its courier tries, and the conversation takes none of it: refused each time.
+                guard let message = machine.state["spend"]?.lastWord?.message.id else { return a.fail("the machine kept no word") }
+                for _ in 0..<RegistroState.AnswerDelivery.maxFailures {
+                    machine.append(RegistroEvent(at: Date(), .carried(item: "spend", message: message, session: "s", outcome: .failed, detail: "the conversation did not take it")))
+                }
+                machine.say()
+                Thread.sleep(forTimeInterval: 1)
+                choose("spend")
+                a.expect(title() != "Your message did not arrive", "within its patience it is still on its way: \(box())")
+                // Its patience passes with nobody to take it: it did not arrive.
+                machine.clock = ItemDelivery.patience + 60
+                machine.say()
+                machine.press(["view": "waiting"])
+                choose("spend")
+                a.expect(wait(4) { title() == "Your message did not arrive" }, box())
+                a.expect(machine.list("sections").first?.hasPrefix("Did not arrive · 2") == true, "with the one the fixture has: \(machine.list("sections"))")
+                a.expect(box().contains("Say it there"), box())
+                press("open", a)
+                a.expect((machine.page["went"] as? [String])?.contains("copy " + words) == true, "\(machine.page["went"] ?? "-")")
+                a.expect((machine.page["sent"] as? String)?.contains("Copied what did not arrive: paste it in the conversation (⌘V) and send it there.") == true,
+                         "\(machine.page["sent"] ?? "-")")
+                // Under the fake home the copy is recorded, not written: the person's own pasteboard is never touched by a test.
             },
 
             TestCase("steps: a tick, Copy, a check that says not yet, an agent that does one, a check that agrees") { a in

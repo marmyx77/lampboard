@@ -26,6 +26,16 @@ extension HubInboxFeed {
     /// A machine is known and its first Inbox has not come.
     var isReading: Bool { inbox == nil && link.expects() }
 
+    /// A machine's link is connecting — launched, or quiet a moment ago — and nothing says it
+    /// can't check: the Inbox says it is connecting, never «has not answered» (item 45).
+    var connecting: Bool { inbox?.cantCheck != true && !link.connecting().isEmpty }
+
+    /// The line over the list: that it can't check, in red; that it is connecting; or nothing.
+    var beatLine: (text: String?, bad: Bool) {
+        if let inbox, inbox.cantCheck { return (ItemWords(now: Date()).beat(inbox, sessions: nil), true) }
+        return connecting ? (HubInboxText.connecting, false) : (nil, false)
+    }
+
     // MARK: - How it is looked at
 
     /// Changed, and remembered on this Mac.

@@ -266,7 +266,7 @@ enum RunHealSuite {
             var items = open(p, "executor:failed:")
             t.expectEqual(items.map(\.item.identityKey), ["executor:failed:f1"])
             t.expectEqual(items.first?.item.title, "Task f1 failed: the provider is busy or limiting")
-            t.expect(items.first?.item.detail?.contains("cause transient_upstream") == true && items.first?.item.detail?.contains("lampd task resume --id f1") == true,
+            t.expect(items.first?.item.detail?.contains("cause transient_upstream") == true && items.first?.item.detail?.contains("lampd ") == false,
                      items.first?.item.detail ?? "")
             t.expectEqual(items.first?.item.kind, .problem)
             exec(p, ex, id: "f2", "exit 3")

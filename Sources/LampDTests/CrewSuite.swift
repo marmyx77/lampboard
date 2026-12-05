@@ -286,7 +286,7 @@ enum CrewSuite {
             t.expectEqual(CrewSuite.ask(c, .init(.discard, project: "shop", role: "ceo", wake: message.wake))?.ok, false, "once")
             // G1: a role of a team lampd runs keeps it, held, until its team's roles start.
             let kept = CrewSuite.ask(c, .init(.give, project: "shop", role: "cto", text: "Anything"))
-            t.expect(kept?.ok == true && (kept?.words ?? "").contains("lampd team roles on"), kept?.words ?? "")
+            t.expect(kept?.ok == true && (kept?.words ?? "").contains("«Roles start by themselves»"), kept?.words ?? "")
             t.expectEqual(page(c, "cto")?.messages.count, 1, "kept for when roles start")
         },
         with("a wake asked under STOP waits, and says why it waits") { t, c in

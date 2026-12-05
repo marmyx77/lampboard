@@ -23,9 +23,9 @@ extension TaskExecutor {
             guard let known else { return nil }
             switch known.status {
             case .unknown:
-                return "\(spec.id): its last start or run was cut short; it is never started again by itself: lampd task resume --id \(spec.id)"
-            case .deferred: return "\(spec.id) waits on \(known.waitingOn.joined(separator: ", ")): lampd task resume --id \(spec.id)"
-            case .suspended: return "\(spec.id) is suspended (\(known.reason ?? "a cap")): lampd task resume --id \(spec.id)"
+                return "\(spec.id): its last start or run was cut short; it is never started again by itself: only the person starts it again"
+            case .deferred: return "\(spec.id) waits on \(known.waitingOn.joined(separator: ", ")): only the person starts it again"
+            case .suspended: return "\(spec.id) is suspended (\(known.reason ?? "a cap")): only the person starts it again"
             // Dropped on the person's word: never started again, by anybody (D346, «Drop it»).
             case .dropped: return Self.droppedWords(spec.id)
             case .ready, .done, .failed: return nil

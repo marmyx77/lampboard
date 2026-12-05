@@ -88,6 +88,9 @@ public struct RegistroInbox: Sendable {
         public var watch: @Sendable (RegistroState.Entry) -> (role: String, words: String?)? = { _ in nil }
         /// The first conversation an item is, by its task, while it waits on the person (J2).
         public var interview: @Sendable (RegistroState.Entry) -> String? = { _ in nil }
+        /// Why the work on an item was refused at its start, as lampd's ledger says it («… is not a
+        /// folder here»), or nil: its words then wait on nobody who can read them (item 55).
+        public var held: @Sendable (RegistroState.Entry) -> String? = { _ in nil }
 
         public init(now: Date, heartbeat: Date?, directorsDown: Set<String> = [], runs: Set<String> = [], stopped: Bool = false, language: String? = nil,
                     route: @escaping @Sendable (RegistroState.Entry) -> ItemRoute? = { _ in nil },
@@ -236,7 +239,7 @@ public struct RegistroInbox: Sendable {
         let trip = ItemTrip.of(entry, route: route, now: context.now)
         let asked = context.request(entry).flatMap { Engine.RequestKind(rawValue: $0.kind) }
         row.place = ItemPlace.of(entry, trip: trip, inHand: route?.kind == .live, withAgent: entry.isOpen && context.withAgent(entry),
-                                 historical: asked.map { RequestStanding.isHistorical(entry, kind: $0) } ?? false, now: context.now)
+                                 historical: asked.map { RequestStanding.isHistorical(entry, kind: $0) } ?? false, held: context.held(entry) != nil, now: context.now)
         row.facts = ItemFacts.of(entry, row: row, context, route: route, trip: trip)
         // Who it is in front of, and why (A-A07); a card's words, short (A-A26).
         let project = entry.item.owner.project
