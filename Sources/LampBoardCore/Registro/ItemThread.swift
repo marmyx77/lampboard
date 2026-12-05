@@ -49,10 +49,10 @@ public struct ItemFile: Codable, Sendable, Hashable {
     /// UTF-8 with no control character but tab, line feed, carriage return and form feed; not empty.
     static func isText(_ b: [UInt8], complete: Bool) -> Bool {
         guard !b.isEmpty, !b.contains(where: { $0 < 0x20 && ![0x09, 0x0A, 0x0C, 0x0D].contains($0) || $0 == 0x7F }) else { return false }
-        if String(validating: b, as: UTF8.self) != nil { return true }
+        if String(bytes: b, encoding: .utf8) != nil { return true }
         // A head that ends inside a character: the last three bytes may be its start.
         guard !complete else { return false }
-        return (1...3).contains { cut in b.count > cut && String(validating: b.dropLast(cut), as: UTF8.self) != nil }
+        return (1...3).contains { cut in b.count > cut && String(bytes: b.dropLast(cut), encoding: .utf8) != nil }
     }
 
     /// A file's id: what it holds, and its extension. Nothing else names a file.
