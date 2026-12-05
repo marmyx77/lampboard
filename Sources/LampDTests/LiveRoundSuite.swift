@@ -2,7 +2,7 @@ import Foundation
 @testable import LampDKit
 import TestKit
 
-/// The Mac round of 5 December 2026 (rows 67, 69): what lampd showed the Mac after an install,
+/// The Mac round of 5 December 2026 (rows 67, 69, 70): what lampd showed the Mac after an install,
 /// and how it named a role's conversation, on the machine as it runs.
 enum LiveRoundSuite {
 
@@ -64,6 +64,20 @@ enum LiveRoundSuite {
             t.expectEqual(ReadyTeamChatSuite.route(p, "desk").map { "\($0.kind) \($0.name)" }, "wake front-desk")
             let said = ItemReach.context(paths: p, state: state, now: ReadyTeamChatSuite.t0 + 2, heartbeat: nil).route(entry)
             t.expectEqual(said?.asksTrust, true, "«Start it now» would sit on the question: the Mac must say so")
+        },
+
+        TestCase("Row 70: the welcome tells the role how its greeting reaches the chat, not only that it should") { t in
+            let p = ReadyTeamChatSuite.frontDesk()
+            defer { F.remove(p) }
+            t.expectEqual(ReadyTeamChatSuite.chat(p, "desk", ["--welcome"], at: 1).code, 0)
+            let item = ChatDesk.item("desk")
+            let why = FirstTaskWakesSuite.wakes(p, item: item).compactMap { wake -> String? in
+                guard case .object(let fields)? = wake.payload, case .string(let text)? = fields["why"] else { return nil }
+                return text
+            }
+            t.expectEqual(why.count, 1, "\(why)")
+            // Live, front-desk greeted in its terminal: nothing on the chat's item, nothing in the Inbox.
+            t.expect(why.first?.contains("lampd item say --item \(item) --text") == true, why.first ?? "no welcome")
         },
 
         TestCase("Row 69: a role's conversation running under the name its terminal gave it is still said by the role") { t in
