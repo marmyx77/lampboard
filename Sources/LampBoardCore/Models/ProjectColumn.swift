@@ -76,6 +76,8 @@ public enum ProjectColumn {
         /// The hidden ones, with a session and without.
         public let hiddenRows: [ColumnRow]
         public let hiddenEmpty: [ProjectList.Entry]
+        /// The hidden ones with a session, as the zone «Hidden» draws them once opened (`HiddenZone`).
+        public var hiddenGroups: [Group] = []
         /// How many conversations the filter folds that would have a line without it.
         public let filteredOut: Int
         /// Teams a machine still keeps for a project that is not in the column (`loose`).
@@ -140,6 +142,7 @@ public enum ProjectColumn {
                         filteredOut: options.onlyWaiting
                             ? groups.flatMap(\.folded).filter { !isSilent($0.session) }.count : 0)
         list.standing = checked.filter(stands)
+        list.hiddenGroups = list.hiddenRows.map { group($0, isOpen: expanded.contains($0.id), directors: directors, onlyWaiting: options.onlyWaiting) }
         list.checking = asking
         return list
     }

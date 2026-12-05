@@ -233,7 +233,7 @@ public enum Menus {
         if state.canEnd { entries.append(.item(.endSession, named("End session…", "End %@…", state))) }
         entries.append(.divider)
         entries.append(.item(.rename, state.alias == nil ? "Rename…" : "Rename… (“\(state.folder)” underneath)"))
-        entries.append(.item(.hide, "Hide", checked: state.isHidden))
+        entries.append(.item(.hide, state.isHidden ? ActionName.show.label : ActionName.hide.label))
         entries.append(.submenu("Quiet", quietEntries(state)))
         entries.append(.submenu("More", moreEntries(state)))
         return entries
