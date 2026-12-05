@@ -26,6 +26,8 @@ struct HubMockContext {
     /// The name the person gave a folder.
     var name: (ProjectList.Entry) -> String
     var showHidden: ([ProjectList.Entry]) -> Void
+    /// «Forget» on a team whose project is in no line (item 57): forgotten on its machine.
+    var forget: (ProjectColumn.LooseTeam) -> Void = { _ in }
 }
 
 private struct HubMockKey: EnvironmentKey {
@@ -107,6 +109,10 @@ struct HubColumnList: View {
                 HubHeading(ref: entry.ref, name: context.name(entry), group: nil, context: context, actions: actions, now: now).equatable()
                     .padding(.bottom, 3)
             }
+            // A machine not asked yet, as at launch: one line, not a heading for each of its folders (item 45).
+            if !list.checking.isEmpty { HubCheckingRow(entries: list.checking) }
+            // A team its machine keeps for a project no longer here: forgotten from the app, not a terminal (item 57).
+            ForEach(list.loose) { loose in HubLooseTeamRow(loose: loose) { context.forget(loose) } }
             if let filterNote { filterNote }
             if list.hiddenCount > 0 {
                 HubMockHiddenRow(list: list, context: context, actions: actions, reveal: reveal)
@@ -272,6 +278,30 @@ struct HubListDrop: DropDelegate {
     }
 }
 
+/// The projects of machines not asked yet: being checked, then each where it belongs (item 45).
+struct HubCheckingRow: View {
+    let entries: [ProjectList.Entry]
+
+    static func text(_ entries: [ProjectList.Entry]) -> String {
+        var hosts: [String] = []
+        for entry in entries { if let host = entry.host, !hosts.contains(host) { hosts.append(host) } }
+        return "Checking \(hosts.joined(separator: " and "))… · \(entries.count)"
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.mini).scaleEffect(0.8).frame(width: 11, height: 11)
+            Text(Self.text(entries)).css(11.5)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(HubPalette.faint)
+        .padding(.leading, 4).padding(.trailing, 8).padding(.vertical, 6)
+        .tooltip("Their machine has not answered yet since LampBoard started: each project takes its place once it does.")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.text(entries)).accessibilityIdentifier("hub.column.checking")
+    }
+}
+
 /// `.nosess`: how many projects have no living session; a click lists them.
 struct HubNoSessionRow: View {
     let count: Int
@@ -348,5 +378,26 @@ struct HubMockHiddenRow: View {
 
     private func show() {
         if !list.hiddenRows.isEmpty { reveal() } else { context.showHidden(list.hiddenEmpty) }
+    }
+}
+
+/// A team its machine keeps for a project that is in no line of the column: what it is, and «Forget».
+struct HubLooseTeamRow: View {
+    let loose: ProjectColumn.LooseTeam
+    let forget: () -> Void
+
+    static func text(_ loose: ProjectColumn.LooseTeam) -> String { "Team of \(loose.project) on \(loose.host), not in Projects" }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(Self.text(loose)).css(11.5).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+            Button("Forget", action: forget).buttonStyle(.borderless).font(.system(size: 11.5))
+                .tooltip("Stops its team on \(loose.host) and forgets it there, with its open items. Its folder stays.")
+                .accessibilityIdentifier("hub.column.loose.forget")
+        }
+        .foregroundStyle(HubPalette.faint)
+        .padding(.leading, 4).padding(.trailing, 8).padding(.vertical, 4)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("hub.column.loose")
     }
 }

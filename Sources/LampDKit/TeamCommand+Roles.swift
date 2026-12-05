@@ -27,10 +27,10 @@ extension TeamCommand {
         let config = LampDConfig.load(paths.configFile).config
         let on = TeamWaker.runsRoles(paths, project: project)
         guard config.registro, config.executor, config.teams.contains(project) else {
-            return "\(project): lampd's engine does not run it (lampd team roles on --project \(project) turns it on)"
+            return "\(project): lampd's engine does not run it yet (\(RecoveryDesk.rolesSwitch) turns it on)"
         }
         return on ? "\(project): every role starts by itself, on its clock, the work given to it, a comment, an answer"
-            : "\(project): its director alone starts by itself; the other roles' wakes wait (lampd team roles on --project \(project))"
+            : "\(project): its director alone starts by itself; the other roles' wakes wait (\(RecoveryDesk.rolesSwitch) turns them on)"
     }
 }
 

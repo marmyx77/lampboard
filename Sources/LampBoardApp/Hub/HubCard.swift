@@ -14,7 +14,7 @@ struct HubCard: View {
             if let refused = desk.refused[item.row.id] { box(card.note(refused)) }
             if let kept { keptBox(kept) }
             if feed.isCardDrawn(item, card) {
-                if card.body != .unreadable, let about = card.about { HubCardAbout(feed: feed, about: about) }
+                if card.body != .unreadable, let about = card.about { HubCardAbout(feed: feed, about: about, host: HubInboxFeed.split(item.row.id)?.host) }
                 ForEach(Array(card.notes.enumerated()), id: \.offset) { _, note in box(note) }
                 if card.body == .unreadable { unreadable }
                 else if !card.isSetAside || card.draft.answering == true { content(card).disabled(!card.isOpen) }

@@ -35,6 +35,7 @@ extension HubInboxFeed {
             "asked": HubInboxTestMachine.shared.asked.map { "\($0.view ?? "done") \($0.by ?? "all") \($0.query ?? "")" },
             "uploads": HubInboxTestMachine.shared.uploads.count, "pictures": files.shown.count,
             "made": madeReport, "lines": HubInboxTestMachine.shared.lines, "seen": HubInboxTestMachine.shared.seen,
+            "arrived": list.arrived, "connecting": connecting, "beat": beatLine.text.map { $0 as Any } ?? NSNull(), "columnLine": HubInboxText.columnLine(self).text,
         ]
         guard let item else { return out }
         let goes = item.goes
@@ -138,7 +139,7 @@ extension HubInboxFeed {
     /// `{"view": "todo"}`, `{"only": project}`, `{"key": k}`, `{"write": words}`,
     /// `{"send": true}`, `{"search": words}`, `{"by": who}`, `{"fold": true}`,
     /// `{"attach": [paths], "slot": n}`, `{"details": true}`; and what its machine does:
-    /// `{"payload": {…}}`, `{"offline": true}`, `{"refuse": {…}}`.
+    /// `{"payload": {…}}`, `{"offline": true}`, `{"connecting": true}`, `{"refuse": {…}}`; and `{"pointer": true}`, `{"letIn": true}`.
     func applyTest(_ wish: [String: Any]) -> Bool {
         let machine = HubInboxTestMachine.shared
         if let look = wish["made"] as? [String: Any] { madeTest(look) }
@@ -154,6 +155,10 @@ extension HubInboxFeed {
             objectWillChange.send()
         }
         if let offline = wish["offline"] as? Bool { machine.isOnline = !offline; refresh() }
+        if let connecting = wish["connecting"] as? Bool { machine.isConnecting = connecting; refresh(); objectWillChange.send() }
+        // The pointer over the list, or gone from it; «N new» pressed (item 54).
+        if let on = wish["pointer"] as? Bool { pointer(onList: on) }
+        if wish["letIn"] as? Bool == true { letIn() }
         if let real = wish["choosing"] as? Bool { machine.choosesForReal = real }
         if let why = wish["refusePictures"] as? String { machine.refusesPictures = why.isEmpty ? nil : why }
         if let refusal = wish["refuse"] as? [String: String], let item = refusal["item"], let why = refusal["why"] {

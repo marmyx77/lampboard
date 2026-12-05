@@ -274,7 +274,7 @@ extension BudgetBook {
             // Tried enough: the person is told, once, and how to go on.
             let x = try tx.get(Engine.Execution.self, row.execution)
             let item = RegistroItem(id: "budget-start-\(row.id)", kind: .problem, title: "Task \(row.execution) could not be started after its cap was raised",
-                                    detail: "Tried \(Self.starts) times: \(why). lampd task resume --id \(row.execution) to try again.",
+                                    detail: "Tried \(Self.starts) times: \(why). \(TaskExecutor.noAgain)",
                                     owner: ItemOwner(project: x?.project ?? "", role: x?.role), account: x.map { TaskExecutor.accountKey($0.spec) } ?? "",
                                     author: "lampd", source: ItemSource(text: why, via: "executor"), createdAt: tx.at, identityKey: "budget:start:\(row.execution)")
             try tx.post(RegistroEvent(at: tx.at, .created(item)))

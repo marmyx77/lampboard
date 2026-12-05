@@ -34,7 +34,7 @@ extension InboxItem {
 
     // theirs: ui/src/components/task-chat/RichWorkProductCard.tsx#RichWorkProductCard at dadbc495
     /// What the item made, newest last as it was made; drafts too, said as drafts.
-    public var products: [ProductLine] { (facts?.review?.products ?? []).map(Self.line) }
+    public var products: [ProductLine] { ItemReview.shown(facts?.review?.products ?? []).map(Self.line) }
 
     /// One product's card, wherever it is drawn: on its item, or in «Made».
     public static func line(_ product: ItemReview.Product) -> ProductLine {

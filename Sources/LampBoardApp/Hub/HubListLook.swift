@@ -163,8 +163,11 @@ struct HubListState: View {
 }
 
 extension HubInboxFeed {
-    /// The machines of these items that do not answer now.
-    var silent: [String] { machines.keys.sorted().filter { !link.isConnected($0) } }
+    /// The machines of these items that do not answer now: one still connecting is not said silent (item 45).
+    var silent: [String] {
+        let connecting = link.connecting()
+        return machines.keys.sorted().filter { !link.isConnected($0) && !connecting.contains($0) }
+    }
 }
 
 /// The mock's `.skel`: the first Inbox has not come yet.

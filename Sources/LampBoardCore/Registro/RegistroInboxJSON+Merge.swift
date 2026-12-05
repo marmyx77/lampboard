@@ -89,3 +89,33 @@ extension RegistroInboxJSON {
                        language: languages.count == 1 ? languages.first : nil, tidy: tidies.count == 1 ? tidies.first : nil)
     }
 }
+
+/// How a machine's `lampd` is heard on its link, as the Inbox says it (Mac round, 04/12, item 45):
+/// a link that has not spoken yet since launch, or went quiet a moment ago, is connecting — not an
+/// Inbox that cannot check. Only one quiet past `grace` says it can't.
+public struct LinkHearing: Equatable, Sendable {
+
+    public enum State: Equatable, Sendable { case heard, connecting, silent }
+
+    /// How long a link is given to speak, or to speak again: a tunnel that moves to its port at
+    /// launch, or comes back from a moment off the network, answers well within it.
+    public static let grace: TimeInterval = 60
+
+    /// Since when nothing healthy was heard; nil while it is.
+    public private(set) var quietSince: Date?
+
+    /// The link was started: nothing heard yet.
+    public init(startedAt: Date) { quietSince = startedAt }
+
+    public mutating func heard(_ healthy: Bool, at: Date) {
+        if healthy { quietSince = nil } else if quietSince == nil { quietSince = at }
+    }
+
+    public func state(now: Date) -> State {
+        guard let quietSince else { return .heard }
+        return now.timeIntervalSince(quietSince) < Self.grace ? .connecting : .silent
+    }
+
+    /// When it stops connecting and turns silent, unless it is heard first.
+    public var silentAt: Date? { quietSince.map { $0.addingTimeInterval(Self.grace) } }
+}

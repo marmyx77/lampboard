@@ -108,6 +108,26 @@ enum ReviewCardSuite {
             t.expectEqual(lines.map { $0.link?.absoluteString }, ["https://example.com/notes", nil, nil])
             t.expectEqual(lines.first?.label, "MD")
         },
+        TestCase("Item 60: one file made again by later runs is one line on its card, its latest; two files are two") { t in
+            func file(_ id: String, _ status: ProductState, _ path: String, minutes: Double) -> ItemReview.Product {
+                var p = product(id, status, title: (path as NSString).lastPathComponent, url: nil, minutes: minutes)
+                p.folder = "/srv/prova"
+                p.path = path
+                return p
+            }
+            let review = ItemReview(work: "done", role: "engineer", products: [
+                file("p1", .active, "/srv/prova/SALUTO.md", minutes: 1), file("p2", .draft, "/srv/prova/docs/proposta.md", minutes: 2),
+                file("p3", .draft, "/srv/prova/SALUTO.md", minutes: 3), file("p4", .active, "/srv/prova/docs/proposta.md", minutes: 4),
+                file("p5", .active, "/srv/prova/SALUTO.md", minutes: 5),
+            ])
+            guard let lines = item(row(review))?.products else { return t.fail("no item") }
+            t.expectEqual(lines.map(\.title), ["proposta.md", "SALUTO.md"], "each file once, where its latest stands")
+            t.expectEqual(lines.map(\.id), ["p4", "p5"])
+            t.expectEqual(lines.map(\.status), ["Active", "Active"])
+            t.expectEqual(ItemReview.shown([product("a", .active, minutes: 2), product("b", .draft, url: "https://example.com/other", minutes: 1)]).map(\.id), ["a", "b"],
+                          "two pages are two")
+        },
+
         TestCase("a document's title is no file name: «Release notes 2.4» is drawn MD, not «4»") { t in
             var row = Engine.Product(id: "p1", item: "q", project: "exit", type: .document, provider: "agent", title: "Release notes 2.4", at: R.at(0))
             t.expectEqual(ItemReview.Product(row).label, "MD")

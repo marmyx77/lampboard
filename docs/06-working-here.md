@@ -29,6 +29,7 @@ permission. It has already cost one wasted diagnosis.
 ./Scripts/run-remote.sh                 # the current branch, on the test Mac
 ./Scripts/run-remote.sh fix/x Allowance # a branch, with a filter for test.sh
 ./Scripts/run-remote.sh --clean fix/x   # remove that branch's worktree there
+LAMPBOARD_BITE=only ./Scripts/run-remote.sh fix/x   # bite.sh alone, its own three hours
 ```
 
 The machine you work on is not where the gate should run: a full run builds the
@@ -46,8 +47,8 @@ remote named `hub` pointing at that repository, and nothing else from this one.
 ## The two suites
 
 ```bash
-swift run LampBoardTests              # 3619 cases, instantaneous
-swift run LampBoardE2E                # 341 cases, about a minute
+swift run LampBoardTests              # 3625 cases, instantaneous
+swift run LampBoardE2E                # 345 cases, about a minute
 swift run LampBoardTests "Subagents"  # filter by suite or by case
 ```
 
@@ -91,7 +92,7 @@ things, not two: ✓ it looked and the claim holds, ✗ the claim is false, and 
 could not observe what it judges. **A green with a ⚠ in it is not a green**, and
 it exits 3 to say so.
 
-`bite.sh` is the one that judges the others. It commits five hundred and ninety violations — a
+`bite.sh` is the one that judges the others. It commits five hundred and eighty-nine violations — a
 drifted figure, a broken link, a planted home directory, a suite nobody runs, an
 assertion that has stopped asserting — and fails if any gate does not notice.
 Every mutation is undone afterwards, including on Ctrl-C.

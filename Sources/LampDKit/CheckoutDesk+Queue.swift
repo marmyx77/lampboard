@@ -109,7 +109,7 @@ extension CheckoutDesk {
     static func words(_ why: QueuedRun.Stale, _ item: String) -> String {
         switch why {
         case .waitingForResponse: return "\(item) waits for an answer"
-        case .reconciliation: return "a run of \(item) may still be going: lampd task resume, once it is known"
+        case .reconciliation: return "a run of \(item) may still be going: it waits until that is known"
         case .dependenciesBlocked: return "\(item) waits for others"
         case .notFound: return "\(item) is no piece of work of this team any more"
         case .ownerChanged: return "\(item) is another's now"

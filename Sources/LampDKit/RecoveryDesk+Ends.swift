@@ -230,7 +230,7 @@ extension RecoveryDesk {
         let item = one.wakes.compactMap(\.item).first ?? one.record.id
         let seed = RecoveryNotice.seed(cause, title: one.record.team.map { "\($0.role)'s work" } ?? "Task \(one.record.id)", role: role, attempts: attempts, why: why)
         let id = "failed-\(one.record.id)-\(Int(tx.at.timeIntervalSince1970))"
-        var card = RegistroItem(id: id, kind: .problem, title: seed.title, detail: "\(seed.body) \(seed.next) lampd task resume --id \(one.record.id) starts it again.",
+        var card = RegistroItem(id: id, kind: .problem, title: seed.title, detail: "\(seed.body) \(seed.next) \(TaskExecutor.noAgain)",
                                 owner: ItemOwner(project: project, role: role), account: TaskRunner.account(one.record.spec), author: "lampd",
                                 source: ItemSource(text: why ?? seed.body, via: ItemSource.executor), createdAt: tx.at,
                                 identityKey: TaskExecutor.failedKey(one.record))

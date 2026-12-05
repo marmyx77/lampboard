@@ -134,7 +134,7 @@ extension TaskExecutor {
         let who = record.team.map { "\($0.role)" } ?? record.id
         return [RegistroEvent(at: now, .created(RegistroItem(
             id: "folder-\(record.id)-\(Int(now.timeIntervalSince1970))", kind: .blocked, title: "\(who) has no folder to work in",
-            detail: "\(why). Nothing was run and nothing there was touched. Put it right, then lampd task resume --id \(record.id).",
+            detail: "\(why). Nothing was run and nothing there was touched. Put it right. \(Self.noAgain)",
             owner: ItemOwner(project: project, role: record.team?.role), account: TaskRunner.account(record.spec), author: record.team?.role ?? "lampd",
             source: ItemSource(text: why, via: ItemSource.executor), createdAt: now, identityKey: "\(project):folder:\(who)", waiting: .dependency, gesture: record.team == nil)))]
     }

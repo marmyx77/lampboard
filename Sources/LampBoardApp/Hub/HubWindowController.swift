@@ -64,6 +64,15 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
                   self.model.deps.teams?.stopAsk == nil, self.model.openMostUrgent(ref) else { return event }
             return nil
         }
+        // Escape closes the field's list wherever the keys are in the window: the column, the
+        // centre, a terminal. Real use, 4 December 2026 (item 63): it stayed until another click.
+        escapeKey = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.keyCode == 53, event.window === self.window, self.window?.attachedSheet == nil,
+                  event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
+                  !self.model.ask.entries.isEmpty else { return event }
+            self.model.ask.bar.clear()
+            return nil
+        }
         // The project page's «Edit» and «Add a goal»: its CLAUDE.md beside it.
         model.revealFile = { [weak model] path in model?.files.openFile(path) }
         // The Inbox is a page of its own: the files and the last column, which
@@ -76,6 +85,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     private var returnKey: Any?
+    private var escapeKey: Any?
     /// The files' and the last column's state before the Inbox took the window,
     /// put back exactly when it leaves.
     private var beforeInbox: (files: Bool, last: Bool)?
@@ -224,6 +234,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "skills": model.deps.skills?.report ?? [:],
             "interview": model.deps.interview?.report ?? [:],
             "projectRows": HubProjectsSection.report(model: model),
+            "looseTeams": (HubColumnData.list(model: model)?.loose ?? []).map(HubLooseTeamRow.text),
             "menus": ["plus": MenuEntriesView.report(HubPlusMenu.entries), "foot": MenuEntriesView.report(HubColumnFoot.entries(model.deps.footState())),
                       "header": model.session.flatMap { model.conversationMenu($0) }.map { MenuEntriesView.report($0.entries) } ?? []],
             "answer": model.deps.bar?.answer ?? NSNull(),

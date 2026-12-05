@@ -15,18 +15,31 @@ struct HubCardConfirm: View {
 struct HubCardAbout: View {
     let feed: HubInboxFeed
     let about: RequestCard.About
+    /// Its machine: where a file it is about is opened from.
+    var host: String?
 
     var body: some View {
         HStack(spacing: 6) {
             HubCardFile()
             Text(about.name).ink(12, .semibold).truncationMode(.middle)
+                .onTapGesture(count: 2) { open() }
             if let at = about.at { Text(at).ink(12).fixedSize() }
             if let link = about.link { HubCardLink(feed: feed, title: "Read it", act: .link(link), id: "read") }
+            else if about.opens != nil {
+                Button("Open") { open() }.buttonStyle(InboxButtonStyle(kind: .ghost)).help(about.opens?.path ?? "")
+                    .accessibilityIdentifier("hub.card.about.open")
+            }
         }
         .foregroundStyle(about.moved ? HubPalette.amberInk : HubPalette.ink)
         .padding(.horizontal, 10).padding(.vertical, 4)
         .inboxBox(about.moved ? CardInk.warnBox : HubPalette.panel, about.moved ? CardInk.amberLine : HubPalette.line2, radius: 7)
         .padding(.top, 12).accessibilityElement(children: .contain).accessibilityIdentifier("hub.card.about")
+    }
+
+    /// A file where it is, as a product's card opens one (item 61).
+    private func open() {
+        guard about.link == nil, let opens = about.opens else { return }
+        feed.hands.openMade(host, opens.folder, opens.path)
     }
 }
 

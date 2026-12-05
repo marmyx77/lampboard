@@ -51,7 +51,7 @@ extension TaskExecutor {
     public func say(_ text: String, to id: String, now urgent: Bool, at: Date) -> String {
         let snapshot = ledger.snapshot()
         guard let record = snapshot.tasks[id], let run = snapshot.lastRun(id) else { return "no task \(id)" }
-        guard run.phase.isLive else { return "run \(run.run) of \(id) is over: lampd task resume --id \(id)" }
+        guard run.phase.isLive else { return "run \(run.run) of \(id) is over: it hears nothing more" }
         guard record.spec.steer == true else { return "\(id) was not started to be spoken to while it goes" }
         guard mask.bwrap() != nil else { return "\(id) cannot be spoken to here: lampd's secrets cannot be hidden from its run" }
         switch RunMailbox(paths: paths, task: id, run: run.run).say(RunMail(text: text, at: at, now: urgent)) {

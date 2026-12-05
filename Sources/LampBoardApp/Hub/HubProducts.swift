@@ -10,7 +10,7 @@ struct HubInboxProducts: View {
     let row: RegistroInboxJSON.RowPayload
 
     var body: some View {
-        let made = row.facts?.review?.products ?? []
+        let made = ItemReview.shown(row.facts?.review?.products ?? [])
         if !made.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Button { feed.productsOpen.toggle() } label: {
