@@ -234,7 +234,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "recurring": model.deps.recurring?.report ?? [:],
             "skills": model.deps.skills?.report ?? [:],
             "interview": model.deps.interview?.report ?? [:],
-            "projectRows": HubProjectsSection.report(model: model),
+            "projectRows": HubProjectsSection.report(model: model), "hiddenRows": HubProjectsSection.hiddenReport(model: model),
             "looseTeams": (HubColumnData.list(model: model)?.loose ?? []).map(HubLooseTeamRow.text),
             "menus": ["plus": MenuEntriesView.report(HubPlusMenu.entries), "foot": MenuEntriesView.report(HubColumnFoot.entries(model.deps.footState())),
                       "header": model.session.flatMap { model.conversationMenu($0) }.map { MenuEntriesView.report($0.entries) } ?? []],
