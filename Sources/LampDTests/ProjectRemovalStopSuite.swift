@@ -72,6 +72,66 @@ enum ProjectRemovalStopSuite {
             t.expect(fm.fileExists(atPath: trash + "/files/prova-squadra"), "the Trash is not emptied")
         },
 
+        // Item 93 of the 3.0.98 retest: Remove on a project of the machine with no team left a start held on the trust
+        // question in a subfolder and a session running from the project's copy in the Trash: lampd knew no folder for it.
+        // The Mac now names the folder with the project.
+        TestCase("Remove of a project with no team, its folder named by the Mac: what runs below it and in its Trash copy stops") { t in
+            guard let tmux = StartQuestionSuite.tmux() else { return t.fail("tmux is not here: nothing was observed") }
+            let p = TeamSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            let fm = FileManager.default
+            let folder = p.home + "/prova98", copy = p.home + "/.local/share/Trash/files/prova98.2"
+            for made in [folder + "/old", copy, p.home + "/.local/share/Trash/info"] { try? fm.createDirectory(atPath: made, withIntermediateDirectories: true) }
+            _ = fm.createFile(atPath: folder + "/old/screen.txt", contents: Data(StartQuestionSuite.screen.utf8))
+            _ = fm.createFile(atPath: p.home + "/.local/share/Trash/info/prova98.2.trashinfo", contents: Data("[Trash Info]\nPath=\(folder)\n".utf8))
+            let socket = NSTemporaryDirectory() + "tmux-\(UUID().uuidString.prefix(8))"
+            defer { _ = StartQuestionSuite.started(tmux, ["-S", socket, "kill-server"]) }
+            func start(_ name: String, in at: String, _ command: String) {
+                let made = StartQuestionSuite.started(tmux, ["-S", socket, "new-session", "-d", "-s", name, "-x", "150", "-y", "40", "-c", at, command])
+                t.expectEqual(made.status, 0, "tmux did not start \(name): \(made.said)")
+            }
+            func alive() -> Set<String> {
+                let listed = (try? Command.run(tmux, ["-u", "-S", socket, "list-sessions", "-F", "#{session_name}"], deadline: 5))?.output ?? ""
+                return Set(listed.split(separator: "\n").map(String.init))
+            }
+            start("held-old", in: folder + "/old", "cat screen.txt; sleep 120")
+            start("from-trash", in: copy, "exec bash -c 'exec -a claude sleep 120'")
+            start("shell", in: folder, "sleep 120")
+            var screen = ""
+            for _ in 0..<40 where !StartQuestion.asks(screen) {
+                screen = (try? Command.run(tmux, ["-u", "-S", socket, "capture-pane", "-p", "-t", "=held-old:"], deadline: 5))?.output ?? ""
+                if !StartQuestion.asks(screen) { usleep(100_000) }
+            }
+            t.expect(StartQuestion.asks(screen), "the held start shows the question: \(screen)")
+            // As the Mac sends it: the project and its folder.
+            let line = Data(#"{"verb":"forget","project":"prova98","folder":"\#(folder)"}"#.utf8)
+            guard let action = try? JSONDecoder().decode(TeamAction.self, from: line) else { return t.fail("lampd refuses the Mac's line with a folder") }
+            t.expectNil(action.problem, "a project's own folder is taken")
+            let out = TeamCommand.forget(paths: p, project: action.project, now: TeamSuite.t0, folder: action.folder, tmux: .on(socket: socket))
+            t.expectEqual(out.code, 0, out.text)
+            t.expect(out.text.contains("2 sessions closed"), out.text)
+            var left = alive()
+            for _ in 0..<30 where left != ["shell"] {
+                usleep(100_000)
+                left = alive()
+            }
+            t.expectEqual(left, ["shell"], "the held one below it and the one in the Trash stop; a shell stays")
+            t.expect(fm.fileExists(atPath: folder), "the folder stays")
+        },
+
+        TestCase("The folder a Remove names is the project's own: never a relative path, the root, or another name's") { t in
+            func problem(_ json: String) -> String?? {
+                (try? JSONDecoder().decode(TeamAction.self, from: Data(json.utf8))).map(\.problem)
+            }
+            t.expectEqual(problem(#"{"verb":"forget","project":"prova98","folder":"/srv/prova98"}"#), .some(nil), "taken")
+            for odd in [#"{"verb":"forget","project":"prova98","folder":"prova98"}"#, #"{"verb":"forget","project":"prova98","folder":"/"}"#,
+                        #"{"verb":"forget","project":"prova98","folder":"/srv/other"}"#, #"{"verb":"forget","project":"prova98","folder":"/srv/../prova98"}"#,
+                        #"{"verb":"stop","project":"prova98","folder":"/srv/prova98"}"#] {
+                let said = problem(odd)
+                t.expect(said != nil && said! != nil, "refused: \(odd)")
+            }
+        },
+
         TestCase("A removed project whose machine has no tmux server is forgotten all the same") { t in
             let p = TeamSuite.home()
             defer { try? FileManager.default.removeItem(atPath: p.home) }

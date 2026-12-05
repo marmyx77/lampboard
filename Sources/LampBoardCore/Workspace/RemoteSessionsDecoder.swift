@@ -161,7 +161,9 @@ public enum RemoteSessionsDecoder {
             idleSince: LiveSessionParser.idleSince(status: record["status"], updatedAt: record["statusUpdatedAt"]),
             // Where the person moved it, as its machine keeps it (D184); a
             // relative path is no folder and is dropped like a relative `cwd`.
-            movedTo: string(record, "movedTo")
+            // Else, run from a folder in the Trash, the folder it was thrown from
+            // (items 93-94): its project's, not one named after the copy.
+            movedTo: string(record, "movedTo") ?? string(record, "trashedFrom")
         )
     }
 

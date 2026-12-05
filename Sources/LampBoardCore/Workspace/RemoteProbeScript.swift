@@ -22,6 +22,7 @@ public enum RemoteProbeScript {
     /// dialects of the same rule.
     public static let script = """
     import json, os, glob, re, sys
+    from urllib.parse import unquote
 
     def encoded(cwd):
         return "-" + re.sub(r"[^a-zA-Z0-9]", "-", cwd.lstrip("/"))
@@ -119,6 +120,29 @@ public enum RemoteProbeScript {
             return None
         return line if line.startswith("/") else None
 
+    # A session running from a folder thrown in the Trash (items 93-94): it belongs to the folder the
+    # copy's `.trashinfo` names, below it as it ran; its `cwd` is left alone, for its transcript.
+    def trashed_from(cwd):
+        data = os.environ.get("XDG_DATA_HOME") or ""
+        trashes = [os.path.expanduser("~/.local/share/Trash")]
+        if data.startswith("/") and data + "/Trash" not in trashes:
+            trashes.append(data + "/Trash")
+        for trash in trashes:
+            files = trash + "/files/"
+            if not cwd.startswith(files):
+                continue
+            name, _, below = cwd[len(files):].partition("/")
+            try:
+                with open(trash + "/info/" + name + ".trashinfo") as handle:
+                    for line in handle:
+                        if line.startswith("Path="):
+                            original = unquote(line[5:].strip())
+                            if original.startswith("/"):
+                                return original + ("/" + below if below else "")
+            except Exception:
+                pass
+        return None
+
     out = []
     for path in glob.glob(os.path.expanduser("~/.claude/sessions/*.json")):
         try:
@@ -213,6 +237,7 @@ public enum RemoteProbeScript {
             "sessionId": record.get("sessionId"),
             "cwd": cwd,
             "movedTo": moved_to(sid),
+            "trashedFrom": trashed_from(cwd),
             "entrypoint": record.get("entrypoint"),
             "name": record.get("name"),
             "kind": record.get("kind"),
