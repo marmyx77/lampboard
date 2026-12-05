@@ -44,9 +44,10 @@ public enum DisabledReason {
     public static let folder = "Choose a folder that exists, as /path/to/project."
 }
 
-/// The question before *Remove from Projects…* (the mock's `removeAsk`): the same
-/// words on the Mac and on the phone. The items stay where they are and a team goes
-/// on: nothing carries either elsewhere yet, so the question says so.
+/// The question before *Remove from Projects…* (the mock's `removeAsk`). The phone's,
+/// `message(hasTeam:)`: it only takes the project off its machine's Projects (`lampd
+/// projects detach`), so it says what goes on: its conversations, its folder, its items
+/// and a team. The Mac's, `message(host:working:)`, forgets the project and says so.
 public enum RemoveProjectQuestion {
     public static func title(_ name: String) -> String { "Remove “\(name)” from Projects?" }
 

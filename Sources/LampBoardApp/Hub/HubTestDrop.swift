@@ -121,6 +121,10 @@ enum HubTestDrop {
     }
 
     static func key(_ code: UInt16, _ characters: String, keys: NSEvent.ModifierFlags = [], in window: NSWindow) {
+        // As a click: a key reaches only the window that has the keys, of an app in front. Without
+        // this a quiet test instance never saw its Escape and item 63's case failed whatever the app did.
+        Presence.activate()
+        window.makeKeyAndOrderFront(nil)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: keys, timestamp: ProcessInfo.processInfo.systemUptime,
                                                windowNumber: window.windowNumber, context: nil, characters: characters,
