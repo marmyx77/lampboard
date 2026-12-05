@@ -59,6 +59,12 @@ enum CommandBarSuite {
             t.expectEqual(CommandBar.hubEntries("@a hi", isOpen: true, results: [hit]), [.result(hit)], "a mention is the bar's own")
         },
 
+        // Real use, 5 December 2026 (3.0.97), item 91: «Talk to LampMaster» stayed under the field on another page, pushing the column down.
+        TestCase("Item 91: the Hub's field closes and lets the keyboard go when the centre moves; LampMaster's answer stays") { t in
+            t.expectEqual(CommandBar.hubFieldOnMove(hasAnswer: false), .closes, "the list was for the page left behind")
+            t.expectEqual(CommandBar.hubFieldOnMove(hasAnswer: true), .stays, "an answer is said over the centre until closed")
+        },
+
         TestCase("Names first: exact, then from the start, then from a word, then anywhere") { t in
             t.expectEqual(Array(titles("api").prefix(2)), ["api", "api-gateway"])
             t.expectEqual(titles("gate").first, "api-gateway", "from a word inside the name")
