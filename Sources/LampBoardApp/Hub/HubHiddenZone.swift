@@ -20,9 +20,8 @@ extension HubColumnList {
     @ViewBuilder var hiddenZone: some View {
         let zone = list.hiddenZone(waiting: inboxWaiting)
         let names: [String] = list.hiddenRows.map(HubRows.name) + list.hiddenEmpty.map(context.name)
-        let asks: HiddenSummary? = list.hidden?.needsAttention == true ? list.hidden : nil
         VStack(alignment: .leading, spacing: 0) {
-            HubHiddenHeader(zone: zone, asks: asks, names: names, open: hiddenShown) { hiddenShown.toggle() }
+            HubHiddenHeader(zone: zone, names: names, open: hiddenShown) { hiddenShown.toggle() }
             if hiddenShown {
                 ForEach(list.hiddenGroups) { group in
                     HubProjectGroup(group: group, flags: flags(group.row), actions: actions, queue: queue, context: context, now: now,
@@ -66,7 +65,6 @@ enum HubHiddenZoneDrop {
 /// The zone's header: a chevron, «Hidden · 1 waiting» or «Hidden · 3», and a lamp only when one asks.
 struct HubHiddenHeader: View {
     let zone: ProjectColumn.HiddenZone
-    let asks: HiddenSummary?
     let names: [String]
     let open: Bool
     let toggle: () -> Void
@@ -75,7 +73,7 @@ struct HubHiddenHeader: View {
     /// Its card: which projects, the one that asks, and what a click and Show do.
     private var card: String {
         var lines: [String] = ["Hidden projects: " + names.joined(separator: ", ")]
-        if let asks { lines.append("One of them: " + asks.status.label + ".") }
+        if let lamp = zone.lamp { lines.append("One of them: " + lamp.label + ".") }
         lines.append("They stay here whatever their agents do, and their sessions keep running.")
         let click: String = open ? "Click to fold them." : "Click to list them."
         lines.append(click + " Show, in a project's menu, brings it back.")
@@ -88,7 +86,7 @@ struct HubHiddenHeader: View {
             HStack(spacing: 6) {
                 MockChevron(open: open).scaleEffect(11 / 14).frame(width: 11, height: 11)
                 Text(zone.header).css(11.5).drawn("zone:" + zone.header)
-                if let asks { MockLamp(status: asks.status, blinks: false).scaleEffect(0.8).drawn("hidden:\(asks.status.rawValue)") }
+                if let lamp = zone.lamp { MockLamp(status: lamp, blinks: false).scaleEffect(0.8).drawn("hidden:\(lamp.rawValue)") }
                 Spacer(minLength: 0)
             }
             .padding(.leading, 4).padding(.trailing, 8).padding(.vertical, 6)

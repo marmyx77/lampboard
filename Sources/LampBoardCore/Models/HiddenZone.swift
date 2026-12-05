@@ -11,6 +11,10 @@ extension ProjectColumn {
         public let count: Int
         /// Of those, the ones where something waits for the person.
         public let waiting: Int
+        /// The header's lamp (item 107): the most urgent of what waits, or «needs you» for an Inbox
+        /// item; none when nothing waits. Read from what the count reads, so a count never shows
+        /// without its lamp.
+        public var lamp: SessionStatus? = nil
 
         public var isEmpty: Bool { count == 0 }
 
@@ -25,9 +29,12 @@ extension ProjectColumn.List {
     /// - Parameter waiting: `Workspace.key`s with something else that waits for the person (an
     ///   Inbox item that needs them): counted when the project is a hidden one.
     public func hiddenZone(waiting: Set<String> = []) -> ProjectColumn.HiddenZone {
-        let asking = hiddenRows.filter { row in
+        let rows = hiddenRows.filter { row in
             waiting.contains(row.workspace.key) || row.sessions.contains { $0.status.clearsOnFocus }
-        }.count + hiddenEmpty.filter { waiting.contains($0.workspaceKey) }.count
-        return ProjectColumn.HiddenZone(count: hiddenCount, waiting: asking)
+        }
+        let asking = rows.count + hiddenEmpty.filter { waiting.contains($0.workspaceKey) }.count
+        let asked = rows.flatMap(\.sessions).map(\.status).filter(\.clearsOnFocus)
+        let lamp = asked.min { $0.urgencyRank < $1.urgencyRank } ?? (asking > 0 ? .awaiting : nil)
+        return ProjectColumn.HiddenZone(count: hiddenCount, waiting: asking, lamp: lamp)
     }
 }

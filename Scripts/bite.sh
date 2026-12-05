@@ -5044,7 +5044,7 @@ protect Sources/LampBoardApp/Hub/HubHiddenZone.swift
 attack_platform Scripts/test-hub-column-e2e.sh "a hidden project that asks with no light" "stays in the closed zone «Hidden» below «No session» while it asks" <<'PY'
 p = "Sources/LampBoardApp/Hub/HubHiddenZone.swift"
 s = open(p).read()
-open(p, "w").write(s.replace("if let asks { MockLamp", "if let asks, false { MockLamp", 1))
+open(p, "w").write(s.replace("if let lamp = zone.lamp { MockLamp", "if let lamp = zone.lamp, false { MockLamp", 1))
 PY
 
 # A click on the session already chosen, under a form drawn over it: nothing happened.

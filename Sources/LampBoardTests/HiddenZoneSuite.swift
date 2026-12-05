@@ -54,6 +54,16 @@ enum HiddenZoneSuite {
             t.expect(list([session("a", .working, path: "/p/a")], hidden: []).hiddenZone().isEmpty, "nothing hidden: no zone")
         },
 
+        TestCase("Item 107: the closed header has a lamp whenever it says something waits, an Inbox item's included") { t in
+            let quiet = list([session("h", .working, path: "/p/h")], hidden: ["/p/h"], entries: [entry("/p/h", sessions: ["h"])])
+            t.expectEqual(quiet.hiddenZone().lamp, nil, "nothing waits: no lamp")
+            let asks = list([session("h", .ready, path: "/p/h"), session("h2", .awaiting, path: "/p/h")], hidden: ["/p/h"])
+            t.expectEqual(asks.hiddenZone().lamp, .awaiting, "the most urgent of what waits")
+            let item = list([session("h", .working, path: "/p/h")], hidden: ["/p/h", "/p/e"], entries: [entry("/p/h", sessions: ["h"]), entry("/p/e")])
+            t.expectEqual(item.hiddenZone(waiting: ["/p/e"]).header, "Hidden · 1 waiting")
+            t.expectEqual(item.hiddenZone(waiting: ["/p/e"]).lamp, .awaiting, "an Inbox item that needs you lights it too (3.0.101: «1 waiting», no lamp)")
+        },
+
         TestCase("Show brings it back into the main part, in the person's order") { t in
             let sessions = [session("a", .working, path: "/p/a"), session("h", .awaiting, path: "/p/h")]
             t.expectEqual(list(sessions, hidden: ["/p/h"]).groups.map(\.row.workspace.path), ["/p/a"])
