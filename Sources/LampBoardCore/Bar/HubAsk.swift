@@ -22,6 +22,14 @@ extension CommandBar {
 
     public static let talkTitle = "Talk to LampMaster"
 
+    /// What the Hub's field does when the centre moves to another page or conversation.
+    public enum HubFieldMove: Equatable, Sendable { case stays, closes }
+
+    /// It closes, empty, and lets the keyboard go: what it listed was for the page left behind,
+    /// and kept open it pushed the column down until Esc (real use, 5 December 2026, item 91).
+    /// LampMaster's answer stays, since it is said over the centre until closed.
+    public static func hubFieldOnMove(hasAnswer: Bool) -> HubFieldMove { hasAnswer ? .stays : .closes }
+
     public static func hubEntries(_ raw: String, isOpen: Bool, results: [Result]) -> [HubEntry] {
         guard isOpen else { return [] }
         let found = results.map(HubEntry.result)

@@ -239,6 +239,12 @@ enum HubColumnE2ESuite {
                 a.expect(!wait(1.5) { entries().isEmpty }, "a click in the field leaves the list: \(entries()) \(log())")
                 click("golf\n")
                 a.expect(wait(5) { entries().isEmpty }, "a click on the column closes it: \(entries()) \(log())")
+                // Again, with golf's page already at the centre: nothing moves there, the click alone closes it.
+                _ = wait(3) { page() == "project:" + folder("golf") }
+                _ = wish(["ask": ["text": "golf"]])
+                a.expect(wait(5) { !entries().isEmpty }, "listed again: \(entries())")
+                click("golf\n")
+                a.expect(wait(5) { entries().isEmpty }, "a click that moves nothing at the centre closes it too: \(entries()) \(log())")
             },
 
             TestCase("a project of two conversations, dragged onto another, takes its place, and the order is stored") { a in

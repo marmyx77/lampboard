@@ -127,6 +127,38 @@ enum ReviewCardSuite {
             t.expectEqual(ItemReview.shown([product("a", .active, minutes: 2), product("b", .draft, url: "https://example.com/other", minutes: 1)]).map(\.id), ["a", "b"],
                           "two pages are two")
         },
+        // Real use, 5 December 2026 (3.0.97), item 86: the rows lampd kept for SALUTO.md and README.md, as its database has them.
+        TestCase("Item 86: a file the agent delivered and git or the folder also saw is one line, its newest state, still opened") { t in
+            func file(_ id: String, _ type: Engine.ProductType, _ provider: String, _ state: ProductState, _ name: String, _ folder: String,
+                      _ workspace: FileRef.Workspace, sha: Bool, seconds: Double) -> Engine.Product {
+                var row = Engine.Product(id: id, item: "q", project: "exit", type: type, provider: provider,
+                                         externalId: sha ? "sha256:" + String(repeating: "a", count: 64) : (provider == "git" ? "file:" + name : name),
+                                         title: name, state: state, at: R.at(seconds / 60))
+                var fields: [String: Engine.JSON] = ["resourceRef": FileRef(workspace: workspace, folder: folder, path: name).json]
+                if sha { fields["sha256"] = .string(String(repeating: "a", count: 64)); fields["kept"] = .bool(true) }
+                row.metadata = .object(fields)
+                return row
+            }
+            let saluto = ItemReview.shown(ItemReview.of(work: nil, products: [
+                file("p1", .document, "agent", .active, "SALUTO.md", "/srv/prova-revisione", .project, sha: true, seconds: 0),
+                file("p2", .artifact, "git", .draft, "SALUTO.md", "/srv/prova-revisione", .execution, sha: false, seconds: 55),
+                file("p3", .artifact, "workspace", .active, "SALUTO.md", "/srv/prova-revisione", .execution, sha: false, seconds: 56),
+            ])?.products ?? [])
+            t.expectEqual(saluto.map(\.id), ["p3"], "SALUTO.md once, as it stands last")
+            t.expectEqual(saluto.first?.path, "SALUTO.md", "and the person can still open it")
+            t.expectEqual(saluto.first?.folder, "/srv/prova-revisione")
+            let readme = ItemReview.shown(ItemReview.of(work: nil, products: [
+                file("r1", .document, "agent", .active, "README.md", "/srv/prova-squadra", .project, sha: true, seconds: 0),
+                file("r2", .artifact, "git", .draft, "README.md", "/srv/prova-squadra", .execution, sha: false, seconds: 12),
+            ])?.products ?? [])
+            t.expectEqual(readme.map(\.id), ["r2"], "README.md once, its newest state")
+            t.expectEqual(readme.first?.path, "README.md")
+            let two = ItemReview.shown(ItemReview.of(work: nil, products: [
+                file("a", .document, "agent", .active, "README.md", "/srv/prova-squadra", .project, sha: true, seconds: 0),
+                file("b", .artifact, "git", .draft, "docs/README.md", "/srv/prova-squadra", .execution, sha: false, seconds: 12),
+            ])?.products ?? [])
+            t.expectEqual(two.map(\.id), ["a", "b"], "two files of one name in two folders are two")
+        },
 
         TestCase("a document's title is no file name: «Release notes 2.4» is drawn MD, not «4»") { t in
             var row = Engine.Product(id: "p1", item: "q", project: "exit", type: .document, provider: "agent", title: "Release notes 2.4", at: R.at(0))
