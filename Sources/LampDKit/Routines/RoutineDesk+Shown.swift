@@ -7,9 +7,13 @@ extension RoutineDesk {
     static let next = 5
 
     public func shown(project: String? = nil, filter: RoutinePayload.Filter? = nil) throws -> RoutinePayload.List {
-        // A routine put away with its project, Forget (item 106), leaves Routines: its history stays in the store.
-        let teams = TeamsConfig.load(paths.teamsFile).projects
-        let kept = try list(project: project).filter { $0.state != .archived || teams[$0.project] != nil }
+        // A routine put away with its project by Forget (item 106) leaves Routines; its history stays in the store.
+        // Forgotten is no team any more and stopped, as `lampd forget` leaves it: an archived routine of any
+        // other project is still listed.
+        let teams = TeamsConfig.load(paths.teamsFile).projects, switches = RegistroSwitches(paths: paths)
+        let kept = try list(project: project).filter {
+            $0.state != .archived || teams[$0.project] != nil || !switches.projectStopped($0.project)
+        }
         let rows = try kept.map(row).filter { filter?.matches($0) ?? true }
         return RoutinePayload.List(isOn: try switchState().isOn, at: now(), routines: rows, offers: try offers(project: project))
     }
