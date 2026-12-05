@@ -44,6 +44,15 @@ public enum MarkdownProduct {
         return File(folder: folder, path: path, type: type)
     }
 
+    /// Where a product's file is on its machine, whoever saw it: the agent that delivered it, git, or the folder.
+    /// The same file seen three ways is one file (real use, 5 December 2026, item 86).
+    public static func place(_ row: Engine.Product) -> (folder: String, path: String)? {
+        if let file = file(row) { return (file.folder, file.path) }
+        guard case .object(let fields)? = row.metadata, case .object(let ref)? = fields["resourceRef"], case .string(let folder)? = ref["folder"],
+              folder.hasPrefix("/"), case .string(let path)? = ref["relativePath"], FileRef.problem(path) == nil else { return nil }
+        return (folder, path)
+    }
+
     // theirs: packages/shared/src/markdown-work-products.ts#isMarkdownArtifactWorkProduct at dadbc495
     public static func isReviewable(_ row: Engine.Product) -> Bool { file(row).map { isMarkdown(type: $0.type ?? "text/plain", name: $0.path) } ?? false }
 

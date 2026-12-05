@@ -84,7 +84,7 @@ public struct RecurringForm: Sendable, Equatable {
     public init(project: String, zone: String) {
         of = nil
         self.project = project
-        name = "New recurring work"
+        name = "New routine"
         text = ""
         variables = []
         timed = true

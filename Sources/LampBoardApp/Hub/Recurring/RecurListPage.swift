@@ -2,7 +2,7 @@ import Combine
 import LampBoardCore
 import SwiftUI
 
-/// «Recurring work» at the centre (mock 6, the list): every routine of every
+/// «Routines» at the centre (mock 6, the list): every routine of every
 /// machine by project, with its time, its next moment and what came of it.
 struct HubRecurringPage: View {
     @ObservedObject var recurring: HubRecurring
@@ -13,10 +13,10 @@ struct HubRecurringPage: View {
     var body: some View {
         let list = recurring.list
         VStack(spacing: 0) {
-            RecCrumb { Text("Recurring work").css(13, .bold) }
+            RecCrumb { Text(RecurringList.heading).css(13, .bold) }
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    Text("Recurring work").tracking(-0.2).css(20, .bold)
+                    Text(RecurringList.heading).tracking(-0.2).css(20, .bold)
                     RecHint("Work that comes back by itself, across all projects.")
                     ForEach(RecurringList.clocks(recurring.machines)) { c in
                         HStack(spacing: 10) {
@@ -56,7 +56,7 @@ struct HubRecurringPage: View {
         VStack(spacing: 4) {
             Text("Nothing comes back by itself").css(16, .bold)
             Text("When an agent finishes work that looks like it, it offers once to repeat it.").wraps(13).foregroundStyle(HubPalette.muted)
-            Button("New recurring work", action: create).buttonStyle(RecButtonStyle(kind: .primary)).padding(.top, 10)
+            Button("New routine", action: create).buttonStyle(RecButtonStyle(kind: .primary)).padding(.top, 10)
                 .accessibilityIdentifier("hub.recurring.newFirst")
         }
         .multilineTextAlignment(.center)
@@ -237,7 +237,7 @@ struct HubRecurringSection: View {
                 }
                 .padding(.bottom, 14)
             }
-            MockSectionHeading(title: "Recurring") {
+            MockSectionHeading(title: RecurringList.heading) {
                 if let pause {
                     Button(stopped ? "Resume the project" : "Pause the project", action: pause).buttonStyle(MockLinkStyle())
                         .accessibilityIdentifier("hub.project.recurring.pause")
@@ -252,7 +252,7 @@ struct HubRecurringSection: View {
             }
             Group {
                 if rows.isEmpty {
-                    RecBox(most: 760) { Text("Nothing recurring here.").css(12.5).foregroundStyle(HubPalette.muted).padding(.horizontal, 16).padding(.vertical, 10) }
+                    RecBox(most: 760) { Text("No routines here.").css(12.5).foregroundStyle(HubPalette.muted).padding(.horizontal, 16).padding(.vertical, 10) }
                 } else {
                     RecRows(rows: rows, open: open)
                 }

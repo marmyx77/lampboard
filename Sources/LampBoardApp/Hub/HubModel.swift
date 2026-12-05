@@ -227,11 +227,16 @@ final class HubModel: ObservableObject {
         return true
     }
 
-    /// «New session…», with the machine and the folder at the centre: the open session's, or the project page's.
+    /// «New session…», with the machine and the folder at the centre: the project page's, the
+    /// project's whose first conversation it shows, or the open session's (`NewSession.place`).
     func newSessionHere() {
         let session = selected.flatMap { deps.store.state.sessions[$0] }
-        let ref = deps.teams?.page?.project
-        openNewSession?(ref?.host ?? session?.workspace.host, ref?.root ?? session?.workspace.path)
+        let page = deps.teams?.page
+        var interview: (host: String, project: String)?
+        if case .interview(let host, let task)? = page, let wire = deps.interview?.wire, wire.task == task { interview = (host, wire.project) }
+        let place = NewSession.place(project: page?.project.map { ($0.host, $0.root) }, interview: interview,
+                                     attached: deps.teams?.projects.attached ?? [], session: session.map { ($0.workspace.host, $0.workspace.path) })
+        openNewSession?(place.host, place.folder)
     }
 
     /// What the centre's header says: the row's, or the start's until the row comes.

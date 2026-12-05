@@ -21,7 +21,7 @@ struct HubRoutinePage: View {
         let machine = recurring.machine(ref.host), routine = recurring.routine(ref)
         VStack(spacing: 0) {
             RecCrumb {
-                Button("Recurring work", action: list).buttonStyle(MockLinkStyle(size: 12, weight: .regular)).accessibilityIdentifier("hub.routine.list")
+                Button(RecurringList.heading, action: list).buttonStyle(MockLinkStyle(size: 12, weight: .regular)).accessibilityIdentifier("hub.routine.list")
                 Text("/").css(13).foregroundStyle(HubPalette.muted)
                 Text(routine?.title ?? "").css(13, .bold)
             }

@@ -16,7 +16,10 @@ final class HubAskModel: ObservableObject {
     let bar: CommandBarModel
     private weak var model: HubModel?
     @Published var selected = 0
+    /// Counts the times the field closed because the centre moved: the row lets the keyboard go.
+    @Published private(set) var closedOnMove = 0
     private var watch: AnyCancellable?
+    private var centre: AnyCancellable?
     private var typed = ""
 
     init(model: HubModel, bar: CommandBarModel) {
@@ -43,6 +46,19 @@ final class HubAskModel: ObservableObject {
         // A project found by its name opens its page, a new one with no session too.
         bar.onOpenProject = { [weak model] p in model?.openProject(HubProjectRef(root: p.root, host: p.host)) }
         watch = bar.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.barChanged() }
+        let page = model.deps.teams?.$page.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher()
+        centre = model.$selected.combineLatest(page)
+            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.centreMoved() }
+    }
+
+    /// Another page or conversation at the centre (item 91): `CommandBar.hubFieldOnMove`.
+    private func centreMoved() {
+        guard CommandBar.hubFieldOnMove(hasAnswer: bar.answer != nil) == .closes else { return }
+        if bar.isEditing || !bar.text.isEmpty { bar.clear() }
+        closedOnMove += 1
     }
 
     /// The column's projects, by the names it shows them with.
@@ -165,6 +181,7 @@ struct HubAskRow: View {
             if !ask.entries.isEmpty { results }
         }
         .onChange(of: focused) { _, on in if on { bar.focus() } else { bar.blurred() } }
+        .onChange(of: ask.closedOnMove) { _, _ in focused = false }
     }
 
     private var results: some View {

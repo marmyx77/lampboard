@@ -1,13 +1,13 @@
 # Code map
 
-~338,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~339,200 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  94,187 lines · 650 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,580 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  54,516 lines · 293 files   3633 cases, instantaneous
+  LampBoardCore/  94,263 lines · 651 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,652 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  54,609 lines · 294 files   3639 cases, instantaneous
   LampBoardE2E/    10,244 lines · 39 files   346 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -100,6 +100,11 @@ conversation's menu; what is stored by folder or starts in it is the project's.
 Why an entry cannot be chosen now, said in the entry; the questions before a project
 leaves Projects, or a machine or a device is let go.
 
+### `ColumnFootWords.swift` · 34
+The Hub column foot's words: Routines (once «Recurring»), Made and Usage, each with its
+SF Symbol and the identifier the UI tests find, and the away pill's two states.
+`ColumnFootSuite` pins them.
+
 ### `StartMenus.swift` · 67
 What a start menu offers, in one shape wherever a session starts from a menu
 (D188): a project in the Hub, a row, a conversation under a row. Its starts
@@ -172,22 +177,11 @@ The Hub's own rules for the panel's rows: what a gesture on a heading does, how 
 moves as the Hub shows it (the director first), which session shows the context's
 ring, the project's name, and where something dragged among what is drawn lands.
 
-### `ProjectColumn.swift` · 276
+### `ProjectColumn.swift` · 266
 The projects as headings (D195), for whichever surface draws them: which conversations
 are silent and fold, the lines under a heading and their order, the list (the groups, the
 ones whose machine cannot be checked, «No session», the hidden), what a heading says and
 in what order, its coloured mark from its sessions, and its card.
-
-### `ProjectRemoval.swift` · 116
-Remove on a project means LampBoard forgets it (rows 74–75 of the Mac round of
-5 December 2026). `ProjectRemoval`: the project's sessions, who works there now
-(the question names them, and its button says «Stop and remove»), and the state
-with each one dismissed, so that what was known before does not bring the project
-back to any section of the column. `ProjectSessions`: the tmux panes a removed
-project leaves — Claude Code in its folder, below it, or in its copy in the Trash
-(the `.trashinfo` that names it), and a start held on the trust question — closed
-whole when the tmux session is only theirs, pane by pane otherwise; a shell in the
-folder is the person's and stays. lampd's `forget` and the Mac's Remove both use it.
 
 ### `ColumnLayout.swift` · 502
 From state to rows: grouping, filtering, slots, hidden summary. A pure function.
@@ -1819,7 +1813,7 @@ citation `@path#La-b` as Claude Code's prompt reads it, the file the agent is
 on (a file tool's whole path inside the folder), the lines a selection covers,
 and what the preview shows of a file.
 
-### `NewSession.swift` · 369
+### `NewSession.swift` · 416
 Starting a session from LampBoard (D133, D163): the folders a machine's sessions
 worked in, a tmux name made from a folder's, and the commands that start Claude
 Code in a new tmux session, on this Mac or on another machine, picking a free
@@ -1871,6 +1865,17 @@ machine, kept with or without a session; only an absolute folder on a machine
 ssh can be given. The list the Hub shows: the attached ones in their order, then
 the folders the sessions are in, the latest first, each with its sessions — from the Mac's state, or from a device's rows (`Seen`). Its
 file read back keeps only what is valid.
+
+### `ProjectRemoval.swift` · 116
+Remove on a project means LampBoard forgets it (rows 74–75 of the Mac round of
+5 December 2026). `ProjectRemoval`: the project's sessions, who works there now
+(the question names them, and its button says «Stop and remove»), and the state
+with each one dismissed, so that what was known before does not bring the project
+back to any section of the column. `ProjectSessions`: the tmux panes a removed
+project leaves — Claude Code in its folder, below it, or in its copy in the Trash
+(the `.trashinfo` that names it), and a start held on the trust question — closed
+whole when the tmux session is only theirs, pane by pane otherwise; a shell in the
+folder is the person's and stays. lampd's `forget` and the Mac's Remove both use it.
 
 ### `PastConversations.swift` · 42
 What a project offers to take up again (D163): its transcripts, the latest first,
@@ -3833,9 +3838,11 @@ back, the first close explained once, and what the menu bar and the lights ask o
 Full screen is left before the Hub is put away: ordered out of its Space, the Space
 would stay, black.
 
-### `HubColumnFoot.swift` · 86
+### `HubColumnFoot.swift` · 136
 The column's foot (the mock's `.colfoot`): «⋯» with the panel's own menu, what keeps
-LampBoard quiet now, and *I'm away*.
+LampBoard quiet now, Routines, Made and Usage as icons named on hover (a soft rounded
+ground under the pointer, Usage red when a cap stopped something), and *I'm away* apart
+on the right as a pill with a moon, filled while away (decided 5/12/2026).
 
 ### `HubSetup.swift` · 317
 Builds the Hub and wires it to the panel, the live view and the Dock.
@@ -4457,7 +4464,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3633 cases
+## `LampBoardTests/` — 3639 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake

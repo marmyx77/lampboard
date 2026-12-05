@@ -69,5 +69,24 @@ enum ProjectListSuite {
             t.expectEqual(ProjectList.decode(Data(edited.utf8)).map(\.path), ["/ok"])
             t.expectEqual(ProjectList.decode(Data("garbage".utf8)), [])
         },
+
+        // Real use, 5 December 2026 (3.0.97), item 90: ⌘N on prova97's first conversation opened This Mac and its home.
+        TestCase("Item 90: ⌘N in the Hub starts on the project the centre is about: its page, its first conversation, else the session's") { t in
+            let attached = [AttachedProject(path: "/home/dev/prova97", host: "box", addedAt: t0),
+                            AttachedProject(path: "/Users/dev/prova97", host: nil, addedAt: t0)]
+            let session = (host: String?.none, folder: "/Users/dev/web")
+            let page = NewSession.place(project: (host: "box", folder: "/home/dev/site"), interview: nil, attached: attached, session: session)
+            t.expectEqual(page.host, "box")
+            t.expectEqual(page.folder, "/home/dev/site", "a project's page: that project")
+            let first = NewSession.place(project: nil, interview: (host: "box", project: "prova97"), attached: attached, session: nil)
+            t.expectEqual(first.host, "box")
+            t.expectEqual(first.folder, "/home/dev/prova97", "a project's first conversation: that project, on its machine")
+            let unknown = NewSession.place(project: nil, interview: (host: "box", project: "gone"), attached: attached, session: session)
+            t.expectNil(unknown.host)
+            t.expectEqual(unknown.folder, "/Users/dev/web", "a first conversation of a project not listed: the open session's place")
+            let none = NewSession.place(project: nil, interview: nil, attached: attached, session: nil)
+            t.expectNil(none.host)
+            t.expectNil(none.folder, "nothing open: the form's own choice")
+        },
     ])
 }
