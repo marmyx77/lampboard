@@ -21,7 +21,7 @@ Sources/
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
-No file exceeds 799 lines. The limit the project sets itself is 800.
+No file exceeds 800 lines. The limit the project sets itself is 800.
 
 Three more targets were not written here: `Vendor/SwiftTerm`, about 36,000 lines,
 the terminal emulator behind the live view, and `Vendor/Clarc`, about 4,600
