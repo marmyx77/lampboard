@@ -59,6 +59,8 @@ public enum ActionName: String, CaseIterable, Sendable {
     case stopTeam = "Stop this team…"
     case resumeTeam = "Resume this team"
     case hide = "Hide"
+    /// A hidden project's way back from the zone «Hidden» (the person's decision, 5 December 2026).
+    case show = "Show"
     case dontAlert = "Don't alert me"
     case dontBlink = "Don't blink"
     case revealInFinder = "Show in Finder"

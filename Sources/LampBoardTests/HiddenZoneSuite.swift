@@ -19,7 +19,7 @@ enum HiddenZoneSuite {
     }
 
     private static func entry(_ path: String, sessions: [String] = []) -> ProjectList.Entry {
-        ProjectList.entries(attached: [AttachedProject(path: path, addedAt: t0)],
+        ProjectList.entries(attached: [AttachedProject(path: path, host: nil, addedAt: t0)],
                             sessions: sessions.map { .init(id: $0, path: path, host: nil, updatedAt: t0) })[0]
     }
 
@@ -35,6 +35,7 @@ enum HiddenZoneSuite {
                 t.expectEqual(shown.groups.map(\.row.workspace.path), ["/p/a"], "\(status): not in the main part")
                 t.expectEqual(shown.hiddenRows.map(\.workspace.path), ["/p/h"], "\(status): in Hidden")
                 t.expectEqual(shown.hiddenRows.first?.sessions.map(\.id), ["h"], "\(status): its session still runs, nothing stops")
+                t.expectEqual(shown.hiddenGroups.map(\.id), shown.hiddenRows.map(\.id), "\(status): drawn as a project once the zone opens")
             }
         },
 

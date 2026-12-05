@@ -178,6 +178,11 @@ are silent and fold, the lines under a heading and their order, the list (the gr
 ones whose machine cannot be checked, «No session», the hidden), what a heading says and
 in what order, its coloured mark from its sessions, and its card.
 
+### `HiddenZone.swift` · 33
+Hide (the person's decision, 5 December 2026): the zone «Hidden» at the foot of the column,
+below «No session», and what its closed header says, only a count: «Hidden · 1 waiting» (a
+hidden project with a conversation that asks, or an Inbox item for the person) or «Hidden · 3».
+
 ### `ColumnLayout.swift` · 502
 From state to rows: grouping, filtering, slots, hidden summary. A pure function.
 
@@ -3946,13 +3951,19 @@ conversations, the director, each role with its lamp, state, way of running and
 what it spent), the legend, Add role and Change team…; what needs the person here
 and the FYI, as the Inbox's rows; the Rules card. Its report is what the tests read.
 
-### `HubColumnList.swift` · 403
-The Hub's projects whole (D195, the mock's `.grp`, `.hiddenrow`, `.nosess`): the groups,
-the projects whose machine does not answer, the filter's note, the hidden ones' line,
-which lights up, and «No session · N» at the foot, folded and remembered. One place
+### `HubColumnList.swift` · 367
+The Hub's projects whole (D195, the mock's `.grp`, `.nosess`): the groups, the projects
+whose machine does not answer, the filter's note, «No session · N» at the foot, folded and
+remembered, and under it the zone «Hidden» (`HubHiddenZone.swift`). One place
 takes every drop of the column, with the accent line where it lands: a project by its
 heading to another place in the person's order, a conversation by its line among its
 project's. What the Hub tells the column is `HubMockContext`.
+
+### `HubHiddenZone.swift` · 100
+The zone «Hidden» below «No session»: closed by default and remembered, its header a count
+(«Hidden · 1 waiting», a lamp only when one asks); opened, each hidden project drawn as any
+other, its sessions running, its menu saying *Show*. A hidden project's heading dragged up
+out of the zone is shown again where it is let go.
 
 ### `HubHeading.swift` · 280
 A project's heading (the mock's `.ph`, `.ph.none`): the chevron when there are silent
@@ -4460,6 +4471,7 @@ script, before it was split. The most important ones:
 | `RemoteActivitySuite` | the probe run for real under `python3`: a remote session is dated by its own tail's last timestamp, never by a neighbour's file or bookkeeping |
 | `IdleCompactionSuite` | the morning a conversation compacted while idle stayed yellow, and the session file's `idle` that rests a yellow nothing will end (D177) |
 | `SubagentSuite` | counter and derived state |
+| `HiddenZoneSuite` | Hide: a hidden project stays in the zone «Hidden» while it works, asks or rests, its session running; the closed header's count («Hidden · 1 waiting», «Hidden · 3»), an Inbox item counted only for a hidden project; Show brings it back in the person's order; the menu says *Show* on a hidden project, *Hide* elsewhere, Remove still beside it |
 | `ProjectColumnSuite` | the projects as headings: what folds and what never does, the director first, the filter, «No session» and what cannot be checked, what a heading and its card say, the mark by importance, where a dragged project lands |
 | `ColumnLayoutSuite` | grouping, the user's order, filtering, summary |
 | `RowNamesSuite` | a name shown over folder and title, stored by folder, blank restores; the label in the payload |
@@ -4756,7 +4768,7 @@ node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-se
 | `MobileE2ESuite` | the Mac as a source on the real app (W5): a phone paired before launch reads the column the hooks made through the app's own ssh server; an unpaired key and the read key's terminal refused; nothing but `v1` with the switch off; the `v1` conformance battery against the app; nothing listens once it quits |
 | `TokenLifecycleSuite` | reuse, regeneration, corrupted token, **the launch repair** in a home of its own, an installation under the previous name brought forward |
 | `LampMasterE2ESuite` | `mcp install` registering through `claude`'s own command and `uninstall-hooks` taking it out; `lampboard mcp` started as Claude Code starts it, answering from the cards without the asker and behind the notice; `who_knows` naming a twenty-day-old conversation from the search index without its words; a question that keeps only the real source and costs nothing the second time; a round against a fake `claude` that writes down its standard input and arguments, a failure another project met before reaching its frame as a precedent from the index (D92), a kind passed over for two weeks switched off with why (D95), the bench replaying a saved round and naming what the new answer lost (D102): the frame on the pipe and never on the command line, the validator dropping an invented quote, the skip when nothing changed, the day's ceiling, the deadline, an answer outside the schema, switched off, the token; a failure repeated three times bringing a quick round with Sonnet at the turn's end, and a second turn's end within the minute bringing none |
-| `HubColumnE2ESuite` | the Hub's column on an instance of its own, asked of the views drawn and clicked with the app's own events: the marks that hold, a lamp that blinks and one told not to, a hidden project's light, a silent project's heading and slim line, «No session» gaining a session and losing it, a project of two dragged onto another through the column's own drop, the gestures (a click, two, ⌘, ⌥, Return, and the session already chosen), the fold that lights up, End session… on a line with its tmux session, and the last sessions to die without a word |
+| `HubColumnE2ESuite` | the Hub's column on an instance of its own, asked of the views drawn and clicked with the app's own events: the marks that hold, a lamp that blinks and one told not to, Hide (the zone «Hidden» closed with its count while the project asks, opened, *Show* from the menu bar and stored for this Mac, hidden again), a silent project's heading and slim line, «No session» gaining a session and losing it, a project of two dragged onto another through the column's own drop, the gestures (a click, two, ⌘, ⌥, Return, and the session already chosen), the fold that lights up, End session… on a line with its tmux session, and the last sessions to die without a word |
 | `AppShellE2ESuite` | LampBoard as a regular app on instances that ask for it (D194): opening and opening again, the Hub into the lights and back with the same attach, closing, the close said once, quitting with and without something to lose, a crash and an update finding what was there, the Dock, every menu entry for a conversation, a project and nothing, a notification, the frontmost application left alone, full screen, out of the Dock as before, a test's instance quiet, a window that gives its session back to the Hub |
 | `HubTeamsE2ESuite` | the Hub's teams on an instance of their own: the team column from a machine's teams (a stand-in `test-teams.json`) — the chart in order, each role's state, way of running and cost, the proposals, the absences, the brake's log; New project from a template into the fake home, its folder, CLAUDE.md, git, the team checked, teams.json and Projects, and one refused with nothing written; Add a team from blank in Org chart with a conversation made the manager; Change team's diff, heir and owners gone, the leaving role kept aside; Attach's findings and the attach |
 

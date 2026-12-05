@@ -87,7 +87,8 @@ extension Menus {
                     .item(.projectPage, ActionName.projectPage.label), .item(.team, ActionName.team.label)]
         entries += team(state.team)
         entries.append(.item(.rename, renaming(alias: state.alias, folder: state.folder)))
-        entries.append(.item(.hide, ActionName.hide.label, checked: state.isHidden))
+        // Hidden, it is in the zone «Hidden» until the person brings it back: the same switch, said as what it does.
+        entries.append(.item(.hide, state.isHidden ? ActionName.show.label : ActionName.hide.label))
         var quiet: [MenuEntry] = []
         if state.notificationsEnabled { quiet.append(.item(.dontAlert, ActionName.dontAlert.label, checked: state.isMuted)) }
         if state.blinks || state.isCalm { quiet.append(.item(.dontBlink, ActionName.dontBlink.label, checked: state.isCalm)) }

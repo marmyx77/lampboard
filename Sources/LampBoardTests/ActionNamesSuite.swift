@@ -84,7 +84,7 @@ enum ActionNamesSuite {
                 .removeRow: "Remove this row", .readLastAnswer: "Read the last answer", .sendMessage: "Send a message…",
                 .mention: "Mention in…", .files: "Files", .focus: "Focus on this session", .resumePast: "Resume a past conversation…",
                 .projectPage: "Project page", .team: "Team", .addTeam: "Add a team…", .changeTeam: "Change team…",
-                .howTeamWorks: "How the team works", .stopTeam: "Stop this team…", .resumeTeam: "Resume this team", .hide: "Hide",
+                .howTeamWorks: "How the team works", .stopTeam: "Stop this team…", .resumeTeam: "Resume this team", .hide: "Hide", .show: "Show",
                 .dontAlert: "Don't alert me", .dontBlink: "Don't blink", .revealInFinder: "Show in Finder",
                 .removeFromProjects: "Remove from Projects…", .keepInProjects: "Keep in Projects", .quiet: "Quiet", .more: "More",
             ]
@@ -118,7 +118,7 @@ enum ActionNamesSuite {
                 }
             }
             let elsewhere: Set<ActionName> = [.openAtLogin, .removeSamples, .inAuto, .skippingPermissions, .askLampMasterNow, .readLastAnswer,
-                                              .sendMessage, .mention, .files, .quiet, .more]
+                                              .sendMessage, .mention, .files, .quiet, .more, .show]
             t.expectEqual(Set(ActionName.allCases).subtracting(seen).subtracting(elsewhere).map(\.label), [], "named and in no menu")
         },
 

@@ -142,6 +142,9 @@ struct HubProjectsSection: View {
         return groups + list.standing.map { empty($0, none: false).merging(["standing": true]) { $1 } }
             + list.unchecked.map { empty($0, none: false) } + list.noSession.map { empty($0, none: true) }
             + list.checking.map { empty($0, none: false).merging(["unchecked": false, "checking": true]) { $1 } }
+            // The zone «Hidden», drawn or folded: its projects, with their menu («Show»).
+            + list.hiddenGroups.map { heading($0.row.hubRef, HubRows.name($0.row), $0).merging(["hidden": true, "lamp": $0.row.status.rawValue]) { $1 } }
+            + list.hiddenEmpty.map { empty($0, none: false).merging(["hidden": true, "unchecked": false]) { $1 } }
     }
 }
 
