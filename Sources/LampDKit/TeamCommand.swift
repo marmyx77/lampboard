@@ -359,7 +359,7 @@ extension TeamCommand {
         case .stop: return stop(paths: paths, project: action.project, now: now)
         case .resume: return resume(paths: paths, project: action.project, now: now)
         case .wake: return queueWake(paths: paths, project: action.project, role: action.role, now: now)
-        case .forget: return forget(paths: paths, project: action.project, now: now)
+        case .forget: return forget(paths: paths, project: action.project, now: now, folder: action.folder)
         case .rolesResume:
             return RoleCommand.resumeAll(paths: paths, project: action.project, environment: ProcessInfo.processInfo.environment, caller: .person)
         case .rolePause, .roleResume, .roleRetry, .roleEnd:
@@ -384,9 +384,17 @@ extension TeamCommand {
     /// too — the ones the app named for the folder, and any Claude Code in tmux working there: one held on Claude Code's trust
     /// question, one running from its folder in the Trash — or they bring it back to the Mac's column. A shell in the folder is
     /// the person's and stays.
-    public static func forget(paths: LampDPaths, project: String, now: Date) -> Output { forget(paths: paths, project: project, now: now, tmux: .live) }
+    /// - Parameter folder: the project's folder as the Mac names it (item 93): a project with no team is known here by
+    ///   no other, and what runs in it, below it or in its copy in the Trash would stay.
+    public static func forget(paths: LampDPaths, project: String, now: Date, folder named: String? = nil) -> Output {
+        forget(paths: paths, project: project, now: now, folder: named, tmux: .live)
+    }
 
     static func forget(paths: LampDPaths, project: String, now: Date, tmux: ProjectTmux) -> Output {
+        forget(paths: paths, project: project, now: now, folder: nil, tmux: tmux)
+    }
+
+    static func forget(paths: LampDPaths, project: String, now: Date, folder named: String?, tmux: ProjectTmux) -> Output {
         do {
             try RegistroSwitches(paths: paths).setStopped(project: project, true)
             let folder = try updateTeams(paths) { $0.projects.removeValue(forKey: project)?.folder }
@@ -395,7 +403,8 @@ extension TeamCommand {
             // The person's word, from the app: «cleared by you», never «from the command line» (item 59).
             try store.append(open.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .archived, by: "you, removing \(project)")) })
             let projects = ProjectsStore(paths: paths)
-            var places = folder.map { [$0] } ?? []
+            let named = named.map { PathNormalizer.normalize($0) }
+            var places = [folder, named].compactMap { $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
             for kept in projects.list() where kept.path == folder || (kept.path as NSString).lastPathComponent == project {
                 _ = try projects.detach(kept.path)
                 if !places.contains(kept.path) { places.append(kept.path) }
@@ -404,7 +413,8 @@ extension TeamCommand {
             // then any Claude Code left working there, in the Trash too (rows 74–75): its team's folder when it has one,
             // as another folder of the same name is another project's.
             var closed = places.flatMap { tmux.close(folder: $0) }
-            for name in stopSessions(folders: folder.map { [$0] } ?? places, paths: paths, tmux: tmux.run) where !closed.contains(name) {
+            let roots = folder != nil || named != nil ? [folder, named].compactMap { $0 } : places
+            for name in stopSessions(folders: Array(Set(roots)).sorted(), paths: paths, tmux: tmux.run) where !closed.contains(name) {
                 closed.append(name)
             }
             let sessions = closed.isEmpty ? "" : ", \(closed.count) session\(closed.count == 1 ? "" : "s") closed"

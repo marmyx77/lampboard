@@ -21,14 +21,18 @@ public struct TeamAction: Codable, Equatable, Sendable {
     public var project: String
     /// The role a wake is for; nil for the director.
     public var role: String?
+    /// The project's folder on its machine, with `forget` only: a project with no team is known there by no folder,
+    /// and what still runs in it would stay (item 93 of the 3.0.98 retest). Its last component is the project's name.
+    public var folder: String?
 
-    public init(verb: Verb, project: String, role: String? = nil) {
+    public init(verb: Verb, project: String, role: String? = nil, folder: String? = nil) {
         self.verb = verb
         self.project = project
         self.role = role
+        self.folder = folder
     }
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case verb, project, role }
+    private enum CodingKeys: String, CodingKey, CaseIterable { case verb, project, role, folder }
     private struct AnyKey: CodingKey {
         let stringValue: String
         var intValue: Int? { nil }
@@ -45,7 +49,7 @@ public struct TeamAction: Codable, Equatable, Sendable {
         }
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(verb: try c.decode(Verb.self, forKey: .verb), project: try c.decode(String.self, forKey: .project),
-                  role: try c.decodeIfPresent(String.self, forKey: .role))
+                  role: try c.decodeIfPresent(String.self, forKey: .role), folder: try c.decodeIfPresent(String.self, forKey: .folder))
     }
 
     /// Why it cannot be taken, or nil: a project and a role are names, never paths.
@@ -54,6 +58,13 @@ public struct TeamAction: Codable, Equatable, Sendable {
         if let role, !Self.isName(role) { return "a team action names its role by its slug" }
         if verb != .wake, !verb.isOfARole, role != nil { return verb == .rolesResume ? "resuming every role names none" : "only a wake names a role" }
         if verb.isOfARole, role == nil { return "a role's action names its role" }
+        if let folder {
+            if verb != .forget { return "only a removal names a folder" }
+            let parts = folder.split(separator: "/", omittingEmptySubsequences: false)
+            if !folder.hasPrefix("/") || parts.contains(where: { $0 == "." || $0 == ".." })
+                || folder.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) { return "a removal names an absolute folder" }
+            if (folder as NSString).lastPathComponent != project { return "a removal's folder is the project's own, named as it" }
+        }
         return nil
     }
 
