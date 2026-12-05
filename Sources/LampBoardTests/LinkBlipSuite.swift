@@ -3,7 +3,7 @@ import LampBoardCore
 import TestKit
 
 /// Items 80 and 99 (MacBook round, 5 December 2026): for a few seconds after Close, or while the
-/// machine was loaded, the Hub said «Connecting to lampd…» and «minisforum does not answer».
+/// machine was loaded, the Hub said «Connecting to lampd…» and «<machine> does not answer».
 /// The link calls `lampd` unhealthy after two seconds without a beat; a busy `lampd` misses that
 /// often. One late reply is not a lost link: only a quiet that lasts is said.
 enum LinkBlipSuite {

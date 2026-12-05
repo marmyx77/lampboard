@@ -5038,10 +5038,11 @@ s = open(p).read()
 open(p, "w").write(s.replace("blinks && status.shouldBlink && !still", "false", 1))
 PY
 
-# A hidden project that asks, with its line dark.
-protect Sources/LampBoardApp/Hub/HubColumnList.swift
-attack_platform Scripts/test-hub-column-e2e.sh "a hidden project that asks with no light" "lights its line up when it asks" <<'PY'
-p = "Sources/LampBoardApp/Hub/HubColumnList.swift"
+# A hidden project that asks, with its zone dark. Since the zone «Hidden» (lane X) the lamp is the
+# zone's header and no longer the project's line, so the attack follows it there.
+protect Sources/LampBoardApp/Hub/HubHiddenZone.swift
+attack_platform Scripts/test-hub-column-e2e.sh "a hidden project that asks with no light" "stays in the closed zone «Hidden» below «No session» while it asks" <<'PY'
+p = "Sources/LampBoardApp/Hub/HubHiddenZone.swift"
 s = open(p).read()
 open(p, "w").write(s.replace("if let asks { MockLamp", "if let asks, false { MockLamp", 1))
 PY
@@ -5070,13 +5071,14 @@ s = open(p).read()
 open(p, "w").write(s.replace("            model?.startLampMaster()\n", "", 1))
 PY
 
-# A row that has not changed is not drawn again: its handle must not keep the list of when it was.
-protect Sources/LampBoardApp/UI/TrafficLightRow.swift
-attack_platform Scripts/test-hub-column-e2e.sh "a handle that keeps the list of when it was drawn" "dragged, one order with the Hub's" <<'PY'
-p = "Sources/LampBoardApp/UI/TrafficLightRow.swift"
-s = open(p).read()
-open(p, "w").write(s.replace("self?.latest[key]?.onEnded()", "self.map { _ in state.onEnded() }", 1))
-PY
+# «A handle that keeps the list of when it was drawn» is no longer attacked: the attack is
+# equivalent, so no test can catch it. Every change of order in the panel (a drag, Move, the
+# phone's order) writes `panel.rowOrder`, and the defaults' notification rebuilds the panel's
+# whole hosting view, `RowDragDesk` and every handle included; in the Hub a line is drawn
+# again whenever what its grip reads changes (`siblings` holds its project's members and lines).
+# A handle drawn before the change is gone before it can be pulled (lane Z, 5 December 2026).
+# The desk stays as a guard should either of those two stop holding; what keeps the order
+# right is attacked where it lives: «dragged, one order with the Hub's» still runs.
 
 # A line told apart by less than what its menu says.
 protect Sources/LampBoardApp/Hub/HubColumnRows.swift

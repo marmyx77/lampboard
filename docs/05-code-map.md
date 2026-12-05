@@ -1871,7 +1871,7 @@ ssh can be given. The list the Hub shows: the attached ones in their order, then
 the folders the sessions are in, the latest first, each with its sessions — from the Mac's state, or from a device's rows (`Seen`). Its
 file read back keeps only what is valid.
 
-### `ProjectRemoval.swift` · 116
+### `ProjectRemoval.swift` · 132
 Remove on a project means LampBoard forgets it (rows 74–75 of the Mac round of
 5 December 2026). `ProjectRemoval`: the project's sessions, who works there now
 (the question names them, and its button says «Stop and remove»), and the state
@@ -1880,7 +1880,9 @@ back to any section of the column. `ProjectSessions`: the tmux panes a removed
 project leaves — Claude Code in its folder, below it, or in its copy in the Trash
 (the `.trashinfo` that names it), and a start held on the trust question — closed
 whole when the tmux session is only theirs, pane by pane otherwise; a shell in the
-folder is the person's and stays. lampd's `forget` and the Mac's Remove both use it.
+folder is the person's and stays. lampd's `forget` and the Mac's Remove both use it. `leaving`:
+what the Hub lets go of after Remove: the page goes to the Inbox, and the right-hand column
+empties when it showed the project (item 104).
 
 ### `PastConversations.swift` · 42
 What a project offers to take up again (D163): its transcripts, the latest first,
@@ -2471,6 +2473,13 @@ director's window, or at once with a deadline when the director is down; what
 The Inbox of several machines as one: «Can't check» when none answered, never an empty green;
 each row's id prefixed with its machine so two never collide, the counts added, the beat the
 oldest of them, and a language or a tidy said only when they all agree.
+`LinkHearing`: a link heard once stays heard through a quiet shorter than `blip` (10 s), so a
+single late reply under load never says «Connecting» (items 80 and 99).
+
+### `LinkShown.swift`
+What the Hub shows of one machine's link, settled from `LinkHearing`: connecting, healthy, and
+«Can't check» set only after a quiet that lasts, and taken back by the link itself when it is
+heard again; `nextChange` says when to look again.
 
 ### `PersonsWords.swift`
 What a card of the person's own says (J4): a first task shows the words they typed or the
@@ -3244,6 +3253,10 @@ Registro's routing reads; moved here from `lampd` so the Mac writes the same fil
 «New project…» in four parts: what it is, who pays, the rules, the team.
 `CLAUDE.md`'s three lines, its goal and its rules, the `.gitignore`, the POSIX
 script that makes the folder on a machine, and `lampd team apply`'s command line.
+
+### `NewProjectDoor.swift`
+The four ways into a new project (talk, a task, a team, empty): each one's title, what it
+says, what it creates and what follows it; «Start empty» follows with a conversation (item 103).
 
 ### `RoleProposal+Payload.swift`
 What a proposal may say, read field by field; when it is the same one; its role as written.
