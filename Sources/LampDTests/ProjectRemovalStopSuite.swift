@@ -51,7 +51,7 @@ enum ProjectRemovalStopSuite {
             // The panes are placed before anything is asked of them.
             var screen = ""
             for _ in 0..<40 where !StartQuestion.asks(screen) {
-                screen = (try? Command.run(tmux, ["-u", "-S", socket, "capture-pane", "-p", "-t", "=held-start"], deadline: 5))?.output ?? ""
+                screen = (try? Command.run(tmux, ["-u", "-S", socket, "capture-pane", "-p", "-t", "=held-start:"], deadline: 5))?.output ?? ""
                 if !StartQuestion.asks(screen) { usleep(100_000) }
             }
             t.expect(StartQuestion.asks(screen), "the held start shows the question: \(screen)")
