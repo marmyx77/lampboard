@@ -90,6 +90,44 @@ enum ProjectRemovalSuite {
             t.expect(here.contains("its conversations stop") && here.contains("Its folder stays: nothing in it is deleted."), here)
         },
 
+        // Entry 102 (3.0.100): prova100/gone thrown in the Trash while a session ran in it became Trash/files/gone.2, its
+        // .trashinfo pointing below the project. Its copy is the project's, whatever its name.
+        TestCase("A subfolder of the project thrown in the Trash is the project's copy, whatever the copy is called") { t in
+            let base = NSTemporaryDirectory() + "trash-\(UUID().uuidString.prefix(8))"
+            defer { try? FileManager.default.removeItem(atPath: base) }
+            let trash = base + "/Trash"
+            try? FileManager.default.createDirectory(atPath: trash + "/info", withIntermediateDirectories: true)
+            func thrown(_ name: String, from origin: String) {
+                _ = FileManager.default.createFile(atPath: trash + "/info/\(name).trashinfo", contents: Data("[Trash Info]\nPath=\(origin)\n".utf8))
+            }
+            thrown("gone.2", from: "/home/dev/prova100/gone")
+            thrown("prova100", from: "/home/dev/prova100")
+            thrown("near", from: "/home/dev/prova100-old")
+            thrown("deep", from: "/home/dev/prova100/a/b%20c")
+            t.expectEqual(ProjectSessions.trashedCopies(of: "/home/dev/prova100", trashes: [trash]),
+                          [trash + "/files/deep", trash + "/files/gone.2", trash + "/files/prova100"],
+                          "itself and what was below it; never a folder whose name only begins the same")
+        },
+
+        TestCase("A session run from a subfolder thrown in the Trash is filed under the project, not under the copy's name") { t in
+            let trashedAt = "/home/dev/.local/share/Trash/files/gone.2"
+            let record: [String: Any] = ["pid": 11, "sessionId": "s1", "cwd": trashedAt, "trashedFrom": "/home/dev/prova100/gone",
+                                         "activityEpoch": 1_760_000_000, "status": "busy", "kind": "interactive", "entrypoint": "cli"]
+            let data = (try? JSONSerialization.data(withJSONObject: ["sessions": [record]])) ?? Data()
+            guard let sessions = (try? RemoteSessionsDecoder.report(from: data, host: "node", at: t0))?.sessions else { return t.fail("not decoded") }
+            let projects = ["/home/dev/prova100", "/home/dev/other"]
+            func resolve(_ projects: [String]) -> String {
+                RemoteWorkspaceResolver.resolve(cwd: trashedAt, sessionId: "s1", host: "node", windows: [], sessions: sessions, at: t0, projects: projects).path
+            }
+            t.expectEqual(resolve(projects), "/home/dev/prova100", "the project it was thrown from")
+            t.expectEqual(resolve([]), "/home/dev/prova100/gone", "with no project known there, the folder it was thrown from")
+            let moved: [String: Any] = record.merging(["movedTo": "/home/dev/other"]) { $1 }
+            let movedData = (try? JSONSerialization.data(withJSONObject: ["sessions": [moved]])) ?? Data()
+            let movedSessions = (try? RemoteSessionsDecoder.report(from: movedData, host: "node", at: t0))?.sessions ?? []
+            t.expectEqual(RemoteWorkspaceResolver.resolve(cwd: trashedAt, sessionId: "s1", host: "node", windows: [], sessions: movedSessions,
+                                                          at: t0, projects: projects).path, "/home/dev/other", "a move the person made wins")
+        },
+
         TestCase("The tmux panes a removed project leaves: Claude Code in its folder, below it, or in its copy in the Trash") { t in
             let listing = [
                 "notte\t%1\t/srv/prova-notte\tclaude",

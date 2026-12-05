@@ -163,7 +163,8 @@ public enum RemoteSessionsDecoder {
             // relative path is no folder and is dropped like a relative `cwd`.
             // Else, run from a folder in the Trash, the folder it was thrown from
             // (items 93-94): its project's, not one named after the copy.
-            movedTo: string(record, "movedTo") ?? string(record, "trashedFrom")
+            movedTo: string(record, "movedTo") ?? string(record, "trashedFrom"),
+            trashedFrom: string(record, "trashedFrom")
         )
     }
 
