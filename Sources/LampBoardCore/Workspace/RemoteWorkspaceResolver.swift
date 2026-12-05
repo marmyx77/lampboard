@@ -34,6 +34,8 @@ public enum RemoteWorkspaceResolver {
     ///   - windows: the node's editor windows, as its last probe reported them.
     ///   - sessions: the node's live sessions, from the same probe.
     ///   - projects: the folders of that machine the person keeps in Projects, for a session run from the Trash.
+    ///   - homes: the folders that machine's other sessions are filed under, none of them in the Trash: a folder
+    ///     above the one thrown away is a project of the column even when nobody kept it in Projects (entry 112).
     public static func resolve(
         cwd: String,
         sessionId: String,
@@ -41,13 +43,15 @@ public enum RemoteWorkspaceResolver {
         windows: [IDEWindow],
         sessions: [LiveSession],
         at now: Date,
-        projects: [String] = []
+        projects: [String] = [],
+        homes: [String] = []
     ) -> Workspace {
         let file = own(sessionId, host: host, in: sessions)
         // Run from a folder thrown in the Trash, and moved by nobody (entry 102): the deepest of the machine's projects
         // that folder was in. A subfolder thrown away is its project's, never a project named after the copy.
         if let file, let trashed = file.trashedFrom, file.movedTo == nil || file.movedTo == trashed,
-           let project = projects.filter({ ProjectSessions.isWithin(trashed, [$0]) }).max(by: { $0.count < $1.count }) {
+           let project = (projects.filter { ProjectSessions.isWithin(trashed, [$0]) }
+                          + homes.filter { $0 != trashed && ProjectSessions.isWithin(trashed, [$0]) }).max(by: { $0.count < $1.count }) {
             return Workspace(path: project, host: host)
         }
         // Moved by the person (D184): the folder they named, or the window

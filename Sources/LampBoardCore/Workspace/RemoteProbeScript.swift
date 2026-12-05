@@ -143,6 +143,14 @@ public enum RemoteProbeScript {
                 pass
         return None
 
+    # Where the process runs now: a folder thrown in the Trash while it ran (entry 112) is still named by its
+    # file as it was at start, and only the process's own cwd has followed the folder into the Trash.
+    def running_in(pid):
+        try:
+            return os.readlink("/proc/" + str(pid) + "/cwd")
+        except Exception:
+            return ""
+
     out = []
     for path in glob.glob(os.path.expanduser("~/.claude/sessions/*.json")):
         try:
@@ -237,7 +245,7 @@ public enum RemoteProbeScript {
             "sessionId": record.get("sessionId"),
             "cwd": cwd,
             "movedTo": moved_to(sid),
-            "trashedFrom": trashed_from(cwd),
+            "trashedFrom": trashed_from(cwd) or trashed_from(running_in(pid)),
             "entrypoint": record.get("entrypoint"),
             "name": record.get("name"),
             "kind": record.get("kind"),

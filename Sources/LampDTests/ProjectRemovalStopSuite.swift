@@ -196,5 +196,30 @@ enum ProjectRemovalStopSuite {
             t.expect(shown.contains(other.id), "docs' routine stays: \(shown)")
             t.expectEqual(try? desk.routine(weekly.id)?.state, .archived, "put away, not deleted: its history stays")
         },
+
+        TestCase("Entry 114: at lampd's start, routines of a project it no longer knows are put away; a team's or a kept folder's stay") { t in
+            // 3.0.102: prova-squadra's folder went to the Trash on 4/12, before Forget put routines away, and its paused
+            // «Weekly Content Review» stayed in Routines with nothing in the app to take it out.
+            let p = TeamSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            let kept = p.home + "/notes"
+            try? FileManager.default.createDirectory(atPath: kept, withIntermediateDirectories: true)
+            _ = try? ProjectsStore(paths: p).attach(kept)
+            guard let desk = RoutineSuite.desk(t, p),
+                  let weekly = try? desk.create(project: "prova-squadra", title: "Weekly Content Review", text: nil, role: "editor", catchUp: .skip, inputs: RoutineInputs(), by: "you"),
+                  let team = try? desk.create(project: "docs", title: "Team's", text: nil, role: nil, catchUp: .skip, inputs: RoutineInputs(), by: "you"),
+                  let folder = try? desk.create(project: "notes", title: "Kept folder's", text: nil, role: nil, catchUp: .skip, inputs: RoutineInputs(), by: "you"),
+                  let old = try? desk.create(project: "old-squad", title: "Put away before", text: nil, role: nil, catchUp: .skip, inputs: RoutineInputs(), by: "you")
+            else { return t.fail("routines not made") }
+            _ = try? desk.move(weekly.id, .pause, by: "you")
+            _ = try? desk.move(old.id, .archive, by: "you")
+            t.expectEqual(RoutineLeftovers.putAway(paths: p, now: TeamSuite.t0), [], "no teams.json read: no project known, nothing put away")
+            TeamSuite.teams(p, #"{"docs": {"mode": "flat", "folder": "\#(p.home)/docs"}}"#)
+            t.expectEqual(RoutineLeftovers.putAway(paths: p, now: TeamSuite.t0), ["old-squad", "prova-squadra"])
+            t.expectEqual(try? desk.routine(weekly.id)?.state, .archived, "put away, its history kept")
+            let shown = (try? desk.shown().routines.map(\.id)) ?? []
+            t.expect(!shown.contains(weekly.id) && !shown.contains(old.id) && shown.contains(team.id) && shown.contains(folder.id), "out of Routines, the one put away before too: \(shown)")
+            t.expectEqual(RoutineLeftovers.putAway(paths: p, now: TeamSuite.t0 + 60), [], "the next start finds nothing left")
+        },
     ])
 }

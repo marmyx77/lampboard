@@ -72,6 +72,37 @@ enum RemoteActivitySuite {
             t.expectNil(probedSession(own: own)?.movedTo, "a session in no Trash: nothing")
         },
 
+        // Entry 112: its file still names the folder as it was at start; only the process has followed it into the Trash.
+        TestCase("A session whose folder was thrown in the Trash while it ran belongs to the folder it was thrown from") { t in
+            let home = FileManager.default.temporaryDirectory.appendingPathComponent("lbtest-thrown-\(UUID().uuidString)").path
+            let fm = FileManager.default
+            defer { try? fm.removeItem(atPath: home) }
+            let copy = home + "/.local/share/Trash/files/gone.4"
+            try? fm.createDirectory(atPath: copy, withIntermediateDirectories: true)
+            try? fm.createDirectory(atPath: home + "/.local/share/Trash/info", withIntermediateDirectories: true)
+            try? fm.createDirectory(atPath: home + "/.claude/sessions", withIntermediateDirectories: true)
+            try? fm.createDirectory(atPath: home + "/bin", withIntermediateDirectories: true)
+            _ = fm.createFile(atPath: home + "/.local/share/Trash/info/gone.4.trashinfo", contents: Data("[Trash Info]\nPath=/home/dev/prova102/gone\n".utf8))
+            _ = fm.createFile(atPath: home + "/bin/tmux", contents: Data("#!/bin/sh\nexit 0\n".utf8), attributes: [.posixPermissions: 0o755])
+            let running = Process()
+            running.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            running.arguments = ["30"]
+            running.currentDirectoryURL = URL(fileURLWithPath: copy)
+            guard (try? running.run()) != nil else { return t.fail("no process to run in the Trash") }
+            defer { running.terminate(); running.waitUntilExit() }
+            let file = #"{"pid":\#(running.processIdentifier),"sessionId":"\#(ownId)","cwd":"/home/dev/prova102/gone","entrypoint":"cli","kind":"interactive","status":"idle"}"#
+            _ = fm.createFile(atPath: home + "/.claude/sessions/\(running.processIdentifier).json", contents: Data(file.utf8))
+            guard let output = runProbe(home: home),
+                  let session = (try? RemoteSessionsDecoder.report(from: Data(output.utf8), host: "node", at: Date()))?.sessions.first
+            else { return t.fail("the probe did not run") }
+            if FileManager.default.fileExists(atPath: "/proc/self/cwd") {
+                t.expectEqual(session.trashedFrom, "/home/dev/prova102/gone", "where the process runs, read from /proc")
+            } else {
+                t.expectNil(session.trashedFrom, "a machine with no /proc says nothing")
+            }
+            t.expectEqual(session.cwd, "/home/dev/prova102/gone", "its cwd left as its file names it, for its transcript")
+        },
+
         TestCase("The rows of a machine put a session from the Trash under the project it was thrown from") { t in
             let object: [String: Any] = [
                 "pid": 11, "sessionId": ownId, "cwd": "/home/dev/.local/share/Trash/files/prova98", "trashedFrom": "/home/dev/prova98",
