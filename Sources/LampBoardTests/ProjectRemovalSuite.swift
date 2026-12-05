@@ -163,7 +163,7 @@ enum ProjectRemovalSuite {
 
         TestCase("Item 113: a project below the removed one goes with it: its page leaves for the Inbox and the column clears") { t in
             let removed = Workspace(path: "/srv/prova102", host: "node"), below = Workspace(path: "/srv/prova102/gone", host: "node")
-            // 3.0.102: the centre stayed on «gone» with 0 conversations, the column on «gone · minisforum».
+            // 3.0.102: the centre stayed on «gone» with 0 conversations, the column on «gone · <machine>».
             let left = ProjectRemoval.leaving(removed, page: below, selected: nil, side: below)
             t.expectEqual(left, ProjectRemoval.Leave(toInbox: true, clearSide: true))
             let sibling = ProjectRemoval.leaving(removed, page: Workspace(path: "/srv/prova1020", host: "node"), selected: nil, side: nil)
