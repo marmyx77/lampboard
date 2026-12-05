@@ -261,6 +261,7 @@ let suites: [TestSuite] = [
     ColumnLayoutSuite.suite,
     ProjectColumnSuite.suite,
     ProjectRemovalSuite.suite,
+    HiddenZoneSuite.suite,
     ChatAskSuite.suite,
     MenuBarSuite.suite,
     RowOrderSuite.suite,
