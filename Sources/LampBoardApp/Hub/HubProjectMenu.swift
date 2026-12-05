@@ -113,6 +113,8 @@ struct ProjectMenuContext {
             title: RemoveProjectQuestion.title(ref.name), message: RemoveProjectQuestion.message(host: host, working: working),
             confirmTitle: RemoveProjectQuestion.confirm(working: working)) else { return }
         panel.forget(project: workspace)
+        // Nothing of it stays open either: its page, its team's or a role's leave for the Inbox (item 88).
+        if teams.page?.project == ref { model.choose(HubModel.inboxId) }
         if let host { teams.act(TeamAction(verb: .forget, project: ref.name), host: host) }
         teams.projects.remove(ProjectList.key(path: ref.root, host: ref.host))
     }

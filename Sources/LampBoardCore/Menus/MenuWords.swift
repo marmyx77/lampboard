@@ -60,9 +60,9 @@ public enum RemoveProjectQuestion {
     /// stop, its team and items go, its folder stays. An agent at work now is named first: it stops too.
     public static func message(host: String?, working: [String]) -> String {
         let forgets = host.map {
-            "LampBoard forgets it: its sessions on \($0) stop, its team is forgotten and its items leave the Inbox. "
+            "LampBoard forgets it: its conversations on \($0) stop, its team is forgotten and its items leave the Inbox. "
                 + "Its folder stays on \($0): nothing in it is deleted."
-        } ?? "LampBoard forgets it: its sessions stop and its items leave the Inbox. Its folder stays: nothing in it is deleted."
+        } ?? "LampBoard forgets it: its conversations stop and its items leave the Inbox. Its folder stays: nothing in it is deleted."
         guard let last = working.last else { return forgets }
         let names = working.count == 1 ? last : working.dropLast().joined(separator: ", ") + " and " + last
         return names + (working.count == 1 ? " is working now: it stops. " : " are working now: they stop. ") + forgets

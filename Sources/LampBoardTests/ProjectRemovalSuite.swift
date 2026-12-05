@@ -84,10 +84,10 @@ enum ProjectRemovalSuite {
             t.expectEqual(RemoveProjectQuestion.confirm(working: working), "Remove")
             let message = RemoveProjectQuestion.message(host: "node", working: working)
             t.expect(!message.contains("working now"), message)
-            t.expect(message.contains("its sessions on node stop"), message)
+            t.expect(message.contains("its conversations on node stop"), message)
             t.expect(message.contains("Its folder stays on node: nothing in it is deleted."), message)
             let here = RemoveProjectQuestion.message(host: nil, working: [])
-            t.expect(here.contains("its sessions stop") && here.contains("Its folder stays: nothing in it is deleted."), here)
+            t.expect(here.contains("its conversations stop") && here.contains("Its folder stays: nothing in it is deleted."), here)
         },
 
         TestCase("The tmux panes a removed project leaves: Claude Code in its folder, below it, or in its copy in the Trash") { t in

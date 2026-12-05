@@ -397,13 +397,17 @@ enum HubColumnE2ESuite {
                 }
                 app.sendHook(HookPayloads.userPromptSubmit(sessionId: id(7), cwd: folder("golf")), entrypoint: "cli")
                 a.expect(wait(8) { listed() && app.sessions()?.sessions.first { $0.id == id(7) }?.status == "working" }, "golf works, in the column first")
+                _ = wish(["projectPage": ["root": folder("golf")]])
+                a.expect(wait(4) { page() == "project:" + folder("golf") }, "its page is open: \(page() ?? "-")")
                 _ = wish(["removeProject": ["root": folder("golf"), "answer": false] as [String: Any]])
                 let asked = alerts().last ?? ""
                 a.expect(asked.hasPrefix("Remove “golf” from Projects? | Talk 7 is working now: it stops."), asked)
+                a.expect(asked.contains("its conversations stop") && !asked.contains("Its conversations go on"), asked)
                 a.expect(asked.contains("Its folder stays: nothing in it is deleted.") && asked.hasSuffix("| Stop and remove"), asked)
                 a.expect(sleepers[6].isRunning && listed(), "Cancel stops nothing and removes nothing")
                 _ = wish(["removeProject": ["root": folder("golf"), "answer": true] as [String: Any]])
                 a.expect(wait(8) { !sleepers[6].isRunning }, "its session stops")
+                a.expect(wait(4) { page() != "project:" + folder("golf") && selected() == "inbox" }, "its page leaves for the Inbox: \(page() ?? "-") \(selected() ?? "-")")
                 a.expect(wait(8) { !(app.sessions()?.sessions.contains { $0.id == id(7) } ?? true) }, "its row goes")
                 a.expect(wait(6) { !listed() }, "in no section of the column: \(report()["projectRows"] ?? "")")
                 Thread.sleep(forTimeInterval: 4)
