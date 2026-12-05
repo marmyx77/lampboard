@@ -93,7 +93,8 @@ enum TaskRunnerSuite {
             guard let call = fake.invocations.first else { return t.fail("nothing was started") }
             t.expectEqual(call.tool, "/usr/local/bin/claude")
             t.expectEqual(call.arguments, ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
-                                           "--allowedTools", "Read,Write,Edit,Glob,Grep", "--resume", FakeClaude.session, "--max-turns", "8"])
+                                           "--allowedTools", "Read,Write,Edit,Glob,Grep"] + ClaudeSetup.arguments + ["--resume", FakeClaude.session, "--max-turns", "8"],
+                          "lean unless its team says full (row 37)")
             t.expect(!call.arguments.contains { $0.contains("dangerously") }, "permissions are never skipped")
             t.expectEqual(String(decoding: call.input, as: UTF8.self), "--write the summary", "the instructions on stdin, never an option")
             t.expectEqual(call.directory, folder)
