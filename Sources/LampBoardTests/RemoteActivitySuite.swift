@@ -62,6 +62,28 @@ enum RemoteActivitySuite {
             t.expectNil(probedSession(own: own, move: "other-project")?.movedTo, "a relative path is no folder")
         },
 
+        // Items 93–94 of the 3.0.98 retest: a session running from a project's copy in the Trash was a project of its
+        // own, named after the copy, and stayed after Remove. Where it was thrown from is read where it runs.
+        TestCase("A session running from a folder in the Trash belongs to the folder it was thrown from") { t in
+            let own = #"{"type":"assistant","timestamp":"2025-10-01T08:00:00Z","message":{"role":"assistant"}}"#
+            guard let trashed = probedSession(own: own, trashed: "/home/dev/prova%2098") else { return t.fail("the probe did not run") }
+            t.expectEqual(trashed.movedTo, "/home/dev/prova 98/sub", "the folder its .trashinfo names, below it as it ran")
+            t.expect(trashed.cwd.hasSuffix("/.local/share/Trash/files/project.2/sub"), "its cwd left as it is, for its transcript: \(trashed.cwd)")
+            t.expectNil(probedSession(own: own)?.movedTo, "a session in no Trash: nothing")
+        },
+
+        TestCase("The rows of a machine put a session from the Trash under the project it was thrown from") { t in
+            let object: [String: Any] = [
+                "pid": 11, "sessionId": ownId, "cwd": "/home/dev/.local/share/Trash/files/prova98", "trashedFrom": "/home/dev/prova98",
+                "activityEpoch": 1_760_000_000, "status": "busy", "kind": "interactive", "entrypoint": "cli",
+                "contextTail": #"{"type":"assistant","timestamp":"2025-10-01T08:00:00Z","message":{"role":"assistant","model":"m","usage":{"input_tokens":1}}}"#,
+            ]
+            let data = (try? JSONSerialization.data(withJSONObject: ["sessions": [object]])) ?? Data()
+            guard let report = try? RemoteSessionsDecoder.report(from: data, host: "node", at: Date()) else { return t.fail("not decoded") }
+            let rows = V1ProbeSource.rows(from: report, identity: V1SourceIdentity(kind: .node, name: "node"), at: Date())
+            t.expectEqual(rows.first?.session.path, "/home/dev/prova98", "the project's, not a project named after the copy")
+        },
+
         TestCase("The decoder dates a session by the last timestamp of the tail it was sent") { t in
             func decoded(_ tail: String) -> LiveSession? {
                 let object: [String: Any] = [
@@ -84,10 +106,12 @@ enum RemoteActivitySuite {
     /// `ownDate` when given) and a neighbour's, written now. The probe runs for
     /// real, under `python3`, as it runs on the other machine.
     static func probedSession(own: String, ownFolder: String? = nil, ownDate: Date? = nil,
-                              sessionFileDate: Date? = nil, move: String? = nil) -> LiveSession? {
+                              sessionFileDate: Date? = nil, move: String? = nil, trashed: String? = nil) -> LiveSession? {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent("lbtest-activity-\(UUID().uuidString)").path
         defer { try? FileManager.default.removeItem(atPath: home) }
-        let cwd = "/home/dev/project"
+        // Thrown in the Trash from `trashed` (a file manager's way: the copy under files/, its .trashinfo under info/),
+        // the session runs from the copy, below it.
+        let cwd = trashed == nil ? "/home/dev/project" : "\(home)/.local/share/Trash/files/project.2/sub"
         let encoded = "-" + String(cwd.dropFirst().map { $0.isLetter || $0.isNumber ? $0 : "-" })
         let pid = ProcessInfo.processInfo.processIdentifier
         let fm = FileManager.default
@@ -108,6 +132,12 @@ enum RemoteActivitySuite {
             if let move {
                 try fm.createDirectory(atPath: SessionMoves.directory(home: home), withIntermediateDirectories: true)
                 try move.write(toFile: SessionMoves.directory(home: home) + "/" + ownId, atomically: true, encoding: .utf8)
+            }
+            if let trashed {
+                try fm.createDirectory(atPath: "\(home)/.local/share/Trash/info", withIntermediateDirectories: true)
+                try fm.createDirectory(atPath: "\(home)/.local/share/Trash/files/project.2/sub", withIntermediateDirectories: true)
+                try "[Trash Info]\nPath=\(trashed)\nDeletionDate=2026-12-05T09:00:00\n"
+                    .write(toFile: "\(home)/.local/share/Trash/info/project.2.trashinfo", atomically: true, encoding: .utf8)
             }
             try "#!/bin/sh\nexit 0\n".write(toFile: "\(home)/bin/tmux", atomically: true, encoding: .utf8)
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: "\(home)/bin/tmux")

@@ -49,11 +49,11 @@ public struct ItemRoute: Codable, Sendable, Hashable {
 
     public var kind: State { State(rawValue: state) ?? .none }
 
-    /// Whether a «Starting …» said when the person pressed to start it has had its day (98): the
-    /// conversation runs, or a run of it does; nothing left to answer in its terminal.
-    public static func startIsOver(_ route: ItemRoute?) -> Bool {
-        guard let route else { return false }
-        return route.kind == .live || route.running == true
+    /// Whether a start of it the page said was going has come: its conversation runs, and no trust
+    /// question holds it. «Starting front-desk: answer Claude Code's question…» stayed after
+    /// front-desk answered (05/12, item 81).
+    public var started: Bool {
+        heldIn == nil && (kind == .live || running == true)
     }
 
     /// The sentence under the field, before anything is sent.

@@ -548,9 +548,12 @@ final class HubModel: ObservableObject {
     /// in `permissions` when chosen (D185), in `account` when chosen (D187, D188).
     /// The history is one for every account, so any of them can take it up.
     func resumeSession(_ id: String, folder: String, host: String?, keepsRunning: Bool = true,
-                       permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil, reveal: Bool = true) {
+                       permissions: NewSession.Permissions? = nil, account: NewSession.Account? = nil, reveal: Bool = true,
+                       name: String? = nil) {
         failure = nil
-        launcher?.launch(folder: folder, host: host, start: .resume(sessionId: id, account: account), name: nil, reveal: reveal,
+        // A role's conversation (`name`) is named after the role: its row, its tmux session, its terminal (row 69).
+        let name = NewSession.sessionName(name)
+        launcher?.launch(folder: folder, host: host, start: .resume(sessionId: id, account: account, name: name), name: name, reveal: reveal,
                          keepsRunning: keepsRunning, permissions: permissions) { [weak self] reason in
             if let reason { self?.failed("The conversation was not taken up", reason) }
         }

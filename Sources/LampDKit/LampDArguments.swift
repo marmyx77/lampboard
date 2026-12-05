@@ -116,7 +116,7 @@ public enum LampDArguments {
         Verb(path: ["item", "spoke"], values: ["item", "device"], usage: "item spoke --item id --device d   (the person's own app says they wrote in its conversation)"),
         Verb(path: ["item", "retry"], values: ["item", "to", "device"], usage: "item retry --item id [--to <project/role|project#session>]"),
         Verb(path: ["item", "join"], values: ["item", "to", "device"], usage: "item join --item id --to <the item it is the same as>"),
-        Verb(path: ["item", "attach"], values: ["item", "name"], usage: "item attach --item id [--name n]   (a picture on standard input; prints its id)"),
+        Verb(path: ["item", "attach"], values: ["item", "name"], usage: "item attach --item id [--name n]   (a picture, PDF, ZIP/Office file or text on standard input; prints its id)"),
         Verb(path: ["item", "file"], values: ["item", "file"], usage: "item file --item id --file id   (the picture on standard output)"),
         Verb(path: ["item", "done"], values: ["search", "by", "project", "before", "limit", "view", "outcome", "agent", "source", "since"], freeText: true,
              usage: "item done [--search words] [--by all|you|others] [--project p] [--before cursor] [--limit n]\n"

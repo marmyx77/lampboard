@@ -65,8 +65,13 @@ struct HubInboxThread: View {
         if !message.files.isEmpty || !message.here.isEmpty {
             MockFlow(spacing: 6) {
                 ForEach(message.files, id: \.id) { file in
-                    InboxThumb(image: feed.files.shown[file.id]).onAppear { ask(file) }
-                        .accessibilityLabel("Attached screenshot").accessibilityIdentifier("hub.inbox.picture")
+                    if file.type.hasPrefix("image/") {
+                        InboxThumb(image: feed.files.shown[file.id]).onAppear { ask(file) }
+                            .accessibilityLabel("Attached screenshot").accessibilityIdentifier("hub.inbox.picture")
+                    } else {
+                        // A document a role attached for review (item 83): its name, as it gave it.
+                        InboxFileChip(file: file)
+                    }
                 }
                 ForEach(message.here, id: \.self) { name in InboxThumb(image: feed.files.here(name)).accessibilityLabel("Attached screenshot") }
             }

@@ -23,7 +23,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     var appTest: (([String: Any]) -> Bool)?
     var appReport: (() -> [String: Any])?
     let shell = HubWindowShell()
-    private var sidebarHost: NSHostingController<HubSidebarView>?
+    private(set) var sidebarHost: NSHostingController<HubSidebarView>?
     /// The system's own panel, while it is open.
     private var choosing: NSOpenPanel? { NSApp.windows.lazy.compactMap { $0 as? NSOpenPanel }.first(where: \.isVisible) }
     private var toolButtons: [NSToolbarItem.Identifier: NSButton] = [:]
@@ -73,6 +73,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             self.model.ask.bar.clear()
             return nil
         }
+        watchClicksOutsideAsk()
         // The project page's «Edit» and «Add a goal»: its CLAUDE.md beside it.
         model.revealFile = { [weak model] path in model?.files.openFile(path) }
         // The Inbox is a page of its own: the files and the last column, which
@@ -85,7 +86,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
     }
 
     private var returnKey: Any?
-    private var escapeKey: Any?
+    var escapeKey: Any?, outsideClick: Any?
     /// The files' and the last column's state before the Inbox took the window,
     /// put back exactly when it leaves.
     private var beforeInbox: (files: Bool, last: Bool)?
@@ -563,6 +564,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             view.scrollToVisible(view.bounds)
         }
         if wish["return"] as? Bool == true, let window { HubTestDrop.key(36, "\r", in: window) }
+        if wish["clickAsk"] as? Bool == true, !clickAsk() { return false }
         if wish["show"] as? Bool == true { show() }
         if wish["projectsFold"] != nil { Preferences.sharedDefaults.set(wish["projectsFold"] as? Bool == false, forKey: "hub.columnShown") }
         // The field, as hands use it: opened, words typed, a line of its list chosen.

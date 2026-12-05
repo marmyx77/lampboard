@@ -139,6 +139,24 @@ struct InboxLamp: View {
 }
 
 /// A picture of a conversation, 44 points tall.
+/// A document attached to a message, by its name and what it is (item 83).
+struct InboxFileChip: View {
+    let file: ItemFile
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: file.type == "application/pdf" ? "doc.richtext" : file.type == "text/plain" ? "doc.plaintext" : "doc.zipper")
+                .font(.system(size: 11))
+            Text(file.name).css(11.5).lineLimit(1).truncationMode(.middle)
+            Text(ByteCountFormatter.string(fromByteCount: Int64(file.bytes), countStyle: .file)).css(10.5).foregroundStyle(HubPalette.muted)
+        }
+        .foregroundStyle(HubPalette.ink)
+        .padding(.horizontal, 7).frame(height: 42)
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(HubPalette.line2, lineWidth: 1))
+        .accessibilityElement(children: .ignore).accessibilityLabel("Attached file \(file.name)")
+        .accessibilityIdentifier("hub.inbox.file")
+    }
+}
+
 struct InboxThumb: View {
     let image: NSImage?
     var body: some View {

@@ -1,23 +1,23 @@
 # Code map
 
-~338,600 lines of Swift across fourteen targets. For each file: what it contains, why
+~339,100 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  94,093 lines · 649 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,652 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  54,541 lines · 294 files   3636 cases, instantaneous
-  LampBoardE2E/    10,244 lines · 39 files   346 cases, the real binary
+  LampBoardCore/  94,201 lines · 649 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,798 lines · 290 files   shell: AppKit, network, windows
+  LampBoardTests/  54,660 lines · 295 files   3643 cases, instantaneous
+  LampBoardE2E/    10,268 lines · 39 files   347 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         55,213 lines · 426 files   lampd: the Linux machine's service
+  LampDKit/         55,233 lines · 426 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         57,260 lines · 231 files   lampd's suite, on Linux
+  LampDTests/         57,385 lines · 231 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3988,6 +3988,13 @@ starts its conversation again, starts a session, makes a project or attaches one
 LampMaster has no row in the Hub: its cards waiting, or a round that failed, come in
 the band.
 
+### `HubAskClicks.swift`
+A click anywhere in the Hub window but the field «Search or ask…» and its list closes
+the list, as Escape does (item 63), and the field gives the keys back; the click goes on
+to what it hit. The field's frame comes from `HubAskModel.frame`, measured in the
+column's own space: get the conversion wrong and a click on a result closes the list
+before the result is chosen.
+
 ### `HubRecurring.swift`, `HubRecurringTest.swift`
 Recurring work in the Hub: what each machine said, what was asked and what came back; the tests' machine.
 
@@ -4198,7 +4205,7 @@ palette is one for the whole app, so the Hub sets it when its window comes forwa
 | `PermissionDesk.swift` | 237 | Allow and Deny from the panel (D80): each ask the mod posts to `/check` held on the server's queue until the panel answers or its 55 seconds pass, refused at once (`ask`) while the switch is off or the person is away (W5, D182: the dialog at once, in the terminal the phone reaches); the answer from a click, a key or `/check/answer`, taken once; what waits published for the queue and listed by `GET /check`, and which asks went back to their dialog; a question held the same way and answered by the index of the option chosen, never by Allow or Deny (D86); `stage` books the trial's permission with nobody waiting on it, and `onAnswered` tells the tour (D120) |
 | `PanelKey.swift` | 87 | the panel's Ed25519 key (D152), which signs the Hub's commands and the panel's hello: the private half in the Keychain, where a session's Bash cannot read it without a dialog, the public half rewritten to `~/.lampboard/panel-key.pub` at every launch; under a fake home both halves are files, so a locked keychain never stops a suite; no key, and the Hub sends nothing rather than unsigned |
 | `HubCommandDesk.swift` | 74 | where the Hub's commands wait (D152): each signed, queued for its session, and the session woken through its message box so the mod collects at once from `GET /mod/inbox` — the wake carries nothing but its line, since a box is readable by the user's other processes; `GET /mod/hello` answered with the public key and its signature of the mod's nonce, so a reply's text goes only to the panel that holds the key (D153) |
-| `CommandBarModel.swift` | 258 | the bar's state: the text, its results, the selection, whether the field is open (the queue's keys stand down while it is), a "Send to" chosen only with sending on and the text kept when it did not go, an "Ask … without disturbing it" answered where LampMaster's answers show, the index asked a quarter-second after typing stops, the selection following its result when the list reorders, LampMaster's answer and whether it is still being asked, a handoff asked once at a time and the bar closed when it waits in the Plancia, "This week" read off the main actor, one at a time, and shown in the same place — dropped if the bar closed or the question changed before it came; the panel asked to remeasure on every change that can move the bar's height |
+| `CommandBarModel.swift` | 289 | the bar's state: the text, its results, the selection, whether the field is open (the queue's keys stand down while it is), a "Send to" chosen only with sending on and the text kept when it did not go, an "Ask … without disturbing it" answered where LampMaster's answers show, the index asked a quarter-second after typing stops, the selection following its result when the list reorders, LampMaster's answer and whether it is still being asked, a handoff asked once at a time and the bar closed when it waits in the Plancia, "This week" read off the main actor, one at a time, and shown in the same place — dropped if the bar closed or the question changed before it came; the panel asked to remeasure on every change that can move the bar's height |
 | `GlobalHotKey.swift` | 49 | one shortcut that works from any application, through Carbon's hot keys: no permission, where a global key monitor would need Accessibility and see every key typed; a combination another app holds is logged, and the panel's own `⌘K` still works |
 | `WaitingQueueModel.swift` | 226 | what waits, between refreshes (D74): the cards, the selection (the most urgent until `J` or `K` moves it, then following its card), when each card was first shown, a redraw when one arms, the asks answered elsewhere for a second; since 1.1 nothing is drawn as cards (U2): the held asks by session for the lines under their rows, the sessions J and K are on for the ring, the bar's count; a local key monitor that takes `J K O E`, `A D` for an ask the panel holds, a digit for a held question's option, and answers the rest of `A S D R 1–9` with a beep until the panel can act in a session (D73) |
 | `LampMasterService.swift` | 376 | LampMaster's round from the panel's rows to the suggestions on screen: the five-minute tick, the quick round a turn's end or a failed tool looks for (D72), the kinds passed over switched off (D95), the frame with the allowance strip's quota and the nodes' sessions — one ssh per node, on threads of their own, while LampMaster is on (D94) —, the skip — a tight allowance among the reasons (D93) —, the run — its precedents searched in the index only then, off the main actor (D92) —, the validator, the files, the state the server hands out. Every decision is in Core; this reads, runs and keeps. One round at a time, and one daily ceiling shared by the rounds and the questions |
@@ -4452,7 +4459,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3636 cases
+## `LampBoardTests/` — 3643 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4742,7 +4749,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 346 cases
+## `LampBoardE2E/` — 347 cases
 
 | Suite | Covers |
 |---|---|

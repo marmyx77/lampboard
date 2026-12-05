@@ -50,8 +50,6 @@ final class HubInboxFeed: ObservableObject {
     /// What was last done at once on the item shown, or why it was not.
     @Published var said: String?
     @Published var saidBad = false
-    /// The item a «Starting …» was said about, and those words: they go once it runs (98).
-    var startingSaid: (item: String, words: String)?
     /// A refusal of an item that is not the one shown any more.
     @Published var notice: String?
     /// «Done, check it» pressed here, until the machine says it is checking.
@@ -97,6 +95,8 @@ final class HubInboxFeed: ObservableObject {
     /// The cards a conversation was started from, by id, with their `host/project`: what was
     /// kept on them goes once their machine names somebody to write to.
     var startedFrom: [String: String] = [:]
+    /// The note «Starting …» said on a card's start, and the card: it goes once that start has come.
+    var startNote: (id: String, text: String)?
 
     init(link: HubInboxLink, store kept: HubInboxStore? = nil) {
         let store = kept ?? HubInboxStore()
@@ -142,6 +142,7 @@ final class HubInboxFeed: ObservableObject {
         inbox = RegistroInboxJSON.merge(inboxes)
         for row in rows { heardOf(row) }
         deliverStarted()
+        settleStartNote()
         settleCards()
         hides.heard(rows, now: Date())
         // What its machine is done with lets go at its time, whether or not another payload comes.
@@ -195,10 +196,6 @@ final class HubInboxFeed: ObservableObject {
         list.summary = { [words] in words[$0.id] }
         self.list = list
         pin = list.pin
-        if let note = startingSaid, ItemRoute.startIsOver(rows.first { $0.id == note.item }?.facts?.route) {
-            startingSaid = nil
-            if said == note.words { clearSaid() }
-        }
         // A product new on the item shown opens its card (A-W13); a revision, a removal or the same list again do not.
         if arrival.look(item: looking.chosen, products: row?.facts?.review?.products), !productsOpen { productsOpen = true }
         // The one number, on the Dock too (§4.1): all of To do.

@@ -15,7 +15,7 @@ struct HubInboxHands {
     /// Mac has no row for it.
     var show: (_ from: RegistroInboxJSON.RowPayload, _ session: String) -> Bool = { _, _ in false }
     /// Taken up again in its folder; shown when it was asked from an item to be read.
-    var resume: (_ session: String, _ folder: String, _ host: String?, _ from: RegistroInboxJSON.RowPayload?) -> Void = { _, _, _, _ in }
+    var resume: (_ session: String, _ folder: String, _ host: String?, _ from: RegistroInboxJSON.RowPayload?, _ name: String?) -> Void = { _, _, _, _, _ in }
     /// A conversation of a project started; false when the person is asked where first.
     /// `failed` says why one that was started did not come up.
     var start: (_ project: String, _ folder: String?, _ host: String?, _ failed: @escaping @MainActor (String) -> Void) -> Bool = { _, _, _, _ in false }

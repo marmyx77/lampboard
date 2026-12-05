@@ -62,14 +62,38 @@ enum ItemModelSuite {
                 case .failure(let error): return (error as? ItemFiles.Refusal)?.why ?? "\(error)"
                 }
             }
-            t.expectEqual(why(files, Data("#!/bin/sh".utf8)), "not a PNG, JPEG, GIF, WebP or HEIC picture")
-            t.expectEqual(why(files, png + Data(count: ItemFile.maxBytes)), "a picture is at most 4 MB")
+            t.expectEqual(why(files, Data([0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01, 0x01, 0x00])),
+                          "not a picture (PNG, JPEG, GIF, WebP, HEIC), a PDF, a ZIP or Office document, or UTF-8 text")
+            t.expectEqual(why(files, png + Data(count: ItemFile.maxBytes)), "a file is at most 4 MB")
             t.expectEqual(why(files, png, "../out"), "not an item id")
             let full = "this machine's disk is nearly full: under 5 GB would be left"
             t.expectEqual(why(ItemFiles(paths: h.paths, free: { _ in ItemFiles.floor + Int64(png.count) - 1 }), png), full)
             t.expectEqual(why(ItemFiles(paths: h.paths, free: { _ in ItemFiles.floor + Int64(png.count) }), png), "kept", "the floor itself is enough")
             t.expectEqual(why(ItemFiles(paths: h.paths, free: { _ in nil }), png), "the free space of this machine could not be read")
             t.expectNil(files.path(item: "shop-1", file: "../shop-1/" + file.id))
+        },
+
+        TestCase("Item 83: a role attaches a document for review, a PDF, an Office file or text, kept and listed as what it is; nothing else") { t in
+            let h = A.home()
+            let files = ItemFiles(paths: h.paths, free: room)
+            let pdf = Data("%PDF-1.7\n%\u{E2}\u{E3}\n1 0 obj\n".utf8)
+            let docx = Data([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x06, 0x00]) + Data("[Content_Types].xml".utf8)
+            let notes = Data("# Ideas\n\nMicio, Briciola — Pepe\n".utf8)
+            for (data, name, type, ext) in [(pdf, "report.pdf", "application/pdf", "pdf"), (docx, "brief.docx", "application/zip", "zip"),
+                                            (notes, "IDEE.md", "text/plain", "txt")] {
+                guard let kept = try? files.store(data, item: "shop-2", name: name) else { t.fail("\(name) not kept"); continue }
+                t.expect(ItemFile.isId(kept.id) && kept.id.hasSuffix("." + ext), "\(kept)")
+                t.expectEqual(kept.type, type, name)
+                t.expectEqual(kept.name, name, "its name, as the role gave it")
+                t.expectEqual(files.read(item: "shop-2", file: kept.id), data)
+            }
+            t.expectEqual(files.kept(item: "shop-2").map(\.type).sorted(), ["application/pdf", "application/zip", "text/plain"], "listed by what they hold")
+            // A name is never believed, and a binary is no text.
+            t.expectNil(ItemFile.file(Data([0x00, 0x01, 0x02, 0x03]), complete: true))
+            t.expectNil(ItemFile.file(Data([0xC3, 0x28, 0x41]), complete: true), "not UTF-8")
+            t.expectNil(ItemFile.file(Data(), complete: true), "nothing is no file")
+            t.expectEqual(ItemFile.file(Data("caf\u{E9}".utf8).dropLast(), complete: false)?.type, "text/plain", "a head cut inside a character")
+            t.expectNil(ItemFile.kind(pdf), "a product's picture is still only a picture")
         },
 
         TestCase("An upload comes in pieces, in their place; a fetch gives it back; what is done is kept ninety days") { t in

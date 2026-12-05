@@ -230,6 +230,23 @@ enum HubColumnE2ESuite {
                 a.expect(wait(5) { page() == "project:" + root }, "\(page() ?? "-"): \(log())")
             },
 
+            TestCase("item 63: a click on the field keeps the search's list; a click on the column closes it") { a in
+                guard ready() else { return a.fail("no instance") }
+                func entries() -> [String] { report()["askEntries"] as? [String] ?? [] }
+                _ = wish(["ask": ["text": "golf"]])
+                a.expect(wait(5) { !entries().isEmpty }, "listed: \(entries())")
+                a.expectEqual(wish(["clickAsk": true]), 204, "the field is there to click")
+                a.expect(!wait(1.5) { entries().isEmpty }, "a click in the field leaves the list: \(entries()) \(log())")
+                click("golf\n")
+                a.expect(wait(5) { entries().isEmpty }, "a click on the column closes it: \(entries()) \(log())")
+                // Again, with golf's page already at the centre: nothing moves there, the click alone closes it.
+                _ = wait(3) { page() == "project:" + folder("golf") }
+                _ = wish(["ask": ["text": "golf"]])
+                a.expect(wait(5) { !entries().isEmpty }, "listed again: \(entries())")
+                click("golf\n")
+                a.expect(wait(5) { entries().isEmpty }, "a click that moves nothing at the centre closes it too: \(entries()) \(log())")
+            },
+
             TestCase("a project of two conversations, dragged onto another, takes its place, and the order is stored") { a in
                 guard ready() else { return a.fail("no instance") }
                 func order() -> [String] { (report()["projectRows"] as? [[String: Any]] ?? []).filter { $0["none"] == nil }.compactMap { $0["name"] as? String } }
