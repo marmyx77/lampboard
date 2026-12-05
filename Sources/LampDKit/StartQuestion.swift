@@ -10,7 +10,7 @@ import LampBoardCore
 public enum StartQuestion {
 
     /// The line of the question's choice a pane shows while it waits.
-    public static let choice = "Yes, I trust this folder"
+    public static let choice = ProjectSessions.trustChoice
 
     /// Whether a pane's screen is the question.
     public static func asks(_ screen: String) -> Bool { screen.contains(choice) }

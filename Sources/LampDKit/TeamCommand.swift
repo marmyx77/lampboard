@@ -379,6 +379,11 @@ extension TeamCommand {
     /// The project removed from the person's projects, from the Mac (real use, 4 December 2026: it took three gestures
     /// and left the stopped team and its cards): its team stopped and forgotten in teams.json, its open items closed as
     /// put away by the person, and it leaves this machine's list. Its folder and what is in it stay.
+    ///
+    /// Remove means LampBoard forgets the project (the person's decision, 5 December 2026, rows 74–75): its sessions on this machine stop
+    /// too — the ones the app named for the folder, and any Claude Code in tmux working there: one held on Claude Code's trust
+    /// question, one running from its folder in the Trash — or they bring it back to the Mac's column. A shell in the folder is
+    /// the person's and stays.
     public static func forget(paths: LampDPaths, project: String, now: Date) -> Output { forget(paths: paths, project: project, now: now, tmux: .live) }
 
     static func forget(paths: LampDPaths, project: String, now: Date, tmux: ProjectTmux) -> Output {
@@ -395,13 +400,26 @@ extension TeamCommand {
                 _ = try projects.detach(kept.path)
                 if !places.contains(kept.path) { places.append(kept.path) }
             }
-            // Its sessions in tmux go with it (item 58): nothing of it stays alive, asking.
-            let closed = places.flatMap { tmux.close(folder: $0) }
+            // Its sessions in tmux go with it (item 58): nothing of it stays alive, asking. The ones the app named first,
+            // then any Claude Code left working there, in the Trash too (rows 74–75): its team's folder when it has one,
+            // as another folder of the same name is another project's.
+            var closed = places.flatMap { tmux.close(folder: $0) }
+            for name in stopSessions(folders: folder.map { [$0] } ?? places, paths: paths, tmux: tmux.run) where !closed.contains(name) {
+                closed.append(name)
+            }
             let sessions = closed.isEmpty ? "" : ", \(closed.count) session\(closed.count == 1 ? "" : "s") closed"
             return Output(text: "\(project) removed: its team stopped and forgotten, \(open.count) open item\(open.count == 1 ? "" : "s") closed\(sessions); its folder stays", code: 0)
         } catch {
             return Output(text: "\(error)", code: 1)
         }
+    }
+
+    /// The project's sessions on this machine stopped through tmux (`ProjectSessions.stop`): in its folders, and in their
+    /// copies in the Trash. tmux not here, or no server: nothing to stop.
+    static func stopSessions(folders: [String], paths: LampDPaths, tmux: @escaping ([String]) -> String?) -> [String] {
+        let trashes = ProjectSessions.trashes(home: paths.home)
+        let everywhere = folders + folders.flatMap { ProjectSessions.trashedCopies(of: $0, trashes: trashes) }
+        return ProjectSessions.stop(folders: everywhere, tmux: tmux)
     }
 
     /// `lampd resume --project p`: its passed deadlines get a new one first, then its STOP goes.
