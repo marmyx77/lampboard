@@ -524,6 +524,13 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             model.rowActions?()?.terminateSession(member)
             Alerts.testAnswer = nil
         }
+        // «Remove from Projects…» on a project, and the answer to its question (rows 74–75).
+        if let o = wish["removeProject"] as? [String: Any], let root = o["root"] as? String,
+           let context = ProjectMenuContext(HubProjectRef(root: root, host: o["host"] as? String), model: model) {
+            Alerts.testAnswer = o["answer"] as? Bool ?? false
+            context.perform(.removeFromProjects)
+            Alerts.testAnswer = nil
+        }
         // The panel, by what it draws.
         if let o = wish["panelClick"] as? [String: Any], let on = o["on"] as? String {
             model.deps.panel()?.testClick(on, keys: o["keys"] as? [String] ?? [], clicks: o["clicks"] as? Int ?? 1)

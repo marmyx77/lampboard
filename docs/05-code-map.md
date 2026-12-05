@@ -1,23 +1,23 @@
 # Code map
 
-~337,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~337,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  93,776 lines · 647 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,334 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  54,213 lines · 292 files   3619 cases, instantaneous
-  LampBoardE2E/    10,123 lines · 39 files   341 cases, the real binary
+  LampBoardCore/  93,901 lines · 648 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,380 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  54,324 lines · 293 files   3624 cases, instantaneous
+  LampBoardE2E/    10,147 lines · 39 files   342 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         55,087 lines · 425 files   lampd: the Linux machine's service
+  LampDKit/         55,110 lines · 425 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         57,076 lines · 230 files   lampd's suite, on Linux
+  LampDTests/         57,162 lines · 231 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -1860,6 +1860,17 @@ machine, kept with or without a session; only an absolute folder on a machine
 ssh can be given. The list the Hub shows: the attached ones in their order, then
 the folders the sessions are in, the latest first, each with its sessions — from the Mac's state, or from a device's rows (`Seen`). Its
 file read back keeps only what is valid.
+
+### `ProjectRemoval.swift` · 116
+Remove on a project means LampBoard forgets it (rows 74–75 of the Mac round of
+5 December 2026). `ProjectRemoval`: the project's sessions, who works there now
+(the question names them, and its button says «Stop and remove»), and the state
+with each one dismissed, so that what was known before does not bring the project
+back to any section of the column. `ProjectSessions`: the tmux panes a removed
+project leaves — Claude Code in its folder, below it, or in its copy in the Trash
+(the `.trashinfo` that names it), and a start held on the trust question — closed
+whole when the tmux session is only theirs, pane by pane otherwise; a shell in the
+folder is the person's and stays. lampd's `forget` and the Mac's Remove both use it.
 
 ### `PastConversations.swift` · 42
 What a project offers to take up again (D163): its transcripts, the latest first,
@@ -4378,7 +4389,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 | `PanelBar.swift` | 212 | the bar wired in: sessions open as a click on their row does, `@name message` proposed into that session's terminal in the Hub, or sent into its own box where there is no terminal (D81, D165), or over ssh into the box of a session on a node, the bar saying where it went, `@name ?question` handed to the side-question desk and the list redrawn when a mod says it can answer, what was said looked up in the search index and a closed conversation's resume command copied, `/handoff @from @to` asking the first and handing its answer to `PanelHandoff`, nothing done once the bar has moved on (D91), actions reach the same windows the menus open, a `?question` goes through the MCP tool's own door (D62), `⌘K` opens it while the wide panel holds the keyboard and `⌘,` opens Settings (D125), the shortcut from anywhere (when chosen) brings the panel up key with the bar open, the panel remeasured when its results come and go; `--bar-type`, on a fake home only, types into it and presses `⏎`, waiting up to two minutes for a row that has answered, `{first}` standing for its first word |
 | `InlineAskView.swift` | 95 | an ask the panel holds, on one line under its own row (D124): the call cut in the middle and whole in a tooltip, a red ⚠ when it is dangerous, Deny and Allow or up to three of a question's options, inert until it arms; an ask answered elsewhere dimmed for a moment |
 | `PanelActivation.swift` | 204 | where a click goes, which is a different question for every surface; a session LampBoard has a terminal into to the Hub, when Settings says so (on by default, an «off» left from 2.1 cleared once) and always for one LampBoard started (D103, D130, D165) |
-| `PanelEnd.swift` | 96 | «End session…» (D168): a session in tmux closes its tmux session, Claude Code with it, here or over ssh, one just started found by LampBoard's tag; a temporary one closes its terminal; one elsewhere on this Mac is asked to stop |
+| `PanelEnd.swift` | 135 | «End session…» (D168): a session in tmux closes its tmux session, Claude Code with it, here or over ssh, one just started found by LampBoard's tag; a temporary one closes its terminal; one elsewhere on this Mac is asked to stop; Remove on a project ends all of its sessions with nothing more asked, and on this Mac closes a start held on the trust question in its folder |
 | `PanelLive.swift` | 227 | «Move to LampBoard…», on this Mac and from another machine, its VS Code process ended there by `RemoteMove` (D135, D166); opening a session in a live window and starting one in a row's folder as its menu chose it (kept running or not, skipping permissions or not, in an account, D188); «Fork this conversation» in tmux, in the Hub, in the folder its transcript is filed under, in an account when chosen (D186, D188), in the Hub when it takes them (a background job waited for until its row comes, D162), and what the live view says when it cannot open (D130) |
 | `PanelAllowance.swift` | 59 | the switch that turns the allowance strip on, and the sentence shown before the first request leaves the Mac |
 | `AllowanceCard.swift` | 129 | one account's allowance as a card: every limit, its bar, when it comes back. `TooltipCard`'s grammar but not its type — a `RowSummary` is shaped for a session, and filling in a state and a last message to reuse the view would put a status word on a thing that has no status |
@@ -4434,7 +4445,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3619 cases
+## `LampBoardTests/` — 3624 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4724,7 +4735,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 341 cases
+## `LampBoardE2E/` — 342 cases
 
 | Suite | Covers |
 |---|---|

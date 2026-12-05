@@ -100,13 +100,19 @@ struct ProjectMenuContext {
         }
     }
 
-    /// The mock's `removeAsk` (§4.7), one gesture: a project of a machine also has its team stopped and forgotten
-    /// there and its open items closed; its folder stays, and the question says so.
+    /// The mock's `removeAsk` (§4.7), one gesture: LampBoard forgets the project (the person's decision, 5 December 2026, rows 74–75).
+    /// Its sessions stop and leave the column, a project of a machine also has its team stopped and forgotten there and
+    /// its open items closed; its folder stays, and the question says so. An agent at work is named, and the button
+    /// says «Stop and remove».
     private func removeAsked() {
         let host = teams.team(ref)?.host ?? ref.host
-        guard AppConfig.isUsingHomeOverride || Alerts.confirm(
-            title: RemoveProjectQuestion.title(ref.name), message: host.map(RemoveProjectQuestion.message(host:)) ?? RemoveProjectQuestion.message(hasTeam: false),
-            confirmTitle: RemoveProjectQuestion.confirm) else { return }
+        let names = Dictionary(row?.members.map { ($0.id, $0.name) } ?? [], uniquingKeysWith: { first, _ in first })
+        let working = ProjectRemoval.working(of: workspace, in: model.deps.store.state) { names[$0.id] ?? $0.displayName }
+        // Under a fake home with no answer given, a modal question would hold the test.
+        guard (AppConfig.isUsingHomeOverride && Alerts.testAnswer == nil) || Alerts.confirm(
+            title: RemoveProjectQuestion.title(ref.name), message: RemoveProjectQuestion.message(host: host, working: working),
+            confirmTitle: RemoveProjectQuestion.confirm(working: working)) else { return }
+        panel.forget(project: workspace)
         if let host { teams.act(TeamAction(verb: .forget, project: ref.name), host: host) }
         teams.projects.remove(ProjectList.key(path: ref.root, host: ref.host))
     }

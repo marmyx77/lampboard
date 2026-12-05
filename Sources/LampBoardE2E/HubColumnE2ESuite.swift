@@ -388,6 +388,30 @@ enum HubColumnE2ESuite {
                 a.expect(wait(4) { alerts().last?.hasPrefix("Nothing to end here") == true && alerts().last?.contains("Codex") == false }, "\(alerts())")
             },
 
+            TestCase("Remove on a project with an agent at work names it and says «Stop and remove»; its session stops and the project is in no section after (rows 74–75)") { a in
+                guard ready() else { return a.fail("no instance") }
+                func alerts() -> [String] { report()["alerts"] as? [String] ?? [] }
+                func listed() -> Bool {
+                    ((report()["projectRows"] as? [[String: Any]]) ?? []).contains { $0["name"] as? String == "golf" }
+                        || drawn().contains { $0.hasPrefix("golf\n") }
+                }
+                app.sendHook(HookPayloads.userPromptSubmit(sessionId: id(7), cwd: folder("golf")), entrypoint: "cli")
+                a.expect(wait(8) { listed() && app.sessions()?.sessions.first { $0.id == id(7) }?.status == "working" }, "golf works, in the column first")
+                _ = wish(["removeProject": ["root": folder("golf"), "answer": false] as [String: Any]])
+                let asked = alerts().last ?? ""
+                a.expect(asked.hasPrefix("Remove “golf” from Projects? | Talk 7 is working now: it stops."), asked)
+                a.expect(asked.contains("Its folder stays: nothing in it is deleted.") && asked.hasSuffix("| Stop and remove"), asked)
+                a.expect(sleepers[6].isRunning && listed(), "Cancel stops nothing and removes nothing")
+                _ = wish(["removeProject": ["root": folder("golf"), "answer": true] as [String: Any]])
+                a.expect(wait(8) { !sleepers[6].isRunning }, "its session stops")
+                a.expect(wait(8) { !(app.sessions()?.sessions.contains { $0.id == id(7) } ?? true) }, "its row goes")
+                a.expect(wait(6) { !listed() }, "in no section of the column: \(report()["projectRows"] ?? "")")
+                Thread.sleep(forTimeInterval: 4)
+                a.expect(!listed(), "and it does not come back: \(report()["projectRows"] ?? "")")
+                a.expect(FileManager.default.fileExists(atPath: folder("golf")), "the folder stays")
+                a.expect(((report()["projectRows"] as? [[String: Any]]) ?? []).contains { $0["name"] as? String == "bravo" }, "another project stays")
+            },
+
             TestCase("the last sessions to die without a word leave no row, not for twelve hours") { a in
                 guard ready() else { return a.fail("no instance") }
                 func local() -> Set<String> { Set(app.sessions()?.sessions.map(\.id) ?? []).intersection((1...8).map { id($0) }) }

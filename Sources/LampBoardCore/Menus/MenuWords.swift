@@ -55,12 +55,21 @@ public enum RemoveProjectQuestion {
             + (hasTeam ? " Its team stays as it is: to hold it, \(ActionName.stopTeam.label) first." : "")
     }
 
-    /// The Mac's question for a project of a machine with lampd: one gesture, and what goes and what stays
-    /// said once (real use, 4 December 2026). Never «Stop this team first»: removing it stops it.
-    public static func message(host: String) -> String {
-        "Its team on \(host) stops and is forgotten, and its open items leave the Inbox. Its conversations go on. "
-            + "Its folder stays on \(host): nothing in it is deleted."
+    /// The Mac's question: one gesture, what goes and what stays said once (real use, 4 December 2026), never «Stop this
+    /// team first». Since Remove forgets the project (the person's decision, 5 December 2026, rows 74–75): its sessions
+    /// stop, its team and items go, its folder stays. An agent at work now is named first: it stops too.
+    public static func message(host: String?, working: [String]) -> String {
+        let forgets = host.map {
+            "LampBoard forgets it: its sessions on \($0) stop, its team is forgotten and its items leave the Inbox. "
+                + "Its folder stays on \($0): nothing in it is deleted."
+        } ?? "LampBoard forgets it: its sessions stop and its items leave the Inbox. Its folder stays: nothing in it is deleted."
+        guard let last = working.last else { return forgets }
+        let names = working.count == 1 ? last : working.dropLast().joined(separator: ", ") + " and " + last
+        return names + (working.count == 1 ? " is working now: it stops. " : " are working now: they stop. ") + forgets
     }
+
+    /// «Stop and remove» while an agent works there; «Remove» otherwise.
+    public static func confirm(working: [String]) -> String { working.isEmpty ? confirm : "Stop and remove" }
 
     public static let confirm = "Remove"
     public static let cancel = "Cancel"

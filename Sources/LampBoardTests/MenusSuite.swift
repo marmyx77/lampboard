@@ -304,8 +304,8 @@ enum MenusSuite {
                           "Its conversations go on and its folder stays. Its items stay in the Inbox.")
             // Removing a project of a machine is one gesture (real use, 4 December 2026): what goes and what stays, said once,
             // and never «Stop this team first».
-            let forgets = RemoveProjectQuestion.message(host: "node")
-            t.expect(forgets.contains("Its team on node stops and is forgotten") && forgets.contains("its open items leave the Inbox"), forgets)
+            let forgets = RemoveProjectQuestion.message(host: "node", working: [])
+            t.expect(forgets.contains("its team is forgotten") && forgets.contains("its items leave the Inbox"), forgets)
             t.expect(forgets.contains("Its folder stays on node: nothing in it is deleted."), forgets)
             t.expect(!forgets.contains("Stop this team"), forgets)
             t.expectEqual(ForgetQuestion.disconnect("devmachine").title, "Disconnect devmachine?")
