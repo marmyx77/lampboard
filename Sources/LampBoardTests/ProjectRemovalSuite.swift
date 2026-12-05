@@ -160,5 +160,16 @@ enum ProjectRemovalSuite {
             let sameFolderOtherMachine = ProjectRemoval.leaving(gone, page: nil, selected: nil, side: Workspace(path: gone.path, host: nil))
             t.expect(!sameFolderOtherMachine.clearSide, "the same folder on this Mac is another project")
         },
+
+        TestCase("Item 113: a project below the removed one goes with it: its page leaves for the Inbox and the column clears") { t in
+            let removed = Workspace(path: "/srv/prova102", host: "node"), below = Workspace(path: "/srv/prova102/gone", host: "node")
+            // 3.0.102: the centre stayed on «gone» with 0 conversations, the column on «gone · minisforum».
+            let left = ProjectRemoval.leaving(removed, page: below, selected: nil, side: below)
+            t.expectEqual(left, ProjectRemoval.Leave(toInbox: true, clearSide: true))
+            let sibling = ProjectRemoval.leaving(removed, page: Workspace(path: "/srv/prova1020", host: "node"), selected: nil, side: nil)
+            t.expectEqual(sibling, ProjectRemoval.Leave(toInbox: false, clearSide: false), "a name that only starts the same is another project")
+            let elsewhere = ProjectRemoval.leaving(removed, page: Workspace(path: below.path, host: nil), selected: nil, side: nil)
+            t.expect(!elsewhere.toInbox, "the same folder on another machine stays")
+        },
     ])
 }

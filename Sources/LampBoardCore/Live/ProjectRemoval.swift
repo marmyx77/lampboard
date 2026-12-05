@@ -37,7 +37,11 @@ public enum ProjectRemoval {
     /// Nothing of a removed project stays open (items 88 and 104): its page, or one of its sessions,
     /// at the centre; its team or its files in the column on the right (`side`).
     public static func leaving(_ project: Workspace, page: Workspace?, selected: Workspace?, side: Workspace?) -> Leave {
-        let mine = { (open: Workspace?) in open?.key == project.key }
+        // A project below it goes with it (item 113): a subfolder's session filed as a project of its own.
+        let mine = { (open: Workspace?) in
+            guard let open else { return false }
+            return open.key == project.key || (open.host == project.host && open.path.hasPrefix(project.path + "/"))
+        }
         return Leave(toInbox: mine(page) || mine(selected), clearSide: mine(side) || mine(page) || mine(selected))
     }
 }
