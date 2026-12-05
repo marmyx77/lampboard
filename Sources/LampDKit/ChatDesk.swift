@@ -95,7 +95,7 @@ public struct ChatDesk {
         if Self.personWrote(RegistroStore(paths: paths).state()[id]) { return "no welcome: the person wrote first" }
         let key = Self.welcomeKey(project)
         let wake = WakeDesk.make(.init(project: project, role: chat.role), .personMessage, source: .onDemand, item: id,
-                                 payload: .object(["why": .string("The person opened the chat with you. Greet them in one or two lines on its item, \(id), and offer to interview them; start no work.")]),
+                                 payload: .object(["why": .string("The person opened the chat with you. Greet them in one or two lines on its item, \(id), and offer to interview them; start no work. Your words reach them only on the item: lampd item say --item \(id) --text \"…\" --back; what you write here they do not see.")]),
                                  by: .person, "you", key: key, at: now())
         let (made, fresh) = try TaskLedger(paths: paths).transact(now: now()) { tx -> (Engine.Wake, Bool) in
             let standing = try tx.query("SELECT id FROM wakes WHERE idempotencyKey = ? AND state NOT IN ('skipped', 'cancelled', 'failed') LIMIT 1", [.text(key)])

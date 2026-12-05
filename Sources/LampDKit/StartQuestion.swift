@@ -41,8 +41,10 @@ public enum StartQuestion {
         }
 
         /// The route as the Inbox says it: with the question a start of it will meet, and where one waits on it.
-        public func annotate(_ route: ItemRoute) -> ItemRoute {
-            guard route.kind == .rest || route.kind == .wake, let folder = route.folder else { return route }
+        /// - Parameter project: the project's own folder, for a route that names none: a role lampd
+        ///   wakes whose conversation's transcript is not here (05/12, row 67: said nothing of the question).
+        public func annotate(_ route: ItemRoute, project: String? = nil) -> ItemRoute {
+            guard route.kind == .rest || route.kind == .wake, let folder = route.folder ?? project else { return route }
             var isFolder: ObjCBool = false
             guard FileManager.default.fileExists(atPath: folder, isDirectory: &isFolder), isFolder.boolValue,
                   !MoveHere.isTrusted(folder: folder, config: settings()) else { return route }

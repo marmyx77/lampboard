@@ -40,6 +40,15 @@ public final class MacLinkClient: @unchecked Sendable {
     public var caller: () -> Caller = { .current() }
     /// The person's Stop of a run; nil where no executor can stop one.
     public var stopRun: ((MacRunStop, Date) -> TaskExecutor.Stopped)?
+    /// The binary this link runs, and the one the tunnel's command would start now. A link the Mac
+    /// opened before an install went on serving the old code for hours: every fix of lampd's Inbox
+    /// was there on the machine and never on the Mac (05/12, row 67).
+    public var binaries: () -> (own: String?, installed: String?) = { (nil, nil) }
+    /// Takes the installed binary up in this very process (`execv`), the Mac's pipe and tunnel kept;
+    /// it returns only when that could not be done.
+    public var replace: (String) -> Void = { _ in }
+    private var lookedForInstall: Date?
+    private var refusedInstall: String?
 
     /// `write` sends one line up (to standard output); `false` ends the link.
     public init(paths: LampDPaths, readingsFolder: String? = nil, write: @escaping (String) -> Bool) {
@@ -61,12 +70,60 @@ public final class MacLinkClient: @unchecked Sendable {
         }
         while !isEnded {
             if !beat(at: Date()) { break }
+            takeUpInstall(at: Date())
             Thread.sleep(forTimeInterval: MacNodeLink.heartbeatInterval)
         }
         end()
         // A sign-in the link leaves open ends with it: no terminal of Claude Code's lives on (E-N3).
         lock.withLock { logins }.close()
         return 0
+    }
+
+    /// How often the link looks whether lampd was installed again under it.
+    static let installEvery: TimeInterval = 5
+
+    /// The installed binary, when it is not the one this link runs: nil while they are the same,
+    /// or when either is not known.
+    public static func newer(own: String?, installed: String?) -> String? {
+        var isFolder: ObjCBool = false
+        guard let own, let installed, own != installed, FileManager.default.fileExists(atPath: installed, isDirectory: &isFolder), !isFolder.boolValue,
+              FileManager.default.isExecutableFile(atPath: installed) else { return nil }
+        return installed
+    }
+
+    /// At most every `installEvery`: a newer install is taken up in place. `true` when it was asked.
+    @discardableResult
+    public func takeUpInstall(at now: Date) -> Bool {
+        let due = lock.withLock { () -> Bool in
+            if let last = lookedForInstall, now.timeIntervalSince(last) < Self.installEvery { return false }
+            lookedForInstall = now
+            return true
+        }
+        guard due else { return false }
+        let (own, installed) = binaries()
+        guard let path = Self.newer(own: own, installed: installed), lock.withLock({ refusedInstall != path }) else { return false }
+        FileHandle.standardError.write(Data("lampd mac-link: lampd was installed again (\(path)): taken up in place\n".utf8))
+        // A sign-in the link holds ends with this binary, as it would with the link.
+        lock.withLock { logins }.close()
+        replace(path)
+        // Still here: the new binary could not be taken up. Not asked again for the same install.
+        lock.withLock { refusedInstall = path }
+        return true
+    }
+
+    /// A path with its links followed, as the system has it; nil when it is not there.
+    public static func resolved(_ path: String) -> String? {
+        guard let real = realpath(path, nil) else { return nil }
+        defer { free(real) }
+        return String(cString: real)
+    }
+
+    /// `lampd mac-link` again, from `path`, in this process: standard input and output stay the Mac's.
+    static func exec(_ path: String) {
+        var arguments: [UnsafeMutablePointer<CChar>?] = [strdup(path), strdup(MacNodeLink.command), nil]
+        _ = execv(path, &arguments)
+        FileHandle.standardError.write(Data("lampd mac-link: \(path) could not be taken up (errno \(errno))\n".utf8))
+        for argument in arguments { free(argument) }
     }
 
     private var isEnded: Bool { lock.withLock { ended } }
@@ -395,6 +452,9 @@ public final class MacLinkClient: @unchecked Sendable {
             UnixSocket.sendAll(1, Array((line + "\n").utf8))
         }
         client.caller = { Caller.current(environment: environment) }
+        // Where the tunnel's command looks for lampd (`MacNodeLink.remoteCommand`), against this process's own binary.
+        client.binaries = { (resolved("/proc/self/exe"), resolved(paths.home + "/.local/bin/lampd")) }
+        client.replace = { exec($0) }
         if let runner = TaskExecutor.live(paths: paths, config: config, environment: environment) {
             client.stopRun = { stop, at in runner.stop(id: stop.task, request(stop, at: at)) }
         }

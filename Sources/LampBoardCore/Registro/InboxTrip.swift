@@ -121,6 +121,8 @@ extension InboxItem {
         switch facts?.route?.kind {
         case .live? where new(.retry): buttons.append(ItemButton(.retry(nil), "Send to \(name)", style: .primary))
         case .rest? where canResume, .wake? where canResume: buttons.append(ItemButton(.resume, "Start \(name)", style: .primary))
+        // Its project's folder is gone: none of its agents can be started there to take it (row 72).
+        case _ where facts?.route?.gone == true: break
         default:
             // Nobody to send it to: one of its project's agents, when there is one.
             if new(.retry), let to = facts?.give?.first(where: \.live) ?? facts?.give?.first {
@@ -131,7 +133,9 @@ extension InboxItem {
         if has(.clear) { buttons.append(ItemButton(.putAway, "Put it away", style: .ghost)) }
         // Nobody to send it to: kept on its machine for whoever asked, not lost.
         let kept = facts?.route?.kind == ItemRoute.State.none
-        return InboxTripBox(kept ? .plain : .bad, title: kept ? "Your \(what) is kept: nobody to send it to yet" : "Your \(what) did not arrive", buttons: buttons, text: why,
+        let gone = facts?.route?.gone == true
+        let title = gone ? "Your \(what) is kept: its project's folder is gone" : kept ? "Your \(what) is kept: nobody to send it to yet" : "Your \(what) did not arrive"
+        return InboxTripBox(kept ? .plain : .bad, title: title, buttons: buttons, text: why,
                             rail: [.init((message ? "Said " : "Answered ") + words.when(since), .on), kept ? .init("Kept here", .on) : .init("Not delivered", .no),
                                    .init("Picked up"), .init("Done")])
     }
