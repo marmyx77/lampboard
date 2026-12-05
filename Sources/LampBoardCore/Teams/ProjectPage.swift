@@ -85,6 +85,20 @@ public enum ProjectPage {
         }
     }
 
+    /// The role as its own live session shows it (item 110): lampd says «resting» for a role whose
+    /// session the person started, while that session works. A session at rest, or none, changes nothing.
+    public static func live(_ role: TeamLive.Role, session: SessionStatus?) -> TeamLive.Role {
+        guard role.state == .resting, let session else { return role }
+        var shown = role
+        switch session {
+        case .working: shown.state = .working
+        case .awaiting, .ready: shown.state = .needsYou
+        case .waiting: shown.state = .waiting
+        case .idle, .failed: return role
+        }
+        return shown
+    }
+
     /// «working · Weekly priorities», «resting».
     public static func state(_ role: TeamLive.Role) -> String {
         switch role.state {

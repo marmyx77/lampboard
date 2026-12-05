@@ -21,6 +21,18 @@ enum ProjectPageSuite {
 
     static let suite = TestSuite("Project page", [
 
+        TestCase("Item 110: a role lampd calls resting shows what its own session does; at rest or none, resting") { t in
+            var chief = TeamLive.Role(slug: "chief", name: "Chief of staff", agent: "claude", how: "")
+            chief.session = "s1"
+            t.expectEqual(ProjectPage.state(ProjectPage.live(chief, session: .working)), "working", "3.0.101: «resting» while chief worked")
+            t.expectEqual(ProjectPage.live(chief, session: .awaiting).state, .needsYou)
+            t.expectEqual(ProjectPage.state(ProjectPage.live(chief, session: .idle)), "resting")
+            t.expectEqual(ProjectPage.state(ProjectPage.live(chief, session: nil)), "resting")
+            let busy = TeamLive.Role(slug: "qa", name: "QA", agent: "claude", how: "", state: .needsYou, doing: "Which host?")
+            t.expectEqual(ProjectPage.live(busy, session: .working), busy, "what lampd says of a role at work stays")
+        },
+
+
         TestCase("The line under the name: machine, mode, account, the folder under home as ~") { t in
             t.expectEqual(ProjectPage.meta(host: nil, team: team(), account: nil, folder: "/tmp/h/Development/shop", home: "/tmp/h"),
                           ["This Mac", "Org chart", "account studio", "~/Development/shop"])

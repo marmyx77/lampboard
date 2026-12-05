@@ -57,6 +57,8 @@ struct HubTeamColumn: View {
     @ObservedObject var teams: HubTeams
     @ObservedObject var files: HubFilesModel
     let needsYou: (String) -> Int
+    /// A session's state by its id: a role's own session shows what it does (item 110).
+    var session: (String) -> SessionStatus? = { _ in nil }
     let addRole: (HubProjectRef) -> Void
     let open: (HubTeamPage) -> Void
 
@@ -126,7 +128,7 @@ struct HubTeamColumn: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("hub.team.problems")
         }
-        ForEach(team.roles, id: \.slug) { role in node(role, in: team, place: teams.place(ref)) }
+        ForEach(team.roles, id: \.slug) { role in node(ProjectPage.live(role, session: role.session.flatMap(session)), in: team, place: teams.place(ref)) }
         legend
         HStack(spacing: 8) {
             Button("+ Add role") { addRole(ref) }.buttonStyle(HubButtonStyle()).accessibilityIdentifier("hub.team.addRole")

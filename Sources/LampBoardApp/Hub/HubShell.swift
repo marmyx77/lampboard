@@ -88,11 +88,13 @@ struct HubLastColumnView: View {
     var needsYou: (String) -> Int = { _ in 0 }
     /// «+ Add role»: the project page with its form open (P30).
     var addRole: (HubProjectRef) -> Void = { _ in }
+    /// A session's state by its id, for a role whose own session works (item 110).
+    var sessionStatus: (String) -> SessionStatus? = { _ in nil }
 
     var body: some View {
         Group {
             if files.lastColumn == .team, let teams {
-                HubTeamColumn(teams: teams, files: files, needsYou: needsYou, addRole: addRole) { teams.page = $0 }
+                HubTeamColumn(teams: teams, files: files, needsYou: needsYou, session: sessionStatus, addRole: addRole) { teams.page = $0 }
             } else if files.lastColumn == .terminal, let source = files.source {
                 VStack(spacing: 0) {
                     HStack {

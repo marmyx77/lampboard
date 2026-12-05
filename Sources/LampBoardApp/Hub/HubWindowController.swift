@@ -357,7 +357,8 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         let lastItem = NSSplitViewItem(viewController: Self.column(HubLastColumnView(
             files: model.files, shells: model.shells, teams: model.deps.teams,
             needsYou: { project in inbox?.inbox?.rows.filter { $0.view == .todo && $0.project == project }.count ?? 0 },
-            addRole: { [weak self] ref in self?.model.addRole(ref) })))
+            addRole: { [weak self] ref in self?.model.addRole(ref) },
+            sessionStatus: { [weak model] id in model?.deps.store.state.sessions[id]?.status })))
         lastItem.minimumThickness = 260
         lastItem.canCollapse = true
         lastItem.isCollapsed = !restoredLastColumn()
