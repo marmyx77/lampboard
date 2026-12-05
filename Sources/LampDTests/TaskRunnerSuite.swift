@@ -56,6 +56,31 @@ enum TaskRunnerSuite {
 
     static let suite = TestSuite("lampd: a task run headless, by Claude Code or a command", [
 
+        TestCase("Row 37: a resumed run is charged its own share: what its transcript says came before is taken off") { t in
+            let folder = NSTemporaryDirectory() + "lampd-carry-\(UUID().uuidString)"
+            let config = folder + "/.claude-work", work = folder + "/work"
+            defer { try? FileManager.default.removeItem(atPath: folder) }
+            let session = FakeClaude.session
+            let projects = config + "/projects/" + work.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }.reduce("") { $0 + String($1) }
+            try? FileManager.default.createDirectory(atPath: projects, withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(atPath: work, withIntermediateDirectories: true)
+            let before = #"{"type":"cost-state","sessionId":"\#(session)","totalCostUSD":0.5,"modelUsage":{"claude-opus-5-5":{"inputTokens":10,"outputTokens":100,"cacheReadInputTokens":50000,"cacheCreationInputTokens":40000,"costUSD":0.5}}}"#
+            _ = FileManager.default.createFile(atPath: "\(projects)/\(session).jsonl", contents: Data((before + "\n").utf8))
+            let lines = [
+                #"{"type":"system","subtype":"init","session_id":"\#(session)"}"#,
+                #"{"type":"assistant","session_id":"\#(session)","message":{"id":"m1","content":[{"type":"text","text":"Done."}],"usage":{"input_tokens":2,"cache_creation_input_tokens":500,"cache_read_input_tokens":45000,"output_tokens":30}}}"#,
+                #"{"type":"result","subtype":"success","is_error":false,"result":"Done.","session_id":"\#(session)","total_cost_usd":0.6,"usage":{"input_tokens":2,"cache_creation_input_tokens":500,"cache_read_input_tokens":45000,"output_tokens":30},"modelUsage":{"claude-opus-5-5":{"inputTokens":12,"outputTokens":130,"cacheReadInputTokens":95000,"cacheCreationInputTokens":40500,"costUSD":0.6}}}"#,
+            ]
+            let spec = TaskSpec(id: "t1", adapter: .claude, folder: work, instructions: "go on", session: session, configDir: config)
+            let result = TaskRunner.run(spec, process: FakeProcess(lines: lines), claude: "/usr/local/bin/claude", home: "/home/dev")
+            t.expectEqual(result.tokens, TaskTokens(input: 2, cacheWrite: 500, cacheRead: 45000, output: 30, calls: 1))
+            t.expect(abs((result.costUsd ?? -1) - 0.1) < 1e-9, "its own dollars: \(String(describing: result.costUsd))")
+            // A fresh one on the same folder takes nothing off.
+            var fresh = spec
+            fresh.session = nil
+            t.expectEqual(TaskRunner.run(fresh, process: FakeProcess(lines: lines), claude: "/usr/local/bin/claude", home: "/home/dev").tokens.cacheRead, 95000)
+        },
+
         TestCase("task run: the command line, edits accepted and never permissions skipped; the result read from the stream") { t in
             let folder = NSTemporaryDirectory() + "lampd-task-\(UUID().uuidString)"
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)

@@ -37,8 +37,10 @@ struct ClaudeRunner {
         /// The ACP engine could not start, and why (E-N8).
         private(set) var startup: String?
 
-        init(folder: String, save: ((UsageCheckpoint) throws -> Void)?) {
+        init(folder: String, save: ((UsageCheckpoint) throws -> Void)?, resumed: Bool = false, carry: SessionCarry? = nil) {
             reader = ClaudeStreamReader(folder: folder)
+            reader.resumed = resumed
+            reader.carry = carry
             self.save = save
         }
 
@@ -100,6 +102,18 @@ struct ClaudeRunner {
         return second
     }
 
+    /// What the conversation had spent before this run, from its transcript (`SessionCarry`):
+    /// under the folder as given and as resolved, the way Claude Code names it.
+    static func carry(session: String, folder: String, configDir: String?, environment: [String: String]) -> SessionCarry? {
+        let projects = RunBudgetProbe.projects(configDir: configDir, environment: environment)
+        let real = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
+        for name in Set([TranscriptCosts.folderName(folder), TranscriptCosts.folderName(real)]).sorted() {
+            if let data = FileManager.default.contents(atPath: "\(projects)/\(name)/\(session).jsonl"),
+               let carry = SessionCarry.read(transcript: data, session: session) { return carry }
+        }
+        return nil
+    }
+
     static func note(_ code: RunErrorClass) -> String {
         let why: String
         switch code {
@@ -112,7 +126,10 @@ struct ClaudeRunner {
 
     func attempt(_ spec: TaskSpec, deadline: TimeInterval) -> (result: TaskResult, worked: Bool) {
         let account = TaskRunner.account(spec)
-        let reading = Reading(folder: spec.folder, save: checkpoint)
+        let resumed = SessionId.resumable(spec.session, adapter: .claude)
+        // Read before it starts: the run adds its own to it as it goes.
+        let carry = resumed.flatMap { Self.carry(session: $0, folder: spec.folder, configDir: spec.configDir, environment: inherited) }
+        let reading = Reading(folder: spec.folder, save: checkpoint, resumed: resumed != nil, carry: carry)
         let output: TaskProcessOutput
         var invocation = TaskRunner.invocation(spec, claude: claude, limits: limits, environment: inherited)
         if spec.steer == true { invocation.mailbox = mailbox }
@@ -133,7 +150,11 @@ struct ClaudeRunner {
         }
         var stream = reading.stream
         // A process that tells no line as it comes is read from what it left.
-        if stream.lines == 0 { stream = ClaudeStreamReader.read(output.stdout, folder: spec.folder) }
+        if stream.lines == 0 {
+            stream = ClaudeStreamReader.read(output.stdout, folder: spec.folder)
+            stream.resumed = resumed != nil
+            stream.carry = carry
+        }
         // An engine that never started did nothing: its run is one that could not start.
         let startup = acp == nil ? nil : reading.startup ?? output.stdout.split(separator: "\n").lazy.compactMap { AcpRecord.startupFailure(in: String($0)) }.first
         let interruption = TaskRunner.interruption(output, deadline: deadline, limits: limits)
