@@ -50,5 +50,5 @@ extension Pocket {
         ])
     }
 
-    public static let noRecurring = "Nothing recurring here."
+    public static let noRecurring = "No routines here."
 }

@@ -31,8 +31,12 @@ public struct RecurringRef: Hashable, Sendable {
     }
 }
 
-/// «Recurring work»: every routine of every machine, by project (mock 6).
+/// «Routines» («Recurring work» until 5 December 2026): every routine of every
+/// machine, by project (mock 6).
 public struct RecurringList: Sendable, Equatable {
+
+    /// What the page, its crumb and every way back to it are called.
+    public static let heading = "Routines"
 
     public enum Filter: String, Sendable, CaseIterable {
         case all, on, paused, bad

@@ -57,7 +57,7 @@ struct PocketSheetView: View {
         case .runs: return "Last runs"
         case .changes: return "Changes"
         case .ask: return "Ask for changes"
-        case .routine(let id): return routine(id)?.title ?? "Recurring"
+        case .routine(let id): return routine(id)?.title ?? "Routine"
         case .gaps: return "Without a count"
         }
     }
