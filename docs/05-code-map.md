@@ -1,14 +1,14 @@
 # Code map
 
-~338,600 lines of Swift across fourteen targets. For each file: what it contains, why
+~338,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  94,055 lines · 648 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,602 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  54,505 lines · 293 files   3633 cases, instantaneous
-  LampBoardE2E/    10,244 lines · 39 files   346 cases, the real binary
+  LampBoardCore/  94,094 lines · 649 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,669 lines · 290 files   shell: AppKit, network, windows
+  LampBoardTests/  54,587 lines · 294 files   3638 cases, instantaneous
+  LampBoardE2E/    10,263 lines · 39 files   346 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
@@ -4456,7 +4456,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3633 cases
+## `LampBoardTests/` — 3638 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
