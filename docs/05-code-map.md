@@ -1,23 +1,23 @@
 # Code map
 
-~337,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~338,500 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  93,932 lines · 649 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,334 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  54,204 lines · 291 files   3619 cases, instantaneous
-  LampBoardE2E/    10,123 lines · 39 files   341 cases, the real binary
+  LampBoardCore/  94,062 lines · 649 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,526 lines · 289 files   shell: AppKit, network, windows
+  LampBoardTests/  54,405 lines · 292 files   3628 cases, instantaneous
+  LampBoardE2E/    10,210 lines · 39 files   345 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         55,047 lines · 425 files   lampd: the Linux machine's service
+  LampDKit/         55,209 lines · 426 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         57,027 lines · 229 files   lampd's suite, on Linux
+  LampDTests/         57,228 lines · 230 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -172,7 +172,7 @@ The Hub's own rules for the panel's rows: what a gesture on a heading does, how 
 moves as the Hub shows it (the director first), which session shows the context's
 ring, the project's name, and where something dragged among what is drawn lands.
 
-### `ProjectColumn.swift` · 217
+### `ProjectColumn.swift` · 276
 The projects as headings (D195), for whichever surface draws them: which conversations
 are silent and fold, the lines under a heading and their order, the list (the groups, the
 ones whose machine cannot be checked, «No session», the hidden), what a heading says and
@@ -3947,7 +3947,7 @@ conversations, the director, each role with its lamp, state, way of running and
 what it spent), the legend, Add role and Change team…; what needs the person here
 and the FYI, as the Inbox's rows; the Rules card. Its report is what the tests read.
 
-### `HubColumnList.swift` · 347
+### `HubColumnList.swift` · 403
 The Hub's projects whole (D195, the mock's `.grp`, `.hiddenrow`, `.nosess`): the groups,
 the projects whose machine does not answer, the filter's note, the hidden ones' line,
 which lights up, and «No session · N» at the foot, folded and remembered. One place
@@ -4221,7 +4221,7 @@ palette is one for the whole app, so the Hub sets it when its window comes forwa
 | `RemoteSessionReader.swift` | 113 | asks another machine over ssh; `nil` means no answer, `[]` means nothing running |
 | `RemoteCommand.swift` | 162 | runs a Python script on another machine over ssh: one shape, one set of timeouts, errors that name the fix; an answer longer than asked for stops ssh |
 | `RemoteTunnel.swift` | 526 | the reverse ssh tunnel per host, kept alive with backoff, on a connection of its own whatever the user's `ControlMaster` says (D83); `ExitOnForwardFailure` makes a taken port a reason, and `TunnelRefusal` says whether that reason is on this Mac; since W5 it runs `lampd mac-link` on the node, reads its heartbeats into `MacNodeLinkWatch`, moves to the next port while `lampd` holds the hooks' one and back when that is free, and writes the Mac's lines (`MacToNode`) down its standard input (D182) |
-| `RemoteFleet.swift` | 327 | every configured machine: its tunnel, its hooks, what it last said; follows the preference list live; every check repairs stale hooks over there, and a tunnel coming back up after a failed check asks again; the list read again on the remote poll's clock, since a host added from a terminal raises no notification here; a node's mod brought to this app's version at the check (D83); the nodes whose `lampd` answers on the link (`lampdHealthy`), the person's presence and the Mac's settings told to each at once and again at each new link, a node's choices handed to `NodeChoicesSync` (W5) |
+| `RemoteFleet.swift` | 396 | every configured machine: its tunnel, its hooks, what it last said; follows the preference list live; every check repairs stale hooks over there, and a tunnel coming back up after a failed check asks again; the list read again on the remote poll's clock, since a host added from a terminal raises no notification here; a node's mod brought to this app's version at the check (D83); the nodes whose `lampd` answers on the link (`lampdHealthy`), the person's presence and the Mac's settings told to each at once and again at each new link, a node's choices handed to `NodeChoicesSync` (W5) |
 | `NodeChoicesSync.swift` | 131 | the person's choices about a node's rows kept in step with its `lampd` (W5, §2.12): the panel's renames, hides, mutes and reorders sent as commands by difference, the node's choices applied back without an echo, the panel's own copy merged once per node (`nodes.migrationsSent`); the language agents write in, told to each machine once it has said its own and taken from the one that chose last (D201) |
 | `NodeDeviceCarry.swift` | 66 | a phone's keys carried to a node at pairing and taken back at Forget (W5, §2.4): `lampd devices add` and `revoke` through Python's `subprocess` with an argument list over the Mac's ssh, and the node's address and host keys read from this Mac's own `ssh -G` and `known_hosts` |
 | `StateStoreDead.swift` | 24 | the last session to die without a word: its own process asked about, because an empty read of the living is never believed |
@@ -4446,7 +4446,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3619 cases
+## `LampBoardTests/` — 3628 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4736,7 +4736,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 341 cases
+## `LampBoardE2E/` — 345 cases
 
 | Suite | Covers |
 |---|---|
@@ -5090,5 +5090,5 @@ registered in `register.js`'s `session.start`, the one an engine takes.
 | `Scripts/paperclip-register.py` | the register of what was taken from Paperclip, refused or left for later (D280): fills its lines from the `// theirs:` comments and the headers, drops the marks of lanes that arrived, writes `Ported/PAPERCLIP.md`, and is the gate's check |
 | `Scripts/upstream-watch/watch.mjs` | follows Paperclip by declaration and by case, on a mirror it only reads (D282): `verify`, `hash`, `case`, `follow`, `report`, `judge`, `triage`, `advance`. Node and one pinned package; `test/` has its planted repositories, and `test/bite.mjs` breaks the tool; `judge/` runs their cases on their code and their inputs on ours, in containers with no network |
 | `Scripts/private-names-update.sh` | regenerates `Scripts/private-names.sha256` from the private list of names kept outside the repository: sha256 of a fixed public salt and each word, one per line, so the gate can recognise a name it cannot read back |
-| `Scripts/bite.sh` | commits five hundred and ninety violations and demands five hundred and ninety catches; a gate nobody has seen fail has not been distinguished from a broken one |
+| `Scripts/bite.sh` | commits five hundred and eighty-nine violations and demands five hundred and eighty-nine catches; a gate nobody has seen fail has not been distinguished from a broken one |
 | `Scripts/measure-compaction.py` | every auto-compaction in the transcripts, and the value our own reading had reached at each — the measurement that settles the context denominator |
