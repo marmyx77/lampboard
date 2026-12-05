@@ -111,8 +111,9 @@ Measured on an M-series Mac, 29 August 2026.
 | Where a session gets compacted | no reading ever exceeded its model's window | **external** | set the table to `0.92 × window` and it answers `108.6%`, twice, and exits 1 | with the contract | 24 s |
 | A click lands where the row promises | the panel recognises where each session lives, and `--live` proves the window that came forward | **external** | the run names the build and its signature, and lists every surface it could not exercise | a person's machine, before a release | 4 s dry, ~2 s a row live |
 
-`bite.sh` commits five hundred and ninety violations and demands five hundred and ninety catches. It takes 26
-seconds.
+`bite.sh` commits five hundred and eighty-nine violations and demands five hundred and eighty-nine catches. Alone on
+the test Mac it took 6235 seconds on 5 December 2026, most of it in the attacks that rebuild the app
+and run end to end; `--docs` alone takes a few minutes.
 
 ## The two platform gates
 
