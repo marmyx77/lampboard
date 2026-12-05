@@ -153,7 +153,10 @@ enum HubColumnE2ESuite {
 
             TestCase("Hide: a hidden project stays in the closed zone «Hidden» below «No session» while it asks; opened, it is there; Show brings it back") { a in
                 guard ready() else { return a.fail("no instance") }
-                func delta() -> [String: Any]? { (report()["projectRows"] as? [[String: Any]])?.first { $0["name"] as? String == "delta" } }
+                func delta() -> [String: Any]? {
+                    let rows = (report()["hiddenRows"] as? [[String: Any]] ?? []) + (report()["projectRows"] as? [[String: Any]] ?? [])
+                    return rows.first { $0["name"] as? String == "delta" }
+                }
                 a.expect(wait(8) { drawn().contains("zone:Hidden · 1 waiting") }, "the header's count: \(drawn().filter { $0.lowercased().contains("hid") })")
                 a.expect(drawn().contains("hidden:awaiting"), "its lamp, as it asks")
                 a.expect(drawn().contains { $0.hasPrefix("Hidden projects: delta") && $0.contains("One of them") }, "\(drawn())")

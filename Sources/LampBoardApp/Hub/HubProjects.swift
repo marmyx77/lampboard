@@ -142,9 +142,17 @@ struct HubProjectsSection: View {
         return groups + list.standing.map { empty($0, none: false).merging(["standing": true]) { $1 } }
             + list.unchecked.map { empty($0, none: false) } + list.noSession.map { empty($0, none: true) }
             + list.checking.map { empty($0, none: false).merging(["unchecked": false, "checking": true]) { $1 } }
-            // The zone «Hidden», drawn or folded: its projects, with their menu («Show»).
-            + list.hiddenGroups.map { heading($0.row.hubRef, HubRows.name($0.row), $0).merging(["hidden": true, "lamp": $0.row.status.rawValue]) { $1 } }
-            + list.hiddenEmpty.map { empty($0, none: false).merging(["hidden": true, "unchecked": false]) { $1 } }
+    }
+
+    /// The zone «Hidden», drawn or folded: its projects, with their lamp and their menu («Show»).
+    static func hiddenReport(model: HubModel) -> [[String: Any]] {
+        guard let list = HubColumnData.list(model: model) else { return [] }
+        func one(_ ref: HubProjectRef, _ name: String, _ lamp: String?) -> [String: Any] {
+            ["key": Workspace(path: ref.root, host: ref.host).key, "name": name, "hidden": true, "lamp": lamp ?? NSNull(),
+             "menu": ProjectMenuContext(ref, model: model).map { MenuEntriesView.report($0.entries) } ?? []]
+        }
+        return list.hiddenGroups.map { one($0.row.hubRef, HubRows.name($0.row), $0.row.status.rawValue) }
+            + list.hiddenEmpty.map { one($0.ref, HubColumnData.name($0, model: model), nil) }
     }
 }
 
