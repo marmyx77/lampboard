@@ -415,7 +415,8 @@ struct HubPanelRows: View {
                 },
                 isAttached: { ref in teams.projects.attached.contains { $0.path == ref.root && $0.host == ref.host } },
                 name: { HubColumnData.name($0, model: model) },
-                showHidden: { entries in entries.forEach { model.deps.panel()?.toggleHidden($0.workspaceKey) } }))
+                showHidden: { entries in entries.forEach { model.deps.panel()?.toggleHidden($0.workspaceKey) } },
+                forget: { loose in teams.act(TeamAction(verb: .forget, project: loose.project), host: loose.host) }))
             .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }

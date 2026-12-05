@@ -118,6 +118,17 @@ struct ProjectMenuContext {
     }
 }
 
+extension ProjectMenuContext {
+    /// A test's «Remove from Projects…» under a fake home: `root`, `host`, and the answer to the question.
+    static func testRemove(_ wish: [String: Any], model: HubModel) {
+        guard let root = wish["root"] as? String,
+              let context = ProjectMenuContext(HubProjectRef(root: root, host: wish["host"] as? String), model: model) else { return }
+        Alerts.testAnswer = wish["answer"] as? Bool ?? false
+        context.perform(.removeFromProjects)
+        Alerts.testAnswer = nil
+    }
+}
+
 /// The menu itself, as SwiftUI draws it.
 struct HubProjectMenu: View {
     @ObservedObject var model: HubModel

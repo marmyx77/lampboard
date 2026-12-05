@@ -381,24 +381,34 @@ extension TeamCommand {
     /// put away by the person, and it leaves this machine's list. Its folder and what is in it stay.
     ///
     /// Remove means LampBoard forgets the project (the person's decision, 5 December 2026, rows 74–75): its sessions on this machine stop
-    /// too — one running, one held on Claude Code's trust question, one running from its folder in the Trash — or they
-    /// bring it back to the Mac's column. A shell in the folder is the person's and stays.
-    /// - Parameter tmuxSocket: a tmux server of its own, for the checks; the person's otherwise.
-    public static func forget(paths: LampDPaths, project: String, now: Date, tmuxSocket: String? = nil) -> Output {
+    /// too — the ones the app named for the folder, and any Claude Code in tmux working there: one held on Claude Code's trust
+    /// question, one running from its folder in the Trash — or they bring it back to the Mac's column. A shell in the folder is
+    /// the person's and stays.
+    public static func forget(paths: LampDPaths, project: String, now: Date) -> Output { forget(paths: paths, project: project, now: now, tmux: .live) }
+
+    static func forget(paths: LampDPaths, project: String, now: Date, tmux: ProjectTmux) -> Output {
         do {
             try RegistroSwitches(paths: paths).setStopped(project: project, true)
             let folder = try updateTeams(paths) { $0.projects.removeValue(forKey: project)?.folder }
             let store = RegistroStore(paths: paths)
             let open = store.state().all.filter { ($0.isOpen || $0.isPending) && $0.item.owner.project == project }
-            try store.append(open.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .archived, by: "you")) })
+            // The person's word, from the app: «cleared by you», never «from the command line» (item 59).
+            try store.append(open.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .archived, by: "you, removing \(project)")) })
             let projects = ProjectsStore(paths: paths)
-            let kept = projects.list().filter { $0.path == folder || ($0.path as NSString).lastPathComponent == project }
-            for one in kept { _ = try projects.detach(one.path) }
-            // Its team's folder when it has one: another folder of the same name is another project's.
-            let stopped = stopSessions(folders: folder.map { [$0] } ?? kept.map(\.path), paths: paths, socket: tmuxSocket)
-            let sessions = stopped.isEmpty ? "" : ", \(stopped.count) session\(stopped.count == 1 ? "" : "s") stopped (\(stopped.joined(separator: ", ")))"
-            return Output(text: "\(project) removed: its team stopped and forgotten, \(open.count) open item\(open.count == 1 ? "" : "s") closed"
-                          + sessions + "; its folder stays", code: 0)
+            var places = folder.map { [$0] } ?? []
+            for kept in projects.list() where kept.path == folder || (kept.path as NSString).lastPathComponent == project {
+                _ = try projects.detach(kept.path)
+                if !places.contains(kept.path) { places.append(kept.path) }
+            }
+            // Its sessions in tmux go with it (item 58): nothing of it stays alive, asking. The ones the app named first,
+            // then any Claude Code left working there, in the Trash too (rows 74–75): its team's folder when it has one,
+            // as another folder of the same name is another project's.
+            var closed = places.flatMap { tmux.close(folder: $0) }
+            for name in stopSessions(folders: folder.map { [$0] } ?? places, paths: paths, tmux: tmux.run) where !closed.contains(name) {
+                closed.append(name)
+            }
+            let sessions = closed.isEmpty ? "" : ", \(closed.count) session\(closed.count == 1 ? "" : "s") closed"
+            return Output(text: "\(project) removed: its team stopped and forgotten, \(open.count) open item\(open.count == 1 ? "" : "s") closed\(sessions); its folder stays", code: 0)
         } catch {
             return Output(text: "\(error)", code: 1)
         }
@@ -406,15 +416,10 @@ extension TeamCommand {
 
     /// The project's sessions on this machine stopped through tmux (`ProjectSessions.stop`): in its folders, and in their
     /// copies in the Trash. tmux not here, or no server: nothing to stop.
-    static func stopSessions(folders: [String], paths: LampDPaths, socket: String?) -> [String] {
+    static func stopSessions(folders: [String], paths: LampDPaths, tmux: @escaping ([String]) -> String?) -> [String] {
         let trashes = ProjectSessions.trashes(home: paths.home)
         let everywhere = folders + folders.flatMap { ProjectSessions.trashedCopies(of: $0, trashes: trashes) }
-        let server = socket.map { ["-S", $0] } ?? []
-        return ProjectSessions.stop(folders: everywhere) { arguments in
-            guard let result = try? Command.run("/usr/bin/env", ["tmux", "-u"] + server + arguments, deadline: 5, capturingStandardError: false),
-                  result.succeeded else { return nil }
-            return result.output
-        }
+        return ProjectSessions.stop(folders: everywhere, tmux: tmux)
     }
 
     /// `lampd resume --project p`: its passed deadlines get a new one first, then its STOP goes.

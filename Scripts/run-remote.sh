@@ -26,6 +26,12 @@
 #   Scripts/run-remote.sh                  the current branch
 #   Scripts/run-remote.sh <branch> [args]  that branch; args go to test.sh
 #   Scripts/run-remote.sh --clean <branch> remove the branch's worktree there
+#
+# bite.sh has a run of its own (lane I, 5 December 2026): alone it took 6235 s on the
+# test Mac, so the gate and the bites never fit one hour together.
+#   LAMPBOARD_BITE=skip   (default) test.sh without bite.sh, within LAMPBOARD_RUNNER_LIMIT
+#   LAMPBOARD_BITE=only   bite.sh alone, within LAMPBOARD_BITE_LIMIT (10800 s)
+#   LAMPBOARD_BITE=with   test.sh and bite.sh, within the two limits added
 
 set -uo pipefail
 
@@ -38,6 +44,14 @@ CLONE="${LAMPBOARD_RUNNER_CLONE:-Development/lampboard}"
 # Seconds. A full gate takes about ten minutes on the test Mac; a run that has
 # not finished in an hour is stuck, and a stuck run is a failure.
 LIMIT="${LAMPBOARD_RUNNER_LIMIT:-3600}"
+BITE="${LAMPBOARD_BITE:-skip}"
+BITE_LIMIT="${LAMPBOARD_BITE_LIMIT:-10800}"
+case "$BITE" in
+    skip) RUN="LAMPBOARD_BITE=skip Scripts/test.sh" ;;
+    only) RUN="Scripts/bite.sh"; LIMIT="$BITE_LIMIT" ;;
+    with) RUN="LAMPBOARD_BITE=with Scripts/test.sh"; LIMIT=$((LIMIT + BITE_LIMIT)) ;;
+    *) echo "run-remote: LAMPBOARD_BITE is skip, only or with" >&2; exit 2 ;;
+esac
 
 # Every wait is bounded. An ssh that never returns is the classic way for an
 # agent to hang for hours believing it is still testing.
@@ -91,4 +105,4 @@ if [ -d ~/$WT ]; then git -C ~/$WT checkout -q --detach 'hub/$BRANCH'; else git 
 cd ~/$WT
 export PATH=/opt/homebrew/bin:\$PATH
 echo \"run-remote: \$(git log --oneline -1) on \$(sw_vers -productVersion), \$(swift --version 2>&1 | grep -o 'Swift version [0-9.]*')\"
-caffeinate -dims perl -e 'alarm shift; exec @ARGV or die' $LIMIT Scripts/test.sh$ARGS"
+caffeinate -dims perl -e 'alarm shift; exec @ARGV or die' $LIMIT env $RUN$ARGS"

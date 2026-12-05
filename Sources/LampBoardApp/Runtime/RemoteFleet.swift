@@ -47,6 +47,10 @@ final class RemoteFleet: ObservableObject {
     var onNodePreferences: (String, RowPreferences) -> Void = { _, _ in }
     /// Each node's Registro Inbox, as its `lampd` last sent it (ADR-69).
     @Published private(set) var inboxes: [String: RegistroInboxJSON.Payload] = [:]
+    /// How each node's `lampd` is heard on its link: launched or quiet a moment ago, it is connecting (item 45).
+    private var hearings: [String: LinkHearing] = [:]
+    /// The nodes whose link is connecting: their Inbox says so, not that it can't check.
+    private(set) var connecting: Set<String> = []
     /// The machines linked again since their last Inbox: their next one is taken whatever its sequence (A-U17).
     private var relinked: Set<String> = []
     /// The actions on items a node did not take, with its reason.
@@ -178,6 +182,8 @@ final class RemoteFleet: ObservableObject {
         tunnels[host] = nil
         status[host] = nil
         lampdHealthy.remove(host)
+        hearings[host] = nil
+        connecting.remove(host)
         inboxes[host] = nil
         teams[host] = nil
         todays[host] = nil
@@ -268,6 +274,8 @@ final class RemoteFleet: ObservableObject {
 
     private func startTunnel(_ host: String) {
         guard tunnels[host] == nil else { return }
+        hearings[host] = LinkHearing(startedAt: Date())
+        hear(host)
         let tunnel = RemoteTunnel(host: host, localPort: localPort, onChange: { [weak self] state in
             self?.modify(host) { $0.tunnel = state }
             // A node asleep at launch answered the check with a failure, and its
@@ -285,13 +293,37 @@ final class RemoteFleet: ObservableObject {
 
     // MARK: - The link to each node's lampd (W5)
 
+    /// What a node's hearing says now, carried out: connecting, or past the minute «can't check»;
+    /// the Inbox told either way, and asked again when the minute is up.
+    private func hear(_ host: String) {
+        guard let hearing = hearings[host] else { return }
+        let now = Date()
+        switch hearing.state(now: now) {
+        case .heard: connecting.remove(host)
+        case .connecting:
+            connecting.insert(host)
+            if let at = hearing.silentAt {
+                DispatchQueue.main.asyncAfter(deadline: .now() + max(0.1, at.timeIntervalSince(now) + 0.1)) { [weak self] in
+                    MainActor.assumeIsolated { self?.hear(host) }
+                }
+            }
+        case .silent:
+            connecting.remove(host)
+            if inboxes[host]?.cantCheck == false { inboxes[host]?.cantCheck = true }
+        }
+        // Said again as it is: the Inbox reads who is connecting when it hears from the machines.
+        let same = inboxes
+        inboxes = same
+    }
+
     private func heard(_ news: RemoteTunnel.LinkNews, from host: String) {
         switch news {
         case .health(let healthy):
             if healthy { lampdHealthy.insert(host) } else { lampdHealthy.remove(host) }
-            // An Inbox from a link that went quiet is not a green: it says it
-            // can't check, until the link speaks again (finding 3).
-            if !healthy, inboxes[host]?.cantCheck == false { inboxes[host]?.cantCheck = true }
+            // An Inbox from a link that went quiet is not a green: it says it is connecting, and
+            // past the minute that it can't check, until the link speaks again (finding 3, item 45).
+            hearings[host, default: LinkHearing(startedAt: Date())].heard(healthy, at: Date())
+            hear(host)
         case .linked:
             relinked.insert(host)
             let now = Date()

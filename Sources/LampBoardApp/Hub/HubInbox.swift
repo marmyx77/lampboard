@@ -35,6 +35,10 @@ final class HubInboxFeed: ObservableObject {
     @Published var withdrawWords = ""
     /// The order held while the person has their hand on the list.
     var pin: OrderPin?
+    /// The pointer is over the list: what arrives waits under «N new» until it leaves (item 54).
+    private(set) var pointerOnList = false
+    /// «N new» pressed: what waits comes in at once, the pointer still on the list.
+    private var lettingIn = false
     var attention = OrderAttention(view: "", now: Date())
     /// The step whose Copy was just pressed.
     @Published var copied: Int?
@@ -182,7 +186,7 @@ final class HubInboxFeed: ObservableObject {
         // Another list, or nobody's hand on this one for a while: it takes its new order.
         if attention.show(listKey, now: now) != nil || attention.tick(now: now) != nil { pin = nil }
         var list = InboxList(rows: rows, pages: done.rows, uncarried: InboxList.uncarried(machines), blocked: InboxList.blocked(machines), local: drafts.local, hides: hides, looking: looking,
-                             now: now, pin: pin)
+                             now: now, pin: pin, steady: pointerOnList && !lettingIn && pin != nil)
         // From the cards' own cache: a form is read again only when it, or what is marked on it, changed.
         var words: [String: String] = [:]
         for row in rows where row.facts?.request?.state == RequestState.pending.rawValue { words[row.id] = summary(row) }
@@ -194,6 +198,20 @@ final class HubInboxFeed: ObservableObject {
         // The one number, on the Dock too (§4.1): all of To do.
         let badge = DockTile.badge(needsYou: list.todoCount)
         if let tile = NSApp?.dockTile, tile.badgeLabel != badge { tile.badgeLabel = badge }
+    }
+
+    /// The pointer came over the list, or left it: leaving, what waited comes in (item 54).
+    func pointer(onList: Bool) {
+        guard onList != pointerOnList else { return }
+        pointerOnList = onList
+        if !onList, !list.arrived.isEmpty { refresh() }
+    }
+
+    /// «N new»: what waited comes in now, where its order puts it.
+    func letIn() {
+        lettingIn = true
+        refresh()
+        lettingIn = false
     }
 
     /// The item shown: the first listed when there is none, or it is nowhere.

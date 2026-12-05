@@ -83,6 +83,26 @@ public struct ItemReview: Codable, Sendable, Hashable {
     /// The kinds of path a review can have, as Paperclip's review attention names them.
     public enum Path: String, Sendable, CaseIterable { case request, run, wake, monitor, recovery }
 
+    /// What a card lists: one line a thing, its latest. A file written again by a later run is
+    /// still one file (real use, 4 December 2026, item 60: SALUTO.md was listed Active, Draft,
+    /// Active). The same file is its folder and path, else its name; a page, its address.
+    public static func shown(_ products: [Product]) -> [Product] {
+        func key(_ p: Product) -> String {
+            if let path = p.path { return "path\u{1F}" + (p.folder ?? "") + "\u{1F}" + path }
+            if let url = p.url { return "url\u{1F}" + url }
+            if let file = p.file { return "file\u{1F}" + file }
+            return "title\u{1F}" + p.kind + "\u{1F}" + p.title
+        }
+        var latest: [String: Int] = [:]
+        for (index, product) in products.enumerated() {
+            let k = key(product)
+            if let was = latest[k], products[was].updatedAt > product.updatedAt { continue }
+            latest[k] = index
+        }
+        let kept = Set(latest.values)
+        return products.enumerated().filter { kept.contains($0.offset) }.map(\.element)
+    }
+
     /// Nothing to say: no work and nothing made.
     public static func of(work: Engine.Work?, products: [Engine.Product]) -> ItemReview? {
         guard work != nil || !products.isEmpty else { return nil }

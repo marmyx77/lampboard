@@ -40,6 +40,8 @@ public struct ItemReach: Sendable {
     let tasksClosed: Set<String>
     /// The task that waits on each item: the first written (A-U11).
     let waitedBy: [String: String]
+    /// The items whose own work was refused at its start, and why (item 55).
+    let held: [String: String]
     let claude: String
     /// The roles that may not be given work, by `project/role`, and why.
     let refused: [String: String]
@@ -91,6 +93,7 @@ public struct ItemReach: Sendable {
         self.going = going
         self.holds = holds
         self.waitedBy = waitedBy
+        held = Self.held(snapshot.all, state: state)
         tasksClosed = Set(waited.filter { !$0.value.isEmpty && $0.value.allSatisfy { [.done, .dropped].contains($0) } }.keys)
         self.awaited = config.executor ? awaited : []
         // And, when the person lets lampd run a team's roles, each of them: its next run reads what
@@ -100,6 +103,20 @@ public struct ItemReach: Sendable {
             let director = team.mode == .org ? team.director.map { ["\(project)/\($0)"] } ?? [] : []
             return director + (TeamWaker.runsRoles(paths, project: project) ? (team.roles ?? []).map { "\(project)/\($0)" } : [])
         }) : []
+    }
+
+    /// The items whose work was refused at its start, and why: the task that works on the item
+    /// failed, and its failure is the one the executor's «cannot start» card says (`rejectedItem`).
+    /// A run that failed once it was going is no hold: its card is another (item 55).
+    static func held(_ records: [TaskRecord], state: RegistroState) -> [String: String] {
+        var out: [String: String] = [:]
+        for record in records where record.status == .failed {
+            guard let item = record.item, let why = record.reason,
+                  let card = state.current(identity: "\(TaskExecutor.project(record)):start:\(record.id)"), card.isOpen,
+                  card.item.source.text == why else { continue }
+            out[item] = why
+        }
+        return out
     }
 
     /// The Registro's Inbox as this machine answers it, with what each item's
@@ -140,6 +157,7 @@ public struct ItemReach: Sendable {
         context.directors = reach.woken
         context.taskClosed = { [closed = reach.tasksClosed] in closed.contains($0.item.id) }
         context.task = { [waited = reach.waitedBy] in waited[$0.item.id] }
+        context.held = { [held = reach.held] in held[$0.item.id] }
         context.review = { reviews[$0.item.id] }
         context.files = { [files = ItemFiles(paths: paths)] in files.kept(item: $0.item.id) }
         context.escalation = { [line = Escalations(paths: paths)] in line.place($0, now: now) }

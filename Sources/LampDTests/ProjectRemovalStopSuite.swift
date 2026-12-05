@@ -34,11 +34,11 @@ enum ProjectRemovalStopSuite {
                 let listed = (try? Command.run(tmux, ["-u", "-S", socket, "list-sessions", "-F", "#{session_name}"], deadline: 5))?.output ?? ""
                 return Set(listed.split(separator: "\n").map(String.init))
             }
-            start("prova-notte-2", in: notte, "exec bash -c 'exec -a claude sleep 120'")
-            start("prova-notte", in: notte, "cat screen.txt; sleep 120")
+            start("night-run", in: notte, "exec bash -c 'exec -a claude sleep 120'")
+            start("held-start", in: notte, "cat screen.txt; sleep 120")
             start("shell", in: notte, "sleep 120")
             start("cafe", in: cafe, "exec bash -c 'exec -a claude sleep 120'")
-            start("prova-squadra", in: squad, "exec bash -c 'exec -a claude sleep 120'")
+            start("trashed-run", in: squad, "exec bash -c 'exec -a claude sleep 120'")
             // prova-squadra's folder goes to the Trash, the way a file manager puts it there.
             let trash = p.home + "/.local/share/Trash"
             try? fm.createDirectory(atPath: trash + "/files", withIntermediateDirectories: true)
@@ -46,19 +46,21 @@ enum ProjectRemovalStopSuite {
             _ = fm.createFile(atPath: trash + "/info/prova-squadra.trashinfo",
                               contents: Data("[Trash Info]\nPath=\(squad.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? squad)\nDeletionDate=2026-12-04T22:16:00\n".utf8))
             t.expect((try? fm.moveItem(atPath: squad, toPath: trash + "/files/prova-squadra")) != nil, "the folder could not be trashed")
+            // Named as the app never names a session for these folders: what the app named is closed by name
+            // (item 58); these are found by what runs in them, and where.
             // The panes are placed before anything is asked of them.
             var screen = ""
             for _ in 0..<40 where !StartQuestion.asks(screen) {
-                screen = (try? Command.run(tmux, ["-u", "-S", socket, "capture-pane", "-p", "-t", "=prova-notte"], deadline: 5))?.output ?? ""
+                screen = (try? Command.run(tmux, ["-u", "-S", socket, "capture-pane", "-p", "-t", "=held-start"], deadline: 5))?.output ?? ""
                 if !StartQuestion.asks(screen) { usleep(100_000) }
             }
             t.expect(StartQuestion.asks(screen), "the held start shows the question: \(screen)")
-            t.expectEqual(alive(), ["prova-notte", "prova-notte-2", "shell", "cafe", "prova-squadra"])
+            t.expectEqual(alive(), ["held-start", "night-run", "shell", "cafe", "trashed-run"])
 
-            let out = TeamCommand.forget(paths: p, project: "prova-notte", now: TeamSuite.t0 + 60, tmuxSocket: socket)
+            let out = TeamCommand.forget(paths: p, project: "prova-notte", now: TeamSuite.t0 + 60, tmux: .on(socket: socket))
             t.expectEqual(out.code, 0, out.text)
-            t.expect(out.text.contains("2 sessions stopped"), out.text)
-            let trashed = TeamCommand.forget(paths: p, project: "prova-squadra", now: TeamSuite.t0 + 61, tmuxSocket: socket)
+            t.expect(out.text.contains("2 sessions closed"), out.text)
+            let trashed = TeamCommand.forget(paths: p, project: "prova-squadra", now: TeamSuite.t0 + 61, tmux: .on(socket: socket))
             t.expectEqual(trashed.code, 0, trashed.text)
             var left = alive()
             for _ in 0..<30 where left != ["shell", "cafe"] {
@@ -76,7 +78,7 @@ enum ProjectRemovalStopSuite {
             let folder = p.home + "/shop"
             try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
             TeamSuite.teams(p, #"{"shop": {"mode": "flat", "folder": "\#(folder)"}}"#)
-            let out = TeamCommand.forget(paths: p, project: "shop", now: TeamSuite.t0, tmuxSocket: NSTemporaryDirectory() + "no-tmux-\(UUID().uuidString.prefix(8))")
+            let out = TeamCommand.forget(paths: p, project: "shop", now: TeamSuite.t0, tmux: .on(socket: NSTemporaryDirectory() + "no-tmux-\(UUID().uuidString.prefix(8))"))
             t.expectEqual(out.code, 0, out.text)
             t.expect(out.text.contains("removed"), out.text)
             t.expectNil(TeamsConfig.load(p.teamsFile).projects["shop"], "forgotten")

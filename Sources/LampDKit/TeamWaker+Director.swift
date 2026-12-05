@@ -11,7 +11,7 @@ extension TeamWaker {
         guard team.folder != nil else { return .none("\(project) names no folder in teams.json") }
         let scope = WakeDesk.Scope(project: project, role: director)
         if (try? Store.open(paths).read { try $0.unproven(scope) }) ?? false {
-            return .none("the director's last start or run was cut short: lampd task resume")
+            return .none("the director's last start or run was cut short: only the person starts it again")
         }
         // Which agent runs it, and whether the person let it (D262): asked before anything is queued.
         let agent: AgentDescriptor

@@ -39,7 +39,9 @@ enum TeamApplyRolesSuite {
             let before = FileManager.default.contents(atPath: b.paths.configFile)
             let plain = TeamDeskSuite.lampd(b, ["team", "apply", "--folder", b.folder])
             t.expectEqual(plain.code, 0, plain.out + plain.err)
-            t.expect(plain.out.contains("lampd team roles on --project \(p)"), "apply says how to turn them on: \(plain.out)")
+            t.expect(plain.out.contains("«Roles start by themselves» on its team's page"), "apply says how to turn them on: \(plain.out)")
+            // Item 64: the New project form shows this reply; product text names no command.
+            t.expect(!plain.out.contains("lampd team roles"), "no command for the person to type: \(plain.out)")
             t.expect(!plain.out.contains(on), plain.out)
             t.expectEqual(FileManager.default.contents(atPath: b.paths.configFile), before, "config.json untouched")
             t.expect(!TeamDeskSuite.lampd(b, ["team", "roles", "--project", p]).out.contains(on), "still off")

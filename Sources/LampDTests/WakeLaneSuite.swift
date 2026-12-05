@@ -136,7 +136,7 @@ enum WakeLaneSuite {
                     let events = s.m.waker.round(now: s.now + step, enabled: ["shop"], teams: TeamsConfig.load(s.p.teamsFile), stopped: false).events
                     for event in events { if case .created(let item) = event.change, item.title.hasPrefix("Open work") { said.append(item.detail ?? "") } }
                 }
-                t.expect(said.contains { $0.contains("Sign the form") && $0.contains("lampd team roles on --project shop") }, "\(said)")
+                t.expect(said.contains { $0.contains("Sign the form") && $0.contains("«Roles start by themselves»") }, "\(said)")
             }
         },
 
@@ -169,7 +169,7 @@ enum WakeLaneSuite {
                 }
                 t.expectEqual(cards(s.now), [], "not before the settling time")
                 let said = cards(s.now + AssignedWork.settlingMost + 60).joined(separator: "\n")
-                t.expect(said.contains("(cto): given to cto, and nothing will start it") && said.contains("lampd team roles on --project shop"), said)
+                t.expect(said.contains("(cto): given to cto, and nothing will start it") && said.contains("«Roles start by themselves»"), said)
                 t.expect(said.contains("(qa)"), said)
             }
         },
@@ -178,7 +178,7 @@ enum WakeLaneSuite {
             with(t) { s in
                 let desk = CrewDesk(paths: s.p, environment: ["HOME": s.p.home], caller: .person, now: { s.now })
                 let kept = desk.answer(CrewAsk(.wake, project: "shop", role: "qa"))
-                t.expect(kept.ok && (kept.words ?? "").contains("lampd team roles on"), kept.words ?? "")
+                t.expect(kept.ok && (kept.words ?? "").contains("«Roles start by themselves»") && !(kept.words ?? "").contains("lampd "), kept.words ?? "")
                 s.settle(2)
                 t.expectEqual(ran(s, "qa"), 0)
                 t.expect(desk.answer(CrewAsk(.role, project: "shop", role: "qa")).role?.line.contains { $0.why == "Waits: this team's roles do not start by themselves" } == true, "said on its page")

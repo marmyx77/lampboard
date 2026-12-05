@@ -377,7 +377,7 @@ enum DecisionCircuitSuite {
             t.expectEqual(propose(lampd, "e", ask(#"{"type":"unblock","item":"target","staleness":"lenient","removes":["kept"]}"#)).code, 1, "an item that is not there")
             lampd.run(["item", "new", "--project", "shop", "--kind", "question", "--title", "Kept", "--id", "kept"])
             t.expectEqual(propose(lampd, "e", ask(#"{"type":"unblock","item":"target","staleness":"lenient","removes":["kept"]}"#)).code, 0)
-            t.expect(choose(lampd, "e").out.contains("ready, and not started: lampd task resume --id t1"), "nothing starts by itself")
+            t.expect(choose(lampd, "e").out.contains("ready, and not started: nothing starts t1 by itself"), "nothing starts by itself")
             t.expectEqual(TaskLedger(paths: Q.desk(lampd).paths).snapshot().tasks["t1"]?.status, .ready)
             t.expectEqual(propose(lampd, "f", ask(#"{"type":"unblock","item":"target","staleness":"lenient","removes":["kept"]}"#)).code, 0)
             t.expect(choose(lampd, "f").out.contains("not done: nothing of target waits for kept"), "nothing to do is said")

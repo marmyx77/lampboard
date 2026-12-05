@@ -61,7 +61,7 @@ public enum RetryAsk {
             case .newerWork(let run): return "\(run) is newer: look at that one"
             case .stillGoing(let run): return "\(run) is still going"
             case .done: return "it ended well: there is nothing to try again"
-            case .unproven: return "nobody can prove that it ended: lampd task resume is the person's word on it"
+            case .unproven: return "nobody can prove that it ended: «Go on from there» is the person's word on it"
             case .notGranted: return "only the person may try it again, or the role they said may"
             case .tooMany: return "it was tried again \(agentsPerDay) times in a day by its agents: the person is asked"
             }
