@@ -16,6 +16,9 @@ final class HubAskModel: ObservableObject {
     let bar: CommandBarModel
     private weak var model: HubModel?
     @Published var selected = 0
+    /// Where the field and its list are drawn, in the column's own space (top-left origin): a click
+    /// anywhere else in the window closes the list (item 63).
+    var frame: CGRect = .zero
     private var watch: AnyCancellable?
     private var typed = ""
 
@@ -165,6 +168,12 @@ struct HubAskRow: View {
             if !ask.entries.isEmpty { results }
         }
         .onChange(of: focused) { _, on in if on { bar.focus() } else { bar.blurred() } }
+        // Measured for `HubWindowController`'s watch on the clicks: one outside closes the list.
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { ask.frame = g.frame(in: .global) }
+                .onChange(of: g.frame(in: .global)) { _, frame in ask.frame = frame }
+        })
     }
 
     private var results: some View {

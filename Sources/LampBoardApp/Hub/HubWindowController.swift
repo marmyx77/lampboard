@@ -73,6 +73,19 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             self.model.ask.bar.clear()
             return nil
         }
+        // A click anywhere but the field and its list closes the list too (item 63, 05/12: the
+        // results stayed over the column until another field took the keys). The click goes on.
+        outsideClick = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+            guard let self, event.window === self.window, self.window?.attachedSheet == nil,
+                  !self.model.ask.entries.isEmpty, let host = self.sidebarHost?.view else { return event }
+            let p = host.convert(event.locationInWindow, from: nil)
+            let top = host.isFlipped ? p : CGPoint(x: p.x, y: host.bounds.height - p.y)
+            guard !(host.bounds.contains(p) && self.model.ask.frame.contains(top)) else { return event }
+            self.model.ask.bar.clear()
+            // The field gives the keys back, as Escape in it does.
+            if let editor = self.window?.firstResponder as? NSText, editor.isDescendant(of: host) { self.window?.makeFirstResponder(nil) }
+            return event
+        }
         // The project page's «Edit» and «Add a goal»: its CLAUDE.md beside it.
         model.revealFile = { [weak model] path in model?.files.openFile(path) }
         // The Inbox is a page of its own: the files and the last column, which
@@ -86,6 +99,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     private var returnKey: Any?
     private var escapeKey: Any?
+    private var outsideClick: Any?
     /// The files' and the last column's state before the Inbox took the window,
     /// put back exactly when it leaves.
     private var beforeInbox: (files: Bool, last: Bool)?
@@ -561,6 +575,12 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             view.scrollToVisible(view.bounds)
         }
         if wish["return"] as? Bool == true, let window { HubTestDrop.key(36, "\r", in: window) }
+        // A real click on the field «Search or ask…» itself (item 63: it keeps its list).
+        if wish["clickAsk"] as? Bool == true, let window, let host = sidebarHost?.view {
+            func field(_ view: NSView) -> NSTextField? { view as? NSTextField ?? view.subviews.lazy.compactMap(field).first }
+            guard let field = field(host) else { return false }
+            HubTestDrop.click(field, in: window, keys: [], clicks: 1)
+        }
         if wish["show"] as? Bool == true { show() }
         if wish["projectsFold"] != nil { Preferences.sharedDefaults.set(wish["projectsFold"] as? Bool == false, forKey: "hub.columnShown") }
         // The field, as hands use it: opened, words typed, a line of its list chosen.
