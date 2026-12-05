@@ -47,6 +47,11 @@ public struct ClaudeStreamReader {
     /// Any line came, record or not.
     public private(set) var lines = 0
 
+    /// The run went on from a conversation: its result's ledger counts the earlier runs too.
+    public var resumed = false
+    /// What that conversation had spent before (`SessionCarry`); nil, on a resumed run, is not known.
+    public var carry: SessionCarry?
+
     private var texts: [String] = []
     private var textBytes = 0
     private var counter = TranscriptTokens.Counter()
@@ -195,7 +200,7 @@ public struct ClaudeStreamReader {
     /// ledger: the last is a run cut short, and partial.
     public var tokens: TaskTokens {
         let ledger = TaskTokens(counter.result)
-        if let total = ClaudeTaskRun.modelUsageTotals(result?["modelUsage"], calls: ledger.calls) { return total }
+        if let total = ClaudeTaskRun.modelUsageTotals(modelUsage, calls: ledger.calls) { return total }
         guard let usage = result?["usage"] as? [String: Any], !usage.isEmpty else { return ledger }
         func n(_ key: String) -> Int { (usage[key] as? NSNumber)?.intValue ?? 0 }
         let said = TaskTokens(input: n("input_tokens"), cacheWrite: n("cache_creation_input_tokens"), cacheRead: n("cache_read_input_tokens"),
@@ -220,15 +225,25 @@ public struct ClaudeStreamReader {
         }
     }
 
+    /// The result's per-model ledger, this run's own: on a resumed run, less what
+    /// the conversation had spent before; nil when that is not known (`SessionCarry`).
+    var modelUsage: Any? {
+        guard resumed else { return result?["modelUsage"] }
+        return carry?.own(result?["modelUsage"])
+    }
+
     /// What each model took, when every one of them says it.
-    public var receipts: [RunReceipt]? { RunReceipt.read(result?["modelUsage"]) }
+    public var receipts: [RunReceipt]? { RunReceipt.read(modelUsage) }
 
     /// The model, or «mixed» for more than one.
     public var modelName: String? { (receipts?.count ?? 0) > 1 ? "mixed" : model ?? receipts?.first?.model }
 
     /// Dollars, as Claude Code said them; nil when it did not.
     public var costUsd: Double? {
-        (result?["total_cost_usd"] as? NSNumber).map(\.doubleValue).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        let said = (result?["total_cost_usd"] as? NSNumber).map(\.doubleValue).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        guard resumed, let said else { return said }
+        // The whole conversation's: this run's is it less what was carried, or not known.
+        return carry.map { $0.own(costUsd: said, modelUsage: result?["modelUsage"]) }
     }
 
     public func trace(stderr: String, exitCode: Int32, signal: Int32?) -> RunTrace {

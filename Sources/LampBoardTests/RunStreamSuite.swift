@@ -135,6 +135,63 @@ enum RunStreamSuite {
             t.expectNil(read([event()]).receipts)
         },
 
+        TestCase("Row 37: a resumed run is charged its own share, not the conversation's (lista-spesa, 4 December 2026)") { t in
+            // Run 3 of three on one session, as Claude Code said it: the ledger and the dollars are the
+            // conversation's; its `usage` and its own messages are the run's (743,580 cache reads).
+            let cumulative: [String: Any] = [
+                "claude-haiku-5-5": ["inputTokens": 1643, "outputTokens": 18, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "costUSD": 0.0001733],
+                "claude-opus-5-5": ["inputTokens": 38, "outputTokens": 8560, "cacheReadInputTokens": 1_316_415, "cacheCreationInputTokens": 88146, "costUSD": 1.139803]]
+            let line = event(["modelUsage": cumulative, "total_cost_usd": 1.1399763,
+                              "usage": ["input_tokens": 18, "cache_creation_input_tokens": 15167, "cache_read_input_tokens": 743_580, "output_tokens": 4844]])
+            // The transcript's last `cost-state` before it: what runs 1 and 2 had spent.
+            let before = RunErrorCorpus.json(["type": "cost-state", "sessionId": "sess-1", "totalCostUSD": 0.7729723, "modelUsage": [
+                "claude-haiku-5-5": ["inputTokens": 1643, "outputTokens": 18, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "costUSD": 0.0001733],
+                "claude-opus-5-5": ["inputTokens": 20, "outputTokens": 3716, "cacheReadInputTokens": 572_835, "cacheCreationInputTokens": 72979, "costUSD": 0.772799]]])
+            let transcript = Data((#"{"type":"user","sessionId":"sess-1"}"# + "\n" + before + "\n" + #"{"type":"assistant","sessionId":"sess-1"}"# + "\n").utf8)
+            guard let carry = SessionCarry.read(transcript: transcript, session: "sess-1") else { return t.fail("no cost-state read") }
+            t.expectNil(SessionCarry.read(transcript: transcript, session: "another"))
+
+            var resumed = read([line])
+            resumed.resumed = true
+            resumed.carry = carry
+            t.expectEqual(resumed.tokens, TaskTokens(input: 18, cacheWrite: 15167, cacheRead: 743_580, output: 4844))
+            t.expectEqual(resumed.receipts?.map(\.model), ["claude-opus-5-5"], "the model it did not use again is not on its bill")
+            t.expect(abs((resumed.costUsd ?? -1) - 0.367004) < 1e-6, "its own dollars: \(String(describing: resumed.costUsd))")
+
+            // Resumed, and what came before is not known: the run's own `usage`, a lower bound, and no dollars of the conversation's.
+            var blind = read([line])
+            blind.resumed = true
+            t.expectEqual(blind.tokens, TaskTokens(input: 18, cacheWrite: 15167, cacheRead: 743_580, output: 4844))
+            t.expectNil(blind.costUsd)
+            t.expectNil(blind.receipts)
+
+            // A fresh run is what Claude Code says, as before.
+            t.expectEqual(read([line]).tokens.cacheRead, 1_316_415)
+            // A ledger smaller than what was carried was not carried: it stands as it is.
+            var smaller = read([event(["modelUsage": ["claude-opus-5-5": ["inputTokens": 5, "outputTokens": 10, "costUSD": 0.01]], "total_cost_usd": 0.01])])
+            smaller.resumed = true
+            smaller.carry = carry
+            t.expectEqual(smaller.tokens.output, 10)
+            t.expect(abs((smaller.costUsd ?? -1) - 0.01) < 1e-9)
+        },
+
+        TestCase("Row 37, item 89: a one-line task and its one resume make a week of 59k, not 870k (prova97, 5 December 2026)") { t in
+            // The Hub said «870k tokens this week»: 297,530 + 573,113, each run charged the whole
+            // conversation so far, its cache read again among it. Its two `cost-state`s, as written.
+            let haiku: [String: Any] = ["inputTokens": 1657, "outputTokens": 19, "cacheReadInputTokens": 0, "cacheCreationInputTokens": 0, "costUSD": 0.0001]
+            let first: [String: Any] = ["claude-haiku-5-5": haiku,
+                                        "claude-opus-5-5": ["inputTokens": 10, "outputTokens": 997, "cacheReadInputTokens": 245_959, "cacheCreationInputTokens": 48888, "costUSD": 0.460351]]
+            let second: [String: Any] = ["claude-haiku-5-5": haiku,
+                                         "claude-opus-5-5": ["inputTokens": 18, "outputTokens": 1682, "cacheReadInputTokens": 513_762, "cacheCreationInputTokens": 55975, "costUSD": 0.5843396]]
+            let one = read([event(["modelUsage": first, "total_cost_usd": 0.460451])])
+            var two = read([event(["modelUsage": second, "total_cost_usd": 0.5844396])])
+            two.resumed = true
+            two.carry = SessionCarry.read(transcript: Data((RunErrorCorpus.json(["type": "cost-state", "sessionId": "s97", "totalCostUSD": 0.460451, "modelUsage": first]) + "\n").utf8), session: "s97")
+            t.expectEqual(one.tokens.total + two.tokens.total, 59_351, "the week: 51,571 and its resume's own 7,780")
+            t.expectEqual(one.tokens.cacheRead + two.tokens.cacheRead, 513_762, "read again from the cache, apart")
+            t.expect(abs((two.costUsd ?? -1) - 0.1239886) < 1e-6, "the resume's own dollars: \(String(describing: two.costUsd))")
+        },
+
         TestCase("E-E23: who the dollars are owed to (api-billing-type.test.ts:5-17; execute.ts, resolveClaudeBillingType)") { t in
             // theirs: packages/adapter-utils/src/api-billing-type.test.ts › verified API billing › classifies %s with its matching credential
             // theirs: packages/adapter-utils/src/api-billing-type.test.ts › verified API billing › does not infer billing for %s

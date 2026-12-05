@@ -48,7 +48,7 @@ enum RunProcessSuite {
                 t.expectEqual(r.outcome, .cantTell)
                 t.expectEqual(r.failure?.code, .timeout)
                 t.expectEqual(r.failure?.detail, "no answer within 1 s: stopped, its work unknown")
-                t.expectEqual(r.tokens.total, 1130, "what it spent is kept")
+                t.expectEqual(r.tokens.total, 130, "what it spent is kept, the cache read apart (row 37)")
                 t.expectEqual(r.run?.usageComplete, false)
                 t.expectEqual(r.session, FakeClaude.session)
                 t.expect(Date().timeIntervalSince(begin) < 4, "gone at the grace and a second: \(Date().timeIntervalSince(begin))")
@@ -238,7 +238,7 @@ enum RunProcessSuite {
         TestCase("A budget passed stops it whole; a tool that cannot be started says why") { t in
             with { folder in
                 let r = FakeClaude.run(folder, FakeClaude.say(FakeClaude.assistant("a")) + "\n" + FakeClaude.say(FakeClaude.assistant("b", id: "m2"))
-                                       + "\n(trap '' TERM; sleep 60) & echo $! > '\(folder)/child'\nsleep 60", budget: 1500)
+                                       + "\n(trap '' TERM; sleep 60) & echo $! > '\(folder)/child'\nsleep 60", budget: 150)
                 t.expectEqual(r.failure?.code, .overBudget)
                 t.expect(FakeClaude.pid(folder + "/child").map { FakeClaude.gone($0, within: 2) } == true, "its child too")
                 let spec = TaskSpec(id: "t1", adapter: .claude, folder: folder + "/work", instructions: "x")

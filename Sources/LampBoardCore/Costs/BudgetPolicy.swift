@@ -81,7 +81,7 @@ public struct BudgetWork: Codable, Sendable, Equatable {
 
 public struct BudgetPolicy: Codable, Sendable, Equatable {
     public enum Metric: String, Codable, Sendable, CaseIterable {
-        /// The four counters together.
+        /// Input, cache written and output together; the cache read apart (D423).
         case tokens
         /// Millionths of a dollar somebody is owed; what a plan includes is not in it.
         case owed

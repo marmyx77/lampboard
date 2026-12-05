@@ -21,6 +21,9 @@ public enum TaskRunner {
                                   environment inherited: [String: String] = [:]) -> TaskInvocation {
         var arguments = ["-p", "--output-format", "stream-json", "--verbose",
                          "--permission-mode", "acceptEdits", "--allowedTools", tools.joined(separator: ",")]
+        // Not the person's whole Claude Code on every call (row 37, `ClaudeSetup`): right after
+        // what every run is asked, before what this one says.
+        if ClaudeSetup.of(spec) == .lean { arguments += ClaudeSetup.arguments }
         let resumed = SessionId.resumable(spec.session, adapter: .claude)
         if let resumed { arguments += ["--resume", resumed] }
         if let model = ClaudeModelGate.model(spec.model, environment: inherited) { arguments += ["--model", model] }

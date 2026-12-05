@@ -16,7 +16,7 @@ enum RunBudgetSuite {
             let account = p.home + "/account"
             for one in [account, p.home + "/account2"] { try? FileManager.default.createDirectory(atPath: one, withIntermediateDirectories: true) }
             let agents = "\(account)/projects/-work/\(FakeClaude.session)/subagents"
-            let side = #"{"type":"assistant","isSidechain":true,"message":{"id":"s1","content":[],"usage":{"input_tokens":10,"cache_creation_input_tokens":0,"cache_read_input_tokens":5000,"output_tokens":10}}}"#
+            let side = #"{"type":"assistant","isSidechain":true,"message":{"id":"s1","content":[],"usage":{"input_tokens":10,"cache_creation_input_tokens":5000,"cache_read_input_tokens":0,"output_tokens":10}}}"#
             let body = FakeClaude.say(FakeClaude.opening()) + "\n" + FakeClaude.say(FakeClaude.assistant("a")) + "\n"
                 + "mkdir -p '\(agents)'\n" + "printf '%s\\n' '\(side)' > '\(agents)/agent-1.jsonl'\n" + "sleep 60"
             let spec = TaskSpec(id: "b1", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x", tokenBudget: 3000, configDir: account)
@@ -24,11 +24,11 @@ enum RunBudgetSuite {
             let began = Date()
             let r = ex.exec(id: "b1", run: 1, process: LiveTaskProcess(), claude: FakeClaude.write(in: p.home, body), home: p.home)
             t.expectEqual(r?.failure?.code, .overBudget)
-            t.expectEqual(r?.failure?.detail, "token budget of 3000 exceeded: 6150 spent, 5020 of them by its sub-agents")
+            t.expectEqual(r?.failure?.detail, "token budget of 3000 exceeded: 5150 spent, 5020 of them by its sub-agents")
             t.expect(Date().timeIntervalSince(began) < 20, "stopped while it went: \(Date().timeIntervalSince(began)) s")
             t.expectEqual((try? Store.open(p).read { try $0.get(Engine.Run.self, "b1#1")?.stopBy }) ?? nil, "budget")
             // Under it, its sub-agents and its stream together, it goes on to its end.
-            let small = body.replacingOccurrences(of: "\"cache_read_input_tokens\":5000", with: "\"cache_read_input_tokens\":50")
+            let small = body.replacingOccurrences(of: "\"cache_creation_input_tokens\":5000", with: "\"cache_creation_input_tokens\":50")
                 .replacingOccurrences(of: "sleep 60", with: "sleep 3\n" + FakeClaude.say(FakeClaude.result("Done.")))
             let under = TaskSpec(id: "b2", adapter: .claude, folder: ExecutorSuite.folder(p), instructions: "x", tokenBudget: 3000, configDir: p.home + "/account2")
             _ = ex.start(under, origin: .person, now: Date())

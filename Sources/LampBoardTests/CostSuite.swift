@@ -147,7 +147,7 @@ enum CostSuite {
             two.observe("openai", openai)
             two.observe("anthropic", with(anthropic) { $0.complete = false })
             t.expectEqual(two.microUsd, 168_068)
-            t.expectEqual(two.tokens, 3000 + 233_130)
+            t.expectEqual(two.tokens, 2000 + 24_912, "the cache read apart (D423)")
         },
         TestCase("budget-live-usage :82 :90 a checkpoint that says less takes nothing back; a whole one is the truth") { t in
             // theirs: server/src/services/budget-live-usage.test.ts › live exposure across provider attempts › preserves a known attempt price when its next partial checkpoint omits it

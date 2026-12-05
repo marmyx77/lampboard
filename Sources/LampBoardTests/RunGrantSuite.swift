@@ -25,6 +25,17 @@ enum RunGrantSuite {
             t.expectEqual(RunGrant(permissions: .skip).applied(to: RunGrant(permissions: .skip).applied(to: base)), skip, "twice is once")
         },
 
+        TestCase("Row 37: a lean run's sub-agents are taken away unless its grant names them; with everything granted, nothing is") { t in
+            let lean = base + ClaudeSetup.arguments
+            func refused(_ out: [String]) -> String? { out.firstIndex(of: "--disallowedTools").map { out[$0 + 1] } }
+            t.expectEqual(refused(RunGrant().applied(to: lean)), "Task,Agent,Workflow")
+            t.expectEqual(refused(RunGrant(tools: ["Task"]).applied(to: lean)), "Agent,Workflow")
+            t.expectEqual(refused(RunGrant(permissions: .list, tools: ["Read", "Task", "Agent", "Workflow"]).applied(to: lean)), nil)
+            t.expectEqual(refused(RunGrant(permissions: .skip).applied(to: lean)), nil, "skip is everything")
+            t.expectEqual(RunGrant().applied(to: RunGrant().applied(to: lean)), RunGrant().applied(to: lean), "twice is once")
+            t.expect(RunGrant().applied(to: lean).contains("--setting-sources"), "the sources stay")
+        },
+
         TestCase("E-E5, E-E8: what cannot be given is refused before it reaches a command line") { t in
             t.expectNil(problem(RunGrant()))
             t.expectNil(problem(RunGrant(permissions: .list, tools: ["Bash(npm run test:*)", "mcp__notes__read"], folders: ["/srv/shared", "/home/dev/work/shop"], mcp: ["notes", "Git Hub.1"], confine: .folder)))

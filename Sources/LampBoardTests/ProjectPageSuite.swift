@@ -90,7 +90,7 @@ enum ProjectPageSuite {
             live.roles[2].measure = .init(runs: 1, uncounted: 1)
             let m = ProjectPage.measured(live)
             t.expect(m.lead.hasPrefix("Why the Org chart mode has these rules. Measured on shop, "), m.lead)
-            t.expectEqual(m.figures, " (lampd's own count): Director 1.2 M tokens, 96.0% of the input re-read, 250 of context a call, 4 calls, 2 runs; "
+            t.expectEqual(m.figures, " (lampd's own count): Director 1.2 M tokens, 960 read again from the cache (96.0% of the input), 250 of context a call, 4 calls, 2 runs; "
                           + "Tester 1 run that said no tokens; not measured: Builder.")
             t.expect(m.rest.hasSuffix("no saving is claimed."), m.rest)
             t.expect(!ProjectPage.measured(team(mode: .flat)).lead.contains("Org chart"), "a flat team has no manager's rules to explain")

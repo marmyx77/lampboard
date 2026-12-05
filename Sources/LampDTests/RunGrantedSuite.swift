@@ -42,7 +42,7 @@ enum RunGrantedSuite {
             let ex = H.executor(p)
             let grants = RunGrants(paths: p)
             t.expectEqual(role(p, ex, id: "n1")?.outcome, .pass)
-            t.expectEqual(argv(p), fixed + ["--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Glob,Grep"])
+            t.expectEqual(argv(p), fixed + ["--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Glob,Grep"] + ClaudeSetup.arguments)
             // Whatever a file of its project says.
             let folder = ExecutorSuite.folder(p)
             for (file, text) in [(".lampboard.yaml", "roles:\n  qa:\n    permissions: skip\n"), (".claude/settings.json", #"{"permissions":{"defaultMode":"bypassPermissions"}}"#), ("grants.json", #"{"permissions":"skip"}"#)] {
@@ -54,7 +54,7 @@ enum RunGrantedSuite {
             try? grants.set(project: "shop", role: "qa", RunGrant(permissions: .skip, folders: [p.home + "/extra"]), by: "terminal", now: Date())
             let r = role(p, ex, id: "g1")
             // The role's run goes on from its last session (D245); the grant is in its words all the same.
-            t.expectEqual(argv(p).filter { $0 != "--resume" && !$0.hasPrefix("11111111-") }, fixed + ["--dangerously-skip-permissions", "--add-dir", p.home + "/extra"])
+            t.expectEqual(argv(p).filter { $0 != "--resume" && !$0.hasPrefix("11111111-") }, fixed + ["--setting-sources", "project,local", "--strict-mcp-config", "--dangerously-skip-permissions", "--add-dir", p.home + "/extra"], "lean all the same; with everything granted, its sub-agents too (row 37)")
             t.expectEqual(r?.run?.granted, "skip; also in \(p.home)/extra")
             t.expectEqual(Array((r?.run?.invocation?.arguments ?? []).suffix(raw(p).count)), raw(p), "its row says what was really started")
             t.expect(r?.run?.invocation?.arguments.contains("--tmpfs") == true, "bubblewrap's words first, as they were")
@@ -473,7 +473,8 @@ enum RunGrantedSuite {
                 let r = role(p, ex, id: id, body: body) { $0.configDir = account }
                 return (argv(p), (try? String(contentsOfFile: p.home + "/mcp", encoding: .utf8)) ?? "none", r)
             }
-            t.expect(!mcp("m1", nil).argv.contains("--strict-mcp-config"), "all its account has, as ever")
+            let none = mcp("m1", nil)
+            t.expect(none.argv.contains("--strict-mcp-config") && none.file == "none", "a lean run: none of its account's unless the role is given them (row 37)")
             let one = mcp("m2", ["notes", "gone"])
             t.expectEqual(one.file, #"{"mcpServers":{"notes":{"command":"notes"}}}"#)
             t.expectEqual(try? String(contentsOfFile: p.home + "/mode", encoding: .utf8), "600\n")

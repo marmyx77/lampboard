@@ -16,7 +16,8 @@ enum RunInvocationSuite {
         TaskRunner.invocation(spec, claude: "/usr/local/bin/claude", environment: environment).arguments
     }
 
-    static let fixed = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Glob,Grep"]
+    /// What every run is asked, a lean one (row 37, `ClaudeSetup`).
+    static let fixed = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits", "--allowedTools", "Read,Write,Edit,Glob,Grep"] + ClaudeSetup.arguments
     static let bedrock = ["CLAUDE_CODE_USE_BEDROCK": "1"]
 
     static let suite = TestSuite("lampd: what a run is started with", [

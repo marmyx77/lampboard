@@ -171,7 +171,7 @@ enum CodexAgentSuite {
             t.expectEqual(r?.outcome, .pass, r?.failure?.detail ?? "")
             let run = ExecutorSuite.runs(p, "c1").last
             t.expectEqual([run?.session, run?.account, run?.phase.rawValue], [FakeCodex.session, "codex:default", "finished"])
-            t.expectEqual(run?.tokens?.total, 14)
+            t.expectEqual(run?.tokens?.total, 12, "the 2 cached apart (row 37)")
             // Whether the agent began is read from its records; a program's from anything it prints.
             func began(_ id: String) -> Bool? { ((try? Store.open(p).read { try $0.get(Engine.Run.self, id + "#1") }) ?? nil)?.workStarted }
             t.expectEqual(began("c1"), true)

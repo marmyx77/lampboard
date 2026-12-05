@@ -121,7 +121,7 @@ enum TaskContractSuite {
             t.expectEqual(ok.outcome, .pass)
             t.expectNil(ok.failure)
             t.expectEqual(ok.products, ["/work/report/a.md"], "relative to the folder, each once")
-            t.expectEqual(ok.tokens.total, 10)
+            t.expectEqual(ok.tokens.total, 7, "the cache read apart (D423)")
             t.expectEqual(ok.costUsd, 0.5)
             t.expectEqual(ok.items.map(\.title), ["ship it?"], "the blocks of its text, as the net makes them")
             t.expectEqual((ok.startedAt, ok.endedAt) == (started, ended), true, "lampd's clock, not the command's")
@@ -187,12 +187,12 @@ enum TaskContractSuite {
             for line in lines { meter.add(line) }
             t.expectEqual(meter.tokens, r.tokens, "the live meter counts as the reading does")
             var tight = spec
-            tight.tokenBudget = 1000
+            tight.tokenBudget = 100
             let over = run(lines, spec: tight)
             t.expectEqual(over.outcome, .fail)
-            t.expectEqual(over.failure?.detail, "token budget of 1000 exceeded: 3277 spent")
+            t.expectEqual(over.failure?.detail, "token budget of 100 exceeded: 277 spent", "the 3,000 read from the cache not held against it (D423)")
             let stopped = run(Array(lines.prefix(3)), exit: 143, spec: tight, interruption: .overBudget)
-            t.expectEqual(stopped.failure?.detail, "token budget of 1000 exceeded: 1160 spent")
+            t.expectEqual(stopped.failure?.detail, "token budget of 100 exceeded: 160 spent")
         },
 
         TestCase("Tokens from the result's per-model ledger when it has one: sub-agents counted, the cache written apart, the cost") { t in

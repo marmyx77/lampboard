@@ -135,13 +135,14 @@ public enum ProjectPage {
                         close: "The same count", rest: " runs over the last seven days, again every ten minutes: no saving is claimed.")
     }
 
-    /// «1.2 M tokens, 96.0% of the input re-read, 210k of context a call, 34 calls, 5 runs».
+    /// «48k tokens, 1.2 M read again from the cache (96.0% of the input), 210k of context a call, 34 calls, 5 runs».
     static func figures(_ m: TeamLive.Measure) -> String {
         guard m.calls > 0 || m.tokens > 0 else {
             return m.uncounted > 0 ? "\(m.uncounted) run\(m.uncounted == 1 ? "" : "s") that said no tokens" : "no tokens in these days"
         }
         var out = ["\(TeamChange.tokens(m.tokens)) tokens"]
-        if m.input > 0 { out.append(String(format: "%.1f%%", 100 * Double(m.reRead) / Double(m.input)) + " of the input re-read") }
+        // Apart from the headline (row 37), and how much of what went in it was.
+        if m.input > 0 { out.append("\(TeamChange.tokens(m.reRead)) read again from the cache (" + String(format: "%.1f%%", 100 * Double(m.reRead) / Double(m.input)) + " of the input)") }
         if m.calls > 0 {
             out.append("\(TeamChange.tokens(m.input / m.calls)) of context a call")
             out.append("\(m.calls) call\(m.calls == 1 ? "" : "s")")

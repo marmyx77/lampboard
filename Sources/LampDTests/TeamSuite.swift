@@ -278,9 +278,9 @@ enum TeamSuite {
             counted()
             let live = TeamCommand.live(paths: p, now: t0).first
             let ceo = live?.roles.first { $0.slug == "ceo" }, cto = live?.roles.first { $0.slug == "cto" }, qa = live?.roles.first { $0.slug == "qa" }
-            t.expectEqual(ceo?.measure, .init(tokens: 10 + 100 + 900 + 90 + 5 + 985 + 10 + 2, reRead: 1885, input: 2001, calls: 3), "a message once, at its last figure; the sub-agent's too")
-            t.expectEqual(ceo?.weekTokens, 2102)
-            t.expectEqual(cto?.measure, .init(tokens: 420 + 15, reRead: 303, input: 410, calls: 3, runs: 3, uncounted: 1))
+            t.expectEqual(ceo?.measure, .init(tokens: 10 + 100 + 90 + 5 + 10 + 2, reRead: 1885, input: 2001, calls: 3), "a message once, at its last figure; the sub-agent's too; the 1,885 read again apart (row 37)")
+            t.expectEqual(ceo?.weekTokens, 217)
+            t.expectEqual(cto?.measure, .init(tokens: 120 + 12, reRead: 303, input: 410, calls: 3, runs: 3, uncounted: 1))
             t.expectEqual(cto?.session, "ses_x", "the last session it ran in that was said")
             t.expect(qa?.measure == nil, "never ran: nothing measured")
             t.expect(qa?.weekTokens == nil, "and no figure")
@@ -294,7 +294,7 @@ enum TeamSuite {
             t.expect(TeamSpend.measures(paths: home(), project: "shop", now: t0).isEmpty, "nothing counted here: not measured, not zero")
             // What was counted stays counted when its transcript goes.
             try? FileManager.default.removeItem(atPath: p.claudeDirectory + "/projects")
-            t.expectEqual(TeamCommand.live(paths: p, now: t0).first?.roles.first { $0.slug == "ceo" }?.weekTokens, 2102)
+            t.expectEqual(TeamCommand.live(paths: p, now: t0).first?.roles.first { $0.slug == "ceo" }?.weekTokens, 217)
         },
 
         TestCase("stop --project holds one team: its wakes and its guard; the others go on; the global STOP still wins") { t in

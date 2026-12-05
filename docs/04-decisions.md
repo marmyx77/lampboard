@@ -11255,3 +11255,36 @@ assign a recovery task.» (dadbc495). The collaudo saw new cards missing from th
 forty-five minutes.
 
 **Signal to revisit.** A director that the person finds doing what the card asked before they saw it.
+
+## D423 · A run is charged its own share; tokens are the headline, the cache read apart; lampd's runs are lean
+
+Proposed by fix lane H (agent), 4 December 2026, for row 37; the owner ratifies. It amends D259's
+unit of tokens.
+
+**Decided.**
+- A run that goes on from a conversation is charged what it spent itself. Claude Code puts a
+  conversation's running cost back on resume (its transcript's last `cost-state`), and its result's
+  `modelUsage` and `total_cost_usd` count every earlier run again; lampd takes that `cost-state`,
+  read before the run starts, off them (`SessionCarry`). A resumed run whose transcript says nothing
+  is charged its own `usage`, the main chain: a lower bound, and no dollars of the conversation's.
+- Tokens, wherever a figure is shown or a cap or a `tokenBudget` is held, are input, cache written
+  and output. The cache read is shown apart, never weighted in: the dollars already price it at a
+  tenth of the input, and in tokens it is the whole context read again on every call. Records keep
+  the four counters as they were, so an old one reads the same, its headline counted this way.
+- lampd starts Claude Code lean (`ClaudeSetup`): the project's settings and CLAUDE.md, the skills
+  given by `--add-dir`, the MCP servers its role's grant names and no other, no sub-agent or
+  workflow unless the grant names it. The person's user settings, plugins, skills, agents, rules,
+  hooks, default model and permissions stay out. `settings.setup: full` on a team is the run as it
+  was.
+
+**Why.** Measured on 4 December 2026: on lista-spesa's three runs of one session the shown tokens
+and dollars were 32–38% over what was spent; a first task that wrote one line was shown 1.6 M tokens,
+84% of them cache reads; the same three-turn probe on Claude Code 2.1.337 had a first call of
+52,091 tokens with the person's setup and 16,152 lean, $0.330 and $0.063.
+
+**What lean takes away that a run may have used.** On this machine the user settings allow `Bash`
+for everything and name `opus` as the model; lean runs have only what their grant gives, and Claude
+Code's default model when the role names none. A role that needs more is granted it, or its team is
+set to `full`.
+
+**Signal to revisit.** A role that fails for a tool or a server its grant does not name, twice.

@@ -466,8 +466,8 @@ enum CodexRunSuite {
             t.expectEqual(result([], interruption: .couldNotStart("no", cause: "ENOENT")).failure?.cause, "ENOENT")
         },
         TestCase("past its budget a turn that passed is a failure; its words and its error are clean before they are kept") { t in
-            t.expectEqual(result([thread, message("Done."), completed], budget: 13).failure?.code, .overBudget)
-            t.expectEqual(result([thread, message("Done."), completed], budget: 14).outcome, .pass)
+            t.expectEqual(result([thread, message("Done."), completed], budget: 11).failure?.code, .overBudget)
+            t.expectEqual(result([thread, message("Done."), completed], budget: 12).outcome, .pass, "the 2 cached not held against it (D423)")
             let leaked = result([thread, message("the key is fake-super-secret-value"), failed("bad key fake-super-secret-value " + String(repeating: "x", count: 400))],
                                 exit: 1, known: ["fake-super-secret-value"])
             t.expect(!leaked.text.contains("super-secret") && !(leaked.failure?.detail ?? "super-secret").contains("super-secret"), leaked.text)

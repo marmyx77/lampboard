@@ -77,6 +77,28 @@ enum AcpChoiceSuite {
             t.expectEqual(AcpFailure.kind(code: -32603, message: "This Claude turn reached its configured limit.", resuming: false), .other, "a limit of turns is no quota")
             t.expectEqual(AcpFailure.kind(code: -32603, message: AcpFailure.quotaFallback, resuming: false), .quota)
         },
+        TestCase("Row 37: a run is lean unless its team says full, on the command line and on ACP alike") { t in
+            let lean = TaskSpec(id: "p", adapter: .claude, folder: "/w", instructions: "x")
+            let words = TaskRunner.invocation(lean, claude: "/c").arguments
+            t.expectEqual(Array(words[8..<13]), ["--setting-sources", "project,local", "--strict-mcp-config", "--disallowedTools", "Task,Agent,Workflow"])
+            var full = lean
+            full.settings = [ClaudeSetup.setting: .string("full")]
+            let all = TaskRunner.invocation(full, claude: "/c").arguments
+            t.expect(!all.contains("--setting-sources") && !all.contains("--strict-mcp-config") && !all.contains("--disallowedTools"), "full is the run as it was: \(all)")
+            t.expectNil(AgentRegistry().problem(full), "a setting Claude Code takes")
+            var odd = lean
+            odd.settings = [ClaudeSetup.setting: .string("thin")]
+            t.expectNotNil(AgentRegistry().problem(odd))
+            guard let plan = try? AcpPlan.read(words) else { return t.fail("the ACP engine refused a lean run") }
+            let options = (plan.meta(mcpServers: nil)["claudeCode"] as? [String: Any])?["options"] as? [String: Any]
+            t.expectEqual(options?["settingSources"] as? [String], ["project", "local"])
+            t.expectEqual(options?["strictMcpConfig"] as? Bool, true)
+            t.expectNil(options?["mcpServers"], "no server unless its grant names one")
+            t.expectEqual(options?["disallowedTools"] as? [String], AcpPlan.notOnTheCommandLine + ["Task", "Agent", "Workflow"])
+            t.expectNil((try? AcpPlan.read(TaskRunner.invocation(full, claude: "/c").arguments)).flatMap { ($0.meta(mcpServers: nil)["claudeCode"] as? [String: Any])?["options"] as? [String: Any] }?["settingSources"],
+                        "full: the bridge's own sources")
+            t.expect((try? AcpPlan.read(["--setting-sources", "user,everything"])) == nil, "a source it does not know is refused")
+        },
         TestCase("E-E33: a turn cancelled is an interrupt alone, answered by the CLI's control_response; it is never carried to the next run") { t in
             let cancel = RunMail.cancelTurn(at: Date())
             t.expectNil(cancel.problem)
