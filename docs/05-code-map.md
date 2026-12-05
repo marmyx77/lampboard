@@ -1,23 +1,23 @@
 # Code map
 
-~337,900 lines of Swift across fourteen targets. For each file: what it contains, why
+~338,400 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  93,892 lines · 647 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,526 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  54,337 lines · 292 files   3625 cases, instantaneous
-  LampBoardE2E/    10,210 lines · 39 files   345 cases, the real binary
+  LampBoardCore/  93,942 lines · 647 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,617 lines · 290 files   shell: AppKit, network, windows
+  LampBoardTests/  54,401 lines · 293 files   3628 cases, instantaneous
+  LampBoardE2E/    10,228 lines · 39 files   346 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         55,184 lines · 426 files   lampd: the Linux machine's service
+  LampDKit/         55,187 lines · 426 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         57,172 lines · 230 files   lampd's suite, on Linux
+  LampDTests/         57,196 lines · 230 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -3970,6 +3970,13 @@ starts its conversation again, starts a session, makes a project or attaches one
 LampMaster has no row in the Hub: its cards waiting, or a round that failed, come in
 the band.
 
+### `HubAskClicks.swift`
+A click anywhere in the Hub window but the field «Search or ask…» and its list closes
+the list, as Escape does (item 63), and the field gives the keys back; the click goes on
+to what it hit. The field's frame comes from `HubAskModel.frame`, measured in the
+column's own space: get the conversion wrong and a click on a result closes the list
+before the result is chosen.
+
 ### `HubRecurring.swift`, `HubRecurringTest.swift`
 Recurring work in the Hub: what each machine said, what was asked and what came back; the tests' machine.
 
@@ -4434,7 +4441,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3625 cases
+## `LampBoardTests/` — 3628 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4724,7 +4731,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 345 cases
+## `LampBoardE2E/` — 346 cases
 
 | Suite | Covers |
 |---|---|
