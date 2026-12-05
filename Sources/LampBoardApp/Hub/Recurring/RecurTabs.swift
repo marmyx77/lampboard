@@ -327,7 +327,7 @@ struct RecurHookEdit: View {
     }
 }
 
-/// New recurring work at the centre: the sheet on its own, its project chosen first.
+/// A new routine at the centre: the sheet on its own, its project chosen first.
 struct HubNewRoutinePage: View {
     @ObservedObject var recurring: HubRecurring
     let projects: [(name: String, host: String)]
@@ -340,7 +340,7 @@ struct HubNewRoutinePage: View {
         let host = projects.first { $0.name == recurring.form?.project }?.host
         VStack(spacing: 0) {
             RecCrumb {
-                Button("Recurring work", action: list).buttonStyle(MockLinkStyle(size: 12, weight: .regular))
+                Button(RecurringList.heading, action: list).buttonStyle(MockLinkStyle(size: 12, weight: .regular))
                 Text("/").css(13).foregroundStyle(HubPalette.muted)
                 Text(recurring.form?.name ?? "").css(13, .bold)
             }
@@ -363,7 +363,7 @@ struct HubNewRoutinePage: View {
                         RecurEdit(recurring: recurring, host: host, roles: roles(form.project), cancel: list, saved: saved)
                         RecHint("It is made paused: nothing runs until you resume it.").padding(.top, 8)
                     } else {
-                        RecNote(tone: .warn, icon: .know, title: "No machine to keep it", text: "Recurring work is kept by lampd, on a machine that answers and has a project with a team.") { EmptyView() }
+                        RecNote(tone: .warn, icon: .know, title: "No machine to keep it", text: "Routines are kept by lampd, on a machine that answers and has a project with a team.") { EmptyView() }
                             .padding(.top, 12)
                     }
                 }
