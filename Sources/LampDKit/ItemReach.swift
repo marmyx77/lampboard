@@ -150,7 +150,7 @@ public struct ItemReach: Sendable {
         let reviews = ReviewFacts.read(paths)
         var context = RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
                                      stopped: RegistroSwitches(paths: paths).stopped, language: LanguageFile.chosen(paths),
-                                     route: { questions.annotate(reach.route($0)) }, targets: { reach.targets(project: $0) }, holds: { reach.holds[$0.item.id] ?? 0 },
+                                     route: { questions.annotate(reach.route($0), project: reach.folder(project: $0.item.owner.project, chain: $0.item.owner.chain)) }, targets: { reach.targets(project: $0) }, holds: { reach.holds[$0.item.id] ?? 0 },
                                      request: { entry in forms[entry.item.id].map { RequestFacts.whole(RequestDesk.settled($0, as: entry), preparing: preparing.contains(entry.item.id), changed: changed[entry.item.id], creator: entry.item.owner.role ?? entry.item.author) } },
                                      proven: { [proof = CardProof(paths: paths)] in proof.holds($0) },
                                      withAgent: { entry in forms[entry.item.id].flatMap { $0.state == .pending ? $0.addressee : nil }.map { awake.contains($0) } ?? false })
@@ -339,7 +339,9 @@ public struct ItemReach: Sendable {
     private func reaching(_ session: String?, key: String?, name: String, item: String) -> ItemRoute {
         let running = session.flatMap(live)
         let folder = running?.cwd ?? session.flatMap { Self.folder(of: $0, claude: claude) }
-        if running != nil { return ItemRoute(.live, name: running?.name ?? name, session: session, folder: folder) }
+        // A role's conversation is said by the role, not by the name its terminal gave it (05/12, row 69:
+        // «Write to prova-notte-dd…» for front-desk).
+        if running != nil { return ItemRoute(.live, name: key.map { !$0.contains("#") } == true ? name : running?.name ?? name, session: session, folder: folder) }
         // A run of the role going: said running, its words kept for when it next starts.
         let busy = key.map(going.contains) == true
         func marked(_ route: ItemRoute) -> ItemRoute {

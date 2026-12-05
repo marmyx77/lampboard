@@ -144,6 +144,13 @@ public enum ProjectColumn {
         return list
     }
 
+    /// The projects the search offers by name: those of the list, less the ones with no session
+    /// whose folder their machine said is gone, as the column leaves them out (05/12, row 73:
+    /// «invoices · Project on box» twice in the search while the column showed it once).
+    public static func searchable(_ entries: [ProjectList.Entry], gone: Set<String>) -> [ProjectList.Entry] {
+        entries.filter { !($0.sessionIds.isEmpty && gone.contains($0.workspaceKey)) }
+    }
+
     // MARK: - What a heading says
 
     /// A fact of the project, in the order they are drawn.

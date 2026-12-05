@@ -47,7 +47,7 @@ final class HubAskModel: ObservableObject {
 
     /// The column's projects, by the names it shows them with.
     static func projects(_ model: HubModel) -> [CommandBar.ProjectHit] {
-        HubProjectsSection.entries(model: model).map {
+        ProjectColumn.searchable(HubProjectsSection.entries(model: model), gone: model.goneFolders).map {
             CommandBar.ProjectHit(name: HubColumnData.name($0, model: model), root: $0.path, host: $0.host)
         }
     }
