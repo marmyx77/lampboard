@@ -119,6 +119,38 @@ enum ProjectRemovalStopSuite {
             t.expect(fm.fileExists(atPath: folder), "the folder stays")
         },
 
+        // Entry 102 (3.0.100): prova100/gone trashed while a session ran in it, the copy Trash/files/gone.2.
+        TestCase("Remove stops a session running from a subfolder of the project thrown in the Trash, whatever the copy is called") { t in
+            guard let tmux = StartQuestionSuite.tmux() else { return t.fail("tmux is not here: nothing was observed") }
+            let p = TeamSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            let fm = FileManager.default
+            let folder = p.home + "/prova100", copy = p.home + "/.local/share/Trash/files/gone.2", other = p.home + "/.local/share/Trash/files/near"
+            for made in [folder, copy, other, p.home + "/.local/share/Trash/info"] { try? fm.createDirectory(atPath: made, withIntermediateDirectories: true) }
+            _ = fm.createFile(atPath: p.home + "/.local/share/Trash/info/gone.2.trashinfo", contents: Data("[Trash Info]\nPath=\(folder)/gone\n".utf8))
+            _ = fm.createFile(atPath: p.home + "/.local/share/Trash/info/near.trashinfo", contents: Data("[Trash Info]\nPath=\(folder)-old\n".utf8))
+            let socket = NSTemporaryDirectory() + "tmux-\(UUID().uuidString.prefix(8))"
+            defer { _ = StartQuestionSuite.started(tmux, ["-S", socket, "kill-server"]) }
+            for (name, at) in [("gone-run", copy), ("near-run", other)] {
+                let made = StartQuestionSuite.started(tmux, ["-S", socket, "new-session", "-d", "-s", name, "-x", "150", "-y", "40", "-c", at,
+                                                             "exec bash -c 'exec -a claude sleep 120'"])
+                t.expectEqual(made.status, 0, "tmux did not start \(name): \(made.said)")
+            }
+            func alive() -> Set<String> {
+                let listed = (try? Command.run(tmux, ["-u", "-S", socket, "list-sessions", "-F", "#{session_name}"], deadline: 5))?.output ?? ""
+                return Set(listed.split(separator: "\n").map(String.init))
+            }
+            t.expectEqual(alive(), ["gone-run", "near-run"])
+            let out = TeamCommand.forget(paths: p, project: "prova100", now: TeamSuite.t0, folder: folder, tmux: .on(socket: socket))
+            t.expectEqual(out.code, 0, out.text)
+            var left = alive()
+            for _ in 0..<30 where left != ["near-run"] {
+                usleep(100_000)
+                left = alive()
+            }
+            t.expectEqual(left, ["near-run"], "the one from prova100/gone's copy stops; prova100-old's is another project's")
+        },
+
         TestCase("The folder a Remove names is the project's own: never a relative path, the root, or another name's") { t in
             func problem(_ json: String) -> String?? {
                 (try? JSONDecoder().decode(TeamAction.self, from: Data(json.utf8))).map(\.problem)

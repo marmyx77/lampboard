@@ -89,8 +89,8 @@ public enum ProjectSessions {
         return out
     }
 
-    /// Where `folder` lies in those Trash folders, if it was thrown there: the copy whose
-    /// `.trashinfo` names it as its original path.
+    /// Where `folder` lies in those Trash folders, if it, or a folder below it, was thrown there: the copies whose
+    /// `.trashinfo` names it or a path below it as their origin, whatever the copy is called (`gone.2`, entry 102).
     public static func trashedCopies(of folder: String, trashes: [String]) -> [String] {
         let fm = FileManager.default
         return trashes.flatMap { trash -> [String] in
@@ -100,7 +100,8 @@ public enum ProjectSessions {
                 guard name.hasSuffix(".trashinfo"),
                       let text = fm.contents(atPath: info + "/" + name).flatMap({ String(data: $0, encoding: .utf8) }),
                       let line = text.split(separator: "\n").first(where: { $0.hasPrefix("Path=") }),
-                      String(line.dropFirst("Path=".count)).removingPercentEncoding == folder else { return nil }
+                      let origin = String(line.dropFirst("Path=".count)).removingPercentEncoding,
+                      isWithin(origin, [folder]) else { return nil }
                 return trash + "/files/" + String(name.dropLast(".trashinfo".count))
             }
         }

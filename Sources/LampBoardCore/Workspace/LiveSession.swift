@@ -17,6 +17,10 @@ public struct LiveSession: Sendable, Equatable {
     /// says so; `nil` for a session never moved. Its `cwd` stays as it is: the
     /// transcript is filed under it, and a resume starts there.
     public let movedTo: String?
+    /// Run from a folder in the Trash: the folder it was thrown from, as its `.trashinfo` says (items 93–94, entry
+    /// 102). `movedTo` carries it too when the person made no move, so that every reader files it there; this says
+    /// that it was the Trash, for a reader that knows the machine's projects and files it under the one it was below.
+    public let trashedFrom: String?
 
     /// `claude-vscode`, `cli`, … Used to exclude what nobody sits in front of
     /// (`sdk`, `print`), and carried into the row: it decides whether a click
@@ -160,7 +164,7 @@ public struct LiveSession: Sendable, Equatable {
             name: name, kind: kind, modifiedAt: modifiedAt, host: host, procStart: procStart,
             context: context, jobId: jobId, tmux: tmux, hasTranscript: hasTranscript,
             fileStatus: word, turnIsOpen: status == .waiting ? false : status == .working ? true : turnIsOpen,
-            idleSince: idleSince, movedTo: movedTo
+            idleSince: idleSince, movedTo: movedTo, trashedFrom: trashedFrom
         )
     }
 
@@ -177,7 +181,7 @@ public struct LiveSession: Sendable, Equatable {
             pid: pid, sessionId: sessionId, cwd: cwd, entrypoint: entrypoint,
             name: name, kind: kind, modifiedAt: newValue, host: host, procStart: procStart,
             context: context, jobId: jobId, tmux: tmux, hasTranscript: hasTranscript, fileStatus: fileStatus,
-            turnIsOpen: turnIsOpen, idleSince: idleSince, movedTo: movedTo
+            turnIsOpen: turnIsOpen, idleSince: idleSince, movedTo: movedTo, trashedFrom: trashedFrom
         )
     }
 
@@ -191,7 +195,7 @@ public struct LiveSession: Sendable, Equatable {
             pid: pid, sessionId: sessionId, cwd: cwd, entrypoint: entrypoint,
             name: name, kind: kind, modifiedAt: modifiedAt, host: host, procStart: procStart,
             context: context, jobId: jobId, tmux: tmux, hasTranscript: hasTranscript,
-            fileStatus: fileStatus, turnIsOpen: isOpen, idleSince: idleSince, movedTo: movedTo
+            fileStatus: fileStatus, turnIsOpen: isOpen, idleSince: idleSince, movedTo: movedTo, trashedFrom: trashedFrom
         )
     }
 
@@ -212,9 +216,11 @@ public struct LiveSession: Sendable, Equatable {
         fileStatus: FileStatus = .idle,
         turnIsOpen: Bool? = nil,
         idleSince: Date? = nil,
-        movedTo: String? = nil
+        movedTo: String? = nil,
+        trashedFrom: String? = nil
     ) {
         self.movedTo = movedTo.flatMap { $0.hasPrefix("/") ? PathNormalizer.normalize($0) : nil }
+        self.trashedFrom = trashedFrom.flatMap { $0.hasPrefix("/") ? PathNormalizer.normalize($0) : nil }
         self.turnIsOpen = turnIsOpen
         self.hasTranscript = hasTranscript
         self.fileStatus = fileStatus

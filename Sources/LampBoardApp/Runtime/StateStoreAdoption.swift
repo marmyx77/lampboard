@@ -309,7 +309,7 @@ extension StateStore {
         where state.sessions[session.sessionId] == nil {
             let workspace = RemoteWorkspaceResolver.resolve(
                 cwd: session.cwd, sessionId: session.sessionId, host: host,
-                windows: remoteWindows[host] ?? [], sessions: live, at: now
+                windows: remoteWindows[host] ?? [], sessions: live, at: now, projects: remoteProjects(host)
             )
             apply(.adopt(RemoteAdoption.adopted(session, in: workspace, heard: true)), now: now)
             Diagnostics.log("remote \(host): adopted \(session.sessionId.prefix(8)) in \(session.cwd)")
@@ -350,4 +350,20 @@ extension StateStore {
         else { return target }
         return .tmux(host: host, place: place, sessionId: found.sessionId)
     }
+}
+
+extension StateStore {
+    /// The folders of `host` kept in Projects (`~/.lampboard/projects.json`), for a session run from a folder thrown in
+    /// the Trash: it is filed under the project that folder was in (entry 102), never as a project named after the
+    /// copy. Read again only when the file changes.
+    func remoteProjects(_ host: String) -> [String] {
+        let file = AppConfig.projectsFile
+        let stamp = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+        if stamp != Self.projectsRead.stamp {
+            Self.projectsRead = (stamp, (try? Data(contentsOf: file)).map(ProjectList.decode) ?? [])
+        }
+        return Self.projectsRead.list.filter { $0.host == host }.map(\.path)
+    }
+
+    private static var projectsRead: (stamp: Date?, list: [AttachedProject]) = (nil, [])
 }
