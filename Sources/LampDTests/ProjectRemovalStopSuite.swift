@@ -143,5 +143,26 @@ enum ProjectRemovalStopSuite {
             t.expect(out.text.contains("removed"), out.text)
             t.expectNil(TeamsConfig.load(p.teamsFile).projects["shop"], "forgotten")
         },
+
+        TestCase("Item 106: a forgotten project's routines go with it; another project's stay") { t in
+            // 3.0.100: «Weekly Content Review» of prova-squadra stayed in Routines after Forget on its detached team.
+            let p = TeamSuite.home()
+            defer { try? FileManager.default.removeItem(atPath: p.home) }
+            let folder = p.home + "/shop"
+            try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            TeamSuite.teams(p, #"{"shop": {"mode": "flat", "folder": "\#(folder)"}, "docs": {"mode": "flat", "folder": "\#(p.home)/docs"}}"#)
+            guard let desk = RoutineSuite.desk(t, p),
+                  let weekly = try? desk.create(project: "shop", title: "Weekly Content Review", text: nil, role: nil, catchUp: .skip, inputs: RoutineInputs(), by: "you"),
+                  let paused = try? desk.create(project: "shop", title: "Paused one", text: nil, role: nil, catchUp: .skip, inputs: RoutineInputs(), by: "you"),
+                  let other = try? desk.create(project: "docs", title: "Elsewhere", text: nil, role: nil, catchUp: .skip, inputs: RoutineInputs(), by: "you")
+            else { return t.fail("routines not made") }
+            _ = try? desk.move(paused.id, .pause, by: "you")
+            let out = TeamCommand.forget(paths: p, project: "shop", now: TeamSuite.t0, tmux: .on(socket: NSTemporaryDirectory() + "no-tmux-\(UUID().uuidString.prefix(8))"))
+            t.expectEqual(out.code, 0, out.text)
+            let shown = (try? desk.shown().routines.map(\.id)) ?? []
+            t.expect(!shown.contains(weekly.id) && !shown.contains(paused.id), "shop's routines left Routines: \(shown)")
+            t.expect(shown.contains(other.id), "docs' routine stays: \(shown)")
+            t.expectEqual(try? desk.routine(weekly.id)?.state, .archived, "put away, not deleted: its history stays")
+        },
     ])
 }

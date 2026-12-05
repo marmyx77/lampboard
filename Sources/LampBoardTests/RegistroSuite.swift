@@ -319,7 +319,8 @@ enum RegistroSuite {
             t.expectEqual(link.state(now: launch.addingTimeInterval(9)), .heard)
             // The tunnel moves to its port: a few seconds of quiet.
             link.heard(false, at: launch.addingTimeInterval(20))
-            t.expectEqual(link.state(now: launch.addingTimeInterval(21)), .connecting, "a moment of quiet is no «can't check»")
+            t.expectEqual(link.state(now: launch.addingTimeInterval(21)), .heard, "a late reply is no lost link (items 80, 99)")
+            t.expectEqual(link.state(now: launch.addingTimeInterval(20 + LinkHearing.blip + 1)), .connecting, "a moment of quiet is no «can't check»")
             link.heard(false, at: launch.addingTimeInterval(40))
             t.expectEqual(link.silentAt, launch.addingTimeInterval(80), "quiet since it first went quiet")
             t.expectEqual(link.state(now: launch.addingTimeInterval(79)), .connecting)

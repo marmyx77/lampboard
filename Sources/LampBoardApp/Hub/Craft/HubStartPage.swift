@@ -5,28 +5,13 @@ import SwiftUI
 /// «New project…» ⇧⌘N (parity mock 7, choice c6): what it is, who runs it, and
 /// how to start. Everything the sheet had stays under «More».
 struct HubStartPage: View {
-    enum Door: Int, CaseIterable {
-        case talk, task, team, none
-        var title: String { ["Talk it through", "Give it one task", "Take a ready-made team", "Start empty"][rawValue] }
-        var about: String {
-            ["3 or 4 questions, then a proposal. Nothing is created before your yes.", "Say what you need first. The team comes later, if it is worth it.",
-             "Five of them, and yours.", "A folder and a conversation."][rawValue]
-        }
-        var create: String { ["Create and talk", "Create and give the task", "Choose a team", "Create"][rawValue] }
-        var icon: RecIcon { [.send, .tick, .team, .folder][rawValue] }
-        /// Why it is not here, and the machine one click switches to: a first conversation is kept by a
-        /// machine's lampd, with a team's chief.
-        func place(machine: String, hosts: [String]) -> (text: String, switchTo: String?)? {
-            guard self == .talk || self == .task else { return nil }
-            return FirstTaskPlace.why(machine: machine, hosts: hosts)
-        }
-        func why(machine: String, hosts: [String]) -> String? { place(machine: machine, hosts: hosts)?.text }
-    }
+    typealias Door = NewProjectDoor
 
     @ObservedObject var teams: HubTeams
     let hosts: [String]
     let gallery: (NewProject) -> Void
-    var done: (HubProjectRef) -> Void = { _ in }
+    /// The project made, and whether its first conversation starts now («Start empty», item 103).
+    var done: (HubProjectRef, _ startConversation: Bool) -> Void = { _, _ in }
     @State private var p: NewProject
     @State private var machine: String
     @State private var door = Door.none
@@ -278,7 +263,8 @@ struct HubStartPage: View {
         case .team: gallery(project)
         case .none:
             let made = project
-            Task { if await teams.create(made) { done(HubProjectRef(root: made.folder, host: made.host)) } }
+            let starts = door.follow == .conversation
+            Task { if await teams.create(made) { done(HubProjectRef(root: made.folder, host: made.host), starts) } }
         case .talk, .task:
             tried = true
             let words = task.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -460,4 +446,8 @@ struct HubCraftSection: View {
             said = (["Saved in Ready-made teams, Mine."] + out.warnings).joined(separator: " ")
         }
     }
+}
+
+extension NewProjectDoor {
+    var icon: RecIcon { [.send, .tick, .team, .folder][rawValue] }
 }

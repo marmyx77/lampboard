@@ -402,6 +402,8 @@ extension TeamCommand {
             let open = store.state().all.filter { ($0.isOpen || $0.isPending) && $0.item.owner.project == project }
             // The person's word, from the app: «cleared by you», never «from the command line» (item 59).
             try store.append(open.map { RegistroEvent(at: now, .closed(item: $0.item.id, reason: .archived, by: "you, removing \(project)")) })
+            // Its routines go too (item 106), put away rather than deleted, so their history stays.
+            let routines = putAwayRoutines(paths: paths, project: project, now: now)
             let projects = ProjectsStore(paths: paths)
             let named = named.map { PathNormalizer.normalize($0) }
             var places = [folder, named].compactMap { $0 }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
@@ -418,10 +420,19 @@ extension TeamCommand {
                 closed.append(name)
             }
             let sessions = closed.isEmpty ? "" : ", \(closed.count) session\(closed.count == 1 ? "" : "s") closed"
-            return Output(text: "\(project) removed: its team stopped and forgotten, \(open.count) open item\(open.count == 1 ? "" : "s") closed\(sessions); its folder stays", code: 0)
+            let put = routines == 0 ? "" : ", \(routines) routine\(routines == 1 ? "" : "s") put away"
+            return Output(text: "\(project) removed: its team stopped and forgotten, \(open.count) open item\(open.count == 1 ? "" : "s") closed\(sessions)\(put); its folder stays", code: 0)
         } catch {
             return Output(text: "\(error)", code: 1)
         }
+    }
+
+    /// A forgotten project's routines put away (item 106): out of Routines on every device, their runs kept.
+    /// A machine whose store was never made has none.
+    static func putAwayRoutines(paths: LampDPaths, project: String, now: Date) -> Int {
+        guard Store.exists(paths), let desk = try? RoutineDesk(paths: paths, now: { now }),
+              let mine = try? desk.list(project: project) else { return 0 }
+        return mine.filter { $0.state != .archived }.filter { (try? desk.move($0.id, .archive, by: "you, removing \(project)")) != nil }.count
     }
 
     /// The project's sessions on this machine stopped through tmux (`ProjectSessions.stop`): in its folders, and in their

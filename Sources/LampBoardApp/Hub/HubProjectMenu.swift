@@ -113,8 +113,13 @@ struct ProjectMenuContext {
             title: RemoveProjectQuestion.title(ref.name), message: RemoveProjectQuestion.message(host: host, working: working),
             confirmTitle: RemoveProjectQuestion.confirm(working: working)) else { return }
         panel.forget(project: workspace)
-        // Nothing of it stays open either: its page, its team's or a role's leave for the Inbox (item 88).
-        if teams.page?.project == ref { model.choose(HubModel.inboxId) }
+        // Nothing of it stays open either (items 88, 104): its page, its team's or a role's, or one of its sessions,
+        // leave for the Inbox; the column on the right lets it go.
+        let side = model.files.source.map { Workspace(path: $0.root, host: $0.host) }
+        let page = teams.page?.project.map { Workspace(path: $0.root, host: $0.host) }
+        let leave = ProjectRemoval.leaving(workspace, page: page, selected: model.files.session == nil ? nil : side, side: side)
+        if leave.toInbox { model.choose(HubModel.inboxId) }
+        if leave.clearSide { model.files.show(session: nil, root: nil, host: nil) }
         // Its folder with it: a project with no team is known there by no other (item 93).
         if let host { teams.act(TeamAction(verb: .forget, project: ref.name, folder: ref.root), host: host) }
         teams.projects.remove(ProjectList.key(path: ref.root, host: ref.host))

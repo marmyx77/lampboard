@@ -106,5 +106,21 @@ enum ProjectRemovalSuite {
             t.expectEqual(mine.map(\.session), ["notte", "notte-2", "shell", "squad"], "a folder whose name only begins the same is another")
             t.expectEqual(mine.filter(\.isClaude).map(\.session), ["notte", "notte-2", "squad"], "a shell is the person's, not an agent")
         },
+
+        TestCase("Item 104: after Remove nothing of the project stays open, the column on the right included") { t in
+            let gone = Workspace(path: "/srv/prova100b", host: "node"), other = Workspace(path: "/srv/cafe", host: "node")
+            // 3.0.100: the centre was on «Choose a project…», the column on the right still on prova100b's team.
+            let side = ProjectRemoval.leaving(gone, page: nil, selected: nil, side: gone)
+            t.expect(side.clearSide, "the column on the right lets the removed project go")
+            t.expect(!side.toInbox, "nothing of it at the centre: the centre stays")
+            let session = ProjectRemoval.leaving(gone, page: nil, selected: gone, side: gone)
+            t.expect(session.toInbox && session.clearSide, "one of its sessions at the centre: the Inbox, and the column clears")
+            let page = ProjectRemoval.leaving(gone, page: gone, selected: nil, side: gone)
+            t.expect(page.toInbox && page.clearSide, "its page at the centre: the Inbox (item 88)")
+            let elsewhere = ProjectRemoval.leaving(gone, page: nil, selected: other, side: other)
+            t.expectEqual(elsewhere, ProjectRemoval.Leave(toInbox: false, clearSide: false), "another project open stays open")
+            let sameFolderOtherMachine = ProjectRemoval.leaving(gone, page: nil, selected: nil, side: Workspace(path: gone.path, host: nil))
+            t.expect(!sameFolderOtherMachine.clearSide, "the same folder on this Mac is another project")
+        },
     ])
 }

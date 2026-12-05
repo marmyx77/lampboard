@@ -240,7 +240,7 @@ enum HubE2ESuite {
                 a.expectEqual(files(#"{"ask":{"text":"escape-sixty-three"}}"#), 204)
                 a.expect(wait(4) { !(report()["askEntries"] as? [String] ?? []).isEmpty }, "listed: \(report()["askEntries"] ?? "")")
                 a.expectEqual(files(#"{"key":{"code":53,"characters":"\u001b"}}"#), 204)
-                a.expect(wait(4) { report()["askEntries"] as? [String] == [] }, "closed by Escape: \(report()["askEntries"] ?? "")")
+                a.expect(wait(4) { report()["askEntries"] as? [String] == [] }, "closed by Escape: \(report()["askEntries"] ?? "") escapes: \(report()["escapes"] ?? "none")")
             },
 
             TestCase("another agent starts in tmux as itself, and its row is open, named after it, while its session is (r5.3 §21)") { a in

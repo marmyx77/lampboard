@@ -446,7 +446,12 @@ struct HubTeamPageSwitch<Content: View>: View {
         case .newProject?:
             HubStartPage(teams: teams, hosts: model.deps.hosts(), kept: teams.fresh, interview: model.deps.interview ?? HubInterview(answers: Empty().eraseToAnyPublisher()) { _, _ in false },
                          gallery: { teams.fresh = $0; teams.page = .craft(.gallery(nil)) }, talk: { host, task in teams.page = .interview(host, task) },
-                         done: { ref in teams.fresh = nil; model.revealTeam?(ref) })
+                         done: { ref, starts in
+                             teams.fresh = nil
+                             model.revealTeam?(ref)
+                             // «Start empty» promises «A folder and a conversation.» (item 103): it starts, and opens at the centre.
+                             if starts { model.startSession(folder: ref.root, host: ref.host) }
+                         })
         case .attach?:
             HubAttachPage(teams: teams, hosts: model.deps.hosts(),
                           recent: { host in NewSession.recentFolders(in: model.deps.store.state, host: host) },

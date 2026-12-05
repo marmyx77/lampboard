@@ -23,6 +23,8 @@ let suites: [TestSuite] = [
     CrewLogServeSuite.suite,
     SpendPageSuite.suite,
     ColumnFootSuite.suite,
+    LinkBlipSuite.suite,
+    NewProjectDoorSuite.suite,
     PanelPlacementSuite.suite,
     TooltipPlacementSuite.suite,
     AllowanceLinesSuite.suite,

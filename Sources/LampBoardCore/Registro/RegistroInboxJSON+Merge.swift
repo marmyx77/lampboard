@@ -93,6 +93,10 @@ extension RegistroInboxJSON {
 /// How a machine's `lampd` is heard on its link, as the Inbox says it (Mac round, 04/12, item 45):
 /// a link that has not spoken yet since launch, or went quiet a moment ago, is connecting — not an
 /// Inbox that cannot check. Only one quiet past `grace` says it can't.
+///
+/// A link already heard that goes quiet for less than `blip` is still heard (items 80, 99): the
+/// link calls `lampd` unhealthy two seconds after its last beat, and a `lampd` busy with a Close
+/// or a loaded machine misses that often. One late reply is not a lost link.
 public struct LinkHearing: Equatable, Sendable {
 
     public enum State: Equatable, Sendable { case heard, connecting, silent }
@@ -101,21 +105,37 @@ public struct LinkHearing: Equatable, Sendable {
     /// launch, or comes back from a moment off the network, answers well within it.
     public static let grace: TimeInterval = 60
 
+    /// How long a link once heard may be quiet before anything says so.
+    public static let blip: TimeInterval = 10
+
     /// Since when nothing healthy was heard; nil while it is.
     public private(set) var quietSince: Date?
+    /// Heard healthy at least once since the link started: only then is a short quiet a blip.
+    public private(set) var everHeard = false
 
     /// The link was started: nothing heard yet.
     public init(startedAt: Date) { quietSince = startedAt }
 
     public mutating func heard(_ healthy: Bool, at: Date) {
-        if healthy { quietSince = nil } else if quietSince == nil { quietSince = at }
+        if healthy { quietSince = nil; everHeard = true } else if quietSince == nil { quietSince = at }
     }
 
     public func state(now: Date) -> State {
         guard let quietSince else { return .heard }
-        return now.timeIntervalSince(quietSince) < Self.grace ? .connecting : .silent
+        let quiet = now.timeIntervalSince(quietSince)
+        if everHeard, quiet < Self.blip { return .heard }
+        return quiet < Self.grace ? .connecting : .silent
     }
 
     /// When it stops connecting and turns silent, unless it is heard first.
     public var silentAt: Date? { quietSince.map { $0.addingTimeInterval(Self.grace) } }
+
+    /// The next moment the state changes by itself, if nothing is heard: the end of a blip, then
+    /// the end of the minute. Nil while heard, or once silent.
+    public func nextChange(now: Date) -> Date? {
+        guard let quietSince else { return nil }
+        if everHeard, now < quietSince.addingTimeInterval(Self.blip) { return quietSince.addingTimeInterval(Self.blip) }
+        guard let silentAt, now < silentAt else { return nil }
+        return silentAt
+    }
 }

@@ -38,7 +38,7 @@ final class HubFilesModel: ObservableObject {
     /// The tools the session ran lately, for the marks: (name, detail).
     var tools: (String) -> [(name: String, detail: String?)] = { _ in [] }
 
-    private var session: String?
+    private(set) var session: String?
     private var timer: AnyCancellable?
     private var searchTask: Task<Void, Never>?
     private var refreshing = false
