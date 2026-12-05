@@ -64,8 +64,8 @@ extension View {
     }
 }
 
-/// The Hub's projects, whole: the headings with what speaks under them, the hidden
-/// ones' line, and «No session» at the foot.
+/// The Hub's projects, whole: the headings with what speaks under them, «No session»
+/// at the foot, and under it the zone «Hidden» (`HubHiddenZone`).
 struct HubColumnList: View {
     static let space = "hub.column.list"
 
@@ -81,14 +81,16 @@ struct HubColumnList: View {
     let reveal: () -> Void
     let filterNote: AnyView?
     @AppStorage("hub.noSessionShown", store: Preferences.sharedDefaults) private var noneShown = false
+    /// The zone «Hidden» opened: closed until the person opens it (`HubHiddenZone`).
+    @AppStorage("hub.hiddenShown", store: Preferences.sharedDefaults) var hiddenShown = false
     /// Where everything is drawn: read when something is dragged, so a place that changes
     /// draws nothing again.
     @State private var places = HubPlaces()
     @State private var landing: HubLanding?
-    @ObservedObject private var board = HubDragBoard.shared
+    @ObservedObject var board = HubDragBoard.shared
 
     /// The groups a hand can move: an invented one writes no order (U4).
-    private var movable: [ProjectColumn.Group] { list.groups.filter { !Samples.isSample($0.row.primary.id) } }
+    var movable: [ProjectColumn.Group] { list.groups.filter { !Samples.isSample($0.row.primary.id) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -114,11 +116,9 @@ struct HubColumnList: View {
             // A team its machine keeps for a project no longer here: forgotten from the app, not a terminal (item 57).
             ForEach(list.loose) { loose in HubLooseTeamRow(loose: loose) { context.forget(loose) } }
             if let filterNote { filterNote }
-            if list.hiddenCount > 0 {
-                HubMockHiddenRow(list: list, context: context, actions: actions, reveal: reveal)
-            }
-            // The margins of the mock's blocks are the larger of the two, not their sum.
-            if !list.noSession.isEmpty { foot.padding(.top, list.hiddenCount > 0 ? 8 : 5) } else if list.hiddenCount > 0 { Color.clear.frame(height: 6) }
+            if !list.noSession.isEmpty { foot.padding(.top, 5) }
+            // Below «No session», closed by default: the projects the person hid, whatever they do.
+            if list.hiddenCount > 0 { hiddenZone.padding(.top, list.noSession.isEmpty ? 5 : 0) }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
@@ -126,6 +126,8 @@ struct HubColumnList: View {
         .onPreferenceChange(HubFrames.self) { places.frames = $0 }
         .overlay(alignment: .topLeading) { landingLine }
         .onDrop(of: HubDragged.types, delegate: HubListDrop(list: list, movable: movable, directors: context.directors, places: places,
+                                                           hidden: Set(list.hiddenRows.map(\.workspace.key) + list.hiddenEmpty.map(\.workspaceKey)),
+                                                           showHidden: { showDragged($0, before: $1) },
                                                            dragged: Binding(get: { HubDragBoard.shared.dragged }, set: { HubDragBoard.shared.dragged = $0 }), landing: $landing, actions: actions))
         // A drag let go elsewhere (a terminal, another window) ends with no word here.
         .onChange(of: list.groups.map(\.id)) {
@@ -221,6 +223,9 @@ struct HubListDrop: DropDelegate {
     let movable: [ProjectColumn.Group]
     let directors: Set<String>
     let places: HubPlaces
+    /// `Workspace.key`s of the hidden projects, and showing one dragged up out of the zone before a key.
+    let hidden: Set<String>
+    let showHidden: (String, String?) -> Void
     private var frames: [String: CGRect] { places.frames }
     @Binding var dragged: HubDragged?
     @Binding var landing: HubLanding?
@@ -240,7 +245,11 @@ struct HubListDrop: DropDelegate {
         guard let dragged, let landing = place(info.location.y) else { return false }
         switch dragged {
         case .project(let id):
-            guard let row = movable.first(where: { $0.id == id })?.row else { return false }
+            guard let row = movable.first(where: { $0.id == id })?.row else {
+                guard hidden.contains(id) else { return false }
+                showHidden(id, landing.gap < movable.count ? movable[landing.gap].row.workspace.key : nil)
+                return true
+            }
             let anchor = landing.gap < movable.count ? movable[landing.gap].row.workspace.key : nil
             actions.placeBefore(row, anchor, movable.last?.row.workspace.key)
             // A project of one conversation was dragged as it: the leave to ask it is taken back.
@@ -261,6 +270,9 @@ struct HubListDrop: DropDelegate {
         switch dragged {
         case .project(let id)?:
             let boxes = movable.compactMap { frames["g:" + $0.id] }
+            if hidden.contains(id), boxes.count == movable.count {
+                return HubHiddenZoneDrop.landing(y: y, boxes: boxes, zone: frames[HubHiddenZoneDrop.frame])
+            }
             guard boxes.count == movable.count, let from = movable.firstIndex(where: { $0.id == id }),
                   let gap = HubRows.gap(at: y, among: boxes.map { ($0.minY, $0.maxY) }, from: from) else { return nil }
             return HubLanding(gap: gap, y: gap < boxes.count ? boxes[gap].minY - 1.5 : boxes[boxes.count - 1].maxY + 1.5, indent: 0)
@@ -330,54 +342,6 @@ struct HubNoSessionRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { toggle() }
         .accessibilityIdentifier("hub.nosession")
-    }
-}
-
-/// `.hiddenrow`: the hidden projects, with a session or without, which light up if one asks.
-struct HubMockHiddenRow: View {
-    let list: ProjectColumn.List
-    let context: HubMockContext
-    let actions: RowActions
-    let reveal: () -> Void
-    @State private var hovering = false
-
-    private var asks: HiddenSummary? { list.hidden.flatMap { $0.needsAttention ? $0 : nil } }
-
-    var body: some View {
-        let n = list.hiddenCount
-        HStack(spacing: 8) {
-            // «Lights up if one asks»: its lamp, only then.
-            if let asks { MockLamp(status: asks.status, blinks: true).drawn("hidden:\(asks.status.rawValue)") }
-            Text("\(n) hidden project\(n == 1 ? "" : "s") · lights up if one asks").css(12).foregroundStyle(HubPalette.muted)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(hovering ? Color.white.opacity(0.035) : .clear))
-        .padding(.horizontal, 8)
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture { show() }
-        .contextMenu {
-            ForEach(list.hiddenRows) { row in
-                Menu(HubRows.name(row)) {
-                    Button("Show in the column") { actions.toggleHidden(row) }
-                    Divider()
-                    context.projectMenu(row.hubRef, row, (false, false))
-                }
-            }
-            ForEach(list.hiddenEmpty) { entry in
-                Menu(context.name(entry)) { context.projectMenu(entry.ref, nil, (false, false)) }
-            }
-        }
-        .tooltip((["Hidden projects: \((list.hiddenRows.map(HubRows.name) + list.hiddenEmpty.map(context.name)).joined(separator: ", "))"]
-            + (asks.map { ["One of them: \($0.status.label)."] } ?? [])
-            + ["Its items stay in the Inbox. Click to bring them all back into the column."]).joined(separator: "\n"))
-        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("hub.hidden")
-    }
-
-    private func show() {
-        if !list.hiddenRows.isEmpty { reveal() } else { context.showHidden(list.hiddenEmpty) }
     }
 }
 

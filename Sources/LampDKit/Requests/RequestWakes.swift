@@ -90,9 +90,14 @@ enum RequestWakes {
            row.continuation == .wakeAssignee || entry.item.source.via == "plan" {
             return try tx.move(Engine.Work.self, work.item, seen: .inReview, version: work.version, event: .release, by: "request rejected").won ?? work
         }
-        guard [.requestConfirmation, .requestCheckboxConfirmation].contains(row.kind), row.state == .accepted, actor(row.resolvedBy ?? "") == .person,
-              work.state == .inReview, work.role == entry.item.owner.role else { return work }
-        return try tx.move(Engine.Work.self, work.item, seen: .inReview, version: work.version, event: .release, by: "request accepted").won ?? work
+        guard actor(row.resolvedBy ?? "") == .person, work.state == .inReview, work.role == entry.item.owner.role else { return work }
+        // A yes to a confirmation; the person's whole answer to a question, or their verdicts, all given: the
+        // next step the work waited in review for is taken, so it is its role's to close or do again (96).
+        // A no to a confirmation keeps the rule above.
+        let confirmed = [.requestConfirmation, .requestCheckboxConfirmation].contains(row.kind) && row.state == .accepted
+        let answered = [.requestItemVerdicts, .askUserQuestions].contains(row.kind) && [.answered, .rejected].contains(row.state)
+        guard confirmed || answered else { return work }
+        return try tx.move(Engine.Work.self, work.item, seen: .inReview, version: work.version, event: .release, by: confirmed ? "request accepted" : "request answered").won ?? work
     }
 
     /// The piece of work of the run a request was filed from.

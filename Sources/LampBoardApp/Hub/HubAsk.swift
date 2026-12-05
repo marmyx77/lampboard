@@ -16,6 +16,9 @@ final class HubAskModel: ObservableObject {
     let bar: CommandBarModel
     private weak var model: HubModel?
     @Published var selected = 0
+    /// Where the field and its list are drawn, in the column's own space (top-left origin): a click
+    /// anywhere else in the window closes the list (item 63).
+    var frame: CGRect = .zero
     /// Counts the times the field closed because the centre moved: the row lets the keyboard go.
     @Published private(set) var closedOnMove = 0
     private var watch: AnyCancellable?
@@ -41,6 +44,14 @@ final class HubAskModel: ObservableObject {
                 return ""
             case .command:
                 return elsewhere(id, cwd, host)
+            }
+        }
+        // A conversation found whose folder its machine no longer has is not offered (101).
+        bar.onFound = { [weak model, weak bar] hits in
+            guard let model else { return }
+            Task { @MainActor in
+                let gone = await model.goneOf(hits)
+                if let bar, !gone.isSubset(of: bar.goneFolders) { bar.goneFolders.formUnion(gone) }
             }
         }
         // A project found by its name opens its page, a new one with no session too.
@@ -181,6 +192,12 @@ struct HubAskRow: View {
             if !ask.entries.isEmpty { results }
         }
         .onChange(of: focused) { _, on in if on { bar.focus() } else { bar.blurred() } }
+        // Measured for `HubWindowController`'s watch on the clicks: one outside closes the list.
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { ask.frame = g.frame(in: .global) }
+                .onChange(of: g.frame(in: .global)) { _, frame in ask.frame = frame }
+        })
         .onChange(of: ask.closedOnMove) { _, _ in focused = false }
     }
 

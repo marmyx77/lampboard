@@ -373,13 +373,20 @@ enum InboxE2ESuite {
                 a.expect(wait(4) { machine.text("goes").contains("Claude Code will first ask whether to trust /work/blog") }, machine.text("goes"))
                 a.expect(machine.text("goes").hasSuffix("[Start it now]"), machine.text("goes"))
                 press("resume", a)
-                a.expect((machine.page["went"] as? [String])?.last?.hasSuffix(", in sight") == true, "\(machine.page["went"] ?? "-")")
+                a.expect((machine.page["went"] as? [String])?.last?.hasSuffix(" as blog, in sight") == true,
+                         "named after the role it starts (row 69): \(machine.page["went"] ?? "-")")
+                a.expect((machine.page["sent"] as? String)?.hasPrefix("Starting blog: answer Claude Code's question") == true, "\(machine.page["sent"] ?? "-")")
                 var held = asks
                 held.heldIn = "blog"
                 machine.routes["blog"] = held
                 machine.say()
                 a.expect(wait(4) { machine.text("goes").contains("in tmux session «blog»") }, machine.text("goes"))
                 a.expect(!machine.text("goes").contains("[Start it now]"), "no second start: \(machine.text("goes"))")
+                a.expect((machine.page["sent"] as? String)?.hasPrefix("Starting blog") == true, "held on the question, the note stays")
+                // Answered, it runs: the note that told of the start goes (item 81).
+                machine.routes["blog"] = ItemRoute(.live, name: "blog", session: "d1e2f3a4-2222-4aaa-8bbb-000000000008", folder: "/work/blog")
+                machine.say()
+                a.expect(wait(4) { machine.page["sent"] is NSNull }, "the start came, the note went: \(machine.page["sent"] ?? "-")")
             },
 
             TestCase("Done: searched by its words, by whom, opened again; told, undone") { a in

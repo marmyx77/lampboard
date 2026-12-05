@@ -95,6 +95,8 @@ final class HubInboxFeed: ObservableObject {
     /// The cards a conversation was started from, by id, with their `host/project`: what was
     /// kept on them goes once their machine names somebody to write to.
     var startedFrom: [String: String] = [:]
+    /// The note «Starting …» said on a card's start, and the card: it goes once that start has come.
+    var startNote: (id: String, text: String)?
 
     init(link: HubInboxLink, store kept: HubInboxStore? = nil) {
         let store = kept ?? HubInboxStore()
@@ -140,6 +142,7 @@ final class HubInboxFeed: ObservableObject {
         inbox = RegistroInboxJSON.merge(inboxes)
         for row in rows { heardOf(row) }
         deliverStarted()
+        settleStartNote()
         settleCards()
         hides.heard(rows, now: Date())
         // What its machine is done with lets go at its time, whether or not another payload comes.

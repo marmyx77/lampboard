@@ -103,10 +103,11 @@ public enum ItemLanguage {
         return tag.flatMap { isTag($0) ? $0 : nil }
     }
 
-    /// «Write in Italian.», or nil.
+    /// «Write new items in Italian; …», or nil. Only what is new is in the chosen language: a
+    /// reply goes in the language of the message it answers (100, the person's rule of 29/11).
     public static func sentence(_ tag: String?) -> String? {
         guard let tag else { return nil }
-        return "Write in \(name(tag))."
+        return "Write new items in \(name(tag)); reply to the person in the language of their message."
     }
 
     static func name(_ tag: String) -> String {

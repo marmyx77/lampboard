@@ -150,6 +150,20 @@ enum PersonsYesRunSuite {
             t.expect(!FileManager.default.fileExists(atPath: p.configFile), "and nothing was switched on")
         },
 
+        // The 3.0.99 retest (97): chief did the first task itself, delivered the file and sent it to review as its manual says,
+        // and was refused «nobody would look at it», so it asked for verdicts on a card with no file and no Approve.
+        TestCase("97: the first task done by its own run, its file delivered, goes to the person's look: review is taken, and its row offers the file") { t in
+            let (p, env) = flat()
+            guard let (task, third) = toTheYes(t, p, env) else { return }
+            claim(p, third)
+            FromYourYesCircuitSuite.deliver(p, task, run: third.id, at: t0.addingTimeInterval(16))
+            let review = WorkCommand.run(["review", "--item", task], paths: p, caller: chief(third.id), now: t0.addingTimeInterval(17))
+            t.expectEqual(review.code, 0, review.text)
+            endClaimed(p, third)
+            let shown = ItemReach.payload(paths: p, state: RegistroStore(paths: p).state(), now: t0.addingTimeInterval(20), heartbeat: t0.addingTimeInterval(20)).rows.first { $0.id == task }
+            t.expectEqual(shown?.facts?.review?.products.isEmpty, false, "its file goes with its Approve")
+        },
+
         TestCase("J4 control: work a role made that is NOT of the person's yes stays held automatic_off, and nothing runs it") { t in
             let (p, env) = flat()
             guard let (task, third) = toTheYes(t, p, env) else { return }

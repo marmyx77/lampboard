@@ -262,6 +262,7 @@ let suites: [TestSuite] = [
     ColumnLayoutSuite.suite,
     ProjectColumnSuite.suite,
     ProjectRemovalSuite.suite,
+    HiddenZoneSuite.suite,
     ChatAskSuite.suite,
     MenuBarSuite.suite,
     RowOrderSuite.suite,
@@ -362,6 +363,7 @@ let suites: [TestSuite] = [
     QuotaRowSuite.suite,
     ChatOpenedSuite.suite,
     LiveRoundSuite.suite,
+    Retest96Suite.suite,
 ] + QueueRulesSuite.suites + WakeRulesSuite.suites + RunRulesSuite.suites + SessionRulesSuite.suites + [DependencyWakeSuite.suite] + [TimerPolicySuite.suite] + [QueueOrderSuite.suite] + FolderRulesSuite.suites + FolderTurnSuite.suites
 
 exit(TestRunner.runAndReport(suites, filters: TestRunner.filters(in: Array(CommandLine.arguments.dropFirst()))))

@@ -49,6 +49,13 @@ public struct ItemRoute: Codable, Sendable, Hashable {
 
     public var kind: State { State(rawValue: state) ?? .none }
 
+    /// Whether a start of it the page said was going has come: its conversation runs, and no trust
+    /// question holds it. «Starting front-desk: answer Claude Code's question…» stayed after
+    /// front-desk answered (05/12, item 81).
+    public var started: Bool {
+        heldIn == nil && (kind == .live || running == true)
+    }
+
     /// The sentence under the field, before anything is sent.
     public var sentence: String {
         switch kind {

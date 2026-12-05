@@ -150,7 +150,7 @@ extension HubInboxFeed {
             return tell("This Mac does not see that conversation now: it runs on \(host)." + (copied.map { " " + $0 } ?? ""), bad: true)
         }
         went.append("resume \(session.id) in \(folder)")
-        hands.resume(session.id, folder, host, row)
+        hands.resume(session.id, folder, host, row, nil)
         if let copied { tell(copied) }
     }
 
@@ -161,10 +161,15 @@ extension HubInboxFeed {
         guard let session = row.facts?.session, let folder = session.folder else { return }
         // Claude Code will ask whether to trust the folder first (row 41): started in sight, to be answered.
         let asks = row.facts?.route?.asksTrust == true
-        went.append("resume \(session.id) in \(folder)" + (asks ? ", in sight" : ""))
-        hands.resume(session.id, folder, Self.split(row.id)?.host, asks ? row : nil)
-        tell(asks ? "Starting \(item(row).name): answer Claude Code's question in its terminal, «Yes, I trust this folder»."
-                  : "Starting \(item(row).name)…")
+        // Named after whom it starts (the route's role), as lampd names it: its row and its terminal (row 69).
+        let name = NewSession.sessionName(row.facts?.route?.name)
+        went.append("resume \(session.id) in \(folder)" + (name.map { " as " + $0 } ?? "") + (asks ? ", in sight" : ""))
+        hands.resume(session.id, folder, Self.split(row.id)?.host, asks ? row : nil, name)
+        let note = asks ? "Starting \(item(row).name): answer Claude Code's question in its terminal, «Yes, I trust this folder»."
+                        : "Starting \(item(row).name)…"
+        tell(note)
+        // Said until the start it tells of has come (item 81): then it goes.
+        startNote = (row.id, note)
     }
 
     /// What was kept here on an item, said again: it leaves as anything said does.
@@ -222,6 +227,17 @@ extension HubInboxFeed {
             guard drafts.local[id]?.stage == .kept, item(row).goes.sends else { continue }
             went.append("deliver \(row.project)")
             resend(row)
+        }
+    }
+
+    /// «Starting …» goes once its start has come (item 81), unless something else was said since.
+    func settleStartNote() {
+        guard let note = startNote else { return }
+        guard said == note.text else { return startNote = nil }
+        guard let row = find(note.id) else { return }
+        if row.facts?.route?.started == true {
+            said = nil
+            startNote = nil
         }
     }
 

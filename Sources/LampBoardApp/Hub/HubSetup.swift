@@ -246,10 +246,10 @@ enum HubSetup {
             model.openFromItem(HubFromItem(row, session: id))
             return true
         }
-        hands.resume = { [weak model] id, folder, host, row in
+        hands.resume = { [weak model] id, folder, host, row, name in
             if let row { model?.fromItem = HubFromItem(row, session: id) }
             guard !AppConfig.isUsingHomeOverride else { return }
-            model?.resumeSession(id, folder: folder, host: host, reveal: row != nil)
+            model?.resumeSession(id, folder: folder, host: host, reveal: row != nil, name: name)
         }
         hands.start = { [weak model] project, folder, host, failed in
             guard let model, let host else { return false }

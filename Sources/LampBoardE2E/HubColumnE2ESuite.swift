@@ -151,11 +151,33 @@ enum HubColumnE2ESuite {
                 a.expect(seen.contains { $0.hasPrefix("golf\n") && $0.contains("1 live: 1 ready") }, "a heading's card is the project's: \(seen)")
             },
 
-            TestCase("a hidden project lights its line up when it asks, and the line names it") { a in
+            TestCase("Hide: a hidden project stays in the closed zone «Hidden» below «No session» while it asks; opened, it is there; Show brings it back") { a in
                 guard ready() else { return a.fail("no instance") }
-                a.expect(wait(8) { drawn().contains("hidden:awaiting") }, "\(drawn().filter { $0.lowercased().contains("hid") })")
+                func delta() -> [String: Any]? {
+                    let rows = (report()["hiddenRows"] as? [[String: Any]] ?? []) + (report()["projectRows"] as? [[String: Any]] ?? [])
+                    return rows.first { $0["name"] as? String == "delta" }
+                }
+                a.expect(wait(8) { drawn().contains("zone:Hidden · 1 waiting") }, "the header's count: \(drawn().filter { $0.lowercased().contains("hid") })")
+                a.expect(drawn().contains("hidden:awaiting"), "its lamp, as it asks")
                 a.expect(drawn().contains { $0.hasPrefix("Hidden projects: delta") && $0.contains("One of them") }, "\(drawn())")
-                a.expect(!drawn().contains { $0.hasPrefix("delta\n") }, "no row of its own")
+                a.expect(!drawn().contains { $0.hasPrefix("delta\n") }, "closed by default: no heading of its own")
+                a.expectEqual(delta()?["hidden"] as? Bool, true, "it waits, and stays hidden: \(delta() ?? [:])")
+                a.expect((delta()?["menu"] as? [String] ?? []).contains("Show") && !(delta()?["menu"] as? [String] ?? []).contains("Hide"), "its menu offers Show: \(delta()?["menu"] ?? "-")")
+                click("Hidden projects: delta")
+                a.expect(wait(5) { drawn().contains { $0.hasPrefix("delta\n") } }, "opened, its heading: \(drawn())")
+                // Show, from the menu bar's Project on its page, as from the heading's menu.
+                _ = wish(["projectPage": ["root": folder("delta")]])
+                a.expect(wait(5) { page() == "project:" + folder("delta") }, "its page: \(page() ?? "-")")
+                a.expectEqual(wish(["app": ["choose": ["Project", "Show"]]]), 204)
+                a.expect(wait(5) { delta()?["hidden"] == nil && delta()?["lamp"] as? String == "awaiting" }, "back in the main part: \(delta() ?? [:])")
+                func stored() -> [String] { UserDefaults(suiteName: domain)?.stringArray(forKey: "panel.hiddenWorkspaces") ?? [] }
+                a.expect(wait(3) { !stored().contains(folder("delta")) }, "and so it is stored for this Mac: \(stored())")
+                a.expect(!drawn().contains { $0.hasPrefix("zone:Hidden") }, "no zone when nothing is hidden")
+                // Hidden again from the same menu: stored, and back in the zone.
+                a.expectEqual(wish(["app": ["choose": ["Project", "Hide"]]]), 204)
+                a.expect(wait(5) { delta()?["hidden"] as? Bool == true }, "hidden again: \(delta() ?? [:])")
+                a.expect(wait(3) { stored().contains(folder("delta")) }, "stored: \(stored())")
+                _ = app.raw(method: "POST", path: AppConfig.hubOpenPath, body: #"{"session":"inbox"}"#)
             },
 
             TestCase("a silent project is its heading, with the ring; opened, its slim line; no Resting line in the Hub") { a in
@@ -228,6 +250,23 @@ enum HubColumnE2ESuite {
                 a.expect(wait(5) { entries().contains("libri-da-leggere") }, "\(entries())")
                 _ = wish(["ask": ["text": "libri", "choose": "project::" + root]])
                 a.expect(wait(5) { page() == "project:" + root }, "\(page() ?? "-"): \(log())")
+            },
+
+            TestCase("item 63: a click on the field keeps the search's list; a click on the column closes it") { a in
+                guard ready() else { return a.fail("no instance") }
+                func entries() -> [String] { report()["askEntries"] as? [String] ?? [] }
+                _ = wish(["ask": ["text": "golf"]])
+                a.expect(wait(5) { !entries().isEmpty }, "listed: \(entries())")
+                a.expectEqual(wish(["clickAsk": true]), 204, "the field is there to click")
+                a.expect(!wait(1.5) { entries().isEmpty }, "a click in the field leaves the list: \(entries()) \(log())")
+                click("golf\n")
+                a.expect(wait(5) { entries().isEmpty }, "a click on the column closes it: \(entries()) \(log())")
+                // Again, with golf's page already at the centre: nothing moves there, the click alone closes it.
+                _ = wait(3) { page() == "project:" + folder("golf") }
+                _ = wish(["ask": ["text": "golf"]])
+                a.expect(wait(5) { !entries().isEmpty }, "listed again: \(entries())")
+                click("golf\n")
+                a.expect(wait(5) { entries().isEmpty }, "a click that moves nothing at the centre closes it too: \(entries()) \(log())")
             },
 
             TestCase("a project of two conversations, dragged onto another, takes its place, and the order is stored") { a in

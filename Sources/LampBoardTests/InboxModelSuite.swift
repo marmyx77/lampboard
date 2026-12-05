@@ -613,7 +613,7 @@ enum InboxModelSuite {
             t.expectNil(ItemLanguage.sentence(nil))
             t.expectEqual(ItemLanguage.tag(chosen: "system", mac: "it-IT"), "it-IT")
             t.expectEqual(ItemLanguage.tag(chosen: "de", mac: "it-IT"), "de")
-            t.expectEqual(ItemLanguage.sentence("it"), "Write in Italian.")
+            t.expectEqual(ItemLanguage.sentence("it"), "Write new items in Italian; reply to the person in the language of their message.", "100: a reply follows the message it answers")
             var mine = RowPreferences(), theirs = RowPreferences()
             t.expect(mine.setLanguage("it", at: R.at(1)), "a tag")
             t.expect(!mine.setLanguage("it; rm", at: R.at(9)), "not a tag")

@@ -1,23 +1,23 @@
 # Code map
 
-~339,200 lines of Swift across fourteen targets. For each file: what it contains, why
+~339,900 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  94,263 lines · 651 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,652 lines · 289 files   shell: AppKit, network, windows
-  LampBoardTests/  54,609 lines · 294 files   3639 cases, instantaneous
-  LampBoardE2E/    10,244 lines · 39 files   346 cases, the real binary
+  LampBoardCore/  94,410 lines · 652 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,881 lines · 291 files   shell: AppKit, network, windows
+  LampBoardTests/  54,810 lines · 296 files   3651 cases, instantaneous
+  LampBoardE2E/    10,290 lines · 39 files   347 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
   LampBoardMacSource/  2,362 lines · 13 files   the Mac as a source: its ssh server, pairing, bridge
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         55,238 lines · 426 files   lampd: the Linux machine's service
+  LampDKit/         55,258 lines · 426 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         57,316 lines · 231 files   lampd's suite, on Linux
+  LampDTests/         57,441 lines · 231 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -182,6 +182,11 @@ The projects as headings (D195), for whichever surface draws them: which convers
 are silent and fold, the lines under a heading and their order, the list (the groups, the
 ones whose machine cannot be checked, «No session», the hidden), what a heading says and
 in what order, its coloured mark from its sessions, and its card.
+
+### `HiddenZone.swift` · 33
+Hide (the person's decision, 5 December 2026): the zone «Hidden» at the foot of the column,
+below «No session», and what its closed header says, only a count: «Hidden · 1 waiting» (a
+hidden project with a conversation that asks, or an Inbox item for the person) or «Hidden · 3».
 
 ### `ColumnLayout.swift` · 502
 From state to rows: grouping, filtering, slots, hidden summary. A pure function.
@@ -3965,13 +3970,19 @@ conversations, the director, each role with its lamp, state, way of running and
 what it spent), the legend, Add role and Change team…; what needs the person here
 and the FYI, as the Inbox's rows; the Rules card. Its report is what the tests read.
 
-### `HubColumnList.swift` · 403
-The Hub's projects whole (D195, the mock's `.grp`, `.hiddenrow`, `.nosess`): the groups,
-the projects whose machine does not answer, the filter's note, the hidden ones' line,
-which lights up, and «No session · N» at the foot, folded and remembered. One place
+### `HubColumnList.swift` · 367
+The Hub's projects whole (D195, the mock's `.grp`, `.nosess`): the groups, the projects
+whose machine does not answer, the filter's note, «No session · N» at the foot, folded and
+remembered, and under it the zone «Hidden» (`HubHiddenZone.swift`). One place
 takes every drop of the column, with the accent line where it lands: a project by its
 heading to another place in the person's order, a conversation by its line among its
 project's. What the Hub tells the column is `HubMockContext`.
+
+### `HubHiddenZone.swift` · 108
+The zone «Hidden» below «No session»: closed by default and remembered, its header a count
+(«Hidden · 1 waiting», a lamp only when one asks); opened, each hidden project drawn as any
+other, its sessions running, its menu saying *Show*. A hidden project's heading dragged up
+out of the zone is shown again where it is let go.
 
 ### `HubHeading.swift` · 280
 A project's heading (the mock's `.ph`, `.ph.none`): the chevron when there are silent
@@ -3999,6 +4010,13 @@ conversation, with words it also asks them as they are. «+» talks to LampMaste
 starts its conversation again, starts a session, makes a project or attaches one.
 LampMaster has no row in the Hub: its cards waiting, or a round that failed, come in
 the band.
+
+### `HubAskClicks.swift`
+A click anywhere in the Hub window but the field «Search or ask…» and its list closes
+the list, as Escape does (item 63), and the field gives the keys back; the click goes on
+to what it hit. The field's frame comes from `HubAskModel.frame`, measured in the
+column's own space: get the conversion wrong and a click on a result closes the list
+before the result is chosen.
 
 ### `HubRecurring.swift`, `HubRecurringTest.swift`
 Recurring work in the Hub: what each machine said, what was asked and what came back; the tests' machine.
@@ -4210,7 +4228,7 @@ palette is one for the whole app, so the Hub sets it when its window comes forwa
 | `PermissionDesk.swift` | 237 | Allow and Deny from the panel (D80): each ask the mod posts to `/check` held on the server's queue until the panel answers or its 55 seconds pass, refused at once (`ask`) while the switch is off or the person is away (W5, D182: the dialog at once, in the terminal the phone reaches); the answer from a click, a key or `/check/answer`, taken once; what waits published for the queue and listed by `GET /check`, and which asks went back to their dialog; a question held the same way and answered by the index of the option chosen, never by Allow or Deny (D86); `stage` books the trial's permission with nobody waiting on it, and `onAnswered` tells the tour (D120) |
 | `PanelKey.swift` | 87 | the panel's Ed25519 key (D152), which signs the Hub's commands and the panel's hello: the private half in the Keychain, where a session's Bash cannot read it without a dialog, the public half rewritten to `~/.lampboard/panel-key.pub` at every launch; under a fake home both halves are files, so a locked keychain never stops a suite; no key, and the Hub sends nothing rather than unsigned |
 | `HubCommandDesk.swift` | 74 | where the Hub's commands wait (D152): each signed, queued for its session, and the session woken through its message box so the mod collects at once from `GET /mod/inbox` — the wake carries nothing but its line, since a box is readable by the user's other processes; `GET /mod/hello` answered with the public key and its signature of the mod's nonce, so a reply's text goes only to the panel that holds the key (D153) |
-| `CommandBarModel.swift` | 258 | the bar's state: the text, its results, the selection, whether the field is open (the queue's keys stand down while it is), a "Send to" chosen only with sending on and the text kept when it did not go, an "Ask … without disturbing it" answered where LampMaster's answers show, the index asked a quarter-second after typing stops, the selection following its result when the list reorders, LampMaster's answer and whether it is still being asked, a handoff asked once at a time and the bar closed when it waits in the Plancia, "This week" read off the main actor, one at a time, and shown in the same place — dropped if the bar closed or the question changed before it came; the panel asked to remeasure on every change that can move the bar's height |
+| `CommandBarModel.swift` | 289 | the bar's state: the text, its results, the selection, whether the field is open (the queue's keys stand down while it is), a "Send to" chosen only with sending on and the text kept when it did not go, an "Ask … without disturbing it" answered where LampMaster's answers show, the index asked a quarter-second after typing stops, the selection following its result when the list reorders, LampMaster's answer and whether it is still being asked, a handoff asked once at a time and the bar closed when it waits in the Plancia, "This week" read off the main actor, one at a time, and shown in the same place — dropped if the bar closed or the question changed before it came; the panel asked to remeasure on every change that can move the bar's height |
 | `GlobalHotKey.swift` | 49 | one shortcut that works from any application, through Carbon's hot keys: no permission, where a global key monitor would need Accessibility and see every key typed; a combination another app holds is logged, and the panel's own `⌘K` still works |
 | `WaitingQueueModel.swift` | 226 | what waits, between refreshes (D74): the cards, the selection (the most urgent until `J` or `K` moves it, then following its card), when each card was first shown, a redraw when one arms, the asks answered elsewhere for a second; since 1.1 nothing is drawn as cards (U2): the held asks by session for the lines under their rows, the sessions J and K are on for the ring, the bar's count; a local key monitor that takes `J K O E`, `A D` for an ask the panel holds, a digit for a held question's option, and answers the rest of `A S D R 1–9` with a beep until the panel can act in a session (D73) |
 | `LampMasterService.swift` | 376 | LampMaster's round from the panel's rows to the suggestions on screen: the five-minute tick, the quick round a turn's end or a failed tool looks for (D72), the kinds passed over switched off (D95), the frame with the allowance strip's quota and the nodes' sessions — one ssh per node, on threads of their own, while LampMaster is on (D94) —, the skip — a tight allowance among the reasons (D93) —, the run — its precedents searched in the index only then, off the main actor (D92) —, the validator, the files, the state the server hands out. Every decision is in Core; this reads, runs and keeps. One round at a time, and one daily ceiling shared by the rounds and the questions |
@@ -4464,7 +4482,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3639 cases
+## `LampBoardTests/` — 3651 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4479,6 +4497,7 @@ script, before it was split. The most important ones:
 | `RemoteActivitySuite` | the probe run for real under `python3`: a remote session is dated by its own tail's last timestamp, never by a neighbour's file or bookkeeping |
 | `IdleCompactionSuite` | the morning a conversation compacted while idle stayed yellow, and the session file's `idle` that rests a yellow nothing will end (D177) |
 | `SubagentSuite` | counter and derived state |
+| `HiddenZoneSuite` | Hide: a hidden project stays in the zone «Hidden» while it works, asks or rests, its session running; the closed header's count («Hidden · 1 waiting», «Hidden · 3»), an Inbox item counted only for a hidden project; Show brings it back in the person's order; the menu says *Show* on a hidden project, *Hide* elsewhere, Remove still beside it |
 | `ProjectColumnSuite` | the projects as headings: what folds and what never does, the director first, the filter, «No session» and what cannot be checked, what a heading and its card say, the mark by importance, where a dragged project lands |
 | `ColumnLayoutSuite` | grouping, the user's order, filtering, summary |
 | `RowNamesSuite` | a name shown over folder and title, stored by folder, blank restores; the label in the payload |
@@ -4754,7 +4773,7 @@ its `serve-phone` mode is the Mac the iOS app's «solo Mac» UI tests pair with
 given at once, a green row the device's `markSeen` reads, a row relayed for a
 node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-serve.sh`.
 
-## `LampBoardE2E/` — 346 cases
+## `LampBoardE2E/` — 347 cases
 
 | Suite | Covers |
 |---|---|
@@ -4775,7 +4794,7 @@ node, the switch off), started on the test Mac by `Apps/iOS/Scripts/mac-phone-se
 | `MobileE2ESuite` | the Mac as a source on the real app (W5): a phone paired before launch reads the column the hooks made through the app's own ssh server; an unpaired key and the read key's terminal refused; nothing but `v1` with the switch off; the `v1` conformance battery against the app; nothing listens once it quits |
 | `TokenLifecycleSuite` | reuse, regeneration, corrupted token, **the launch repair** in a home of its own, an installation under the previous name brought forward |
 | `LampMasterE2ESuite` | `mcp install` registering through `claude`'s own command and `uninstall-hooks` taking it out; `lampboard mcp` started as Claude Code starts it, answering from the cards without the asker and behind the notice; `who_knows` naming a twenty-day-old conversation from the search index without its words; a question that keeps only the real source and costs nothing the second time; a round against a fake `claude` that writes down its standard input and arguments, a failure another project met before reaching its frame as a precedent from the index (D92), a kind passed over for two weeks switched off with why (D95), the bench replaying a saved round and naming what the new answer lost (D102): the frame on the pipe and never on the command line, the validator dropping an invented quote, the skip when nothing changed, the day's ceiling, the deadline, an answer outside the schema, switched off, the token; a failure repeated three times bringing a quick round with Sonnet at the turn's end, and a second turn's end within the minute bringing none |
-| `HubColumnE2ESuite` | the Hub's column on an instance of its own, asked of the views drawn and clicked with the app's own events: the marks that hold, a lamp that blinks and one told not to, a hidden project's light, a silent project's heading and slim line, «No session» gaining a session and losing it, a project of two dragged onto another through the column's own drop, the gestures (a click, two, ⌘, ⌥, Return, and the session already chosen), the fold that lights up, End session… on a line with its tmux session, and the last sessions to die without a word |
+| `HubColumnE2ESuite` | the Hub's column on an instance of its own, asked of the views drawn and clicked with the app's own events: the marks that hold, a lamp that blinks and one told not to, Hide (the zone «Hidden» closed with its count while the project asks, opened, *Show* from the menu bar and stored for this Mac, hidden again), a silent project's heading and slim line, «No session» gaining a session and losing it, a project of two dragged onto another through the column's own drop, the gestures (a click, two, ⌘, ⌥, Return, and the session already chosen), the fold that lights up, End session… on a line with its tmux session, and the last sessions to die without a word |
 | `AppShellE2ESuite` | LampBoard as a regular app on instances that ask for it (D194): opening and opening again, the Hub into the lights and back with the same attach, closing, the close said once, quitting with and without something to lose, a crash and an update finding what was there, the Dock, every menu entry for a conversation, a project and nothing, a notification, the frontmost application left alone, full screen, out of the Dock as before, a test's instance quiet, a window that gives its session back to the Hub |
 | `HubTeamsE2ESuite` | the Hub's teams on an instance of their own: the team column from a machine's teams (a stand-in `test-teams.json`) — the chart in order, each role's state, way of running and cost, the proposals, the absences, the brake's log; New project from a template into the fake home, its folder, CLAUDE.md, git, the team checked, teams.json and Projects, and one refused with nothing written; Add a team from blank in Org chart with a conversation made the manager; Change team's diff, heir and owners gone, the leaving role kept aside; Attach's findings and the attach |
 
