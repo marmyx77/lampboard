@@ -19,9 +19,10 @@ extension HubColumnList {
 
     @ViewBuilder var hiddenZone: some View {
         let zone = list.hiddenZone(waiting: inboxWaiting)
+        let names: [String] = list.hiddenRows.map(HubRows.name) + list.hiddenEmpty.map(context.name)
+        let asks: HiddenSummary? = list.hidden?.needsAttention == true ? list.hidden : nil
         VStack(alignment: .leading, spacing: 0) {
-            HubHiddenHeader(zone: zone, asks: list.hidden.flatMap { $0.needsAttention ? $0 : nil },
-                            names: list.hiddenRows.map(HubRows.name) + list.hiddenEmpty.map(context.name), open: hiddenShown) { hiddenShown.toggle() }
+            HubHiddenHeader(zone: zone, asks: asks, names: names, open: hiddenShown) { hiddenShown.toggle() }
             if hiddenShown {
                 ForEach(list.hiddenGroups) { group in
                     HubProjectGroup(group: group, flags: flags(group.row), actions: actions, queue: queue, context: context, now: now,
@@ -71,6 +72,16 @@ struct HubHiddenHeader: View {
     let toggle: () -> Void
     @State private var hovering = false
 
+    /// Its card: which projects, the one that asks, and what a click and Show do.
+    private var card: String {
+        var lines: [String] = ["Hidden projects: " + names.joined(separator: ", ")]
+        if let asks { lines.append("One of them: " + asks.status.label + ".") }
+        lines.append("They stay here whatever their agents do, and their sessions keep running.")
+        let click: String = open ? "Click to fold them." : "Click to list them."
+        lines.append(click + " Show, in a project's menu, brings it back.")
+        return lines.joined(separator: "\n")
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Rectangle().fill(HubPalette.line).frame(height: 1)
@@ -86,10 +97,7 @@ struct HubHiddenHeader: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: toggle)
-        .tooltip((["Hidden projects: \(names.joined(separator: ", "))"]
-            + (asks.map { ["One of them: \($0.status.label)."] } ?? [])
-            + ["They stay here whatever their agents do, and their sessions keep running.",
-               "Click to " + (open ? "fold them." : "list them.") + " Show, in a project's menu, brings it back."]).joined(separator: "\n"))
+        .tooltip(card)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(zone.header)
         .accessibilityValue(open ? "expanded" : "collapsed")

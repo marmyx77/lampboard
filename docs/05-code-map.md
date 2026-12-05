@@ -3959,7 +3959,7 @@ takes every drop of the column, with the accent line where it lands: a project b
 heading to another place in the person's order, a conversation by its line among its
 project's. What the Hub tells the column is `HubMockContext`.
 
-### `HubHiddenZone.swift` · 100
+### `HubHiddenZone.swift` · 108
 The zone «Hidden» below «No session»: closed by default and remembered, its header a count
 («Hidden · 1 waiting», a lamp only when one asks); opened, each hidden project drawn as any
 other, its sessions running, its menu saying *Show*. A hidden project's heading dragged up
