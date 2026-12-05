@@ -122,6 +122,8 @@ public struct ItemReach: Sendable {
     static func context(paths: LampDPaths, state: RegistroState, now: Date, heartbeat: Date?) -> RegistroInbox.Context {
         let config = LampDConfig.load(paths.configFile).config
         let reach = ItemReach(paths: paths, state: state, config: config)
+        // What a start will meet in the Inbox's routes only: the courier's carry no settings read (row 41).
+        let questions = StartQuestion.Look(configFile: MoveHere.configPath(environment: ProcessInfo.processInfo.environment, home: paths.home))
         let forms = RequestDesk(paths: paths).forms()
         let preparing = RequestDesk(paths: paths).preparing()
         let changed = (try? DecisionDesk(paths: paths).changed()) ?? [:]
@@ -131,7 +133,7 @@ public struct ItemReach: Sendable {
         let reviews = ReviewFacts.read(paths)
         var context = RegistroInbox.Context(now: now, heartbeat: heartbeat, runs: config.executor ? config.deadlines : [],
                                      stopped: RegistroSwitches(paths: paths).stopped, language: LanguageFile.chosen(paths),
-                                     route: { reach.route($0) }, targets: { reach.targets(project: $0) }, holds: { reach.holds[$0.item.id] ?? 0 },
+                                     route: { questions.annotate(reach.route($0)) }, targets: { reach.targets(project: $0) }, holds: { reach.holds[$0.item.id] ?? 0 },
                                      request: { entry in forms[entry.item.id].map { RequestFacts.whole(RequestDesk.settled($0, as: entry), preparing: preparing.contains(entry.item.id), changed: changed[entry.item.id], creator: entry.item.owner.role ?? entry.item.author) } },
                                      proven: { [proof = CardProof(paths: paths)] in proof.holds($0) },
                                      withAgent: { entry in forms[entry.item.id].flatMap { $0.state == .pending ? $0.addressee : nil }.map { awake.contains($0) } ?? false })
@@ -236,9 +238,19 @@ public struct ItemReach: Sendable {
     /// folder is named to start in (Mac round, 04/12).
     public func route(_ entry: RegistroState.Entry) -> ItemRoute {
         var route = routed(entry)
-        guard route.kind == .none, let folder = folder(project: entry.item.owner.project, chain: entry.item.owner.chain) else { return route }
+        // At rest or woken, a conversation known does not make a folder that went away come back (row 50):
+        // the words would wait «sent» for a start that cannot happen there.
+        let resting = route.kind == .rest || route.kind == .wake
+        guard route.kind == .none || resting,
+              let folder = folder(project: entry.item.owner.project, chain: entry.item.owner.chain) ?? (resting ? route.folder : nil) else { return route }
         var directory: ObjCBool = false
         guard !FileManager.default.fileExists(atPath: folder, isDirectory: &directory) || !directory.boolValue else { return route }
+        if resting {
+            // Taken away, not a path of somewhere else: the folder it was in is still here.
+            var parent: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: (folder as NSString).deletingLastPathComponent, isDirectory: &parent), parent.boolValue else { return route }
+            route = ItemRoute(.none, name: route.name)
+        }
         route.gone = true
         route.folder = nil
         route.why = "its folder \(folder) is no longer there"

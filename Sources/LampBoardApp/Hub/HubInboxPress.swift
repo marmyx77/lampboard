@@ -159,9 +159,12 @@ extension HubInboxFeed {
 
     func resume(_ row: RegistroInboxJSON.RowPayload) {
         guard let session = row.facts?.session, let folder = session.folder else { return }
-        went.append("resume \(session.id) in \(folder)")
-        hands.resume(session.id, folder, Self.split(row.id)?.host, nil)
-        tell("Starting \(item(row).name)…")
+        // Claude Code will ask whether to trust the folder first (row 41): started in sight, to be answered.
+        let asks = row.facts?.route?.asksTrust == true
+        went.append("resume \(session.id) in \(folder)" + (asks ? ", in sight" : ""))
+        hands.resume(session.id, folder, Self.split(row.id)?.host, asks ? row : nil)
+        tell(asks ? "Starting \(item(row).name): answer Claude Code's question in its terminal, «Yes, I trust this folder»."
+                  : "Starting \(item(row).name)…")
     }
 
     /// What was kept here on an item, said again: it leaves as anything said does.

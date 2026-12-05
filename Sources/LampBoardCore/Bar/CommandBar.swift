@@ -191,6 +191,23 @@ public enum CommandBar {
         return .resume(folder: cwd)
     }
 
+    /// Where a past conversation found by the search is taken up (Mac round 04/12, row 43): the
+    /// machine its transcript was read from; with none named, this Mac when its folder is here;
+    /// else the one machine asked that has the folder. Claude Code keeps copies of another
+    /// machine's conversations on the Mac (`~/.claude/projects/ssh-<id>`), read as this Mac's.
+    public enum Birthplace: Equatable, Sendable {
+        case here
+        case machine(String)
+        /// Nowhere asked has the folder, or more than one machine has it.
+        case unknown
+    }
+
+    public static func birthplace(host: String?, folderHere: Bool, machinesWithFolder: [String]) -> Birthplace {
+        if let host { return .machine(host) }
+        if folderHere { return .here }
+        return machinesWithFolder.count == 1 ? .machine(machinesWithFolder[0]) : .unknown
+    }
+
     static let askNeedsMod = "Its session needs the LampBoard helper 1.5.0: restart it after the update"
 
     /// `@name ?question`: each session found, asked without disturbing it

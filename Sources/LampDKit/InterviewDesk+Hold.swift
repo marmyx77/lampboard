@@ -38,7 +38,8 @@ extension InterviewDesk {
             (try tx.record(i.task), try tx.all(Engine.Run.self, where: "execution = ?", [.text(i.task)], order: "n"))
         }) ?? nil) ?? (nil, [])
         let code = runs.reversed().lazy.compactMap { $0.failure?.code?.rawValue ?? $0.errorCode }.first
-        return InterviewRun.of(status: record?.status.rawValue, run: runs.last?.state.rawValue, code: code, held: held)
+        return InterviewRun.of(status: record?.status.rawValue, run: runs.last?.state.rawValue, code: code, held: held,
+                               detail: runs.last.flatMap { $0.errorCode == code ? $0.detail : nil })
     }
 
     /// «Try again» is the person's, on a first conversation still open (J2).
