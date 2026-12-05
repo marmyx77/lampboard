@@ -262,6 +262,20 @@ enum HubColumnE2ESuite {
                 a.expect(wait(4) { report()["askEntries"] as? [String] == [] }, "closed by Escape: \(report()["askEntries"] ?? "")")
             },
 
+            // A message (a conversation not taken up) closes the bar; its OK gives the keys back to the
+            // field without a new focus, and what is typed next must open the list again.
+            TestCase("item 109: typed into the field after a message's OK, the list comes back") { a in
+                guard ready() else { return a.fail("no instance") }
+                func entries() -> [String] { report()["askEntries"] as? [String] ?? [] }
+                _ = wish(["ask": ["text": "golf"]])
+                a.expect(wait(5) { !entries().isEmpty }, "listed: \(entries())")
+                a.expectEqual(wish(["clickAsk": true]), 204, "the field is there to click")
+                a.expectEqual(wish(["ask": ["clear": true, "text": ""] as [String: Any]]), 204)
+                a.expect(wait(4) { entries().isEmpty }, "closed, as the message leaves it: \(entries())")
+                a.expectEqual(wish(["key": ["code": 7, "characters": "x"] as [String: Any]]), 204)
+                a.expect(wait(5) { !entries().isEmpty }, "typed into the field, listed again: \(entries()) \(log())")
+            },
+
             TestCase("item 63: a click on the field keeps the search's list; a click on the column closes it") { a in
                 guard ready() else { return a.fail("no instance") }
                 func entries() -> [String] { report()["askEntries"] as? [String] ?? [] }

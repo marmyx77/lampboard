@@ -570,7 +570,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         if wish["projectsFold"] != nil { Preferences.sharedDefaults.set(wish["projectsFold"] as? Bool == false, forKey: "hub.columnShown") }
         // The field, as hands use it: opened, words typed, a line of its list chosen.
         if let o = wish["ask"] as? [String: Any] {
-            model.ask.bar.focus()
+            if o["clear"] as? Bool == true { model.ask.bar.clear() } else { model.ask.bar.focus() } // `clear`: as a message's OK leaves it (109)
             if let text = o["text"] as? String { model.ask.bar.text = text }
             if let id = o["choose"] as? String, let entry = model.ask.entries.first(where: { $0.id == id }) { model.ask.choose(entry) }
             if o["submit"] as? Bool == true { model.ask.submit() }
