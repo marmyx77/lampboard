@@ -252,6 +252,16 @@ enum HubColumnE2ESuite {
                 a.expect(wait(5) { page() == "project:" + root }, "\(page() ?? "-"): \(log())")
             },
 
+            // Here and not in «the Hub»: a key reaches only an app that can come in front, and this suite's
+            // instance is an accessory; in a quiet one the Escape was never delivered, whatever the app did.
+            TestCase("item 63: Escape closes the field's list, though the keys are not in the field") { a in
+                guard ready() else { return a.fail("no instance") }
+                a.expectEqual(wish(["ask": ["text": "escape-sixty-three"]]), 204)
+                a.expect(wait(4) { !(report()["askEntries"] as? [String] ?? []).isEmpty }, "listed: \(report()["askEntries"] ?? "")")
+                a.expectEqual(wish(["key": ["code": 53, "characters": "\u{1b}"] as [String: Any]]), 204)
+                a.expect(wait(4) { report()["askEntries"] as? [String] == [] }, "closed by Escape: \(report()["askEntries"] ?? "")")
+            },
+
             TestCase("item 63: a click on the field keeps the search's list; a click on the column closes it") { a in
                 guard ready() else { return a.fail("no instance") }
                 func entries() -> [String] { report()["askEntries"] as? [String] ?? [] }

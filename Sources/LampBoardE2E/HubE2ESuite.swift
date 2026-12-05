@@ -235,14 +235,6 @@ enum HubE2ESuite {
                 a.expectEqual(report()["askEntries"] as? [String], [], "the field closed")
             },
 
-            TestCase("item 63: Escape closes the field's list, though the keys are not in the field") { a in
-                guard ready() else { return a.fail("no instance") }
-                a.expectEqual(files(#"{"ask":{"text":"escape-sixty-three"}}"#), 204)
-                a.expect(wait(4) { !(report()["askEntries"] as? [String] ?? []).isEmpty }, "listed: \(report()["askEntries"] ?? "")")
-                a.expectEqual(files(#"{"key":{"code":53,"characters":"\u001b"}}"#), 204)
-                a.expect(wait(4) { report()["askEntries"] as? [String] == [] }, "closed by Escape: \(report()["askEntries"] ?? "")")
-            },
-
             TestCase("another agent starts in tmux as itself, and its row is open, named after it, while its session is (r5.3 §21)") { a in
                 guard ready() else { return a.fail("no instance") }
                 a.expectEqual(files(#"{"start":{"folder":"\#(project)","agent":"opencode"}}"#), 204)
