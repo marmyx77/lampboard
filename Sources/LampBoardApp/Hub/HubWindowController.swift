@@ -67,7 +67,6 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
         // Escape closes the field's list wherever the keys are in the window: the column, the
         // centre, a terminal. Real use, 4 December 2026 (item 63): it stayed until another click.
         escapeKey = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            if event.keyCode == 53 { self?.escapes.append("\(event.window === self?.window) sheet:\(self?.window?.attachedSheet != nil) entries:\(self?.model.ask.entries.count ?? -1) fr:\(type(of: self?.window?.firstResponder as Any))") }
             guard let self, event.keyCode == 53, event.window === self.window, self.window?.attachedSheet == nil,
                   event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty,
                   !self.model.ask.entries.isEmpty else { return event }
@@ -88,8 +87,6 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     private var returnKey: Any?
     var escapeKey: Any?, outsideClick: Any?
-    /// Each Escape the window's watch saw, and why it acted or not (fake home's report).
-    var escapes: [String] = []
     /// The files' and the last column's state before the Inbox took the window,
     /// put back exactly when it leaves.
     private var beforeInbox: (files: Bool, last: Bool)?
@@ -242,7 +239,7 @@ final class HubWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate {
             "menus": ["plus": MenuEntriesView.report(HubPlusMenu.entries), "foot": MenuEntriesView.report(HubColumnFoot.entries(model.deps.footState())),
                       "header": model.session.flatMap { model.conversationMenu($0) }.map { MenuEntriesView.report($0.entries) } ?? []],
             "answer": model.deps.bar?.answer ?? NSNull(),
-            "askEntries": model.ask.entries.map { model.ask.words($0).title }, "escapes": escapes,
+            "askEntries": model.ask.entries.map { model.ask.words($0).title },
             "tooltips": sidebarHost.map { Tooltip.words(under: $0.view) } ?? [],
             "menuOn": HubTestDrop.menu,
             "columnClick": HubHeading.lastClick ?? NSNull(),
