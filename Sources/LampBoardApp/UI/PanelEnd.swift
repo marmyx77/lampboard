@@ -86,6 +86,39 @@ extension PanelController {
         }
     }
 
+    /// Remove on a project (the person's decision, 5 December 2026, rows 74–75): the person already said yes to the project's question,
+    /// so nothing more is asked. Each of its sessions ends where the panel can end it — its tmux session, its terminal,
+    /// its process on this Mac — and leaves the column at once: what was known of it before does not bring the project
+    /// back. On this Mac a start held on Claude Code's trust question in the folder is closed too; on another machine
+    /// lampd does that, and stops what runs there (`lampd`'s `forget`).
+    func forget(project: Workspace) {
+        let sessions = ProjectRemoval.sessions(of: project, in: store.state)
+        for session in sessions {
+            ending?(session.id)
+            let target = live?.directTarget(for: session.id) ?? liveTarget(session) ?? startedTarget?(session.id)
+            switch target {
+            case .direct?:
+                if let target { live?.endHosted(target) }
+            case .tmux(let host, let place, _)?:
+                Task { _ = await Self.killTmuxSession(place.session, host: host) }
+            default:
+                if !session.workspace.isRemote, let process = SessionTerminator.process(of: session.id) { _ = SessionTerminator.terminate(process) }
+            }
+        }
+        // As `ProjectRemoval.forgetting`: each one dismissed, the node told.
+        for session in sessions { store.dismiss(sessionId: session.id) }
+        rebuildContent()
+        guard !project.isRemote, let tmux = LocalTmuxPlaces.executable() else { return }
+        let folder = project.path
+        Task.detached {
+            let stopped = ProjectSessions.stop(folders: [folder]) { arguments in
+                guard let result = try? Command.run(tmux, ["-u"] + arguments, deadline: 5), result.succeeded else { return nil }
+                return result.output
+            }
+            if !stopped.isEmpty { Diagnostics.log("remove: tmux \(stopped.joined(separator: ", ")) closed in \((folder as NSString).lastPathComponent)") }
+        }
+    }
+
     /// Closes a tmux session by its exact name, here or over ssh.
     nonisolated static func killTmuxSession(_ name: String, host: String?) async -> Bool {
         let target = "=" + name
