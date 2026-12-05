@@ -247,7 +247,7 @@ public struct RegistroInbox: Sendable {
         let audience = ItemAudience.of(entry, in: state ?? RegistroState(), addressee: context.request(entry)?.addressee, director: director)
         row.facts?.whyYou = audience.reason == .none ? nil : audience.reason.rawValue
         if case .role(let key) = audience.who { row.facts?.audience = key }
-        row.facts?.excerpt = AttentionExcerpt.of(entry.item.source.via == "lampd" ? entry.item.detail : PersonsWords.body(entry.item))
+        row.facts?.excerpt = AttentionExcerpt.of((entry.item.source.via == "lampd" ? entry.item.detail : PersonsWords.body(entry.item)).map(RequestTerminal.rowWords))
         row.facts?.task = context.task(entry)
         if let place = context.escalation(entry) {
             row.facts?.passedUp = EscalationLine.words(place, from: entry.item.owner.role)

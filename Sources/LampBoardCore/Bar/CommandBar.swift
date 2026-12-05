@@ -122,7 +122,7 @@ public enum CommandBar {
 
     public static func results(for query: Query, rows: [ColumnRow], now: Date, lampMasterEnabled: Bool,
                                sendingEnabled: Bool = false, askable: Set<String> = [], found: [Found] = [],
-                               projects: [ProjectHit] = []) -> [Result] {
+                               projects: [ProjectHit] = [], gone: Set<String> = []) -> [Result] {
         switch query {
         case .empty:
             return Array(rows.filter { $0.status.clearsOnFocus }
@@ -133,7 +133,9 @@ public enum CommandBar {
             let live = sessions(matching: words, rows: rows, now: now, namesOnly: false)
             // What was said, after what is open: a conversation already a row is that row.
             let open = Set(rows.flatMap { $0.sessions.map(\.id) })
-            let said = found.filter { !open.contains($0.sessionId) }.map { hit in
+            // A conversation whose folder is no longer on its machine (a project taken away, its folder
+            // in the Trash) cannot be taken up: not offered (101).
+            let said = found.filter { !open.contains($0.sessionId) && !isGone($0, gone) }.map { hit in
                 Result(id: "found:" + hit.sessionId, kind: .conversation, title: RowActivity.flat(hit.title),
                        detail: RowActivity.flat(hit.snippet), sessionId: hit.sessionId, action: nil, status: nil)
             }
@@ -200,10 +202,21 @@ public enum CommandBar {
         case machine(String)
         /// Nowhere asked has the folder, or more than one machine has it.
         case unknown
+        /// Its machine said its folder is not there any more (101): nothing to take it up in.
+        case gone(String)
     }
 
-    public static func birthplace(host: String?, folderHere: Bool, machinesWithFolder: [String]) -> Birthplace {
-        if let host { return .machine(host) }
+    /// Whether a found conversation's folder is one its machine said is not there (101), by
+    /// `ProjectList.key(path:host:)`.
+    public static func isGone(_ hit: Found, _ gone: Set<String>) -> Bool {
+        guard let cwd = hit.cwd else { return false }
+        return gone.contains(ProjectList.key(path: cwd, host: hit.host))
+    }
+
+    /// - Parameter folderOnHost: for a conversation of another machine, whether that machine has
+    ///   its folder; nil when it was not asked or did not answer.
+    public static func birthplace(host: String?, folderHere: Bool, machinesWithFolder: [String], folderOnHost: Bool? = nil) -> Birthplace {
+        if let host { return folderOnHost == false ? .gone(host) : .machine(host) }
         if folderHere { return .here }
         return machinesWithFolder.count == 1 ? .machine(machinesWithFolder[0]) : .unknown
     }

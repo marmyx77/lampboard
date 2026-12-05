@@ -49,6 +49,13 @@ public struct ItemRoute: Codable, Sendable, Hashable {
 
     public var kind: State { State(rawValue: state) ?? .none }
 
+    /// Whether a «Starting …» said when the person pressed to start it has had its day (98): the
+    /// conversation runs, or a run of it does; nothing left to answer in its terminal.
+    public static func startIsOver(_ route: ItemRoute?) -> Bool {
+        guard let route else { return false }
+        return route.kind == .live || route.running == true
+    }
+
     /// The sentence under the field, before anything is sent.
     public var sentence: String {
         switch kind {

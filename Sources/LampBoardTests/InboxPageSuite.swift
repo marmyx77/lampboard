@@ -380,6 +380,21 @@ enum InboxPageSuite {
             t.expectNil(old?.heldIn)
         },
 
+        TestCase("98: «Starting chief: answer Claude Code's question…» has its day once chief runs, never before") { t in
+            // The 3.0.99 retest: the note stayed while chief was already running and replying.
+            var asks = resting
+            asks.asksTrust = true
+            t.expect(!ItemRoute.startIsOver(asks), "still to be answered")
+            t.expect(!ItemRoute.startIsOver(nil), "nothing heard of it yet")
+            var held = asks
+            held.heldIn = "exit"
+            t.expect(!ItemRoute.startIsOver(held), "held on the question")
+            var running = resting
+            running.running = true
+            t.expect(ItemRoute.startIsOver(running), "a run of it goes")
+            t.expect(ItemRoute.startIsOver(ItemRoute(.live, name: "chief", session: "s")), "its conversation runs")
+        },
+
         TestCase("After its answer, the words under the field say it answered and where the next ones go, never «not running» alone") { t in
             // The person wrote, the role answered at 08:03 and ended its run: at rest, or woken for the next words.
             let events = [question(), M.you("w", 2), M.agent("r", 3)]

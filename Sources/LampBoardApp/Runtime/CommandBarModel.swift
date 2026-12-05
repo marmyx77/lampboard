@@ -52,6 +52,10 @@ final class CommandBarModel: ObservableObject {
     var onOpenProject: (CommandBar.ProjectHit) -> Void = { _ in }
     /// The projects the field finds by name; the Hub's list, empty in the panel.
     var projects: [CommandBar.ProjectHit] = [] { didSet { if projects != oldValue { refresh() } } }
+    /// Folders their machine said are not there, by `ProjectList.key`: their conversations are not offered (101).
+    var goneFolders: Set<String> = [] { didSet { if goneFolders != oldValue { refresh() } } }
+    /// The conversations the index found for the words typed, as they come: the Hub asks their machines for their folders.
+    var onFound: ([CommandBar.Found]) -> Void = { _ in }
 
     private var rows: [ColumnRow] = []
     private(set) var lampMasterEnabled = false
@@ -253,6 +257,7 @@ final class CommandBarModel: ObservableObject {
             guard let self, !Task.isCancelled, CommandBar.parse(self.text) == .text(words) else { return }
             self.found = hits
             self.refresh()
+            self.onFound(hits)
         }
     }
 
@@ -266,7 +271,7 @@ final class CommandBarModel: ObservableObject {
         let query = CommandBar.parse(text)
         let ranked = CommandBar.results(for: query, rows: rows, now: Date(),
                                         lampMasterEnabled: lampMasterEnabled, sendingEnabled: sendingEnabled, askable: askable,
-                                        found: found, projects: projects)
+                                        found: found, projects: projects, gone: goneFolders)
         // The same words: what is drawn stays where it is, so a click lands on the row under the
         // pointer while sessions come and go (Mac round, 04/12).
         let next = rankedFor == query ? CommandBar.steady(results, ranked) : ranked

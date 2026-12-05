@@ -163,8 +163,10 @@ extension HubInboxFeed {
         let asks = row.facts?.route?.asksTrust == true
         went.append("resume \(session.id) in \(folder)" + (asks ? ", in sight" : ""))
         hands.resume(session.id, folder, Self.split(row.id)?.host, asks ? row : nil)
-        tell(asks ? "Starting \(item(row).name): answer Claude Code's question in its terminal, «Yes, I trust this folder»."
-                  : "Starting \(item(row).name)…")
+        let words = asks ? "Starting \(item(row).name): answer Claude Code's question in its terminal, «Yes, I trust this folder»."
+                         : "Starting \(item(row).name)…"
+        tell(words)
+        startingSaid = (row.id, words)
     }
 
     /// What was kept here on an item, said again: it leaves as anything said does.

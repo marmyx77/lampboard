@@ -110,6 +110,9 @@ final class HubModel: ObservableObject {
     /// The kept projects whose folder their machine says is not there (row 44), by workspace key:
     /// drawn nowhere in the column, kept in the list for when the folder comes back.
     @Published private(set) var goneFolders: Set<String> = []
+    /// Folders of found conversations their machine said are not there (101), by `ProjectList.key`, with when.
+    private(set) var foundGone: Set<String> = []
+    private var foundAsked: [String: Date] = [:]
     private var foldersAsked: [String: (paths: [String], at: Date)] = [:]
     /// How often a machine is asked again which kept folders it has.
     static let foldersEvery: TimeInterval = 300
@@ -576,10 +579,48 @@ final class HubModel: ObservableObject {
         }
     }
 
+    /// Of the conversations the search found, the folders their machine says are not there (101): each
+    /// machine asked once for all its folders, a folder at most every `foldersEvery`; a machine that
+    /// does not answer takes nothing away.
+    func goneOf(_ hits: [CommandBar.Found]) async -> Set<String> {
+        let now = Date()
+        var byHost: [String: Set<String>] = [:]
+        // Only a conversation read from its own machine: one read from the Mac's copy may be another machine's (row 43).
+        for hit in hits {
+            guard let cwd = hit.cwd, hit.host != nil else { continue }
+            let key = ProjectList.key(path: cwd, host: hit.host)
+            if foundGone.contains(key) || foundAsked[key].map({ now.timeIntervalSince($0) < Self.foldersEvery }) == true { continue }
+            foundAsked[key] = now
+            byHost[hit.host!, default: []].insert(cwd)
+        }
+        for (host, folders) in byHost {
+            let paths = folders.sorted()
+            guard let script = FolderCheck.script(paths) else { continue }
+            let answer = await ProjectSource.ssh(host, NewSession.posix(script))
+            guard FolderCheck.answered(answer) else { continue }
+            for path in FolderCheck.missing(answer ?? "", asked: paths) { foundGone.insert(ProjectList.key(path: path, host: host)) }
+        }
+        return foundGone
+    }
+
     /// A past conversation the search found, taken up on the machine it was born on (row 43): the
     /// search reads Claude Code's copies of another machine's conversations (`ssh-<id>`) as this
     /// Mac's, so a folder that is not here is looked for on the machines LampBoard reaches.
     func resumeFound(_ id: String, folder: String, host: String?) {
+        // Of another machine: taken up there only if its folder is still there (101).
+        if let host, let script = FolderCheck.script([folder]) {
+            Task { @MainActor [weak self] in
+                let answer = await ProjectSource.ssh(host, NewSession.posix(script))
+                let there: Bool? = FolderCheck.answered(answer) ? FolderCheck.missing(answer ?? "", asked: [folder]).isEmpty : nil
+                guard let self else { return }
+                if case .gone = CommandBar.birthplace(host: host, folderHere: false, machinesWithFolder: [], folderOnHost: there) {
+                    self.foundGone.insert(ProjectList.key(path: folder, host: host))
+                    return self.failed("The conversation was not taken up", "Its folder \(folder) is no longer on \(host): its project was taken away.")
+                }
+                self.resumeSession(id, folder: folder, host: host)
+            }
+            return
+        }
         let here = host == nil && FileManager.default.fileExists(atPath: folder)
         guard host == nil, !here, let script = FolderCheck.script([folder]) else { return resumeSession(id, folder: folder, host: host) }
         let machines = Preferences().remoteHosts
@@ -593,6 +634,7 @@ final class HubModel: ObservableObject {
             switch CommandBar.birthplace(host: nil, folderHere: false, machinesWithFolder: has) {
             case .machine(let machine): self.resumeSession(id, folder: folder, host: machine)
             case .here: self.resumeSession(id, folder: folder, host: nil)
+            case .gone(let machine): self.failed("The conversation was not taken up", "Its folder \(folder) is no longer on \(machine).")
             case .unknown:
                 self.failed("The conversation was not taken up", has.isEmpty
                     ? "There is no folder \(folder) on this Mac" + (machines.isEmpty ? ", and no other machine is set up." : ", nor on \(machines.joined(separator: ", "))." )

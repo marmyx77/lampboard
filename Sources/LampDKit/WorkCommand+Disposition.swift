@@ -27,6 +27,8 @@ extension WorkCommand {
         if try !tx.query("SELECT 1 FROM itemMonitors WHERE item = ?", [.text(item)]).isEmpty { return nil }
         // What comes of the person's yes is theirs to look at: their look is its way (J4).
         if PersonsYes.origin(tx, item, state: state) != nil { return nil }
+        // The person's own task too, done by the run their yes started: its manual sends what it made to their look (97).
+        if unasked.isEmpty, PersonsYes.firstTask(tx, item) || PersonsYes.isTheirs(state[item]) { return nil }
         if try !tx.query("SELECT 1 FROM requests WHERE sourceRun = ? AND state IN ('pending', 'accepted', 'answered')", [.text(id)]).isEmpty { return nil }
         let entry = state[item]
         // A request about it (asked with --cause it), whichever run asked it: theirs counts any pending interaction on the issue.

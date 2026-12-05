@@ -190,6 +190,20 @@ enum CommandBarSuite {
             t.expectEqual(CommandBar.birthplace(host: nil, folderHere: false, machinesWithFolder: ["a", "b"]), .unknown, "two: not guessed")
         },
 
+        TestCase("101: a found conversation whose folder its machine no longer has is not offered, and is never started there") { t in
+            // The 3.0.99 retest: «SALUTO.md file creation» of another machine, of a project removed and its folder put in the Trash,
+            // opened a session stuck on «starting» with «There is no folder … on this machine».
+            let gone = CommandBar.Found(sessionId: "s-gone", title: "SALUTO.md file creation", cwd: "/home/dev/prova-revisione", snippet: "ciao", host: "box")
+            let kept = CommandBar.Found(sessionId: "s-kept", title: "Release notes", cwd: "/home/dev/shop", snippet: "ciao", host: "box")
+            let keys: Set<String> = [ProjectList.key(path: "/home/dev/prova-revisione", host: "box")]
+            let shown = CommandBar.results(for: .text("ciao"), rows: [], now: t0, lampMasterEnabled: false, found: [gone, kept], gone: keys)
+            t.expectEqual(shown.compactMap(\.sessionId), ["s-kept"])
+            let elsewhere = CommandBar.results(for: .text("ciao"), rows: [], now: t0, lampMasterEnabled: false, found: [gone], gone: [ProjectList.key(path: "/home/dev/prova-revisione", host: nil)])
+            t.expectEqual(elsewhere.compactMap(\.sessionId), ["s-gone"], "the same path on another machine is another folder")
+            t.expectEqual(CommandBar.birthplace(host: "box", folderHere: false, machinesWithFolder: [], folderOnHost: false), .gone("box"))
+            t.expectEqual(CommandBar.birthplace(host: "box", folderHere: false, machinesWithFolder: [], folderOnHost: nil), .machine("box"), "not answered: tried there")
+        },
+
         TestCase("? goes to LampMaster, or says it is off") { t in
             let on = CommandBar.results(for: .ask("who renamed slots"), rows: rows, now: t0, lampMasterEnabled: true)
             t.expectEqual(on.first?.kind, .ask)

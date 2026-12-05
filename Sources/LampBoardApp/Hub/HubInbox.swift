@@ -50,6 +50,8 @@ final class HubInboxFeed: ObservableObject {
     /// What was last done at once on the item shown, or why it was not.
     @Published var said: String?
     @Published var saidBad = false
+    /// The item a «Starting …» was said about, and those words: they go once it runs (98).
+    var startingSaid: (item: String, words: String)?
     /// A refusal of an item that is not the one shown any more.
     @Published var notice: String?
     /// «Done, check it» pressed here, until the machine says it is checking.
@@ -193,6 +195,10 @@ final class HubInboxFeed: ObservableObject {
         list.summary = { [words] in words[$0.id] }
         self.list = list
         pin = list.pin
+        if let note = startingSaid, ItemRoute.startIsOver(rows.first { $0.id == note.item }?.facts?.route) {
+            startingSaid = nil
+            if said == note.words { clearSaid() }
+        }
         // A product new on the item shown opens its card (A-W13); a revision, a removal or the same list again do not.
         if arrival.look(item: looking.chosen, products: row?.facts?.review?.products), !productsOpen { productsOpen = true }
         // The one number, on the Dock too (§4.1): all of To do.

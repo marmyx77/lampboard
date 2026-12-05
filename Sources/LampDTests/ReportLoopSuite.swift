@@ -292,6 +292,33 @@ enum ReportLoopSuite {
             t.expectEqual(said.code, 0, said.out + said.err)
             t.expectEqual(DecisionCircuitSuite.work(lampd, "cf")?.state, .todo)
         },
+        // The 3.0.99 retest (96): a role asked for its file's review as verdicts, the person approved, and its work stayed in review, which its run could neither take nor close.
+        TestCase("96: verdicts asked with --cause their work, all given by the person, give the work back to its role as to do: it can take it and close it") { t in
+            guard let lampd = A.home(t) else { return }
+            let made = lampd.run(["item", "new", "--project", "shop", "--role", "engineer", "--kind", "decided", "--title", "Write CIAO.md", "--id", "cv"])
+            t.expectEqual(made.code, 0, made.err)
+            let now = Date()
+            try? Q.store(lampd)?.write { tx in
+                try tx.insert(Engine.Work(item: "cv", project: "shop", role: "engineer", state: .todo, at: now))
+                let spec = TaskSpec(id: "e1", adapter: .claude, folder: "/w/shop", instructions: "x")
+                try tx.insert(Engine.Execution(id: "e1", item: "cv", project: "shop", role: "engineer", origin: "auto", status: "ready", spec: spec, createdAt: now, updatedAt: now))
+                var run = Engine.Run(execution: "e1", n: 1, project: "shop", role: "engineer", state: .running, unit: "u", account: "a", at: now)
+                run.pid = Int(getpid())
+                run.processStart = RunIdentity.of(getpid()).column
+                try tx.insert(run)
+            }
+            t.expectEqual(A.asRun(lampd, project: "shop", role: "engineer", run: "e1#1", ["work", "take", "--item", "cv"]).code, 0)
+            let asked = A.asRun(lampd, project: "shop", role: "engineer", run: "e1#1", ["item", "new", "--project", "shop", "--id", "rv", "--cause", "cv", "--request", "-"], input: Q.verdicts)
+            t.expectEqual(asked.code, 0, asked.err)
+            let review = A.asRun(lampd, project: "shop", role: "engineer", run: "e1#1", ["work", "review", "--item", "cv"])
+            t.expectEqual(review.code, 0, review.out + review.err)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "cv")?.state, .inReview)
+            ended(lampd, "e1")
+            let said = Q.respond(lampd, "rv", #"{"verdicts":[{"id":"a","verdict":"approve"},{"id":"b","verdict":"approve"},{"id":"c","verdict":"approve"}]}"#)
+            t.expectEqual(said.code, 0, said.out + said.err)
+            t.expectEqual(Q.row(lampd, "rv")?.state, .answered)
+            t.expectEqual(DecisionCircuitSuite.work(lampd, "cv")?.state, .todo, "the person's verdicts are the next step it waited for")
+        },
     ]
 
     // MARK: A-A18, A-W02, A-W04

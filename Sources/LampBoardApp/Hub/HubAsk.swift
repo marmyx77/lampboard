@@ -43,6 +43,14 @@ final class HubAskModel: ObservableObject {
                 return elsewhere(id, cwd, host)
             }
         }
+        // A conversation found whose folder its machine no longer has is not offered (101).
+        bar.onFound = { [weak model, weak bar] hits in
+            guard let model else { return }
+            Task { @MainActor in
+                let gone = await model.goneOf(hits)
+                if let bar, !gone.isSubset(of: bar.goneFolders) { bar.goneFolders.formUnion(gone) }
+            }
+        }
         // A project found by its name opens its page, a new one with no session too.
         bar.onOpenProject = { [weak model] p in model?.openProject(HubProjectRef(root: p.root, host: p.host)) }
         watch = bar.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.barChanged() }

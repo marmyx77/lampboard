@@ -138,6 +138,17 @@ enum InboxRoutingSuite {
             let plain = rows([R.ev(0, .created(same))]).first
             t.expectNil(plain.map { InboxList(rows: [$0], looking: .init(), now: R.at(1)).line($0).excerpt } ?? nil)
         },
+        // The 3.0.99 retest (97): a review asked as verdicts showed the terminal's instructions on its row.
+        TestCase("97: a request's row says its own words, never the terminal's instructions written for the agent") { t in
+            var item = R.item("rv", .question)
+            item.detail = "· CIAO.md (project root, one line: ciao)\n\nNo app draws this yet: answer it in a terminal, with «…» filled in, or say it in words.\n"
+                + "One verdict each: approve, reject: lampd item respond --item 'rv' --response '{}'"
+            let row = rows([R.ev(0, .created(item))]).first
+            t.expectEqual(row?.facts?.excerpt, "CIAO.md (project root, one line: ciao)")
+            var bare = R.item("rw", .question)
+            bare.detail = "No app draws this yet: answer it in a terminal.\nlampd item respond --item 'rw'"
+            t.expectNil(rows([R.ev(0, .created(bare))]).first?.facts?.excerpt, "nothing of its own to say")
+        },
         // theirs: server/src/services/attention.ts#issueImageMap at dadbc495 (the issue's attachments whose type is image/*, oldest first, at most DETAIL_IMAGE_LIMIT)
         TestCase("A-A26 the pictures on a card are the ones kept on its machine, at most three, named as their message named them; names only asked of the person are none") { t in
             var item = R.item("d", .question)

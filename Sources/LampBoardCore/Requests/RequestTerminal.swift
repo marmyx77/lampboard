@@ -42,6 +42,12 @@ public enum RequestTerminal {
         return String(detail[..<start.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// A request's words as its row says them (97): the terminal's instructions away, and the dot
+    /// before each thing it asks about, which only its page draws as a list.
+    public static func rowWords(_ detail: String) -> String {
+        without(detail).replacingOccurrences(of: #"(?m)^[ \t]*·[ \t]*"#, with: "", options: .regularExpression)
+    }
+
     private static func quoted(_ text: String) -> String {
         (try? JSONEncoder().encode(text)).map { String(decoding: $0, as: UTF8.self) } ?? "\"\""
     }

@@ -445,7 +445,7 @@ enum ItemModelSuite {
             t.expectNil(choose.problem)
             t.expectNil(source.perform(choose, by: phone, at: t0 + 1)?.message)
             t.expectEqual(source.inbox(at: t0 + 2)?.language, "it")
-            t.expectEqual(LanguageFile.sentence(h.paths), "Write in Italian.")
+            t.expectEqual(LanguageFile.sentence(h.paths), "Write new items in Italian; reply to the person in the language of their message.")
             for bad in [nil, "", "Italian please", "it; rm -rf x"] as [String?] { t.expectNotNil(V1Command(action: .language, name: bad).problem, bad ?? "nothing") }
             _ = source.perform(V1Command(action: .language, name: "system"), by: phone, at: t0 + 3)
             t.expectNil(LanguageFile.sentence(h.paths), "system, and no Mac heard: none is asked for")

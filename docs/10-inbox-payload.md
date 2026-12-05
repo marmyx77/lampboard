@@ -364,6 +364,6 @@ nothing on a node, so the Mac also says what it resolves to (`MacNodeSettings.la
 The phone sets it with the `cmd` of the other preferences: action `language`, the value in
 `name`, either key; an older source refuses it. `payload.language` is what was chosen here (absent:
 nothing), and on a merged page only what the machines agree on. `system` with no Mac known, and no preference at all, ask for no language: never English by default.
-An agent is told in what `lampd item new` prints, and in a refusal («Write in Italian»);
+An agent is told in what `lampd item new` prints, and in a refusal («Write new items in Italian; reply to the person in the language of their message», 100);
 and every message of the person's that the courier carries ends with «Reply in the language
 of their message». `lampd` refuses nothing for its language.
