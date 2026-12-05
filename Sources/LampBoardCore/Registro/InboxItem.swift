@@ -90,7 +90,10 @@ public struct InboxItem: Sendable {
     /// Its conversation, opened or started: nil when neither can be done from here.
     public var conversation: ItemButton? {
         if here.opens, let session = facts?.session {
-            if session.live || session.folder != nil { return ItemButton(.conversation, here.device == .phone ? "Conversation" : "Open conversation") }
+            // A conversation whose folder went away is not taken up there: its terminal would only say
+            // «There is no folder» (05/12, row 72). One running still is opened.
+            let gone = facts?.route?.gone == true && !session.live
+            if !gone, session.live || session.folder != nil { return ItemButton(.conversation, here.device == .phone ? "Conversation" : "Open conversation") }
         }
         guard facts?.route?.kind == ItemRoute.State.none, facts?.route?.gone != true else { return nil }
         if let open = openHere { return open }
