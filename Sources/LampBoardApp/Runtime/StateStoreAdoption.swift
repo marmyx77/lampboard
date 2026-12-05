@@ -309,7 +309,8 @@ extension StateStore {
         where state.sessions[session.sessionId] == nil {
             let workspace = RemoteWorkspaceResolver.resolve(
                 cwd: session.cwd, sessionId: session.sessionId, host: host,
-                windows: remoteWindows[host] ?? [], sessions: live, at: now, projects: remoteProjects(host)
+                windows: remoteWindows[host] ?? [], sessions: live, at: now, projects: remoteProjects(host),
+                homes: remoteHomes(host, sessions: live)
             )
             apply(.adopt(RemoteAdoption.adopted(session, in: workspace, heard: true)), now: now)
             Diagnostics.log("remote \(host): adopted \(session.sessionId.prefix(8)) in \(session.cwd)")
@@ -366,4 +367,11 @@ extension StateStore {
     }
 
     private static var projectsRead: (stamp: Date?, list: [AttachedProject]) = (nil, [])
+
+    /// The folders `host`'s rows are filed under, but those of sessions running from the Trash: a subfolder thrown
+    /// away while its session ran goes under the folder above it that the column already shows (entry 112).
+    func remoteHomes(_ host: String, sessions: [LiveSession]) -> [String] {
+        let trashed = Set(sessions.filter { $0.trashedFrom != nil }.map(\.sessionId))
+        return Array(Set(state.sessions.values.filter { $0.workspace.host == host && !trashed.contains($0.id) }.map(\.workspace.path)))
+    }
 }

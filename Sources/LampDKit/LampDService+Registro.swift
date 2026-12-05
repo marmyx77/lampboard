@@ -10,6 +10,10 @@ extension LampDService {
         engineProblem = problem
         if let problem { log.write("the engine does nothing: \(problem)") }
         if let said { log.write(said) }
+        // Routines a project left behind when it went before Forget put them away (entry 114).
+        for project in RoutineLeftovers.putAway(paths: paths, now: Date()) {
+            log.write("routines of \(project) put away: it is no longer a project here")
+        }
         RunBoard(paths: paths).keep(until: { [weak self] in self?.state.synchronized { self?.stopping ?? true } ?? true }, log: { [log] in log.write($0) })
     }
 

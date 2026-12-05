@@ -1,13 +1,13 @@
 # Code map
 
-~340,300 lines of Swift across fourteen targets. For each file: what it contains, why
+~340,600 lines of Swift across fourteen targets. For each file: what it contains, why
 it exists, and **what you would break** by touching it.
 
 ```
 Sources/
-  LampBoardCore/  94,609 lines · 654 files  pure logic, zero AppKit; Mac, iOS, Linux
-  LampBoardApp/    57,915 lines · 291 files   shell: AppKit, network, windows
-  LampBoardTests/  55,038 lines · 298 files   3667 cases, instantaneous
+  LampBoardCore/  94,621 lines · 654 files  pure logic, zero AppKit; Mac, iOS, Linux
+  LampBoardApp/    57,925 lines · 291 files   shell: AppKit, network, windows
+  LampBoardTests/  55,086 lines · 298 files   3669 cases, instantaneous
   LampBoardE2E/    10,306 lines · 39 files   348 cases, the real binary
   ProtocolConformance/  679 lines · 3 files   the v1 battery, any source
   LampBoardNodeLink/  1,676 lines · 9 files   ssh to a machine: v1, commands, terminal
@@ -15,9 +15,9 @@ Sources/
   MacSourceTests/   1,634 lines · 9 files   the server reached by a phone made of NodeLink
   V1ReferenceNode/    268 lines · 1 files   the reference source behind ssh
   NodeLinkCheck/    1,667 lines · 7 files   NodeLink, and lampd, against a real ssh
-  LampDKit/         55,284 lines · 426 files   lampd: the Linux machine's service
+  LampDKit/         55,325 lines · 427 files   lampd: the Linux machine's service
   LampD/              1,078 lines · 6 files   lampd's command line
-  LampDTests/         57,502 lines · 231 files   lampd's suite, on Linux
+  LampDTests/         57,527 lines · 231 files   lampd's suite, on Linux
   TestKit/            466 lines · 5 files   minimal assertions
 ```
 
@@ -4495,7 +4495,7 @@ The companion mod on a node (D83): installed with the hooks when it is on here a
 
 # The tests
 
-## `LampBoardTests/` — 3667 cases
+## `LampBoardTests/` — 3669 cases
 
 One suite per domain area, and one file per group of them: `MailboxSuite.swift`
 held ten suites and 610 lines, three of which were about the rewake
@@ -4925,6 +4925,7 @@ Linux by `Scripts/test-lampd.sh`. The Mac app links none of it.
 | `AttentionDesk.swift` | the cards a run's life leaves, at each look: a failure's goes with a newer run, a role in error has one (D360–D362) |
 | `LimitDesk.swift` · `+Cards` · `+Keys` · `Store/StoreMigrations+Retry.swift` · `Store/StoreMigrations+Attention.swift` | what an account's limit holds, its one card, what ends it early (D315–D317); the steps of lane A |
 | `EngineClock.swift` | when the engine next has something to do, between two rounds |
+| `Routines/RoutineLeftovers.swift` | at lampd's start, the routines of a project it no longer knows (no team, no kept folder) put away, their runs kept: a project gone before Forget put routines away left them in Routines for ever (entry 114); nothing is done when teams.json cannot be read |
 | `Routines/RoutineDesk+Ancestry.swift` · `Routines/RoutineCalls.swift` | who caused a routine's run (T-R24): a call's run token (`X-LampBoard-Source-Run-Token`) checked before any work is made, the chain above a run read from the store; ported from Paperclip (MIT; `Ported/PAPERCLIP.md`) |
 | `Escalations.swift` | where a role's blocked item stands on its reporting line (T-C15), for the digests, the manager's NOTE, the director's alarm and the Inbox |
 | `AskFirst/AskFirstDesk.swift` · `+Store` · `AskFirstCommand.swift` · `Store/StoreMigrations+Last.swift` (steps 88–89) | ask-first actions (A-I30), off until `askFirst` is on: a run's call stored and signed, its sealed card, the person's yes run once, the outcome given back in one wake per run, the hour and the cut run settled; `lampd action` |

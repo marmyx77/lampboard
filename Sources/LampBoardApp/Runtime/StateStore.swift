@@ -344,7 +344,8 @@ final class StateStore: ObservableObject {
                 sessionId: row.id, workspace: row.workspace, host: host, sessions: sessions)) {
                 let better = RemoteWorkspaceResolver.resolve(
                     cwd: row.workspace.path, sessionId: row.id, host: host,
-                    windows: report.windows, sessions: sessions, at: askedAt, projects: remoteProjects(host)
+                    windows: report.windows, sessions: sessions, at: askedAt, projects: remoteProjects(host),
+                    homes: remoteHomes(host, sessions: sessions)
                 )
                 if better != row.workspace {
                     Diagnostics.log("remote \(host): \(row.id.prefix(8)) rehomed \(row.workspace.name) → \(better.name)")
@@ -396,7 +397,8 @@ final class StateStore: ObservableObject {
             // own folder stands in (D51).
             workspace = RemoteWorkspaceResolver.resolve(
                 cwd: signal.cwd, sessionId: signal.sessionId, host: host,
-                windows: remoteWindows[host] ?? [], sessions: remoteSessions[host] ?? [], at: now, projects: remoteProjects(host)
+                windows: remoteWindows[host] ?? [], sessions: remoteSessions[host] ?? [], at: now, projects: remoteProjects(host),
+                homes: remoteHomes(host, sessions: remoteSessions[host] ?? [])
             )
         } else {
             if let host = signal.host {
